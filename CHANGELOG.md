@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.96.1 (2026-11-28)
+
+### Changed
+
+- Timers, countdowns and live numbers keep one width as their digits change on the HUD and the Live page, so the units and controls beside them stay put.
+- Words that swap in place keep the room of their longest form, from the HUD's link word to ENGAGE, DUMP, HOLD and GO, the eye-break blink steps and dashboard buttons like Copy.
+
 ## 1.96.0 (2026-11-28)
 
 ### New
