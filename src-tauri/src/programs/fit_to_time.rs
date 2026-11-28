@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_repeating_program_runs_one_cycle_that_fills_the_length() {
-        // Workday: 5 min every 30.
+        // Workday: 5 min every 20.
         let workday = seeded("Workday");
         assert_eq!(range(&workday), Some((5, 180)));
         let fitted = fit(&workday, 25).unwrap();

@@ -134,6 +134,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::ProgramPause => ORCHESTRATOR.lock().await.pause_program(Instant::now()),
         Command::ProgramResume => ORCHESTRATOR.lock().await.go_program(Instant::now()),
         Command::ProgramSkip => ORCHESTRATOR.lock().await.skip_program(Instant::now()),
+        Command::ProgramPass => ORCHESTRATOR.lock().await.pass_program(Instant::now()),
         Command::ProgramEnd => {
             ORCHESTRATOR.lock().await.end_program(true, Instant::now());
             Ok(())
@@ -213,6 +214,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             rollup_title,
             description,
         } => strava::set_templates(&app, title, rollup_title, description),
+        Command::StravaUploadToday => strava::upload_today(&app).await,
 
         // ---- Belt reminder (maintenance) ----
         Command::MaintenanceMarkServiced => {
@@ -307,6 +309,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
         Command::WalkawayResume => desk::walkaway_resume().await,
         Command::WalkawayEnd => desk::walkaway_end().await,
+        Command::WalkawayStepsSet { on } => {
+            blocking(move || walkaway::set_steps_presence(&app, on)).await
+        }
 
         // ---- LIGHTS_OUT ----
         Command::LightsOutSetConfig { enabled } => {
@@ -552,6 +557,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::OpenPermissionSettings { permission } => {
             crate::platform::open_permission_settings(permission)
         }
+
+        // ---- DAILY_QUOTA ----
+        Command::DailyQuotaSet { km } => blocking(move || crate::daily_quota::set(&app, km)).await,
 
         // ---- DESK_SYNC ----
         Command::DeskSyncLightShown => {

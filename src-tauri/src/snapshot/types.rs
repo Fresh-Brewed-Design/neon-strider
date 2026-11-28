@@ -84,6 +84,9 @@ pub struct AppSnapshot {
     pub wall_clock: WallClock,
     /// Distance and belt hours over every saved session plus the live one.
     pub odometer: OdometerSnapshot,
+    /// DAILY_QUOTA (#439): today's km against the optional daily target,
+    /// for the bar under DAILY_TOTAL. Default (no target) while off.
+    pub daily_quota: crate::daily_quota::DailyQuotaSnapshot,
 
     // ---- Desk: idle nudge, eye breaks, calls, walk-away, LIGHTS_OUT ----
     /// The idle nudge: its settings and whether the HUD card shows.
@@ -196,6 +199,24 @@ pub struct StravaSnapshot {
     pub title_template: String,
     pub rollup_title_template: String,
     pub description_template: String,
+    /// DAILY_UPLINK: today's walks not on Strava yet, to upload now as one activity.
+    pub today: StravaToday,
+}
+
+/// What DAILY_UPLINK (upload today as one activity) would send now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct StravaToday {
+    /// Walks of today not on Strava yet, joined as History joins them.
+    pub walks: u32,
+    /// Their distance.
+    pub distance_km: f64,
+    /// Activities from today already on Strava, which stay as they are.
+    pub on_strava: u32,
+    /// Why there is nothing to upload now, one sentence; None when ready.
+    pub blocked: Option<String>,
+    /// About today's activities already on Strava, when the press sends more beside them.
+    pub note: Option<String>,
 }
 
 /// Which uploads are hidden from the Strava home feed.
@@ -605,6 +626,9 @@ pub enum Command {
     ProgramPause,
     ProgramResume,
     ProgramSkip,
+    /// PASS (#428): sit out one cycle of a repeating program and keep its
+    /// schedule (`OrchestratorState::pass_program`). Never starts the belt.
+    ProgramPass,
     ProgramEnd,
     /// FIT_TO_DECK, after the user confirmed it: the seeded program's steps
     /// above STRIDE_FIT set to it with more incline. Refused unless the
@@ -710,6 +734,9 @@ pub enum Command {
         rollup_title: String,
         description: String,
     },
+    /// DAILY_UPLINK: upload today's walks not on Strava yet as one activity now
+    /// (queued; see `strava.last_result`).
+    StravaUploadToday,
 
     // ---- Belt reminder (maintenance) ----
     /// The belt was just serviced.
@@ -810,6 +837,11 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
+    /// Labs: the deck's step count as walk-away presence (`on`), or not
+    /// (off, the default).
+    WalkawayStepsSet {
+        on: bool,
+    },
 
     // ---- LIGHTS_OUT ----
     /// Lights out: a full Stop (any program ends) when the PC's
@@ -1044,6 +1076,13 @@ pub enum Command {
     /// Privacy & Security pane for it).
     OpenPermissionSettings {
         permission: crate::platform::PermissionKind,
+    },
+
+    // ---- DAILY_QUOTA ----
+    /// The daily km target (`daily_quota::MIN_KM` to `MAX_KM`), or none to
+    /// switch DAILY_QUOTA off. Display only; never moves the belt.
+    DailyQuotaSet {
+        km: Option<f32>,
     },
 
     // ---- DESK_SYNC ----

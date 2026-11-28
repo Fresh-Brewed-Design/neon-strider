@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.95.1 (2026-11-28)
+
+### Changed
+
+- The sit-too-long nudge now comes after 20 minutes of PC use without walking, down from 30. A setting you changed yourself is kept.
+
+## 1.95.0 (2026-11-28)
+
+### New
+
+- New DAILY_UPLINK button in System, Strava, and on History's heading for today: it uploads today's walks to Strava now as one activity, named like the daily rollup. It works with auto-sync off and before the rollup time.
+- Walks of today already on Strava stay as their own activity and are never sent again. A walk after the press goes up as a separate activity on the next press.
+- The button is off while a walk runs, with no walks today, or once today is on Strava, and the line under it says which.
+
+### Fixed
+
+- The HUD strip and running strip fit the window at every Windows text size, up to 225 %: no sideways scroll, ENGAGE and STASIS keep their whole words, and the program line hides whole lines instead of half of one.
+
+## 1.94.0 (2026-11-28)
+
+### Changed
+
+- Workday now walks 5 minutes every 20 instead of every 30, still at 3.0 km/h and 5 %. A Workday you never edited moves over; an edited one keeps your settings.
+
+## 1.93.0 (2026-11-28)
+
+### New
+
+- FOOTFALL in System, Diagnostics, off by default: walk-away can count the treadmill's own step count as you on the belt. A video walk with no typing keeps going while the steps move.
+- With FOOTFALL on, no steps and no input for 45 s starts the walk-away warning, so an empty belt pauses about a minute and a quarter after you step off.
+- Diagnostics shows the treadmill's step count and whether it moves, so you can check the treadmill counts real steps first.
+- PASS sits out one cycle of a repeating program such as Workday and keeps its schedule. The next walk comes at its usual time, one repeat after the passed one was due.
+- PASS is on the HUD, the Live program card and the tray menu. During a rest it passes the next walk; on a walk or a walk waiting for GO it passes that one.
+- PASS never starts the belt. A walk that comes due on a still belt waits for GO as before, and SKIP keeps its meaning.
+- A passed cycle walked nothing, so History has no entry for it. The HUD and the Live card say which cycle was passed until the next one begins.
+
+### Fixed
+
+- The walk-away cards on the HUD put their buttons under the text at large Windows text sizes, so the text no longer wraps one word per line.
+
+## 1.92.0 (2026-11-28)
+
+### New
+
+- Each program on the Programs page shows about how far one pass walks (a cycle, for repeating programs).
+
+### Fixed
+
+- Updated a library the app uses for cookies to close a published security advisory.
+- The HUD header keeps one height whatever the link word reads, so the buttons under it stay put at large Windows text sizes.
+- The HUD's program buttons now stay inside the panel at larger Windows text sizes.
+- ENGAGE keeps its place on the HUD strip while a program rests, the strip shows ATROPHY_WARNING or the belt is paused.
+- A refused press on the HUD strip shows its note beside ENGAGE and leaves the logo row clear for dragging.
+- History: at the largest Windows text sizes, session rows keep their totals and the upload and delete buttons apart, and the calendar skips month names that would touch.
+- System: status labels such as the heart rate link wrap instead of being cut off at the largest Windows text sizes.
+- Live: the first-connect calibration card takes the place of the stats and is shorter, so the page no longer scrolls when it shows.
+
 ## 1.91.0 (2026-11-27)
 
 ### New
