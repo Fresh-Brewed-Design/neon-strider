@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.93.0 (2026-11-28)
+
+### New
+
+- FOOTFALL in System, Diagnostics, off by default: walk-away can count the treadmill's own step count as you on the belt. A video walk with no typing keeps going while the steps move.
+- With FOOTFALL on, no steps and no input for 45 s starts the walk-away warning, so an empty belt pauses about a minute and a quarter after you step off.
+- Diagnostics shows the treadmill's step count and whether it moves, so you can check the treadmill counts real steps first.
+- PASS sits out one cycle of a repeating program such as Workday and keeps its schedule. The next walk comes at its usual time, one repeat after the passed one was due.
+- PASS is on the HUD, the Live program card and the tray menu. During a rest it passes the next walk; on a walk or a walk waiting for GO it passes that one.
+- PASS never starts the belt. A walk that comes due on a still belt waits for GO as before, and SKIP keeps its meaning.
+- A passed cycle walked nothing, so History has no entry for it. The HUD and the Live card say which cycle was passed until the next one begins.
+
+### Fixed
+
+- The walk-away cards on the HUD put their buttons under the text at large Windows text sizes, so the text no longer wraps one word per line.
+
 ## 1.92.0 (2026-11-28)
 
 ### New
