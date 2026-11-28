@@ -623,6 +623,9 @@ pub enum Command {
     ProgramPause,
     ProgramResume,
     ProgramSkip,
+    /// PASS (#428): sit out one cycle of a repeating program and keep its
+    /// schedule (`OrchestratorState::pass_program`). Never starts the belt.
+    ProgramPass,
     ProgramEnd,
     /// FIT_TO_DECK, after the user confirmed it: the seeded program's steps
     /// above STRIDE_FIT set to it with more incline. Refused unless the
@@ -831,6 +834,11 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
+    /// Labs: the deck's step count as walk-away presence (`on`), or not
+    /// (off, the default).
+    WalkawayStepsSet {
+        on: bool,
+    },
 
     // ---- LIGHTS_OUT ----
     /// Lights out: a full Stop (any program ends) when the PC's

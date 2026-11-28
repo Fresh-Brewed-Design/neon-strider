@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.92.0 (2026-11-28)
+
+### New
+
+- Each program on the Programs page shows about how far one pass walks (a cycle, for repeating programs).
+
+### Fixed
+
+- Updated a library the app uses for cookies to close a published security advisory.
+- The HUD header keeps one height whatever the link word reads, so the buttons under it stay put at large Windows text sizes.
+- The HUD's program buttons now stay inside the panel at larger Windows text sizes.
+- ENGAGE keeps its place on the HUD strip while a program rests, the strip shows ATROPHY_WARNING or the belt is paused.
+- A refused press on the HUD strip shows its note beside ENGAGE and leaves the logo row clear for dragging.
+- History: at the largest Windows text sizes, session rows keep their totals and the upload and delete buttons apart, and the calendar skips month names that would touch.
+- System: status labels such as the heart rate link wrap instead of being cut off at the largest Windows text sizes.
+- Live: the first-connect calibration card takes the place of the stats and is shorter, so the page no longer scrolls when it shows.
+
 ## 1.91.0 (2026-11-27)
 
 ### New
