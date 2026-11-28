@@ -25,6 +25,7 @@ export const PLAIN = {
   ATROPHY_WARNING: "sit-too-long reminder",
   DAILY_QUOTA: "daily km target",
   NO_CARRIER: "treadmill offline",
+  DAILY_UPLINK: "today as one Strava activity",
 } as const;
 
 export type Codename = keyof typeof PLAIN;

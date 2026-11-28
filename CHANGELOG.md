@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.94.0 (2026-11-28)
+
+### Changed
+
+- Workday now walks 5 minutes every 20 instead of every 30, still at 3.0 km/h and 5 %. A Workday you never edited moves over; an edited one keeps your settings.
+
+## 1.93.0 (2026-11-28)
+
+### New
+
+- FOOTFALL in System, Diagnostics, off by default: walk-away can count the treadmill's own step count as you on the belt. A video walk with no typing keeps going while the steps move.
+- With FOOTFALL on, no steps and no input for 45 s starts the walk-away warning, so an empty belt pauses about a minute and a quarter after you step off.
+- Diagnostics shows the treadmill's step count and whether it moves, so you can check the treadmill counts real steps first.
+- PASS sits out one cycle of a repeating program such as Workday and keeps its schedule. The next walk comes at its usual time, one repeat after the passed one was due.
+- PASS is on the HUD, the Live program card and the tray menu. During a rest it passes the next walk; on a walk or a walk waiting for GO it passes that one.
+- PASS never starts the belt. A walk that comes due on a still belt waits for GO as before, and SKIP keeps its meaning.
+- A passed cycle walked nothing, so History has no entry for it. The HUD and the Live card say which cycle was passed until the next one begins.
+
+### Fixed
+
+- The walk-away cards on the HUD put their buttons under the text at large Windows text sizes, so the text no longer wraps one word per line.
+
+## 1.92.0 (2026-11-28)
+
+### New
+
+- Each program on the Programs page shows about how far one pass walks (a cycle, for repeating programs).
+
+### Fixed
+
+- Updated a library the app uses for cookies to close a published security advisory.
+- The HUD header keeps one height whatever the link word reads, so the buttons under it stay put at large Windows text sizes.
+- The HUD's program buttons now stay inside the panel at larger Windows text sizes.
+- ENGAGE keeps its place on the HUD strip while a program rests, the strip shows ATROPHY_WARNING or the belt is paused.
+- A refused press on the HUD strip shows its note beside ENGAGE and leaves the logo row clear for dragging.
+- History: at the largest Windows text sizes, session rows keep their totals and the upload and delete buttons apart, and the calendar skips month names that would touch.
+- System: status labels such as the heart rate link wrap instead of being cut off at the largest Windows text sizes.
+- Live: the first-connect calibration card takes the place of the stats and is shorter, so the page no longer scrolls when it shows.
+
 ## 1.91.0 (2026-11-27)
 
 ### New
