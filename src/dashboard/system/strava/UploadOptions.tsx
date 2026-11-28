@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Either } from "../../../components/Swap";
 import { Loader2, RefreshCw } from "lucide-react";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../../components/useAction";
@@ -66,7 +67,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
             className="flex items-center gap-1.5"
           >
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-            {loading ? "Loading…" : "Refresh"}
+            <Either on={loading} yes="Loading…" no="Refresh" />
           </GhostButton>
         </div>
       </div>

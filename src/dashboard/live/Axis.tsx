@@ -10,6 +10,7 @@ import type { SparkData } from "../../widgets/spark";
 import { Sparkline } from "../../widgets/Sparkline";
 import { PinToggle } from "./PinToggle";
 import { SegmentedDisplay } from "./SegmentedDisplay";
+import { Swap } from "../../components/Swap";
 import type { SliderMark } from "./sliderValue";
 import { StylizedSlider } from "./StylizedSlider";
 
@@ -95,6 +96,8 @@ export function Axis({
   spark?: SparkData | null;
 }) {
   const [value, setDraft] = useDraft(target);
+  /** The reading's longest form: the deck's top, one decimal. */
+  const hold = Math.max(max, actual, value).toFixed(1);
   // The last press, drag or scroll: its refusal shows under the presets.
   const sent = useAction();
   const nudge = (up: boolean) => void sent.run(async () => onNudge(up));
@@ -136,11 +139,12 @@ export function Axis({
             title={wheelHint}
             className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 @max-[14rem]:gap-1", disabled && "opacity-45")}
           >
+            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing. */}
             <SegmentedDisplay
               value={actual}
-              length={2}
+              length={hold.length}
               color={hex}
-              className={actual >= 9.95 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
+              className={hold.length > 3 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
             />
             <span className="pb-1 font-mono text-xs text-white/60">{unit}</span>
           </div>
@@ -152,7 +156,9 @@ export function Axis({
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[11px] uppercase leading-none tracking-[0.15em] text-white/60">
             <span>Set target</span>
             <span>
-              <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>{value.toFixed(1)}</span>{" "}
+              <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
+                <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
+              </span>{" "}
               <span className="normal-case">{unit}</span>
             </span>
           </div>

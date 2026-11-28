@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Swap } from "../components/Swap";
 import type { LinkTone, RelinkView } from "./status";
 import type { useLogoDrag } from "./useHudDrag";
 import { SCRAMBLE_LEAD, TITLE, scrambled } from "./titleScramble";
@@ -82,6 +83,7 @@ function HudTitle({ linkUp }: { linkUp: number }) {
  */
 export function HudHeader({
   link,
+  linkForms = [],
   relink,
   onRelink,
   logo,
@@ -91,6 +93,8 @@ export function HudHeader({
   linkUp = 0,
 }: {
   link: { text: string; tone: LinkTone };
+  /** Every word the status can show (`linkLabelForms`), so it keeps the room of the longest. */
+  linkForms?: readonly string[];
   relink: RelinkView | null;
   onRelink: () => void;
   logo: ReturnType<typeof useLogoDrag>;
@@ -127,11 +131,11 @@ export function HudHeader({
               title={relink.title ?? undefined}
               onClick={onRelink}
             >
-              {link.text}
+              <Swap shown={link.text} all={linkForms} keep />
             </button>
           ) : (
             <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-              {link.text}
+              <Swap shown={link.text} all={linkForms} keep />
             </span>
           )}
           {toggle && (

@@ -1,4 +1,5 @@
 import { ActionStatus } from "../../components/ActionStatus";
+import { Either } from "../../components/Swap";
 import { useAction } from "../../components/useAction";
 import { dispatch, SETTING_LIMITS } from "../../ipc";
 import { systemLabel } from "../../names";
@@ -70,7 +71,7 @@ export function HeartRateSection() {
             disabled={scanning}
             onClick={() => void scan.run(() => dispatch({ type: "heart_rate_scan" }))}
           >
-            {scanning ? "Scanning..." : "Scan for sensors"}
+            <Either on={scanning} yes="Scanning..." no="Scan for sensors" />
           </NeonButton>
           <ActionStatus
             pending={scan.pending ? "Listening for heart rate sensors for about 5 seconds." : null}

@@ -1,6 +1,7 @@
 import type { AppSnapshot, HudWidget } from "../../ipc";
 import { STAT_WIDGETS, statTitle } from "../../widgets/registry";
 import { cx, TONE_TEXT } from "../util";
+import { StatValue } from "../../widgets/StatValue";
 
 /** The walk's stats STEP_MAP keeps in view: time, distance and today's distance and walking time. */
 const READOUT_IDS: HudWidget[] = ["TIMER", "DISTANCE", "DAILY"];
@@ -19,13 +20,16 @@ export function WalkReadout({ s }: { s: AppSnapshot }) {
       className={cx("flex flex-wrap items-baseline gap-x-3 font-mono text-[11px]", !s.connection.connected && "opacity-45")}
     >
       {READOUT.map((w) => {
-        const { value, unit } = w.read(s);
+        const { unit } = w.read(s);
         const detail = w.detail?.(s);
         return (
           <span key={w.id} className="whitespace-nowrap" title={statTitle(w)}>
             <span className="text-white/60">{w.label}</span>{" "}
-            <span className={cx("font-digital tracking-wider", TONE_TEXT[w.accent])}>{value}</span>
+            <span className={cx("font-digital tracking-wider", TONE_TEXT[w.accent])}>
+              <StatValue def={w} snapshot={s} />
+            </span>
             {unit && <span className="text-white/60"> {unit}</span>}
+            {/* Today's walking time ends the line, so nothing after it moves as it grows. */}
             {detail && <span className="text-white/60"> · {detail}</span>}
           </span>
         );

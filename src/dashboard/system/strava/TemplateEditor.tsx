@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Either } from "../../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
@@ -60,7 +61,7 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
       <div className="flex items-center justify-between gap-3">
         <Label>Title and description</Label>
         <GhostButton onClick={reset} disabled={saving.pending}>
-          {saving.pending ? "Saving…" : "Reset to default"}
+          <Either on={saving.pending} yes="Saving…" no="Reset to default" />
         </GhostButton>
       </div>
       <ActionStatus pending={saving.pending && "Saving…"} error={saving.error} done={saving.done} />

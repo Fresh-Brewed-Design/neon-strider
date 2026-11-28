@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { AlertTriangle, Bluetooth, Check, CircleSlash, Loader2 } from "lucide-react";
 import type { StatusTone } from "../state/linkStatus";
 import { cx } from "./util";
+import { Swap } from "../components/Swap";
 
 const TONE: Record<StatusTone, { text: string; border: string; Icon: ComponentType<{ size?: number; className?: string }> }> = {
   ok: { text: "text-neon-cyan", border: "border-neon-cyan/40", Icon: Check },
@@ -23,6 +24,7 @@ export function StatusPill({
   bare = false,
   className,
   labelClassName,
+  labels = [],
   toneIconClassName,
 }: {
   tone: StatusTone;
@@ -35,6 +37,8 @@ export function StatusPill({
   className?: string;
   /** Extra classes for the label text (the rail hides it when it shows icons only). */
   labelClassName?: string;
+  /** Every label the pill can show in its place, so it keeps the room of the longest (#454). */
+  labels?: readonly string[];
   /**
    * With `icon`, the tone's own icon also follows the label, with these classes: the icon-only
    * rail shows it so the link state reads by shape as well as colour.
@@ -54,7 +58,9 @@ export function StatusPill({
       )}
     >
       <Icon size={12} className={cx("shrink-0", tone === "working" && "animate-spin")} />
-      <span className={cx("truncate", labelClassName)}>{label}</span>
+      <span className={cx("truncate", labelClassName)}>
+        <Swap shown={label} all={labels} keep={labels.length > 0} align="start" />
+      </span>
       {icon && toneIconClassName !== undefined && (
         <t.Icon size={12} aria-hidden className={cx("shrink-0", tone === "working" && "animate-spin", toneIconClassName)} />
       )}

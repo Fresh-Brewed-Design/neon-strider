@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import { Swap } from "../components/Swap";
 import { Activity, History, LayoutDashboard, ListChecks, Pin, PinOff, Settings2 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { ActionStatus } from "../components/ActionStatus";
@@ -63,6 +64,9 @@ function BackgroundToasts() {
 }
 
 /** The tray popup: a nav rail on the left, the chosen page on the right. */
+
+/** The rail's pin button, off and on. */
+const PIN_WORDS = ["Pin open", "Pinned"];
 export function DashboardApp() {
   const pinned = useAppState((s) => s.hud.dashboard_pinned) ?? false;
   const pin = useAction();
@@ -170,7 +174,7 @@ export function DashboardApp() {
           >
             {pinned ? <Pin size={14} /> : <PinOff size={14} />}
             <span className="dash-rail-text font-mono text-[11px] font-bold uppercase tracking-[0.18em]">
-              {pinned ? "Pinned" : "Pin open"}
+              <Swap shown={pinned ? PIN_WORDS[1] : PIN_WORDS[0]} all={PIN_WORDS} align="start" />
             </span>
           </button>
           {/* The icon-only rail has no room for a sentence: there the line shows beside it, under the page. */}

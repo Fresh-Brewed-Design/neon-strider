@@ -1,0 +1,2 @@
+- Timers, countdowns and live numbers keep one width as their digits change, on the HUD and the Live page, so the units and controls beside them stay put.
+- Words that swap in place keep the room of their longest form: the HUD's link word, ENGAGE and DUMP lines, HOLD and GO, the eye-break blink steps, and dashboard buttons such as Copy and Sync now.

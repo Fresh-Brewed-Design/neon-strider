@@ -1,6 +1,7 @@
 // The dashboard's shared building blocks: page frame, panel, label, buttons and the option picker.
 
 import { Fragment, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Swap } from "../components/Swap";
 import { cx, type Tone } from "./util";
 
 const TONE_BUTTON: Record<Tone, string> = {
@@ -83,7 +84,21 @@ const SEPARATOR = { "·": /\s·\s/, "//": /\s\/\/\s/ } as const;
  * new line is clipped, so no line starts or ends with a lone separator. The separator is three (or
  * four) characters wide, so this is for monospace text with no letter spacing.
  */
-export function Joined({ text, sep = "·", className }: { text: string; sep?: keyof typeof SEPARATOR; className?: string }) {
+export function Joined({
+  text,
+  sep = "·",
+  className,
+  hold = false,
+}: {
+  text: string;
+  sep?: keyof typeof SEPARATOR;
+  className?: string;
+  /**
+   * A part with a time or count keeps the room of its longest form, so the parts after it stay
+   * put (#454): `true` since mount, or a key (the step) that starts it afresh when it changes.
+   */
+  hold?: boolean | string | number;
+}) {
   const parts = text.split(SEPARATOR[sep]);
   const width = `${sep.length + 2}ch`;
   return (
@@ -98,7 +113,7 @@ export function Joined({ text, sep = "·", className }: { text: string; sep?: ke
                 {` ${sep} `}
               </span>
             )}
-            {part}
+            {hold !== false && /\d/.test(part) ? <Swap shown={part} keep={hold} align="start" /> : part}
           </span>
         ))}
       </span>
@@ -107,7 +122,7 @@ export function Joined({ text, sep = "·", className }: { text: string; sep?: ke
 }
 
 /** A codename's plain meaning: the small grey line under it (`PLAIN` in src/names.ts). */
-export function PlainLine({ text, className }: { text: string; className?: string }) {
+export function PlainLine({ text, className }: { text: ReactNode; className?: string }) {
   return <span className={cx("block font-mono text-[11px] font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
 }
 

@@ -1,0 +1,36 @@
+/* Text that changes in place without moving anything beside it (#454, Swap.tsx).
+   Every wording sits in the same grid cell and only the shown one is visible,
+   so the cell is the size of the biggest wording. Nothing here is a set width:
+   the content sizes every box, at any text size and in any font. */
+.swap {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+.swap > * { grid-area: 1 / 1; text-align: center; }
+.swap-start > * { text-align: start; }
+.swap-end > * { text-align: end; }
+.swap > :not(.is-shown) { visibility: hidden; }
+
+/* A hidden wording's text comes from CSS, so it adds no text to the page. */
+.ghost::before { content: attr(data-text); }
+
+/* A number stays on one line. */
+.figs { white-space: nowrap; }
+
+/* One digit in a cell as wide as the font's widest digit: the hidden 0 and 8
+   under it (height 0) set the width, the digit sits in the middle. A font with
+   tabular figures gives every digit that width anyway. */
+.fig {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fig::before,
+.fig::after {
+  order: 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.fig::before { content: "0"; }
+.fig::after { content: "8"; }

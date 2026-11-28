@@ -119,6 +119,26 @@ export function linkView(c: ConnectionSnapshot, settings = "Windows settings"): 
   }
 }
 
+/**
+ * The view for every link state, counts at zero (every digit takes the same
+ * room, #454): the words a link label can show, for a cell that keeps the
+ * room of the longest.
+ */
+export function linkViews(c: ConnectionSnapshot, settings?: string): LinkView[] {
+  return LINK_FORMS.map((link) => linkView({ ...c, link }, settings));
+}
+
+const LINK_FORMS: LinkState[] = [
+  { state: "idle" },
+  { state: "scanning" },
+  { state: "connecting", attempt: 0, of: 0 },
+  { state: "connected" },
+  { state: "reconnecting", attempt: 0, next_retry_s: 0 },
+  { state: "adapter_unavailable" },
+  { state: "failed", message: "" },
+  { state: "no_data", since_s: 0 },
+];
+
 /** The belt is turning or spinning up. */
 export const isMoving = (deck: DeckSnapshot) => deck.status === "Running" || deck.status === "Starting";
 

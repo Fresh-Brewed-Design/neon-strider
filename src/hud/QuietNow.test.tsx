@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../ipc";
+import { swapWordings } from "../test/swapText";
 
 const { snapshot: mock } = await import("../dev/mockBackend");
 const { Controls, QuietNowLine } = await import("./HudPanel");
@@ -103,7 +104,7 @@ describe("QUIET during a call", () => {
   it("keeps QUIET one size whether it is off, on a call or holding the belt", () => {
     const words = (s: AppSnapshot) => {
       const { container, unmount } = render(<Panel snapshot={s} />);
-      const all = Array.from(container.querySelectorAll(".hud-btn-quiet .hud-swap > span")).map((e) => e.textContent);
+      const all = swapWordings(container.querySelector(".hud-btn-quiet .swap"));
       unmount();
       return all.filter((w) => !w?.startsWith("back ") || w === "back 00.0");
     };

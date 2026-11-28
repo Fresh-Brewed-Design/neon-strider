@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const css = readFileSync(join(process.cwd(), "src/hud/hud.css"), "utf8");
+// The HUD's own sheet, then the shared one it imports (Swap's cells, #454).
+const css = ["src/hud/hud.css", "src/components/swap.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
 /** The body of the first rule whose selector list names `selector`, alone or beside others (`.a, .b`). */
 const rule = (selector: string) => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -162,7 +163,8 @@ describe("HUD at rest", () => {
   });
 
   it("gives the header's relink and minify buttons a 24px target", () => {
-    expect(rule(".hud-relink")).toMatch(/min-height:\s*24px/);
+    // On the status itself, so the word keeps one box whether or not it is a button (#454).
+    expect(rule(".hud-status")).toMatch(/min-height:\s*24px/);
     expect(rule(".hud-btn.hud-btn-minify")).toMatch(/height:\s*24px/);
   });
 });
@@ -172,8 +174,7 @@ describe("HUD link chip in a narrow header", () => {
   it("closes up its letters and padding under 120px", () => {
     expect(css).toMatch(/\.hud-header\s*\{\s*container-type:\s*inline-size;\s*\}/);
     const narrow = css.match(/@container \(max-width: 120px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-header-live > \.hud-status\s*\{\s*letter-spacing:\s*0;/);
-    expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-header-live > \.hud-relink\s*\{\s*padding:\s*3px 2px;/);
+    expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-header-live > \.hud-status\s*\{\s*letter-spacing:\s*0;\s*padding:\s*3px 2px;/);
   });
 });
 
@@ -192,12 +193,15 @@ describe("HUD controls stay put", () => {
   });
 
   it("sizes QUIET for both of its lines, so turning it on moves nothing", () => {
-    expect(rule(".hud-swap > *")).toMatch(/grid-area:\s*1 \/ 1/);
-    expect(rule(".hud-swap > :not(.is-shown)")).toMatch(/visibility:\s*hidden/);
+    expect(css).toMatch(/@import "\.\.\/components\/swap\.css"/);
+    expect(rule(".swap > *")).toMatch(/grid-area:\s*1 \/ 1/);
+    expect(rule(".swap > :not(.is-shown)")).toMatch(/visibility:\s*hidden/);
   });
 
   it("keeps the header one line while the link word is long", () => {
-    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn\) \.hud-status \{ letter-spacing: 0\.08em; \}/);
+    // One spacing in every state: the status keeps its longest word's room, so nothing moves when the link drops.
+    expect(rule(".hud-status")).toMatch(/letter-spacing:\s*0\.08em/);
+    expect(css).not.toMatch(/tone-warn\) \.hud-(title|status) \{ letter-spacing/);
   });
 
   it("dims the readings while no treadmill is linked", () => {

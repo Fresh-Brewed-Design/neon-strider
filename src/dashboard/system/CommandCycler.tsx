@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Either } from "../../components/Swap";
 import { ChevronLeft, ChevronRight, Play, Square } from "lucide-react";
 import { GhostButton, Label, NeonButton } from "../ui";
 import { cx } from "../util";
@@ -165,7 +166,7 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
           className={cx("ml-auto flex items-center gap-2 px-4 py-2", isRunning && "motion-safe:animate-pulse")}
         >
           {isRunning ? <Square size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-          {isRunning ? "Stop stepping" : "Auto-step"}
+          <Either on={isRunning} yes="Stop stepping" no="Auto-step" />
         </NeonButton>
       </div>
     </div>

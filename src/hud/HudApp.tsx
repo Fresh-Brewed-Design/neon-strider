@@ -11,7 +11,7 @@ import type { PanelNote } from "./HudNote";
 import { hotkeyTitle } from "./shortcutLabel";
 import { Controls, ProgramsModule, StatCell, StatusRow } from "./HudPanel";
 import { RunStripRow, StripRow } from "./HudStrip";
-import { linkLabel } from "./status";
+import { linkLabel, linkLabelForms } from "./status";
 import { startFailure } from "../state/linkStatus";
 import { waitHeadline } from "../dashboard/programs/format";
 import { ToastCard } from "./ToastCard";
@@ -145,6 +145,7 @@ export function HudApp() {
           >
             <HudHeader
               link={link}
+              linkForms={linkLabelForms(snapshot)}
               relink={relink.view}
               onRelink={relink.relink}
               logo={logo}

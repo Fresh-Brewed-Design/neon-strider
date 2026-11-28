@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { StatValue } from "../../widgets/StatValue";
 import { stasisClock } from "../../format";
 import { dispatch, type AppSnapshot, type DeckSnapshot } from "../../ipc";
 import { linkView } from "../../state/linkStatus";
@@ -282,7 +283,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           // in place of the page's 20) keep three rows under a program card at 760x600.
           <div className="-mb-2 grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,calc((100%_-_0.75rem)/3)),1fr))] gap-1.5">
             {stats.map((w) => {
-              const { value, unit } = w.read(s);
+              const { unit } = w.read(s);
               const spark = w.spark?.(s);
               const zone = w.zone?.(s);
               const target = w.target?.(s);
@@ -312,10 +313,11 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
                   <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
                     <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
-                      {value}
+                      <StatValue def={w} snapshot={s} />
                       {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
                     </span>
                     {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
+                    {/* Last on its row, so nothing beside it moves as it grows (#454). */}
                     {detail && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
                   </div>
                 </Panel>

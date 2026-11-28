@@ -1,4 +1,5 @@
 @import "@fontsource/orbitron/latin-700.css";
+@import "../components/swap.css";
 
 /*
  * HUD overlay. Plain CSS on purpose: the HUD is a small, fixed design and this
@@ -176,38 +177,44 @@ body,
   font-family: var(--hud-font-display);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.28em;
+  /* The spacing it took while the link was down, now in every state: with the
+     status's below, the logo and the status's longest word (NO_CARRIER,
+     LINKING 2/3) share one line at 100 % text size (#454). */
+  letter-spacing: 0.14em;
   color: var(--hud-dim);
 }
 
+/* The status keeps the room of its longest word in every state (`linkLabelForms`,
+   #454), so the logo and the minify button never move when it changes. */
 .hud-status {
   white-space: nowrap;
   font-family: var(--hud-font-display);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
+  /* The relink button's box in every state (its frame only shows while it is a
+     button), so the word keeps one size when the link drops. 24px tall like
+     the HUD's other small targets; the negative margin keeps the header its
+     height. */
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin: -4px 0;
+  padding: 3px 4px;
+  border: 1px solid transparent;
 }
 
 /* The link label as a "reconnect now" button while the link is down. Its
    colour comes from the .tone-* rule below. */
 .hud-relink {
-  /* 24px tall like the HUD's other small targets; the negative margin keeps
-     the header its height. */
-  min-height: 24px;
-  margin: -4px 0;
-  padding: 3px 6px;
   appearance: none;
-  border: 1px solid currentColor;
+  border-color: currentColor;
   background: transparent;
   line-height: inherit;
   cursor: pointer;
   transition: background-color 120ms ease, box-shadow 120ms ease;
 }
-/* While the link is down or being made the logo and the link word close up
-   their letter spacing, so a word of up to 11 letters (NO_CARRIER,
-   LINKING 2/3, RELINK 12S) keeps the header one line at 100 % text size and
-   nothing under it moves. */
-.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn) .hud-title { letter-spacing: 0.14em; }
 
 /* LINK UP (#374): once per connect the logo decodes, about 0.7 s. The real
    letters keep their place, only see-through, so the header never moves and
@@ -232,8 +239,6 @@ body,
   .hud-title-scramble { display: none; }
   .hud-title-text.is-decoding { color: inherit; }
 }
-.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn) .hud-status { letter-spacing: 0.08em; }
-.hud-status.hud-relink { padding: 3px 4px; }
 
 .hud-relink:hover,
 .hud-relink:focus-visible {
@@ -579,8 +584,7 @@ body,
    pads less. The :has() outranks the link-down spacing above. */
 .hud-header { container-type: inline-size; }
 @container (max-width: 120px) {
-  .hud-header:has(.hud-led) .hud-header-live > .hud-status { letter-spacing: 0; }
-  .hud-header:has(.hud-led) .hud-header-live > .hud-relink { padding: 3px 2px; }
+  .hud-header:has(.hud-led) .hud-header-live > .hud-status { letter-spacing: 0; padding: 3px 2px; }
 }
 
 /* The header's size button (minify on the panel, expand on the strips): small, after the link status. */
@@ -803,11 +807,6 @@ body,
 }
 .hud-btn-quiet.is-on .hud-btn-sub { color: color-mix(in srgb, #05080c 75%, var(--accent)); }
 
-/* A plain line with two wordings in one cell: the button is as wide as the
-   longer one either way, so switching never moves its neighbours. */
-.hud-swap { display: grid; }
-.hud-swap > * { grid-area: 1 / 1; text-align: center; }
-.hud-swap > :not(.is-shown) { visibility: hidden; }
 /* "wake deck first" is a letter longer than the longest other line; at 11px it fits their cell. */
 .hud-btn-sub > .is-tight { font-size: 11px; }
 
@@ -882,6 +881,14 @@ body,
 }
 @container (max-width: 259px) { .hud-program-run .hud-auto-readout > * { --lines: 2; } }
 @container (max-width: 129px) { .hud-program-run .hud-auto-readout > * { --lines: 3; } }
+/* The label and the wait headlines share one cell (#454): each keeps its own
+   lines, in its own font, and the cell is as tall as the tallest. */
+.hud-program-run .hud-auto-readout > .hud-readout-head { min-height: 0; max-height: none; overflow: visible; }
+.hud-program-run .hud-auto-readout > .hud-readout-head > * {
+  min-height: calc(var(--lines) * 1lh);
+  max-height: calc(var(--lines) * 1lh);
+  overflow: hidden;
+}
 
 /* Running program: name and status on top, the three controls on their own
    row below, so the row never gets wider than the HUD window. */

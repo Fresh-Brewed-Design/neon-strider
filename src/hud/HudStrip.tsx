@@ -1,13 +1,16 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { AppSnapshot, Command, HudWidget } from "../ipc";
-import { describeActive } from "../dashboard/programs/format";
+import { describeActive, stepKey } from "../dashboard/programs/format";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
 import { Sparkline } from "../widgets/Sparkline";
+import { StatDetail, StatValue } from "../widgets/StatValue";
+import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
-import { EngageButton, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
+import { EngageButton, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
 import { DumpName } from "./DumpName";
-import { dumpTitle, stasisClockOf } from "./status";
+import { DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
+import { STASIS_CLOCK_FORMS } from "../format";
 
 type Send = (c: Command) => Promise<boolean>;
 
@@ -22,7 +25,9 @@ function RestCell({ name, left }: { name: string; left: number }) {
   return (
     <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · Rest · next walk in ${clock}`} data-testid="hud-strip-rest">
       <span className="hud-label">{name} // REST</span>
-      <span className="hud-value hud-value-sm">{clock}</span>
+      <span className="hud-value hud-value-sm">
+        <Swap shown={clock} keep align="start" />
+      </span>
     </div>
   );
 }
@@ -63,12 +68,12 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
                   <span className="hud-label">{daily.label}</span>
                   {time && (
                     <span className="hud-sub hud-strip-time" data-testid="hud-strip-time">
-                      {time}
+                      <StatDetail def={daily} snapshot={snapshot} text={time} />
                     </span>
                   )}
                 </span>
                 <span className="hud-value hud-value-sm">
-                  {total.value}
+                  <StatValue def={daily} snapshot={snapshot} />
                   {total.unit && <span className="hud-unit">{total.unit}</span>}
                 </span>
               </div>
@@ -111,7 +116,7 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-strip-total hud-seated-readout accent-yellow" data-testid="hud-seated-readout" title="Minutes at the PC since the last walk of 2 minutes or more.">
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-value hud-value-sm">
-        {s.seated_minutes}
+        <SeatedMinutes minutes={s.seated_minutes} />
         <span className="hud-unit">MIN IDLE</span>
       </span>
     </div>
@@ -119,6 +124,7 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
 }
 
 const RUN_STATS: HudWidget[] = ["VELOCITY", "TIMER", "DISTANCE"];
+
 
 /** The program line as whole segments. */
 function programSegments(name: string, detail: string): string[] {
@@ -129,7 +135,7 @@ function programSegments(name: string, detail: string): string[] {
  * The program line: whole segments wrap, and a segment's trailing dot is
  * hidden when the next segment sits on the line below, so no line ends in one.
  */
-function ProgramLine({ name, detail }: { name: string; detail: string }) {
+function ProgramLine({ name, detail, step }: { name: string; detail: string; step: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const segs = programSegments(name, detail);
   useLayoutEffect(() => {
@@ -154,7 +160,8 @@ function ProgramLine({ name, detail }: { name: string; detail: string }) {
         <Fragment key={i}>
           {i > 0 && " "}
           <span className={i === 0 ? "hud-run-seg hud-run-seg-name" : "hud-run-seg"} title={i === 0 ? name : undefined}>
-            {seg}
+            {/* A part with a time or count keeps the room of its longest form, so the parts after it stay put. */}
+            {i > 0 && /\d/.test(seg) ? <Swap shown={seg} keep={step} align="start" /> : seg}
             {i < segs.length - 1 && <span className="hud-run-dot"> ·</span>}
           </span>
         </Fragment>
@@ -171,14 +178,14 @@ function ProgramLine({ name, detail }: { name: string; detail: string }) {
 function PulseRow({ snapshot }: { snapshot: AppSnapshot }) {
   const def = statWidget("HEART_RATE");
   if (!def || snapshot.heart_rate.sensor === null) return null;
-  const { value, unit } = def.read(snapshot);
+  const { unit } = def.read(snapshot);
   const spark = def.spark?.(snapshot);
   return (
     <div className={`hud-run-pulse accent-${def.accent}`} title={statTitle(def)} data-testid="hud-run-pulse">
       <div className="hud-strip-total">
         <span className="hud-label">{def.label}</span>
         <span className="hud-value hud-value-sm">
-          {value}
+          <StatValue def={def} snapshot={snapshot} />
           {unit && <span className="hud-unit">{unit}</span>}
         </span>
       </div>
@@ -206,12 +213,12 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
         {RUN_STATS.map((id) => {
           const def = statWidget(id);
           if (!def) return null;
-          const { value, unit } = def.read(snapshot);
+          const { unit } = def.read(snapshot);
           return (
             <div key={id} className={`hud-strip-total accent-${def.accent}`} title={statTitle(def)}>
               <span className="hud-label">{def.label}</span>
               <span className="hud-value hud-value-sm">
-                {value}
+                <StatValue def={def} snapshot={snapshot} />
                 {unit && <span className="hud-unit">{unit}</span>}
               </span>
             </div>
@@ -224,15 +231,15 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       {a ? (
         <div className="hud-run-program accent-yellow" title={`${a.name} · ${describeActive(a)}`}>
           <span className="hud-label">
-            {a.paused ? "PAUSED" : "PROGRAM"}
+            <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" />
             {clock !== null && " "}
             {clock !== null && (
               <span className="hud-run-clock" data-testid="hud-run-clock" title={STASIS_CLOCK_TITLE}>
-                {clock}
+                <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="start" />
               </span>
             )}
           </span>
-          <ProgramLine name={a.name} detail={describeActive(a)} />
+          <ProgramLine name={a.name} detail={describeActive(a)} step={stepKey(a)} />
         </div>
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
@@ -253,7 +260,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
           onClick={() => void send({ type: "stop" })}
         >
           <DumpName />{" "}
-          <span className="hud-btn-sub">{snapshot.easy_stop.easing ? "stop now" : "end walk"}</span>
+          <Swap className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
         </button>
       </div>
     </div>

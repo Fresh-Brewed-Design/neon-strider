@@ -374,6 +374,11 @@ the default.
 - The Rust version is pinned in `rust-toolchain.toml`; bump it there and in the workflows together, and fix any new clippy lints in the same PR.
 - Packet decoding and speed/calibration scaling belong in **Rust**, not JS.
 - UI text is never smaller than 11px.
+- Text that changes in place (a live number, a countdown, a state word, a button's busy label) goes
+  through `Swap` (`src/components/Swap.tsx`, CSS in `swap.css`): it keeps the room of its longest
+  wording, from the same formatter or lookup as the shown text, and puts digits in cells as wide as
+  the font's widest digit (Orbitron has no tabular figures). Stats give their longest form as
+  `hold` in the widget registry. No set widths for it.
 - No native dialogs (`alert`, `confirm`, `prompt`, or OS message boxes): confirmations use the
   store's `confirm` (`ConfirmDialog`) and results show under the control via `<ActionStatus>`;
   eslint enforces it.

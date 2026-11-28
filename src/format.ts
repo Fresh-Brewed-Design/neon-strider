@@ -36,6 +36,9 @@ export function stasisClock(totalSeconds: number): string {
   return `${Math.floor(t / 3600)}h${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}`;
 }
 
+/** The STASIS clock's widest forms, under an hour and over, for the room it keeps. */
+export const STASIS_CLOCK_FORMS = [stasisClock(59 * 60 + 59), stasisClock(9 * 3600 + 59 * 60)];
+
 /** A length of time in words: "1h 05m", "12m" or "40s". */
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));

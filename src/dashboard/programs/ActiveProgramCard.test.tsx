@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
+import { wholeText } from "../../test/swapText";
 
 const NBSP = String.fromCharCode(160);
 
@@ -44,7 +45,7 @@ describe("ActiveProgramCard T-MINUS", () => {
     const line = screen.getByTestId("program-time-left");
     // The end time stays whole; the dot between the two goes where the line wraps (`Joined`).
     expect(line.textContent?.startsWith(`T-MINUS 23:10 · ENDS${NBSP}`)).toBe(true);
-    expect(screen.getByText(/cycle 3/)).toBeInTheDocument();
+    expect(screen.getByText(wholeText(/cycle 3/))).toBeInTheDocument();
   });
 
   it("shares a wrapping row with the step line, so a waiting card is no taller than a running one", () => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Either } from "../../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { FileDown, FolderOpen, Loader2, RefreshCw } from "lucide-react";
 import { ActionStatus, InlineAction } from "../../../components/ActionStatus";
@@ -113,7 +114,7 @@ export function SyncActions({
           className="flex shrink-0 items-center gap-2 px-3 py-2"
         >
           {busy || sync.pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-          {busy || sync.pending ? "Syncing…" : "Sync now"}
+          <Either on={busy || sync.pending} yes="Syncing…" no="Sync now" />
         </NeonButton>
         <Hint>Uploads new walks to the linked Strava account.</Hint>
         </div>
@@ -125,7 +126,7 @@ export function SyncActions({
           className="flex shrink-0 items-center gap-2 px-3 py-2"
         >
           {save.pending ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
-          {save.pending ? "Saving…" : "Save for Strava"}
+          <Either on={save.pending} yes="Saving…" no="Save for Strava" />
         </NeonButton>
         <Hint>Writes the latest walk to a file for Strava&apos;s upload page.</Hint>
         </div>

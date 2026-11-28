@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Swap } from "../../components/Swap";
 import {
   AlertCircle,
   ChevronDown,
@@ -21,6 +22,9 @@ import { cx } from "../util";
 import { formatDuration, km } from "../../format";
 import { SessionScope } from "./SessionScope";
 
+
+/** The Strava state beside the upload icon, so it reads without hovering; one cell keeps the room of the longest (#454). */
+const UPLOAD_WORDS = { uploaded: "Uploaded", live: "Recording", uploading: "Uploading", error: "Failed", none: "Not uploaded" };
 export type UploadState = "idle" | "uploading" | "success" | "error";
 
 function Stat({ value, unit, tone }: { value: ReactNode; unit: string; tone?: string }) {
@@ -150,15 +154,8 @@ export function SessionRow({
           ? `${error ?? "Upload failed."} Click to try again.`
           : "Upload to Strava";
   // The words beside the icon, so the state reads without hovering.
-  const uploadWord = uploaded
-    ? "Uploaded"
-    : live
-      ? "Recording"
-      : uploadState === "uploading"
-        ? "Uploading"
-        : uploadState === "error"
-          ? "Failed"
-          : "Not uploaded";
+  const uploadWord =
+    UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
   const deleteLabel = live ? "Still recording. Delete once the walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -222,7 +219,7 @@ export function SessionRow({
               ) : (
                 <CloudUpload size={15} />
               )}
-              <span className="text-[11px] normal-case tracking-normal">{uploadWord}</span>
+              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} />
             </GhostButton>
           )}
           <GhostButton
