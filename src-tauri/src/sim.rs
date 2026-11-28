@@ -848,7 +848,7 @@ mod tests {
     };
 
     const POST_MEAL: u32 = 1; // 10 min at 4.0 km/h, 10 %
-    const WORKDAY: u32 = 2; // 5 min at 3.0 km/h, every 30 min
+    const WORKDAY: u32 = 2; // 5 min at 3.0 km/h, every 20 min
 
     /// Anything the app sends that would start or speed up the belt.
     fn moves_belt(sent: &[PacketKind]) -> bool {
