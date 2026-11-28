@@ -1078,6 +1078,19 @@ fn migration_18_belt_extra(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Migration 19: the sit-too-long nudge moves from 30 to 20 minutes if it is
+/// still at 30 (the old default; the settings page saves it with every change,
+/// so a stored 30 is treated as never chosen). Any other value is kept
+/// (docs/research.md, Idle nudge).
+fn migration_19_seated_twenty(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE settings SET value = '20'
+         WHERE key = 'seated_minutes' AND trim(value, ' \"') = '30'",
+        [],
+    )?;
+    Ok(())
+}
+
 type Migration = fn(&Transaction) -> rusqlite::Result<()>;
 
 /// Append new migrations at the end; never reorder or edit a shipped one.
@@ -1101,6 +1114,7 @@ const MIGRATIONS: &[Migration] = &[
     migration_16_samples_session_time,
     migration_17_dead_settings,
     migration_18_belt_extra,
+    migration_19_seated_twenty,
 ];
 
 fn schema_version(conn: &Connection) -> rusqlite::Result<u32> {
@@ -3365,7 +3379,7 @@ mod db_tests {
         let kept = [
             ("strava_daily_rollup_enabled", "false"),
             ("shift_end_time", "\"18:00\""),
-            ("seated_minutes", "30"),
+            ("seated_minutes", "45"),
             ("maxSpeed", "4"),
             ("minSpeed", "0.6"),
             ("maxIncline", "6"),
@@ -3634,9 +3648,10 @@ mod db_tests {
             get_setting_str(&conn, "program_next_id").as_deref(),
             Some("8")
         );
+        // 60 moves to 30 (migration 3), then 30 to 20 (migration 19).
         assert_eq!(
             get_setting_str(&conn, "seated_minutes").as_deref(),
-            Some("30")
+            Some("20")
         );
     }
 
@@ -4335,8 +4350,22 @@ mod db_tests {
         migrate(&mut conn).unwrap();
         assert_eq!(
             get_setting_str(&conn, "seated_minutes").as_deref(),
-            Some("30")
+            Some("20")
         );
+    }
+
+    #[test]
+    fn migration_19_moves_thirty_to_twenty_and_keeps_other_values() {
+        for (stored, want) in [("30", "20"), ("\"30\"", "20"), ("45", "45"), ("20", "20")] {
+            let mut conn = Connection::open_in_memory().unwrap();
+            migrate_through(&mut conn, 18);
+            set(&conn, "seated_minutes", stored);
+            migrate(&mut conn).unwrap();
+            assert_eq!(
+                get_setting_str(&conn, "seated_minutes").as_deref(),
+                Some(want)
+            );
+        }
     }
 
     #[test]
