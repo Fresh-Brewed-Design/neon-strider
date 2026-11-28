@@ -862,13 +862,15 @@ pub fn seed_programs() -> Vec<Program> {
 /// Workday's two settings are the program's own fields: the break length
 /// is its one step's minutes and the spacing is `repeat_every_minutes`, both
 /// edited like any program's, with speed and incline. The defaults are
-/// Duran et al. (2023)'s best dose: 5 minutes of light walking every 30 was
-/// the only one of their four doses that lowered the glucose rise after
-/// meals. The limits are the ones every program has (`validate_program`):
+/// Duran et al. (2023)'s best dose is 5 minutes of light walking: it was the
+/// only length that lowered the glucose rise after meals. The spacing is
+/// Gale et al. (2026)'s: breaks every 15 to 20 minutes cut glucose and insulin
+/// most, and nothing shows 30 doing better. The limits are the ones every program has (`validate_program`):
 /// the spacing must be longer than the break, since the rest between breaks
 /// is the spacing minus the break.
 const WORKDAY_MINUTES: f32 = 5.0;
-const WORKDAY_EVERY_MINUTES: f32 = 30.0;
+// Top of the 15 to 20 minute range with the largest effect in Gale et al. (2026).
+const WORKDAY_EVERY_MINUTES: f32 = 20.0;
 /// Light walking, about 3.7 METs by the ACSM equation, in line with the
 /// trials' light breaks (docs/research.md).
 const WORKDAY_KMH: f32 = 3.0;
@@ -981,7 +983,7 @@ const INTERVAL_EASY_KMH: f32 = 3.5;
 pub const NOTE_VO2_MAX: &str =
     "Four hard climbs train VO2 max, and the last walk ends on heart rate.";
 pub const NOTE_POST_MEAL: &str = "Walking soon after a meal blunts the rise in blood sugar.";
-pub const NOTE_WORKDAY: &str = "Five easy minutes every half hour keep the body online.";
+pub const NOTE_WORKDAY: &str = "Five easy minutes every 20 keep the body online.";
 pub const NOTE_FOCUS: &str = "A slow, flat walk keeps typing and thinking steady.";
 pub const NOTE_BRISK: &str = "Thirty brisk minutes count toward a weekly 150 of moderate activity.";
 pub const NOTE_INTERVAL_WALK: &str =
@@ -3404,7 +3406,7 @@ mod tests {
     #[test]
     fn program_json_is_snake_case() {
         let json = serde_json::to_value(&seed_programs()[1]).unwrap();
-        assert_eq!(json["repeat_every_minutes"], 30.0);
+        assert_eq!(json["repeat_every_minutes"], 20.0);
         assert_eq!(json["steps"][0]["duration_minutes"], 5.0);
         assert_eq!(json["steps"][0]["speed_kmh"], 3.0);
         assert_eq!(json["steps"][0]["incline_pct"], 5.0);
@@ -3454,7 +3456,7 @@ mod tests {
         let t0 = Instant::now();
         let mut before = state();
         before.last_status = MachineStatus::Running;
-        // Workday: 5 min every 30, fitted to one 25 min walk.
+        // Workday: 5 min every 20, fitted to one 25 min walk.
         before.run_program_fitted(2, Some(25), t0).unwrap();
         let kept = before.programs.iter().find(|p| p.id == 2).unwrap();
         assert_eq!(kept.steps[0].duration_minutes, Some(5.0));

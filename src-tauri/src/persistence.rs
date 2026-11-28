@@ -1101,7 +1101,59 @@ const MIGRATIONS: &[Migration] = &[
     migration_16_samples_session_time,
     migration_17_dead_settings,
     migration_18_belt_extra,
+    migration_19_workday_every_20,
 ];
+
+/// Migration 19: Workday's spacing moves from every 30 minutes to every 20
+/// (Gale et al. 2026, docs/research.md). Only a Workday exactly as migration 8
+/// or `seed_programs` left it (5 min at 3.0 km/h and 5 %, every 30, the old
+/// note) moves, with its note; an edited copy keeps what was set.
+///
+/// Frozen: the values are written out here, not read from `seed_programs`.
+fn migration_19_workday_every_20(tx: &Transaction) -> rusqlite::Result<()> {
+    let Some(raw) = get_setting_str(tx, "programs") else {
+        return Ok(()); // Never seeded: the first start seeds every 20.
+    };
+    if let Some(programs) = workday_every_20_v19(&raw) {
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('programs', ?1)",
+            params![programs],
+        )?;
+    }
+    Ok(())
+}
+
+const WORKDAY_NOTE_V19: &str = "Five easy minutes every 20 keep the body online.";
+
+/// Migration 19's change to the stored programs JSON; `None` when there is
+/// nothing to change or the value can't be read.
+fn workday_every_20_v19(raw: &str) -> Option<String> {
+    use serde_json::{json, Value};
+    let mut list: Vec<Value> = serde_json::from_str(raw).ok()?;
+    let num = |v: &Value, x: f64| v.as_f64().is_some_and(|f| (f - x).abs() < 1e-3);
+    let mut changed = false;
+    for p in list.iter_mut() {
+        let untouched = p["name"] == "Workday"
+            && p["note"] == WORKDAY_NOTE_V8
+            && num(&p["repeat_every_minutes"], 30.0)
+            && p["steps"].as_array().is_some_and(|s| {
+                s.len() == 1
+                    && num(&s[0]["duration_minutes"], 5.0)
+                    && num(&s[0]["speed_kmh"], 3.0)
+                    && num(&s[0]["incline_pct"], 5.0)
+                    && s[0]["zone"].is_null()
+            });
+        if untouched {
+            p["repeat_every_minutes"] = json!(20.0);
+            p["note"] = json!(WORKDAY_NOTE_V19);
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    serde_json::to_string(&list).ok()
+}
 
 fn schema_version(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -3925,7 +3977,7 @@ mod db_tests {
         assert!(before
             .iter()
             .all(|p| p.steps.iter().all(|s| s.pulse_end.is_none())));
-        migrate(&mut conn).unwrap();
+        migrate_through(&mut conn, 11);
         let list = stored_programs(&conn);
         let vo2 = list.iter().find(|p| p.name == "VO2 max").unwrap();
         let mut want = vec![None; 9];
@@ -3943,11 +3995,46 @@ mod db_tests {
                 assert_eq!(a, b, "{}", b.name);
             }
         }
-        assert_eq!(list, crate::programs::seed_programs());
+        let mut seeded = crate::programs::seed_programs();
+        seeded.retain(|p| p.name != "Workday");
+        let rest: Vec<_> = list
+            .iter()
+            .filter(|p| p.name != "Workday")
+            .cloned()
+            .collect();
+        assert_eq!(rest, seeded);
         // Forced to run again, nothing changes.
         let raw = get_setting_str(&conn, "programs");
         conn.execute_batch("PRAGMA user_version = 10").unwrap();
+        migrate_through(&mut conn, 11);
+        assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    #[test]
+    fn migration_19_moves_an_unedited_workday_to_every_20() {
+        let mut conn = seeds_at_v10();
         migrate(&mut conn).unwrap();
+        let list = stored_programs(&conn);
+        let workday = list.iter().find(|p| p.name == "Workday").unwrap();
+        assert_eq!(workday.repeat_every_minutes, Some(20.0));
+        assert_eq!(workday.note.as_deref(), Some(WORKDAY_NOTE_V19));
+        assert_eq!(list, crate::programs::seed_programs());
+        // Forced to run again, nothing changes.
+        let raw = get_setting_str(&conn, "programs");
+        conn.execute_batch("PRAGMA user_version = 18").unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    #[test]
+    fn migration_19_leaves_an_edited_workday_alone() {
+        let mut conn = seeds_at_v10();
+        migrate_through(&mut conn, 18);
+        let mut list = stored_programs(&conn);
+        list.iter_mut().find(|p| p.name == "Workday").unwrap().steps[0].speed_kmh = 3.4;
+        set(&conn, "programs", &serde_json::to_string(&list).unwrap());
+        let raw = get_setting_str(&conn, "programs");
+        migrate_through(&mut conn, 11);
         assert_eq!(get_setting_str(&conn, "programs"), raw);
     }
 
@@ -3973,7 +4060,7 @@ mod db_tests {
             let mut list = stored_programs(&conn);
             edit(list.iter_mut().find(|p| p.steps.len() == 10).unwrap());
             set(&conn, "programs", &serde_json::to_string(&list).unwrap());
-            migrate(&mut conn).unwrap();
+            migrate_through(&mut conn, 11);
             assert_eq!(stored_programs(&conn), list, "{}", what);
         }
     }
@@ -4151,10 +4238,10 @@ mod db_tests {
             assert_eq!(kept.steps[0].speed_kmh, 3.2, "{}", key);
             assert_eq!(kept.repeat_every_minutes, Some(20.0), "{}", key);
             assert_eq!(kept.note.as_deref(), Some(MICRO_BREAK_NOTE_V8), "{}", key);
-            // Workday keeps its name and plan, at 5 every 30.
+            // Workday keeps its name and plan (migration 19 then makes it every 20).
             let workday = list.iter().find(|p| p.id == 2).unwrap();
             assert_eq!(workday.name, "Workday", "{}", key);
-            assert_eq!(workday.repeat_every_minutes, Some(30.0), "{}", key);
+            assert_eq!(workday.repeat_every_minutes, Some(20.0), "{}", key);
         }
 
         // Unreferenced, with Workday deleted: the only break program stays.

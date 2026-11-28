@@ -1,0 +1,1 @@
+- Workday now walks 5 minutes every 20 instead of every 30, still at 3.0 km/h and 5 %. A Workday you never edited moves over; an edited one keeps your settings.

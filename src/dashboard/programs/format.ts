@@ -36,7 +36,7 @@ function distanceLabel(p: Program): string | null {
   return text === "0.0" ? null : `≈${text}${NBSP}km`;
 }
 
-/** One-line description, e.g. "5 min every 30 min · 3.0 km/h · 5%". */
+/** One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5%". */
 export function describeProgram(p: Program): string {
   if (p.steps.length === 0) return "No steps";
   const total = p.steps.reduce((sum, s) => sum + (s.duration_minutes ?? 0), 0);
