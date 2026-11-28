@@ -74,7 +74,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
               onClick={() => void retry.run(() => dispatch({ type: "connect_now" }), { done: "Trying the treadmill now…" })}
             >
               <Loader2 size={12} className={cx("animate-spin", !retry.pending && "invisible")} />
-              <Swap shown={retry.pending ? RETRY_WORDS[1] : RETRY_WORDS[0]} all={RETRY_WORDS} />
+              <Swap shown={retry.pending ? RETRY_WORDS[1] : RETRY_WORDS[0]} all={RETRY_WORDS} glitch />
             </NeonButton>
           ) : (
             !linking && (
@@ -98,9 +98,10 @@ export function Transport({ s }: { s: AppSnapshot }) {
         >
           <span className="flex items-center gap-2">
             {waiting && <Loader2 size={14} className="animate-spin" />}
-            <Swap shown={ENGAGE[press].word} all={ENGAGE_WORDS} />
+            <Swap shown={ENGAGE[press].word} all={ENGAGE_WORDS} glitch />
           </span>{" "}
           <Swap
+            glitch
             className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal opacity-90"
             shown={ENGAGE[press].sub}
             all={ENGAGE_SUBS}
@@ -117,7 +118,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
             <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />
             Dump
           </span>{" "}
-          <Swap className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} />
+          <Swap className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
         </button>
       </div>
       <ActionStatus

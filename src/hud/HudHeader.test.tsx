@@ -50,7 +50,7 @@ describe("LINK UP scramble", () => {
     const title = "NEON STRIDER";
     for (let run = 0; run < 200; run++) {
       for (let frame = 1; frame < SCRAMBLE_FRAMES; frame++) {
-        const noise = Array.from(scrambled(frame));
+        const noise = Array.from(scrambled(frame, run));
         expect(noise).toHaveLength(title.length);
         expect(noise[4]).toBe(" ");
         noise.forEach((g, i) => {

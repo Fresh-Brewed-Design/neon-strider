@@ -348,9 +348,9 @@ export function EngageButton({
       onClick={() => void send({ type: "toggle_start" })}
     >
       {/* Every word and line it can take share one cell each, so it keeps one size and DUMP never moves. */}
-      <Swap shown={engageLabel(snapshot)} all={ENGAGE_WORDS} />
+      <Swap shown={engageLabel(snapshot)} all={ENGAGE_WORDS} glitch />
       {sub && " "}
-      {sub && <Swap className="hud-btn-sub" shown={engageSub(snapshot)} all={ENGAGE_SUBS} tight={[WAKE_FIRST_SUB]} />}
+      {sub && <Swap glitch className="hud-btn-sub" shown={engageSub(snapshot)} all={ENGAGE_SUBS} tight={[WAKE_FIRST_SUB]} />}
     </button>
   );
 }
@@ -389,7 +389,7 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
       onClick={() => void send({ type: "quiet_now" })}
     >
       QUIET{" "}
-      <Swap className="hud-btn-sub" shown={sub} all={subs} />
+      <Swap glitch className="hud-btn-sub" shown={sub} all={subs} />
     </button>
   );
 }
@@ -416,7 +416,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           onClick={() => send({ type: "stop" })}
         >
           <DumpName />{" "}
-          <Swap className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
+          <Swap glitch className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
         </button>
         <QuietButton snapshot={snapshot} send={send} />
       </div>
@@ -499,7 +499,7 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
         }
         onClick={() => send({ type: paused ? "program_resume" : "program_pause" })}
       >
-        <Swap shown={paused ? "GO" : "HOLD"} all={HOLD_WORDS} />
+        <Swap shown={paused ? "GO" : "HOLD"} all={HOLD_WORDS} glitch />
       </SmallButton>
       <SmallButton
         disabled={offline}
@@ -555,6 +555,7 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
               headlines share one cell, so the lines under them keep their place (#454). After a
               PASS the label is Rust's words for what it did, in the same cell. */}
           <Swap
+            glitch
             className="hud-readout-head"
             shown={wait ? waitHeadline(wait) : label}
             all={[...PROGRAM_LABELS, ...PROGRAM_WAITS.map(waitHeadline)]}
@@ -684,7 +685,7 @@ function OfflineLine({ connection, relink }: { connection: AppSnapshot["connecti
       <span className="hud-offline-text">{offlineText(connection)}</span>
       {(relink.view?.clickable || pending) && (
         <button type="button" className="hud-btn hud-btn-connect" disabled={pending} onClick={relink.relink}>
-          <Swap shown={pending ? "LINKING…" : retrying ? "RETRY NOW" : "CONNECT"} all={CONNECT_WORDS} />
+          <Swap shown={pending ? "LINKING…" : retrying ? "RETRY NOW" : "CONNECT"} all={CONNECT_WORDS} glitch />
         </button>
       )}
     </div>

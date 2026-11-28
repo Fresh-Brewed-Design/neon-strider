@@ -80,7 +80,7 @@ export function Credentials({ strava }: { strava: StravaSnapshot }) {
           className="flex items-center gap-2 px-4 py-2"
         >
           <Loader2 size={14} className={cx("animate-spin", !credentials.pending && "invisible")} />
-          <Either on={credentials.pending} yes="Saving…" no="Save credentials" />
+          <Either on={credentials.pending} yes="Saving…" no="Save credentials" glitch />
         </NeonButton>
         {strava.has_credentials && <GhostButton onClick={() => setEditing(false)}>Cancel</GhostButton>}
       </div>
@@ -133,7 +133,7 @@ export function Account({
               })
             }
           >
-            <Either on={disconnect.pending} yes="Disconnecting…" no="Disconnect" />
+            <Either on={disconnect.pending} yes="Disconnecting…" no="Disconnect" glitch />
           </GhostButton>
         </div>
         <ActionStatus error={disconnect.error}>
@@ -158,7 +158,7 @@ export function Account({
           className="flex items-center gap-2 px-4 py-2"
         >
           {connect.pending || authorizing ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
-          <Swap shown={CONNECT_WORDS[authorizing ? 2 : connect.pending ? 1 : 0]} all={CONNECT_WORDS} />
+          <Swap shown={CONNECT_WORDS[authorizing ? 2 : connect.pending ? 1 : 0]} all={CONNECT_WORDS} glitch />
         </NeonButton>
         {authorizing && (
           <GhostButton disabled={cancel.pending} onClick={() => void cancel.run(post({ type: "strava_cancel_connect" }))}>

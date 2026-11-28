@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { DECODE_FRAME_MS, decodeFrames, useDecode } from "../components/decode";
 import { Swap } from "../components/Swap";
 import { CHIP_SIZERS, type LinkTone, type RelinkView } from "./status";
 import type { useLogoDrag } from "./useHudDrag";
-import { SCRAMBLE_LEAD, TITLE, scrambled } from "./titleScramble";
+import { TITLE, TITLE_TIMING } from "./titleScramble";
 
 /** The header's size button: minify on the whole panel, expand on either strip. */
 export interface HeaderToggle {
@@ -24,36 +24,22 @@ function ToggleIcon({ kind }: { kind: HeaderToggle["kind"] }) {
 }
 
 /** One frame of the LINK UP scramble. */
-export const SCRAMBLE_FRAME_MS = 45;
+export const SCRAMBLE_FRAME_MS = DECODE_FRAME_MS;
 /** Frames in the whole scramble: the last letter settles, then it ends (about 0.7 s). */
-export const SCRAMBLE_FRAMES = SCRAMBLE_LEAD + TITLE.length;
+export const SCRAMBLE_FRAMES = decodeFrames(TITLE_TIMING);
 
 /**
- * NEON STRIDER, which decodes once each time `linkUp` moves (LINK UP, #374).
+ * NEON STRIDER, which decodes once each time `linkUp` moves (LINK UP, #374),
+ * on the decode `Swap` shares (`components/decode.ts`).
  * The real letters stay in place, only see-through, so the header never moves
  * and a screen reader always reads NEON STRIDER. Each noise glyph is drawn
  * over the letter it replaces and clipped to it, hidden from screen readers,
  * so the noise wraps with the logo when a large text size breaks it in two
- * and never leaves it.
+ * and never leaves it. A connect from before the panel showed (a hidden HUD)
+ * is old news: the count it mounts with never plays.
  */
 function HudTitle({ linkUp }: { linkUp: number }) {
-  const [glyphs, setGlyphs] = useState<string | null>(null);
-  // A connect from before the panel showed (a hidden HUD) is old news: never replay it.
-  const [shownAt] = useState(linkUp);
-  useEffect(() => {
-    if (linkUp === shownAt) return;
-    let frame = 0;
-    const timer = window.setInterval(() => {
-      frame += 1;
-      if (frame >= SCRAMBLE_FRAMES) {
-        window.clearInterval(timer);
-        setGlyphs(null);
-      } else {
-        setGlyphs(scrambled(frame));
-      }
-    }, SCRAMBLE_FRAME_MS);
-    return () => window.clearInterval(timer);
-  }, [linkUp, shownAt]);
+  const glyphs = useDecode(TITLE, linkUp, TITLE_TIMING);
   if (!glyphs) return <span className="hud-title-text">{TITLE}</span>;
   return (
     <span className="hud-title-text is-decoding" data-testid="hud-title-scramble">
@@ -137,11 +123,11 @@ export function HudHeader({
                   title={relink.title ?? undefined}
                   onClick={onRelink}
                 >
-                  <Swap shown={link.text} all={linkForms} keep />
+                  <Swap shown={link.text} all={linkForms} keep glitch />
                 </button>
               ) : (
                 <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                  <Swap shown={link.text} all={linkForms} keep />
+                  <Swap shown={link.text} all={linkForms} keep glitch />
                 </span>
               )}
               {CHIP_SIZERS.map((w) => (

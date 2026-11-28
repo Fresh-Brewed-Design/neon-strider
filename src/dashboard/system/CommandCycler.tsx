@@ -166,7 +166,7 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
           className={cx("ml-auto flex items-center gap-2 px-4 py-2", isRunning && "motion-safe:animate-pulse")}
         >
           {isRunning ? <Square size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-          <Either on={isRunning} yes="Stop stepping" no="Auto-step" />
+          <Either on={isRunning} yes="Stop stepping" no="Auto-step" glitch />
         </NeonButton>
       </div>
     </div>

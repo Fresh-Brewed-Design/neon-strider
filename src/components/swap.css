@@ -34,3 +34,28 @@
 }
 .fig::before { content: "0"; }
 .fig::after { content: "8"; }
+
+/* The decode (#459, Swap's `glitch`): while a new wording settles, the real
+   text keeps its place and stays readable for screen readers, only
+   see-through, with the frame's noise laid over it from its start in the
+   text's own colour and a magenta and cyan split. The noise is clipped to
+   the text's box, so the cell never grows, and takes no clicks, so the
+   button under it works at once. Under reduced motion Swap never starts it,
+   and this hides it. */
+.decode-host { position: relative; }
+.decode-real { opacity: 0; }
+.decode-noise {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: start;
+  text-shadow:
+    -0.08em 0 color-mix(in srgb, var(--hud-magenta, var(--color-neon-magenta)) 80%, transparent),
+    0.08em 0 color-mix(in srgb, var(--hud-cyan, var(--color-neon-cyan)) 60%, transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decode-noise { display: none; }
+  .decode-real { opacity: 1; }
+}

@@ -138,7 +138,7 @@ export function HistoryPage() {
           disabled={exportAction.pending || nothingYet}
           title={nothingYet ? "No walks to export yet." : "Saves every session to a CSV file in Downloads, whatever time frame shows"}
         >
-          <Either on={exportAction.pending} yes="Exporting…" no="Export CSV" />
+          <Either on={exportAction.pending} yes="Exporting…" no="Export CSV" glitch />
         </NeonButton>
       }
     >

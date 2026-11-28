@@ -239,7 +239,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       {a ? (
         <div className="hud-run-program accent-yellow" title={`${a.name} · ${describeActive(a)}`}>
           <span className="hud-label">
-            <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" />
+            <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" glitch />
             {clock !== null && " "}
             {clock !== null && (
               <span className="hud-run-clock" data-testid="hud-run-clock" title={STASIS_CLOCK_TITLE}>
@@ -268,7 +268,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
           onClick={() => void send({ type: "stop" })}
         >
           <DumpName />{" "}
-          <Swap className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
+          <Swap glitch className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
         </button>
       </div>
     </div>

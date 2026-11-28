@@ -4,7 +4,13 @@
 // time. ?stepsweep: the running program moves to its next step 3 s after load
 // and every 6 s after, so the scanline sweeps with the step's name; with
 // ?program=interval the names are Interval walk's (WARM_UP, INTERVAL 3/5...).
+// ?swapglitch: every 3 s after the first the belt (or the running program)
+// pauses or goes on, so the header status, Engage, DUMP's line and HOLD/GO
+// decode their new words (#459); with ?eyebreak=break the SHUTTER step moves
+// on with it.
+import type { BlinkStep } from "../../ipc";
 import { params, snapshot } from "../mockState";
+import { setProgramPaused } from "./programs";
 import type { Scenario } from "./types";
 
 /** Seconds after load before the first replay: the HUD takes its baseline first. */
@@ -13,6 +19,9 @@ const FIRST_AT_S = 3;
 const LINK_UP_S = 5;
 /** ?stepsweep: seconds between step changes. */
 const STEP_EVERY_S = 6;
+/** ?swapglitch: seconds between swaps. */
+const SWAP_EVERY_S = 3;
+const BLINKS: BlinkStep[] = ["close", "squeeze", "open"];
 
 let elapsed = 0;
 
@@ -22,6 +31,15 @@ function linkDown() {
 
 function linkUp() {
   Object.assign(snapshot.connection, { connected: true, connecting: false, link: { state: "connected" }, last_error: null });
+}
+
+/** Pauses a moving belt or puts a paused one back to walking, and moves the blink step on. */
+function swapStates() {
+  const moving = snapshot.deck.status === "Running";
+  if (snapshot.active_program) setProgramPaused(moving);
+  else Object.assign(snapshot.deck, moving ? { status: "Paused", speed_kmh: 0 } : { status: "Running", speed_kmh: snapshot.deck.target_speed_kmh });
+  const e = snapshot.eye_break;
+  if (e?.blink) e.blink = BLINKS[(BLINKS.indexOf(e.blink) + 1) % BLINKS.length];
 }
 
 /** The running program's next step, with its kind counted the way Rust labels it. */
@@ -53,7 +71,8 @@ export const hudMotion: Scenario = {
   tick() {
     const link = params.has("linkup");
     const step = params.has("stepsweep");
-    if (!link && !step) return false;
+    const swap = params.has("swapglitch");
+    if (!link && !step && !swap) return false;
     elapsed += 1;
     const t = elapsed - FIRST_AT_S;
     if (t < 0) return false;
@@ -66,6 +85,10 @@ export const hudMotion: Scenario = {
     }
     if (step && t % STEP_EVERY_S === 0) {
       nextStep();
+      changed = true;
+    }
+    if (swap && t % SWAP_EVERY_S === 0) {
+      swapStates();
       changed = true;
     }
     return changed;

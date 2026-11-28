@@ -174,7 +174,7 @@ export function DashboardApp() {
           >
             {pinned ? <Pin size={14} /> : <PinOff size={14} />}
             <span className="dash-rail-text font-mono text-[11px] font-bold uppercase tracking-[0.18em]">
-              <Swap shown={pinned ? PIN_WORDS[1] : PIN_WORDS[0]} all={PIN_WORDS} align="start" />
+              <Swap shown={pinned ? PIN_WORDS[1] : PIN_WORDS[0]} all={PIN_WORDS} align="start" glitch />
             </span>
           </button>
           {/* The icon-only rail has no room for a sentence: there the line shows beside it, under the page. */}
