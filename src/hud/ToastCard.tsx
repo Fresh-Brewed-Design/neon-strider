@@ -1,7 +1,10 @@
 import type { AppSnapshot } from "../ipc";
 import { HudNote } from "./HudNote";
+import { Swap } from "../components/Swap";
+import { SegmentText } from "./SegmentText";
 import { SmallButton } from "./SmallButton";
 import { useHudSend } from "./useHudSend";
+import { deckAsleep, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import type { Toast } from "./useToasts";
 
 /** One transient notification: a speed or tilt readout with a bar, or a message. */
@@ -18,7 +21,7 @@ export function ToastCard({ toast, snapshot }: { toast: Toast; snapshot: AppSnap
       <div className={`hud-toast hud-toast-adjust accent-${isSpeed ? "cyan" : "magenta"}`}>
         <span className="hud-label">{isSpeed ? "VELOCITY" : "TILT"}</span>
         <span className="hud-value">
-          {value.toFixed(1)}
+          <Swap shown={value.toFixed(1)} all={[Math.max(max, value).toFixed(1)]} align="end" />
           <span className="hud-unit">{isSpeed ? "KM/H" : "%"}</span>
         </span>
         <div className="hud-bar">
@@ -28,17 +31,20 @@ export function ToastCard({ toast, snapshot }: { toast: Toast; snapshot: AppSnap
     );
   }
 
-  const accent =
-    toast.type === "AUTOMATION"
-      ? "yellow"
-      : toast.type === "LIGHTS_OUT"
-        ? "magenta"
-        : "cyan";
+  const accent = toast.type === "AUTOMATION" ? "yellow" : "cyan";
+  // A program toast (the next walk in 30 s, a wait for GO) while the deck is asleep: the walk
+  // can't start until the deck wakes, so the toast says so in the start buttons' words.
+  const wake = toast.type === "AUTOMATION" && snapshot !== null && deckAsleep(snapshot);
   return (
     <div className={`hud-toast accent-${accent}`}>
       <div className="hud-toast-body">
         <span className="hud-label">SYS // {toast.type}</span>
-        <span className="hud-toast-message">{toast.message}</span>
+        <SegmentText className="hud-toast-message" text={toast.message ?? ""} />
+        {wake && (
+          <span className="hud-plain" title={WAKE_FIRST} data-testid="hud-toast-wake">
+            {WAKE_FIRST_SUB}
+          </span>
+        )}
       </div>
       {toast.type === "AUTOMATION" && toast.isActionable && (
         <SmallButton onClick={() => send({ type: "program_skip" })}>SKIP REST</SmallButton>

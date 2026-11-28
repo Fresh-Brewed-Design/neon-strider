@@ -41,8 +41,8 @@ after a meal blunts the rise in blood sugar."
 ## Workday
 
 **Was:** two programs, Workday (5 min at 3.0 km/h and 5 %, every 30 min) and Micro-break (2 min
-at 3.2 km/h, flat, every 20 min). **Now:** one program, Workday, at 5 min every 30 min, 3.0 km/h
-and 5 %.
+at 3.2 km/h, flat, every 20 min). **Now (#455):** one program, Workday, at 5 min every 20 min,
+3.0 km/h and 5 %. Walking goes from 10 to 15 minutes an hour.
 
 - Both were sitting breaks backed by the same trials, so they differ only in break length and
   spacing. In the program those are its two settings: the step's minutes are the break length
@@ -51,29 +51,49 @@ and 5 %.
   the break.
 - In a dose-response trial, Duran et al. (2023) had 11 middle-aged and older adults sit for
   8 hours with breaks of 1 or 5 minutes of light walking every 30 or 60 minutes. Only 5 minutes
-  every 30 minutes significantly lowered the glucose rise after meals, so it is the default.
+  every 30 minutes significantly lowered the glucose rise after meals, so 5 minutes is the
+  default length.
   Every dose lowered systolic blood pressure against unbroken sitting, by about 4 mmHg for
   5 minutes every 30 (−4.3 mmHg). That is a one-day lab result, not a training effect.
 - Shorter, more frequent breaks help too: 2 minutes of light walking (3.2 km/h) every 20 minutes
   cut the post-meal glucose rise by about a quarter and insulin by about the same, compared with
   sitting through (Dunstan et al. 2012). In people with type 2 diabetes, 3 minutes of light
   walking (3.2 km/h) every 30 minutes also helped (Dempsey et al. 2016). Anyone who finds
-  5 minutes every 30 too disruptive can set 2 minutes every 20. Breaks of 1 minute lowered blood
+  5 minutes every 20 too disruptive can set 2 minutes every 20 (the Micro-break alternative)
+  or 5 minutes every 30. Breaks of 1 minute lowered blood
   pressure but not glucose (Duran et al. 2023), so 2 minutes is the shortest worth setting.
 - A meta-analysis of sitting-break trials found that light walking breaks lower post-meal
   glucose and insulin compared with unbroken sitting, and do better than standing breaks
   (Buffey et al. 2022).
+- Gale et al. (2026), a meta-analysis of 39 randomized crossover sitting-break trials in
+  adults, found the largest drop in post-meal glucose with breaks every 15 to 20 minutes
+  (SMD −0.51, CI −0.83 to −0.19), a smaller one every 30 (−0.30, CI −0.47 to −0.14) and none
+  that was significant every 45 to 60. Insulin followed (−0.41 against −0.28). Walking breaks
+  had the largest effect. Caveats: the subgroups come from different studies, their intervals
+  overlap, the paper reports no formal test between them, and break length and total walking
+  vary along with frequency. No trial has compared 5 minutes every 20 with every 30 directly
+  (Kim and Kim 2026, n=16, found 2 minutes every 30 and 4 minutes every 50 performed the
+  same). The results are acute, one-day lab results. Nothing shows 30 doing better than 20, so
+  with unclear evidence the spacing with more walking wins. The 5 minute length stays, since
+  1 minute breaks did not lower glucose (Duran et al. 2023) and shorter breaks every 20
+  would mean less walking per hour than before.
 - At about 3.7 METs, 3.0 km/h with 5 % is light to moderate, in line with the trials.
 - Workday and the idle nudge both follow these trials, but they do different jobs. Workday
   walks you: once started it runs a short walk on a timer, all day, and after each rest the
   belt waits for GO. The idle nudge only reminds you: after 30 minutes of PC use with the belt
   still it shows a card, and nothing moves until you pick a program or start the belt.
-- Existing installs: a Workday never edited keeps its name and plan, with a reworded note. A
+- Existing installs: a Workday never edited (5 min, 3.0 km/h, 5 %, every 30, the old note)
+  moves to every 20 with the new note (migration 19); an edited copy keeps what you set. Before
+  that (migration 8) it kept its name and plan with a reworded note. A
   Micro-break never edited is removed, unless the sit-too-long card offers it, it was the last
   program run, or it was running, resting or waiting for GO. Then it stays as Micro-break at
   2 minutes every 20, with a reworded note. It also stays when Workday was edited or deleted.
   Edited copies keep what you set.
-**In the app:** "Five easy minutes every half hour keep the body online." Micro-break, where it stays: "Two easy minutes every 20 keep the body moving."
+After each rest the belt still waits for GO, so this is a press every 20 minutes instead of
+every 30. Not medical advice.
+
+**Verdict:** change the spacing to every 20 minutes (#455), checked November 2026.
+**In the app:** "Five easy minutes every 20 keep the body online." Micro-break, where it stays: "Two easy minutes every 20 keep the body moving."
 
 ## Focus
 
@@ -313,24 +333,42 @@ install gets it too (migration 11); an edited one and any program you made are l
 
 ## Idle nudge
 
-**Was:** after 60 minutes of PC use without walking. **Now:** 30 minutes.
+**Was:** after 60 minutes of PC use without walking, then 30. **Now:** 20 minutes.
 
 - The glucose benefit in Duran et al. (2023) only appeared with breaks every 30 minutes, not
   every 60. Dunstan et al. (2012) and Dempsey et al. (2016) used 20 and 30 minutes. Every-60
   breaks still lowered blood pressure, so 60 was not wrong, just weaker.
+- A 2026 meta-analysis of 39 sitting-break trials found breaks every 15 to 20 minutes lowered
+  post-meal glucose the most (SMD -0.51, CI -0.83 to -0.19), every 30 minutes less (-0.30, CI
+  -0.47 to -0.14), and every 45 to 60 minutes not significantly (Gale et al. 2026). Nothing shows
+  30 doing better than 20.
 - The WHO guidelines say to sit less but found the evidence too thin to set a limit (Bull et al.
-  2020). So 30 minutes follows the trials, not a guideline.
+  2020). So 20 minutes follows the trials, not a guideline.
 - Walking 2 minutes resets the timer, which matches the shortest breaks that helped (Dunstan et
   al. 2012).
 
-**Verdict:** change to 30 minutes. If you never changed it, it moves from 60 to 30; any other
-value you set is kept. The range stays 15 to 240.
+**Strength:** moderate. One meta-analysis, and its frequency result compares subgroups of
+different studies: their CIs overlap and no formal test between them is reported. No trial has
+tested the prompt interval itself. A card every 20 minutes interrupts more.
+
+**Verdict:** change to 20 minutes. If you never changed it, it moves from 30 to 20 (migration
+20); any other value you set is kept. The range stays 15 to 240. The card only reminds: it
+never moves the belt. Not medical advice.
+
+**Sources:** Gale JT et al. 2026, Obes Rev 27(11):e70152, doi:10.1111/obr.70152; Dunstan DW et
+al. 2012, Diabetes Care 35(5):976, doi:10.2337/dc11-1931. Checked 2026-11-28.
 
 ## Snooze
 
-**Was and is:** 15 minutes. Kept. No study tests a snooze. Idle time keeps counting while it
-is snoozed, so the next card still comes about half an interval later, which keeps the breaks
-close to every 30 minutes.
+**Was:** 15 minutes. No study tests a snooze. Idle time keeps counting while it is snoozed,
+so the next card still comes about 15 minutes later, which keeps the breaks close to
+every 15 to 20 minutes.
+
+**Now (#422):** the first snooze is 15 minutes, the second 30, then 60 each time, until a walk
+or time away resets the seated time. A simulated desk day from the owner's settings had 16
+cards and 12 snoozes, one every 15 minutes; the longer snoozes cut that repeat demand. The
+card also shows once: left unanswered for a minute it folds into a yellow seated-time readout
+on the HUD. Fresh Brewed Design's decision, not a study's; snooze stays at 15 minutes first.
 
 ## Walk-away timings
 
@@ -420,6 +458,9 @@ exercise inside a screen break, so this follows the trial's dose, not a tested b
   postmeal walking significantly improves 24-h glycemic control in older people at risk for
   impaired glucose tolerance. *Diabetes Care* 36(10): 3262–3268.
   https://doi.org/10.2337/dc13-0084
+- Gale JT, et al. (2026). Sitting-break frequency and postprandial glucose and insulin: a
+  systematic review and meta-analysis of randomized crossover trials. *Obesity Reviews*
+  27(11): e70152. https://doi.org/10.1111/obr.70152
 - Dunstan DW, Kingwell BA, Larsen R, et al. (2012). Breaking up prolonged sitting reduces
   postprandial glucose and insulin responses. *Diabetes Care* 35(5): 976–983.
   https://doi.org/10.2337/dc11-1931

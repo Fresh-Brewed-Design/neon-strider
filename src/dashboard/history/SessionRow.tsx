@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Swap } from "../../components/Swap";
 import {
   AlertCircle,
   ChevronDown,
@@ -21,6 +22,9 @@ import { cx } from "../util";
 import { formatDuration, km } from "../../format";
 import { SessionScope } from "./SessionScope";
 
+
+/** The Strava state beside the upload icon, so it reads without hovering; one cell keeps the room of the longest (#454). */
+const UPLOAD_WORDS = { uploaded: "Uploaded", live: "Recording", uploading: "Uploading", error: "Failed", none: "Not uploaded" };
 export type UploadState = "idle" | "uploading" | "success" | "error";
 
 function Stat({ value, unit, tone }: { value: ReactNode; unit: string; tone?: string }) {
@@ -143,12 +147,16 @@ export function SessionRow({
   const uploadLabel = uploaded
     ? "Uploaded to Strava"
     : live
-      ? "Still recording. Upload once the walk has ended."
+      ? "Still recording: upload once the walk has ended."
       : uploadState === "uploading"
         ? (step ?? "Uploading to Strava…")
         : uploadState === "error"
           ? `${error ?? "Upload failed."} Click to try again.`
           : "Upload to Strava";
+  // The words beside the icon, so the state reads without hovering.
+  const uploadWord =
+    UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
+  const deleteLabel = live ? "Still recording. Delete once the walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
@@ -159,12 +167,13 @@ export function SessionRow({
 
   return (
     <Panel className={cx("overflow-hidden", expanded && "border-neon-cyan/40")}>
-      <div className="flex items-center gap-1 pr-2">
+      {/* The Strava and delete controls drop under the totals when the row is narrow, never over them. */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-0.5 pr-2">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+          className="flex min-w-0 flex-[1_1_16rem] items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
         >
           {expanded ? (
             <ChevronDown size={14} className="shrink-0 text-neon-cyan" />
@@ -189,7 +198,7 @@ export function SessionRow({
           )}
         </button>
 
-        <div className="flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center pl-3">
           {stravaLinked && (
             <GhostButton
               aria-label={uploadLabel}
@@ -197,7 +206,7 @@ export function SessionRow({
               disabled={uploaded || live || uploadState === "uploading"}
               onClick={onUpload}
               className={cx(
-                "px-2!",
+                "flex min-h-6 min-w-6 items-center gap-1.5 px-2!",
                 uploaded && "text-emerald-400! opacity-100!",
                 uploadState === "error" && "text-red-400!",
               )}
@@ -211,13 +220,15 @@ export function SessionRow({
               ) : (
                 <CloudUpload size={15} />
               )}
+              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} glitch />
             </GhostButton>
           )}
           <GhostButton
-            aria-label="Delete session"
-            title="Delete session"
+            aria-label={deleteLabel}
+            title={deleteLabel}
+            disabled={live}
             onClick={onDelete}
-            className="px-2! hover:bg-red-500/10! hover:text-red-400!"
+            className="ml-2 min-h-6 min-w-6 px-2! hover:bg-red-500/10! hover:text-red-400!"
           >
             <Trash2 size={15} />
           </GhostButton>
@@ -248,7 +259,7 @@ export function SessionRow({
         <div className="border-t border-white/10 px-3 pb-3 pt-3">
           <SessionScope session={s} />
           <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-white/60">
-            {s.steps > 0 && <div>Steps <span className="text-neon-magenta">{Math.floor(s.steps)}</span></div>}
+            {s.steps > 0 && <div>Steps <span className="text-neon-cyan">{Math.floor(s.steps)}</span></div>}
             {s.avg_incline > 0 && <div>Avg incline <span className="text-white/80">{s.avg_incline.toFixed(1)}%</span></div>}
             {s.avg_heart_rate !== null && (
               <div>
@@ -280,7 +291,7 @@ export function SessionRow({
                   active={saved}
                   onClick={() =>
                     void save.run(onSave, {
-                      done: (f) => `Saved ${f.file_name}. Drop it on the Strava page that just opened.`,
+                      done: (f) => `Saved ${f.file_name}. Drop the file on the open Strava page.`,
                     })
                   }
                 />

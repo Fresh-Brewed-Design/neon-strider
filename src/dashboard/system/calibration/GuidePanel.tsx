@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Either } from "../../../components/Swap";
 import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
@@ -66,7 +67,7 @@ const STEP_CLASS =
 
 const MARK_CLASS: Record<GuideMark | "next", string> = {
   saved: "border-emerald-400/60 text-emerald-400",
-  skipped: "border-white/10 text-white/40 line-through",
+  skipped: "border-white/10 text-white/60 line-through",
   pending: "border-white/15 text-white/60",
   next: "border-neon-yellow/70 text-neon-yellow",
 };
@@ -100,7 +101,7 @@ export function GuidePanel({
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
-          {done ? "Close" : "END WALK"}
+          <Either on={done} yes="Close" no="END WALK" glitch />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">

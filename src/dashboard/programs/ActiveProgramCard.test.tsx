@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
+import { wholeText } from "../../test/swapText";
 
 const NBSP = String.fromCharCode(160);
 
@@ -14,6 +16,7 @@ const { snapshot: mock } = await import("../../dev/mockBackend");
 const { ActiveProgramCard } = await import("./ActiveProgramCard");
 
 beforeEach(() => {
+  vi.mocked(invoke).mockClear();
   current = structuredClone(mock);
 });
 
@@ -40,8 +43,17 @@ describe("ActiveProgramCard T-MINUS", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null, program_seconds_remaining: 1390 };
     render(<ActiveProgramCard />);
     const line = screen.getByTestId("program-time-left");
-    expect(line.textContent?.startsWith(`T-MINUS 23:10${NBSP}· ENDS${NBSP}`)).toBe(true);
-    expect(screen.getByText(/cycle 3/)).toBeInTheDocument();
+    // The end time stays whole; the dot between the two goes where the line wraps (`Joined`).
+    expect(line.textContent?.startsWith(`T-MINUS 23:10 · ENDS${NBSP}`)).toBe(true);
+    expect(screen.getByText(wholeText(/cycle 3/))).toBeInTheDocument();
+  });
+
+  it("shares a wrapping row with the step line, so a waiting card is no taller than a running one", () => {
+    current!.active_program = { ...current!.active_program!, paused: true, wait: "hold_complete", program_seconds_remaining: 420 };
+    render(<ActiveProgramCard />);
+    const row = screen.getByTestId("program-time-left").parentElement!;
+    expect(row).toHaveClass("flex", "flex-wrap");
+    expect(row.firstElementChild).toHaveTextContent(/cycle 3/);
   });
 
   it("shows only the time left while paused", () => {
@@ -54,5 +66,141 @@ describe("ActiveProgramCard T-MINUS", () => {
     current!.active_program = { ...current!.active_program!, program_seconds_remaining: null };
     render(<ActiveProgramCard />);
     expect(screen.queryByTestId("program-time-left")).toBeNull();
+  });
+});
+
+describe("ActiveProgramCard buttons", () => {
+  it("show a rejected End in the card, under the buttons", async () => {
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null };
+    vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
+    render(<ActiveProgramCard />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /End/ })));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_end" } });
+    expect(within(screen.getByRole("alert")).getByText("Treadmill not connected")).toBeInTheDocument();
+  });
+
+  it("show a rejected GO in the card", async () => {
+    current!.active_program = { ...current!.active_program!, paused: true, wait: "rest_complete" };
+    vi.mocked(invoke).mockRejectedValueOnce("No program is running");
+    render(<ActiveProgramCard />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "GO start belt" })));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_resume" } });
+    expect(screen.getAllByRole("alert").map((n) => n.textContent)).toContain("No program is running");
+  });
+});
+
+describe("ActiveProgramCard view switch", () => {
+  it("offers MAP and STATS as a two-way switch, apart from the program's buttons", () => {
+    const onToggle = vi.fn();
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null };
+    render(<ActiveProgramCard stepMap={{ open: true, onToggle }} />);
+    const view = screen.getByRole("group", { name: "Step map or stats" });
+    expect(within(view).getByRole("button", { name: /map/i })).toHaveAttribute("aria-pressed", "true");
+    expect(within(view).getByRole("button", { name: /stats/i })).toHaveAttribute("aria-pressed", "false");
+    // HOLD, SKIP and END share a row; the switch is not in it.
+    const hold = screen.getByRole("button", { name: /hold/i });
+    // Its plain words say it pauses the program, not the belt.
+    expect(hold).toHaveAccessibleName("HOLD pause program");
+    expect(hold.parentElement!.contains(view)).toBe(false);
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /skip/i }));
+
+    fireEvent.click(within(view).getByRole("button", { name: /map/i }));
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.click(within(view).getByRole("button", { name: /stats/i }));
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("shows no switch on the Programs page", () => {
+    render(<ActiveProgramCard />);
+    expect(screen.queryByRole("group", { name: "Step map or stats" })).toBeNull();
+  });
+});
+
+// #385: GO waits for the deck like Engage, and its failure shows under GO.
+describe("ActiveProgramCard GO", () => {
+  const NO_ANSWER = "The treadmill didn't respond.";
+  const waiting = () => {
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: true, wait: "rest_complete" };
+    current!.deck = { ...current!.deck, status: "Paused", speed_kmh: 0 };
+  };
+
+  it("shows the deck's later failure under GO", async () => {
+    waiting();
+    const view = render(<ActiveProgramCard />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /GO/ }));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_resume" } });
+    // Rust takes the start: GO waits for the deck.
+    current = { ...current!, connection: { ...current!.connection, start_pending: true, start_press: "program_go", start_result: null } };
+    view.rerender(<ActiveProgramCard />);
+    expect(screen.getByText("Waiting for the treadmill to start…")).toBeInTheDocument();
+    // The deck never answers.
+    current = {
+      ...current!,
+      connection: {
+        ...current!.connection,
+        start_pending: false,
+        start_result: { ok: false, message: NO_ANSWER, at_ms: Date.now() + 1000 },
+      },
+    };
+    view.rerender(<ActiveProgramCard />);
+    expect(screen.getByText(NO_ANSWER)).toBeInTheDocument();
+  });
+
+  it("leaves an Engage failure to Engage", () => {
+    waiting();
+    current!.connection = {
+      ...current!.connection,
+      start_pending: false,
+      start_press: "engage",
+      start_result: { ok: false, message: NO_ANSWER, at_ms: 1 },
+    };
+    render(<ActiveProgramCard />);
+    expect(screen.queryByText(NO_ANSWER)).toBeNull();
+  });
+});
+
+describe("ActiveProgramCard PASS (#428)", () => {
+  it("offers Pass on a repeating program and sends the command", async () => {
+    current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, paused: true, wait: "rest_complete" };
+    render(<ActiveProgramCard />);
+    const pass = screen.getByRole("button", { name: /Pass/ });
+    expect(pass).toHaveAttribute("title", "Skip one cycle and keep the schedule.");
+    await act(async () => fireEvent.click(pass));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pass" } });
+  });
+
+  it("leaves Pass off a program that does not repeat", () => {
+    current!.active_program = { ...current!.active_program!, repeat_every_minutes: null };
+    render(<ActiveProgramCard />);
+    expect(screen.queryByRole("button", { name: /Pass/ })).toBeNull();
+  });
+
+  it("shows a refused Pass under the buttons", async () => {
+    current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30 };
+    vi.mocked(invoke).mockRejectedValueOnce("PASS needs a program that repeats.");
+    render(<ActiveProgramCard />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Pass/ })));
+    expect(within(screen.getByRole("alert")).getByText("PASS needs a program that repeats.")).toBeInTheDocument();
+  });
+
+  it("says what the press did under the buttons while the rest runs", () => {
+    current!.active_program = {
+      ...current!.active_program!,
+      repeat_every_minutes: 30,
+      phase: "resting",
+      paused: false,
+      wait: null,
+      pass_note: { label: "CYCLE 4 PASSED", sentence: "Cycle 4 passed. Cycle 5 stays on schedule." },
+    };
+    render(<ActiveProgramCard />);
+    expect(screen.getByTestId("program-pass-note")).toHaveTextContent("Cycle 4 passed. Cycle 5 stays on schedule.");
+  });
+
+  it("shows no note without a pass", () => {
+    current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, phase: "resting", pass_note: undefined };
+    render(<ActiveProgramCard />);
+    expect(screen.queryByTestId("program-pass-note")).toBeNull();
   });
 });

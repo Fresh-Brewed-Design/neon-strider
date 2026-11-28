@@ -48,6 +48,11 @@ incline_offset_pct: number, incline_pct_per_level: number,
  */
 target_note: string | null, 
 /**
+ * Plain words under `target_note`: what the deck did and, where known,
+ * the limit it met (its top or slowest speed, its top tilt).
+ */
+target_note_hint: string | null, 
+/**
  * The speeds the controls may offer, slowest first: every speed from
  * the floor to the top that DECK_PROFILE does not know the deck skips.
  * Empty until the deck has answered a target, and the controls then
@@ -71,4 +76,10 @@ stride_fit_kmh: number | null,
  * or from a program (`stride_fit::above`). False while it is unset. A
  * hint only; nothing changes the speed.
  */
-above_stride_fit: boolean, };
+above_stride_fit: boolean, 
+/**
+ * The STASIS clock: whole seconds since the belt paused, counted from
+ * the first paused frame. None unless the deck reports Paused; it
+ * clears on resume and on stop. Only shown.
+ */
+paused_for_s: number | null, };

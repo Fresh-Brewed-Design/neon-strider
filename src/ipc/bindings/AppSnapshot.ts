@@ -3,6 +3,7 @@ import type { ActiveProgram } from "./ActiveProgram";
 import type { CalibrationSnapshot } from "./CalibrationSnapshot";
 import type { CallsSnapshot } from "./CallsSnapshot";
 import type { ConnectionSnapshot } from "./ConnectionSnapshot";
+import type { DailyQuotaSnapshot } from "./DailyQuotaSnapshot";
 import type { DeckSnapshot } from "./DeckSnapshot";
 import type { DeskSync } from "./DeskSync";
 import type { EasyStartSnapshot } from "./EasyStartSnapshot";
@@ -13,6 +14,7 @@ import type { FitToTimeOption } from "./FitToTimeOption";
 import type { GhostPodSnapshot } from "./GhostPodSnapshot";
 import type { GuidedTaskSnapshot } from "./GuidedTaskSnapshot";
 import type { HeartRateSnapshot } from "./HeartRateSnapshot";
+import type { HudCard } from "./HudCard";
 import type { HudConfig } from "./HudConfig";
 import type { HudMonitor } from "./HudMonitor";
 import type { HudView } from "./HudView";
@@ -22,7 +24,9 @@ import type { NeuralSnapshot } from "./NeuralSnapshot";
 import type { OdometerSnapshot } from "./OdometerSnapshot";
 import type { PcWalkShare } from "./PcWalkShare";
 import type { PlatformSnapshot } from "./PlatformSnapshot";
+import type { PresentingSnapshot } from "./PresentingSnapshot";
 import type { Program } from "./Program";
+import type { ProgramTonesSnapshot } from "./ProgramTonesSnapshot";
 import type { SeatedSnapshot } from "./SeatedSnapshot";
 import type { SessionSnapshot } from "./SessionSnapshot";
 import type { ShortcutsSnapshot } from "./ShortcutsSnapshot";
@@ -36,7 +40,15 @@ import type { WalkAwaySnapshot } from "./WalkAwaySnapshot";
 import type { WallClock } from "./WallClock";
 import type { WeeklySummary } from "./WeeklySummary";
 
-export type AppSnapshot = { connection: ConnectionSnapshot, deck: DeckSnapshot, session: SessionSnapshot, programs: Array<Program>, active_program: ActiveProgram | null, 
+export type AppSnapshot = { connection: ConnectionSnapshot, deck: DeckSnapshot, session: SessionSnapshot, 
+/**
+ * VELOCITY's spark chart (#362, `speed_trace.rs`): the belt's speed in
+ * km/h over the last 10 minutes, one point per 5 s, oldest first, always
+ * a full window; `None` is a step with the link down or no walk open.
+ * Empty while the window holds no speed, so there is no chart. Hot: it
+ * moves every 5 s while walking.
+ */
+speed_trace: Array<number | null>, programs: Array<Program>, active_program: ActiveProgram | null, 
 /**
  * FIT_TO_DECK (#225): the seeded programs that may trade speed above
  * STRIDE_FIT for incline, with Rust's words for the card and the
@@ -47,7 +59,18 @@ fit_to_deck: Array<FitToDeckOffer>,
  * FIT_TO_TIME (#258): the lengths each program may run at once, for the
  * picker beside its Run. A program whose length can't change has none.
  */
-fit_to_time: Array<FitToTimeOption>, neural: NeuralSnapshot, 
+fit_to_time: Array<FitToTimeOption>, 
+/**
+ * Program tones (off by default): the switch and the latest cue for the
+ * HUD to play (`program_tones.rs`).
+ */
+program_tones: ProgramTonesSnapshot, 
+/**
+ * The program run last (#336), for the LAST_RUN tag on its Programs
+ * row; the "Run or end a program" shortcut starts the same one. None
+ * until a program runs, or once the program run last is deleted.
+ */
+program_last_run_id: number | null, neural: NeuralSnapshot, 
 /**
  * Speed drift (#251): its settings, what it is doing and Rust's sentence
  * for it. The HUD shows a line while it sets the speed.
@@ -58,6 +81,16 @@ speed_drift: SpeedDriftSnapshot, hud: HudConfig,
  * (`hud.idle_mode` while the belt is still; see `snapshot/stasis.rs`).
  */
 hud_view: HudView, 
+/**
+ * A program's wait for GO holds the whole panel (its first 30 s,
+ * `stasis::GO_HOLD`): the HUD keeps minify off meanwhile.
+ */
+hud_go_hold: boolean, 
+/**
+ * The one card the HUD shows now, picked by rank from the cards due
+ * (`card_queue.rs`, #421). The HUD renders this one and no other.
+ */
+hud_card: HudCard, 
 /**
  * Displays the HUD can be placed on. Refreshed every few seconds, not per tick.
  */
@@ -81,6 +114,11 @@ wall_clock: WallClock,
  */
 odometer: OdometerSnapshot, 
 /**
+ * DAILY_QUOTA (#439): today's km against the optional daily target,
+ * for the bar under DAILY_TOTAL. Default (no target) while off.
+ */
+daily_quota: DailyQuotaSnapshot, 
+/**
  * The idle nudge: its settings and whether the HUD card shows.
  */
 seated: SeatedSnapshot, 
@@ -100,6 +138,11 @@ walkaway: WalkAwaySnapshot,
  * Lights out: stop the belt when the PC's display turns off.
  */
 lights_out: LightsOutSnapshot, 
+/**
+ * Hold cards while presenting: the switch, whether Windows says the
+ * user is presenting, and whether the HUD holds its cards back now.
+ */
+presenting: PresentingSnapshot, 
 /**
  * Every belt start eases up from the slowest speed (on by default).
  */

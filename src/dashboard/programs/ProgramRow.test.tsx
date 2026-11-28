@@ -36,8 +36,8 @@ function show(options: FitToTimeOption[]) {
 }
 
 const runButton = (name: string) => {
-  const row = screen.getByLabelText(`Edit ${name}`).closest("div")!;
-  return row.querySelector("button:last-of-type") as HTMLButtonElement;
+  const row = screen.getByLabelText(`Edit ${name}`).closest("div")!.parentElement!;
+  return row.querySelector(":scope > button:last-of-type") as HTMLButtonElement;
 };
 
 beforeEach(() => vi.mocked(invoke).mockClear());
@@ -47,6 +47,7 @@ describe("FIT_TO_TIME", () => {
     show([INTERVAL]);
     const picker = screen.getByLabelText("Length of Interval walk") as HTMLSelectElement;
     expect(picker.value).toBe("");
+    expect(screen.getByText("Length")).toBeInTheDocument();
     expect(Array.from(picker.options).map((o) => o.text)).toEqual(["35 min", "15 min", "20 min", "25 min", "30 min", "40 min", "95 min"]);
     expect(screen.queryByLabelText("Length of Post-meal")).toBeNull();
     expect(screen.queryByTestId("fit-to-time-note")).toBeNull();
@@ -73,5 +74,37 @@ describe("FIT_TO_TIME", () => {
     vi.mocked(invoke).mockImplementationOnce(() => Promise.reject("Interval walk runs from 15 to 95 min."));
     await act(async () => fireEvent.click(runButton("Interval walk")));
     expect(screen.getByRole("alert").textContent).toContain("runs from 15 to 95 min");
+  });
+});
+
+describe("LAST_RUN", () => {
+  const rowOf = (name: string) => screen.getByLabelText(`Edit ${name}`).closest("li")!;
+
+  it("tags the row of the program run last", () => {
+    const s = structuredClone(mock);
+    s.active_program = null;
+    s.program_last_run_id = 2;
+    current = s;
+    render(<ProgramsPage />);
+    expect(screen.getAllByText("LAST_RUN")).toHaveLength(1);
+    expect(rowOf("Workday").textContent).toContain("LAST_RUN");
+    expect(rowOf("Post-meal").textContent).not.toContain("LAST_RUN");
+  });
+
+  it("shows no tag before any program has run", () => {
+    const s = structuredClone(mock);
+    s.active_program = null;
+    s.program_last_run_id = null;
+    current = s;
+    render(<ProgramsPage />);
+    expect(screen.queryByText("LAST_RUN")).toBeNull();
+  });
+
+  it("leaves the tag off while the program runs", () => {
+    const s = structuredClone(mock);
+    s.program_last_run_id = s.active_program!.program_id;
+    current = s;
+    render(<ProgramsPage />);
+    expect(screen.queryByText("LAST_RUN")).toBeNull();
   });
 });

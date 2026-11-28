@@ -8,7 +8,7 @@ vi.mock("../../state/useAppState", () => ({
 }));
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
-const { SectionIndex } = await import("./SystemPage");
+const { SystemTabs, SectionLinks } = await import("./SystemPage");
 
 function withDot(dot: boolean): AppSnapshot {
   const s = structuredClone(mock);
@@ -16,24 +16,65 @@ function withDot(dot: boolean): AppSnapshot {
   return s;
 }
 
-const updatesTab = () => screen.getByRole("button", { name: /Updates/ });
+const tab = (name: string) => screen.getByRole("radio", { name: new RegExp(name) });
 
-describe("System's Updates tab", () => {
+describe("System's group tabs", () => {
   afterEach(() => {
     current = null;
   });
 
-  it("shows the update dot while Rust says an update is waiting", () => {
+  it("offers DECK, LINKS, AUTOMATION and CORE, with the open one checked", () => {
+    current = withDot(false);
+    render(<SystemTabs tab="links" onChange={() => {}} />);
+    const group = screen.getByRole("radiogroup", { name: "System groups" });
+    expect(within(group).getAllByRole("radio").map((b) => b.textContent)).toEqual(["DECK", "LINKS", "AUTOMATION", "CORE"]);
+    expect(tab("LINKS").getAttribute("aria-checked")).toBe("true");
+    expect(tab("DECK").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("reports the tab pressed", () => {
+    current = withDot(false);
+    const onChange = vi.fn();
+    render(<SystemTabs tab="deck" onChange={onChange} />);
+    tab("AUTOMATION").click();
+    expect(onChange).toHaveBeenCalledWith("routine");
+  });
+
+  it("shows the update dot on CORE while Rust says an update is waiting", () => {
     current = withDot(true);
-    render(<SectionIndex />);
-    expect(within(updatesTab()).getByRole("img", { name: "Update available" })).toBeTruthy();
-    // Only the Updates tab carries it.
+    render(<SystemTabs tab="deck" onChange={() => {}} />);
+    expect(within(tab("CORE")).getByRole("img", { name: "Update available" })).toBeTruthy();
+    // Only the CORE tab carries it.
     expect(screen.getAllByRole("img", { name: "Update available" })).toHaveLength(1);
   });
 
   it("has no dot once it clears", () => {
     current = withDot(false);
-    render(<SectionIndex />);
-    expect(within(updatesTab()).queryByRole("img")).toBeNull();
+    render(<SystemTabs tab="deck" onChange={() => {}} />);
+    expect(within(tab("CORE")).queryByRole("img")).toBeNull();
+  });
+});
+
+describe("System's section links", () => {
+  it("lists the sections it is given and scrolls to one, focusing its heading", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<section id="sys-drift"><h2 id="sys-drift-title" tabindex="-1">Speed drift</h2></section>',
+    );
+    const section = document.getElementById("sys-drift")!;
+    const scrollIntoView = vi.fn();
+    section.scrollIntoView = scrollIntoView;
+    render(<SectionLinks sections={["sys-treadmill", "sys-drift"]} />);
+    const nav = screen.getByRole("navigation", { name: "Sections of the open tab" });
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Treadmill", "Speed drift"]);
+    within(nav).getByRole("button", { name: "Speed drift" }).click();
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe("sys-drift-title");
+    section.remove();
+  });
+
+  it("shows no links for a tab with one section", () => {
+    render(<SectionLinks sections={["sys-sessions"]} />);
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 });

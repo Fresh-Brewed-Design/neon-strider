@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Pencil, Play, Trash2 } from "lucide-react";
+import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
-import { GhostButton, NeonButton, Panel } from "../ui";
-import { cx } from "../util";
+import { GhostButton, Joined, NeonButton, Panel } from "../ui";
+import { cx, post } from "../util";
 import { FitToDeck } from "./FitToDeck";
 import { describePlan, describeProgram } from "./format";
 
@@ -22,22 +22,30 @@ function runCommand(id: number, minutes: number | null): Command {
 export function ProgramRow({
   program: p,
   running,
+  lastRun,
   connected,
   fitToDeck,
   fitToTime,
   onEdit,
+  onClone,
   onDelete,
 }: {
   program: Program;
   running: boolean;
+  /** Rust's `snapshot.program_last_run_id` names this program (#336). */
+  lastRun: boolean;
   connected: boolean;
   fitToDeck: FitToDeckOffer | null;
   fitToTime: FitToTimeOption | null;
   onEdit: () => void;
-  onDelete: () => void;
+  /** Opens the editor with a copy as a new program; nothing is saved until SAVE. */
+  onClone: () => void;
+  /** Asks before deleting; `onConfirm` sends the delete. */
+  onDelete: (onConfirm: () => void) => void;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const run = useAction();
+  const remove = useAction();
   // A pick Rust no longer offers (the program was edited) falls back to the saved length.
   const minutes = picked !== null && fitToTime?.lengths.includes(picked) ? picked : null;
   const note = minutes !== null ? (fitToTime?.note.split("\n") ?? []) : [];
@@ -47,22 +55,53 @@ export function ProgramRow({
           size) the buttons wrap under it, so the name never breaks one letter per line. */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-48" title={describePlan(p)}>
-          <div className="break-words font-digital text-sm font-bold leading-tight tracking-wider text-white">{p.name}</div>
-          <div className="font-mono text-xs text-white/60">{describeProgram(p)}</div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <div className="min-w-0 break-words font-digital text-sm font-bold leading-tight tracking-wider text-white">{p.name}</div>
+            {/* The running row already reads Running, so the tag only marks a program at rest. */}
+            {lastRun && !running && (
+              <span
+                className="shrink-0 rounded border border-neon-cyan/60 px-1 font-mono text-[11px] font-bold leading-tight tracking-[0.12em] text-neon-cyan"
+                title="The program run last"
+              >
+                LAST_RUN
+              </span>
+            )}
+          </div>
+          <Joined className="font-mono text-xs text-white/60" text={describeProgram(p)} />
           {p.note && <div className="text-xs leading-snug text-white/60">{p.note}</div>}
           <FitToDeck offer={fitToDeck} />
         </div>
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
-          <GhostButton aria-label={`Edit ${p.name}`} onClick={onEdit}>
-            <Pencil size={14} />
-          </GhostButton>
-          <GhostButton aria-label={`Delete ${p.name}`} className="hover:text-neon-magenta" onClick={onDelete}>
-            <Trash2 size={14} />
-          </GhostButton>
+        <div className="ml-auto flex max-w-full flex-wrap items-end justify-end gap-3">
+          {/* One tight cluster, so three icons take little more room than two did and the
+              controls stay beside the text at 760 px. */}
+          <div className="flex items-end gap-0.5">
+            <GhostButton aria-label={`Edit ${p.name}`} title={`Edit ${p.name}`} className="min-h-6 min-w-6 px-1.5!" onClick={onEdit}>
+              <Pencil size={14} />
+            </GhostButton>
+            <GhostButton
+              aria-label={`Clone ${p.name}`}
+              title="Copy the program into the editor as a new one."
+              className="min-h-6 min-w-6 px-1.5!"
+              onClick={onClone}
+            >
+              <Copy size={14} />
+            </GhostButton>
+            <GhostButton
+              aria-label={`Delete ${p.name}`}
+              title={`Delete ${p.name}`}
+              className="min-h-6 min-w-6 px-1.5! hover:text-neon-magenta"
+              disabled={remove.pending}
+              onClick={() => onDelete(() => void remove.run(post({ type: "program_delete", id: p.id })))}
+            >
+              <Trash2 size={14} />
+            </GhostButton>
+          </div>
           {fitToTime && (
+            <label className="flex shrink-0 flex-col gap-0.5">
+              <span className="font-mono text-[11px] font-bold uppercase leading-none tracking-[0.2em] text-white/60">Length</span>
             <select
               aria-label={`Length of ${p.name}`}
-              title="Length"
+              title={`How long ${p.name} runs`}
               className="h-9 w-24 shrink-0 rounded border border-white/15 bg-black/40 px-1.5 font-mono text-xs text-white focus:border-neon-cyan focus:outline-none disabled:opacity-40"
               value={minutes ?? ""}
               disabled={running || run.pending}
@@ -78,9 +117,10 @@ export function ProgramRow({
                 </option>
               ))}
             </select>
+            </label>
           )}
           <NeonButton
-            tone={running ? "yellow" : "cyan"}
+            tone="yellow"
             className="flex h-9 w-24 shrink-0 items-center justify-center gap-1.5"
             disabled={!connected || running || run.pending}
             title={connected ? describePlan(p) : "Connect the treadmill first"}
@@ -101,6 +141,7 @@ export function ProgramRow({
           ))}
         </div>
       )}
+      <ActionStatus pending={remove.pending} error={remove.error} className="justify-end text-right" />
       <ActionStatus pending={run.pending} error={run.error} className="justify-end text-right" />
     </Panel>
   );

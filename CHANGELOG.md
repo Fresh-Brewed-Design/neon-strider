@@ -1,5 +1,360 @@
 # Changelog
 
+## 1.96.1 (2026-11-28)
+
+### Changed
+
+- Timers, countdowns and live numbers keep one width as their digits change on the HUD and the Live page, so the units and controls beside them stay put.
+- Words that swap in place keep the room of their longest form, from the HUD's link word to ENGAGE, DUMP, HOLD and GO, the eye-break blink steps and dashboard buttons like Copy.
+
+## 1.96.0 (2026-11-28)
+
+### New
+
+- **DAILY_QUOTA**, a daily km target, off by default. Switch it on in System, Desk, and set the km. TODAY on the Live page, the HUD and STEP_MAP then shows the day's km against the target with a thin bar. The bar fills as you walk and stays full past the target, with no alert.
+
+## 1.95.1 (2026-11-28)
+
+### Changed
+
+- The sit-too-long nudge now comes after 20 minutes of PC use without walking, down from 30. A setting you changed yourself is kept.
+
+## 1.95.0 (2026-11-28)
+
+### New
+
+- New DAILY_UPLINK button in System, Strava, and on History's heading for today: it uploads today's walks to Strava now as one activity, named like the daily rollup. It works with auto-sync off and before the rollup time.
+- Walks of today already on Strava stay as their own activity and are never sent again. A walk after the press goes up as a separate activity on the next press.
+- The button is off while a walk runs, with no walks today, or once today is on Strava, and the line under it says which.
+
+### Fixed
+
+- The HUD strip and running strip fit the window at every Windows text size, up to 225 %: no sideways scroll, ENGAGE and STASIS keep their whole words, and the program line hides whole lines instead of half of one.
+
+## 1.94.0 (2026-11-28)
+
+### Changed
+
+- Workday now walks 5 minutes every 20 instead of every 30, still at 3.0 km/h and 5 %. A Workday you never edited moves over; an edited one keeps your settings.
+
+## 1.93.0 (2026-11-28)
+
+### New
+
+- FOOTFALL in System, Diagnostics, off by default: walk-away can count the treadmill's own step count as you on the belt. A video walk with no typing keeps going while the steps move.
+- With FOOTFALL on, no steps and no input for 45 s starts the walk-away warning, so an empty belt pauses about a minute and a quarter after you step off.
+- Diagnostics shows the treadmill's step count and whether it moves, so you can check the treadmill counts real steps first.
+- PASS sits out one cycle of a repeating program such as Workday and keeps its schedule. The next walk comes at its usual time, one repeat after the passed one was due.
+- PASS is on the HUD, the Live program card and the tray menu. During a rest it passes the next walk; on a walk or a walk waiting for GO it passes that one.
+- PASS never starts the belt. A walk that comes due on a still belt waits for GO as before, and SKIP keeps its meaning.
+- A passed cycle walked nothing, so History has no entry for it. The HUD and the Live card say which cycle was passed until the next one begins.
+
+### Fixed
+
+- The walk-away cards on the HUD put their buttons under the text at large Windows text sizes, so the text no longer wraps one word per line.
+
+## 1.92.0 (2026-11-28)
+
+### New
+
+- Each program on the Programs page shows about how far one pass walks (a cycle, for repeating programs).
+
+### Fixed
+
+- Updated a library the app uses for cookies to close a published security advisory.
+- The HUD header keeps one height whatever the link word reads, so the buttons under it stay put at large Windows text sizes.
+- The HUD's program buttons now stay inside the panel at larger Windows text sizes.
+- ENGAGE keeps its place on the HUD strip while a program rests, the strip shows ATROPHY_WARNING or the belt is paused.
+- A refused press on the HUD strip shows its note beside ENGAGE and leaves the logo row clear for dragging.
+- History: at the largest Windows text sizes, session rows keep their totals and the upload and delete buttons apart, and the calendar skips month names that would touch.
+- System: status labels such as the heart rate link wrap instead of being cut off at the largest Windows text sizes.
+- Live: the first-connect calibration card takes the place of the stats and is shorter, so the page no longer scrolls when it shows.
+
+## 1.91.0 (2026-11-27)
+
+### New
+
+- LINK UP: the HUD's NEON STRIDER logo decodes in a short glitch each time the treadmill connects.
+- A yellow scanline sweeps the HUD with the new step's name when a running program changes step. Both stay still when Windows asks for less motion.
+
+## 1.90.0 (2026-11-27)
+
+### New
+
+- VELOCITY shows a spark chart of the belt's speed over the last 10 minutes, under VEL on the HUD and in the Velocity title row on the Live page.
+
+## 1.89.0 (2026-11-27)
+
+### New
+
+- While the belt is paused, a STASIS clock counts how long the pause has lasted. The HUD shows the clock in its status row or strip. The Live page shows the clock beside Velocity's pin.
+
+## 1.88.0 (2026-11-27)
+
+### New
+
+- Today's walking time shows next to the km on the TODAY tile, the HUD strip and the program map.
+
+## 1.87.4 (2026-11-27)
+
+### Fixed
+
+- The ENGAGE tooltip on the sit-too-long card no longer promises the usual speed. The button starts a plain walk, the same as Engage.
+
+## 1.87.3 (2026-11-27)
+
+### Fixed
+
+- When GO on the Live program card fails to start the treadmill, the reason now shows under GO instead of under Engage.
+- The sit-too-long card on the HUD shows a failed start only for its own ENGAGE. The HUD panel no longer shows the same failure a second time.
+
+## 1.87.2 (2026-11-27)
+
+### Fixed
+
+- Live no longer scrolls with a program running, paused or waiting for GO and the STATS view open.
+- The program card puts the step and the time left on one line. LIFETIME_ODOMETER no longer wraps its name.
+
+## 1.87.1 (2026-11-27)
+
+### Fixed
+
+- The Strava TCX preview now says when Copy could not reach the clipboard, and confirms when it worked.
+
+## 1.87.0 (2026-11-27)
+
+### New
+
+- DESK_SYNC on the History page: today's mark pulses on once, the moment today's walking first counts. It stays still when animation effects are off in Windows.
+
+## 1.86.0 (2026-11-27)
+
+### New
+
+- Programs has a Clone button beside Edit: it opens the editor with a copy of the program as a new one, named with // CLONE, and saves nothing until SAVE.
+
+## 1.85.0 (2026-11-26)
+
+### Changed
+
+- While the treadmill is asleep, ENGAGE, GO, the sit-too-long card's buttons and a program's 30-second warning say "wake deck first" before you press.
+- The HUD strip shows a program's rest with the time to its next walk. An unanswered GO folds the HUD back to the strip after 30 seconds, with GO as the strip's main button. Toasts no longer repeat the belt and link states the HUD header already shows.
+
+## 1.84.1 (2026-11-26)
+
+### Fixed
+
+- A restart keeps the desk timers, LIGHTS_OUT leaves a program at rest alone and DUMP ends a walk where the walk-away began.
+- Week cards count desk days and compare km per desk day, so a day off the PC never counts against a week.
+
+## 1.84.0 (2026-11-26)
+
+### Changed
+
+- The HUD shows one card at a time, most urgent first. GO, RE-JACK or ENGAGE drops a waiting ATROPHY_WARNING because the belt is starting. Cards held during a presentation come back one by one after the presentation ends.
+- ATROPHY_WARNING shows once: left unanswered for a minute, the card folds into a yellow seated-time readout on the HUD. Snoozes in a row get longer: 15, 30, then 60 minutes.
+
+## 1.83.0 (2026-11-26)
+
+### Changed
+
+- An eye break that comes due while you walk now waits for the belt to stop. After 10 minutes of waiting the belt pauses for the break as before.
+- Eye breaks play no tones while the microphone is in use. A break moved earlier to fit a program rest now gets its heads-up.
+
+## 1.82.0 (2026-11-26)
+
+### Changed
+
+- With Install automatically on, updates install at most once a day with no UPDATE READY card on the HUD and never during a call or presentation.
+- What's new now waits until you open the dashboard yourself and keeps any notes you haven't read yet.
+
+## 1.81.0 (2026-11-26)
+
+### Changed
+
+- HUD buttons keep their place in every program state, in a top or a bottom corner. The header stays on screen at large text sizes.
+- QUIET lights up during a call and its line reads QUIET // DAMPED. Belt and program buttons say pause belt, pause program, resume belt or resume program. The status row's button reads RETRY NOW while RELINK counts down.
+
+## 1.80.0 (2026-11-26)
+
+### Changed
+
+- Live: while QUIET holds the belt, the header shows the quiet speed and the speed QUIET puts back. With no treadmill linked the last readings dim as on the HUD. The NO_CARRIER row is as tall as STASIS and DUMP, so the panels under the row stay put. STEP_MAP keeps a rest row on one line and shows three steps at large text sizes.
+- History: the time frame tabs sit on the totals, right over the session list they change. EXPORT CSV stays off until a walk is saved. DESK_SYNC's plain line sits apart from its sentence.
+- Strava's rollup time is greyed out while Daily rollup is off. Wrapped lines on Live, History, Programs and the HUD page never start or end with a lone dot.
+
+## 1.79.1 (2026-11-26)
+
+### Changed
+
+- Connect, delete, What's new and TCX preview dialogs now share one look.
+- The connect dialog's scan button reads "Scan again".
+
+## 1.79.0 (2026-11-26)
+
+### Changed
+
+- Each reading has one name: speed is VELOCITY and incline is TILT everywhere. Each codename on Live tiles, cards and the HUD page's rows has a small grey line under it saying what it means.
+- The treadmill link reads LINKED, RELINK or NO_CARRIER on the HUD and the dashboard; the heart sensor and foot pod chips say NO_CARRIER too. The sit-too-long card and its setting are now ATROPHY_WARNING. System's ROUTINE tab is now AUTOMATION. Shortcuts moved to CORE.
+
+## 1.78.2 (2026-11-26)
+
+### Changed
+
+- DUMP has its own look on the HUD and the Live page: a thick magenta outline with a stop square. STASIS stays cyan.
+- Colours keep one meaning everywhere: cyan for on and selected, magenta for incline and actions that delete or end, yellow for programs and warnings. Every switch turns on cyan.
+
+## 1.78.1 (2026-11-26)
+
+### Fixed
+
+- HUD buttons stay in place when a note, a status line or the offline line comes or goes, in every view and corner.
+- HUD notes say in plain words what the treadmill did; steppers say TARGET, program buttons show their first speed and QUIET fills while holding the belt. The link word in the HUD header stays on one line.
+
+## 1.78.0 (2026-11-26)
+
+### Changed
+
+- System: a calibrated treadmill shows its Calibration as one status line with a GROUND_TRUTH details expander, and RUN says on its own row why it is off.
+- System: each tab has links to its sections, and each switch has one short sentence with a collapsed More for the rest.
+
+## 1.77.0 (2026-11-26)
+
+### Changed
+
+- Programs and History now label their controls: the run length, heart zone and remove buttons, the Strava upload state and the totals range.
+- A new History starts with one line instead of cards of zeros, and Save stays in view in the program editor.
+- Program tones moved to System, ROUTINE.
+
+## 1.76.9 (2026-11-26)
+
+### Fixed
+
+- The Live page keeps speed, tilt, STASIS, DUMP and the program's HOLD, SKIP and END in view at 125 % and 150 % Windows text size. The calibration offer sits under the controls, so the controls stay put when the offer shows or after SKIP.
+- The slider reads SET TARGET and the preset at the target shows as pressed. MAP is now a switch between MAP and STATS. With large text the rail's link icon also shows the link state by shape.
+
+## 1.76.8 (2026-11-25)
+
+### Changed
+
+- Settings and HUD text is shorter and clearer, and the empty History page now says how a walk gets recorded.
+
+## 1.76.7 (2026-11-25)
+
+### Fixed
+
+- A dashboard button that fails now shows the reason right under the button, not in a toast in the corner.
+- Buttons covered: GO, Pause, Skip and End on the program card, program delete, stat pins, the HUD page's lists and pickers, Live speed and tilt, Desk settings, Maintenance and Pin open.
+
+## 1.76.6 (2026-11-25)
+
+### Fixed
+
+- Number fields in System now say "Saved." after a change, and name the limit when a value was held to it.
+- Icon buttons in Programs, History and the HUD page have titles, a bigger click area and a gap before Delete.
+- Delete is off for a walk that is still recording.
+- The History year grid is one tab stop, and arrow keys move between days.
+- Pin open and Pinned report their state to screen readers.
+- Diagnostics steps no faster than every 200 ms.
+- Strava sync times, Shortcut "Off" and skipped calibration speeds are easier to read.
+
+## 1.76.5 (2026-11-25)
+
+### Fixed
+
+- The speed and tilt sliders now have names for screen readers and show a focus ring on Tab. Both stay locked while the treadmill is offline.
+- The Live page writes km/h in lower case beside TARGET.
+- STEP_MAP labels its top speed and tilt as a legend on the chart. Finished steps and the STASIS and DUMP hint lines are easier to read. The rest between cycles reads "speed before program".
+
+## 1.76.4 (2026-11-25)
+
+### Fixed
+
+- Dashboard dialogs take keyboard focus and close on Escape. Dashboard animations follow the system setting to reduce motion.
+- Strava Disconnect, template reset, shortcut reset, Forget heart rate sensor and deleting a calibration point now ask before they run.
+
+## 1.76.3 (2026-11-25)
+
+### Fixed
+
+- The program editor asks before discarding unsaved edits on X, Cancel, Escape or a change of page.
+- Program steps show a mistyped minutes, speed or incline value as an error under the step.
+
+## 1.76.2 (2026-11-25)
+
+### Changed
+
+- Pausing and resuming now use one word per thing. The belt is STASIS and RE-JACK. A program is HOLD and GO.
+- The walk-away card's RE-JACK and DUMP match the belt controls everywhere else.
+
+## 1.76.1 (2026-11-25)
+
+### Fixed
+
+- While the belt rests, the HUD dims only the live stats. Errors, the link status, a program waiting for GO and the new not-connected line under the controls stay at full strength.
+- A program waiting for GO shows one prompt on its card. The HUD's update card button reads NOTES, since the button opens the release notes in the dashboard.
+
+## 1.76.0 (2026-11-25)
+
+### New
+
+- QUIET on the HUD and QUIET NOW in the tray menu ease a running belt to the quiet speed. Use them for a listen-only meeting or when someone stops by the desk.
+- A second press puts back the speed the belt had. The tray item then reads END QUIET with that speed.
+- QUIET never starts a still belt. On a belt already at the quiet speed or slower, the HUD says so and nothing changes.
+- A speed set by hand, a new program step or a stop ends QUIET and keeps the new speed. A pause keeps QUIET on, and the second press works once the belt runs again.
+- Pressed during a call, QUIET keeps the belt quiet after the call ends, until the second press.
+- The quiet speed in System, Desk now stays editable with Slow down on calls switched off.
+
+## 1.75.0 (2026-11-25)
+
+### Changed
+
+- System shows its settings on four tabs, DECK, LINKS, ROUTINE and CORE, in place of the long list of section links that covered half the window at large text sizes. The last tab open is remembered.
+- Calibrate this treadmill opens System on the DECK tab at Calibration, and INSTALL on the HUD's update card opens the CORE tab at Updates.
+
+## 1.74.1 (2026-11-25)
+
+### Fixed
+
+- Fixed the shortcut descriptions in System, Shortcuts breaking one letter per line at large Windows text sizes.
+
+## 1.74.0 (2026-11-25)
+
+### New
+
+- The HUD holds back cards that can wait while a slideshow, a game or another full-screen app is in front. The sit-too-long card, the eye-break heads-up, the last-week card, the update offer and the belt service card show once the full-screen app closes, if they still apply.
+- HUD toasts are skipped while cards are held, except a running program's GO and SKIP REST toasts.
+- Cards that need an answer still show: walk-away, the eye-break resume card and a program waiting for GO. No eye break starts while cards are held, and the belt keeps going as it was.
+- While cards are held, the HUD shows a PRESENTING // CARDS HELD line. "Hold cards while presenting" in System, Desk turns the hold off (on by default).
+
+## 1.73.0 (2026-11-25)
+
+### New
+
+- Program tones on the Programs page, off by default: the HUD beeps when a running program moves to its next step.
+- A program that starts waiting for GO, for example after `REST COMPLETE // PRESS GO`, plays its own two-tone cue.
+- A rising cue plays about 5 s before a step that speeds the belt up.
+- The tones only play sound and never move the belt. A paused or stopped belt stays quiet, and opening the HUD never replays an old cue.
+
+## 1.72.0 (2026-11-25)
+
+### New
+
+- The Programs page tags the program you ran last with LAST_RUN beside its name. The "Run or end a program" shortcut starts that program.
+
+## 1.71.0 (2026-11-25)
+
+### Changed
+
+- While a program runs, STEP_MAP on the Live page shows the walk's time, distance and today's distance in its top line.
+
+## 1.70.1 (2026-11-25)
+
+### Fixed
+
+- At a large Windows text size, a long one-word stat name on the Live page shrinks to fit its tile.
+- The PC TIME WALKED tile keeps each duration, such as 5h 40m, on one line.
+
 ## 1.70.0 (2026-11-24)
 
 ### New

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { Either } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
@@ -9,6 +10,7 @@ import { Label, NeonButton } from "../ui";
 import { CommandCycler } from "./CommandCycler";
 import { DeckProfile } from "./DeckProfile";
 import { Section, Toggle } from "./fields";
+import { FootfallSetting } from "./FootfallSetting";
 import { TrafficRecorder } from "./TrafficRecorder";
 
 const DEV_TOOLS_KEY = "system.devTools";
@@ -47,6 +49,7 @@ export function DiagnosticsSection() {
       return new Promise((resolve) =>
         store.confirm({
           title: "Send raw commands",
+          confirmLabel: "Send",
           message: "Raw commands can start the belt. Step off first. Armed for 5 minutes.",
           onConfirm: () => {
             armedUntil.current = Date.now() + RAW_ARMED_MS;
@@ -72,6 +75,7 @@ export function DiagnosticsSection() {
         <ActionStatus error={logs.error && `Could not open the log folder: ${logs.error}`} className="mt-1" />
       </div>
       <DeckProfile />
+      <FootfallSetting />
       <button
         type="button"
         aria-expanded={open}
@@ -79,7 +83,7 @@ export function DiagnosticsSection() {
         className="flex w-fit items-center gap-2 rounded px-1 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {open ? "Hide diagnostics" : "Show diagnostics"}
+        <Either on={open} yes="Hide diagnostics" no="Show diagnostics" glitch />
       </button>
       {open && (
         <>

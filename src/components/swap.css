@@ -1,0 +1,61 @@
+/* Text that changes in place without moving anything beside it (#454, Swap.tsx).
+   Every wording sits in the same grid cell and only the shown one is visible,
+   so the cell is the size of the biggest wording. Nothing here is a set width:
+   the content sizes every box, at any text size and in any font. */
+.swap {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+.swap > * { grid-area: 1 / 1; text-align: center; }
+.swap-start > * { text-align: start; }
+.swap-end > * { text-align: end; }
+.swap > :not(.is-shown) { visibility: hidden; }
+
+/* A hidden wording's text comes from CSS, so it adds no text to the page. */
+.ghost::before { content: attr(data-text); }
+
+/* A number stays on one line. */
+.figs { white-space: nowrap; }
+
+/* One digit in a cell as wide as the font's widest digit: the hidden 0 and 8
+   under it (height 0) set the width, the digit sits in the middle. A font with
+   tabular figures gives every digit that width anyway. */
+.fig {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fig::before,
+.fig::after {
+  order: 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.fig::before { content: "0"; }
+.fig::after { content: "8"; }
+
+/* The decode (#459, Swap's `glitch`): while a new wording settles, the real
+   text keeps its place and stays readable for screen readers, only
+   see-through, with the frame's noise laid over it from its start in the
+   text's own colour and a magenta and cyan split. The noise is clipped to
+   the text's box, so the cell never grows, and takes no clicks, so the
+   button under it works at once. Under reduced motion Swap never starts it,
+   and this hides it. */
+.decode-host { position: relative; }
+.decode-real { opacity: 0; }
+.decode-noise {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: start;
+  text-shadow:
+    -0.08em 0 color-mix(in srgb, var(--hud-magenta, var(--color-neon-magenta)) 80%, transparent),
+    0.08em 0 color-mix(in srgb, var(--hud-cyan, var(--color-neon-cyan)) 60%, transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decode-noise { display: none; }
+  .decode-real { opacity: 1; }
+}

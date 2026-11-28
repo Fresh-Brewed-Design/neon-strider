@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const css = readFileSync(join(process.cwd(), "src/hud/hud.css"), "utf8");
+// The HUD's own sheet, then the shared one it imports (Swap's cells, #454).
+const css = ["src/hud/hud.css", "src/components/swap.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
 /** The body of the first rule whose selector list names `selector`, alone or beside others (`.a, .b`). */
 const rule = (selector: string) => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -59,7 +60,8 @@ describe("HUD distance readouts at larger text sizes", () => {
   });
 
   it("caps a program button at the row's width and wraps its line, as END does at 225 % text size", () => {
-    expect(css).toMatch(/\.hud-auto-actions \.hud-btn\s*\{[^}]*min-width:\s*min\(max-content,\s*100%\)/);
+    // min-content: each button keeps its longest word whole, and the three share the row equally.
+    expect(css).toMatch(/\.hud-auto-actions \.hud-btn\s*\{[^}]*min-width:\s*min\(min-content,\s*100%\)/);
     expect(rule(".hud-auto-actions .hud-btn-sub")).toMatch(/white-space:\s*normal/);
   });
 
@@ -104,8 +106,10 @@ describe("HUD controls share one right edge", () => {
   it("wraps DUMP under STASIS when the two don't fit side by side", () => {
     expect(rule(".hud-transport")).toMatch(/flex-wrap:\s*wrap/);
     const main = css.match(/\.hud-transport \.hud-btn-main\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(main).toMatch(/min-width:\s*max-content/);
-    expect(main).toMatch(/flex:\s*\d+ 1 auto/);
+    // Never narrower than its longest word; its width comes from the row, not its words, so DUMP
+    // and QUIET sit at one x in every state.
+    expect(main).toMatch(/min-width:\s*min-content/);
+    expect(main).toMatch(/flex:\s*\d+ 1 0/);
   });
 
   it("lets DUMP grow into the row instead of holding a fixed width", () => {
@@ -128,12 +132,11 @@ describe("HUD header end group at 340 px", () => {
     expect(rule(".hud-header-end > .hud-sim-tag")).toMatch(/order:\s*1/);
     expect(rule(".hud-header-end > .hud-header-live")).toMatch(/order:\s*0/);
     // Status and minify share a line; the button may wrap under the status,
-    // and status words never break mid-word.
+    // at the right edge, and the status word stays on one line (#420).
     expect(rule(".hud-header-live")).toMatch(/flex-wrap:\s*wrap/);
-    const status = rule(".hud-header-live > .hud-status");
-    expect(status).toMatch(/white-space:\s*normal/);
-    expect(status).toMatch(/overflow-wrap:\s*normal/);
-    expect(status).toMatch(/word-break:\s*normal/);
+    expect(rule(".hud-header-live")).toMatch(/justify-content:\s*flex-end/);
+    const status = rule(".hud-status-slot > .hud-status");
+    expect(status).toMatch(/white-space:\s*nowrap/);
     expect(status).not.toMatch(/anywhere|break-all|break-word/);
     expect(end).toMatch(/min-width:\s*0/);
     expect(end).toMatch(/max-width:\s*100%/);
@@ -141,7 +144,147 @@ describe("HUD header end group at 340 px", () => {
 
   it("keeps negative margins off the children, so they stay inside the group's box", () => {
     expect(rule(".hud-relink")).not.toMatch(/margin:[^;]*-\d+px\s+-\d+px/);
-    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/margin:\s*-2px 0;/);
+    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/margin:\s*-4px 0;/);
     expect(css).toMatch(/\.hud-header-end:has\(\.hud-btn-minify\)\s*\{\s*margin-right:\s*-6px/);
+  });
+});
+
+// While the belt rests only the live stats dim: errors, notes, the link state and GO stay readable.
+describe("HUD at rest", () => {
+  it("dims only the stats, and not while a note shows", () => {
+    expect(rule(".hud-panel.is-resting")).toBe("");
+    expect(rule(".hud-panel.is-resting:not(:has(.hud-note)) .hud-stats")).toMatch(/opacity:\s*0\.8/);
+    expect(rule(".hud-panel.is-resting:not(:has(.hud-note)) .hud-strip-total")).toMatch(/opacity:\s*0\.8/);
+  });
+
+  it("keeps GO's plain-words line dark on its yellow fill", () => {
+    expect(rule(".hud-btn.hud-btn-go .hud-btn-sub")).toMatch(/color:\s*color-mix\(in srgb, #05080c 75%/);
+  });
+
+  it("gives the header's relink and minify buttons a 24px target", () => {
+    expect(rule(".hud-relink")).toMatch(/min-height:\s*24px/);
+    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/height:\s*24px/);
+  });
+});
+
+// NO_CARRIER and RELINK 12S stay on one line up to 225 % text size (#392).
+describe("HUD link chip in a narrow header", () => {
+  it("closes up its letters and padding, sizers too, under 150px of header", () => {
+    expect(css).toMatch(/\.hud-header\s*\{\s*container-type:\s*inline-size;\s*\}/);
+    const narrow = css.match(/@container \(max-width: 150px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-status-slot > \.hud-status\s*\{\s*letter-spacing:\s*0;/);
+    expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-status-slot > \.hud-relink\s*\{\s*padding:\s*3px 2px;/);
+    const narrower = css.match(/@container \(max-width: 170px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(narrower).toMatch(/\.hud-header-row\s*\{\s*padding-left:\s*8px;\s*padding-right:\s*8px;/);
+  });
+});
+
+// The header wrapped by the status word at 175 % and up, moving every control under it (#420).
+describe("HUD header keeps one height whatever the chip reads", () => {
+  it("gives the logo one letter spacing in every state", () => {
+    expect(rule(".hud-title")).toMatch(/letter-spacing:\s*0\.2em/);
+    expect(css).not.toMatch(/tone-(down|warn)\)[^{]*\.hud-title\s*\{/);
+  });
+
+  it("lays the chip's word over its widest words, unseen, in one cell", () => {
+    expect(rule(".hud-status-slot")).toMatch(/display:\s*grid/);
+    expect(rule(".hud-status-slot > .hud-status")).toMatch(/grid-area:\s*1 \/ 1/);
+    const sizer = rule(".hud-status-slot > .hud-status-sizer");
+    expect(sizer).toMatch(/visibility:\s*hidden/);
+    expect(sizer).toMatch(/box-sizing:\s*border-box/);
+    // Each sizer at the spacing its words take when shown.
+    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-deck")).toMatch(/letter-spacing:\s*0\.18em/);
+    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-link")).toMatch(/letter-spacing:\s*0\.04em/);
+  });
+
+  it("keeps the LED with the logo, so neither takes a line alone", () => {
+    expect(rule(".hud-header-brand")).toMatch(/display:\s*inline-flex/);
+    expect(rule(".hud-header-row")).toMatch(/flex-wrap:\s*wrap/);
+  });
+});
+
+// The strip's stat slot pushed ENGAGE onto its own line where TODAY didn't (#436), and its
+// note covered the logo row (#435).
+describe("HUD strip keeps ENGAGE and the logo row in place", () => {
+  it("sizes the stat slot from the row, never from what it shows", () => {
+    const cell = rule(".hud-strip-cell");
+    expect(cell).toMatch(/flex:\s*1 1 0;/);
+    expect(cell).toMatch(/min-width:\s*60px/);
+    expect(rule(".hud-strip-cell > .hud-strip-total")).toMatch(/min-width:\s*0/);
+  });
+
+  it("keeps the slot's value one line, its units wrapping out of sight", () => {
+    const value = rule(".hud-strip-cell .hud-value");
+    expect(value).toMatch(/flex-wrap:\s*wrap/);
+    expect(value).toMatch(/height:\s*calc\(15px \* 1\.1\)/);
+    expect(value).toMatch(/overflow:\s*hidden/);
+    expect(rule(".hud-strip-cell .hud-value .hud-stasis-clock")).toMatch(/display:\s*contents/);
+  });
+
+  it("keeps the note inside the strip: from the header's edge to the row's foot", () => {
+    const pop = rule(".hud-strip-cell > .hud-note-pop");
+    expect(pop).toMatch(/top:\s*-7px/);
+    expect(pop).toMatch(/bottom:\s*-6px/);
+    expect(pop).toMatch(/overflow:\s*hidden/);
+    expect(pop).not.toMatch(/min-height/);
+    expect(rule(".hud-strip-cell > .hud-note-pop > .hud-note-text")).toMatch(/-webkit-line-clamp:\s*var\(--note-lines/);
+  });
+});
+
+// A note, a quiet line or the link going down never moves a control (#387).
+describe("HUD controls stay put", () => {
+  it("draws the panel's note over the readings, out of the layout, letting clicks through", () => {
+    const pop = rule(".hud-note.hud-note-pop");
+    expect(pop).toMatch(/position:\s*absolute/);
+    expect(pop).toMatch(/bottom:\s*0/);
+    expect(pop).toMatch(/pointer-events:\s*none/);
+  });
+
+  it("keeps the status row one fixed line and shows only its first line", () => {
+    expect(rule(".hud-status-row")).toMatch(/height:\s*30px/);
+    expect(rule(".hud-status-line > :not(:first-child)")).toMatch(/display:\s*none/);
+  });
+
+  it("sizes QUIET for both of its lines, so turning it on moves nothing", () => {
+    expect(css).toMatch(/@import "\.\.\/components\/swap\.css"/);
+    expect(rule(".swap > *")).toMatch(/grid-area:\s*1 \/ 1/);
+    expect(rule(".swap > :not(.is-shown)")).toMatch(/visibility:\s*hidden/);
+  });
+
+  it("keeps the header one line while the link word is long", () => {
+    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn\) \.hud-status \{ letter-spacing: 0\.04em; \}/);
+  });
+
+  it("dims the readings while no treadmill is linked", () => {
+    expect(rule(".hud-panel.is-offline .hud-stats")).toMatch(/opacity:\s*0\.45/);
+  });
+});
+
+// RUN PROGRAM at a large text size: the 340 px window lays out narrower, and a grid track that
+// can't shrink below its button's text pushed the right column past the module (232 vs 218 px at 135 %).
+describe("HUD program picker at larger text sizes", () => {
+  it("lets columns shrink and drops to one column instead of overflowing", () => {
+    const cols = rule(".hud-programs");
+    expect(cols).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*\d+px\),\s*1fr\)\)/);
+    expect(rule(".hud-programs .hud-btn-program")).toMatch(/min-width:\s*0/);
+    expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/max-width:\s*100%/);
+  });
+});
+
+// At 225 % text size the strip's row is about 93px wide (#443).
+describe("HUD strips fit the narrowest row", () => {
+  it("lets ENGAGE shrink to the strip and wraps its plain line", () => {
+    expect(rule(".hud-strip .hud-btn-main")).toMatch(/flex:\s*0 1 auto/);
+    expect(rule(".hud-strip .hud-btn-main")).toMatch(/min-width:\s*min\(104px, 100%\)/);
+    expect(rule(".hud-strip .hud-btn-sub")).toMatch(/white-space:\s*normal/);
+  });
+
+  it("lets the running strip's STASIS shrink to the strip", () => {
+    expect(rule(".hud-run-strip .hud-btn-main")).toMatch(/min-width:\s*min\(max-content, 100%\)/);
+  });
+
+  it("gives the program line whole lines only", () => {
+    expect(rule(".hud-run-program")).toMatch(/gap:\s*0 8px/);
+    expect(rule(".hud-run-program .hud-label")).toMatch(/line-height:\s*calc\(1\.35 \* 12px\)/);
   });
 });

@@ -22,6 +22,12 @@ pub struct AppSnapshot {
     pub connection: ConnectionSnapshot,
     pub deck: DeckSnapshot,
     pub session: SessionSnapshot,
+    /// VELOCITY's spark chart (#362, `speed_trace.rs`): the belt's speed in
+    /// km/h over the last 10 minutes, one point per 5 s, oldest first, always
+    /// a full window; `None` is a step with the link down or no walk open.
+    /// Empty while the window holds no speed, so there is no chart. Hot: it
+    /// moves every 5 s while walking.
+    pub speed_trace: Vec<Option<f32>>,
 
     // ---- Programs ----
     pub programs: Vec<Program>,
@@ -33,6 +39,13 @@ pub struct AppSnapshot {
     /// FIT_TO_TIME (#258): the lengths each program may run at once, for the
     /// picker beside its Run. A program whose length can't change has none.
     pub fit_to_time: Vec<crate::programs::fit_to_time::FitToTimeOption>,
+    /// Program tones (off by default): the switch and the latest cue for the
+    /// HUD to play (`program_tones.rs`).
+    pub program_tones: crate::snapshot::program_tones::ProgramTonesSnapshot,
+    /// The program run last (#336), for the LAST_RUN tag on its Programs
+    /// row; the "Run or end a program" shortcut starts the same one. None
+    /// until a program runs, or once the program run last is deleted.
+    pub program_last_run_id: Option<u32>,
 
     // ---- Neural flow ----
     pub neural: NeuralSnapshot,
@@ -47,6 +60,12 @@ pub struct AppSnapshot {
     /// How the HUD panel shows right now: in full, as a strip or not at all
     /// (`hud.idle_mode` while the belt is still; see `snapshot/stasis.rs`).
     pub hud_view: HudView,
+    /// A program's wait for GO holds the whole panel (its first 30 s,
+    /// `stasis::GO_HOLD`): the HUD keeps minify off meanwhile.
+    pub hud_go_hold: bool,
+    /// The one card the HUD shows now, picked by rank from the cards due
+    /// (`card_queue.rs`, #421). The HUD renders this one and no other.
+    pub hud_card: crate::snapshot::card_queue::HudCard,
     /// Displays the HUD can be placed on. Refreshed every few seconds, not per tick.
     pub hud_monitors: Vec<HudMonitor>,
 
@@ -65,6 +84,9 @@ pub struct AppSnapshot {
     pub wall_clock: WallClock,
     /// Distance and belt hours over every saved session plus the live one.
     pub odometer: OdometerSnapshot,
+    /// DAILY_QUOTA (#439): today's km against the optional daily target,
+    /// for the bar under DAILY_TOTAL. Default (no target) while off.
+    pub daily_quota: crate::daily_quota::DailyQuotaSnapshot,
 
     // ---- Desk: idle nudge, eye breaks, calls, walk-away, LIGHTS_OUT ----
     /// The idle nudge: its settings and whether the HUD card shows.
@@ -77,6 +99,9 @@ pub struct AppSnapshot {
     pub walkaway: WalkAwaySnapshot,
     /// Lights out: stop the belt when the PC's display turns off.
     pub lights_out: LightsOutSnapshot,
+    /// Hold cards while presenting: the switch, whether Windows says the
+    /// user is presenting, and whether the HUD holds its cards back now.
+    pub presenting: crate::snapshot::presenting::PresentingSnapshot,
 
     // ---- Easy start ----
     /// Every belt start eases up from the slowest speed (on by default).
@@ -174,6 +199,24 @@ pub struct StravaSnapshot {
     pub title_template: String,
     pub rollup_title_template: String,
     pub description_template: String,
+    /// DAILY_UPLINK: today's walks not on Strava yet, to upload now as one activity.
+    pub today: StravaToday,
+}
+
+/// What DAILY_UPLINK (upload today as one activity) would send now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct StravaToday {
+    /// Walks of today not on Strava yet, joined as History joins them.
+    pub walks: u32,
+    /// Their distance.
+    pub distance_km: f64,
+    /// Activities from today already on Strava, which stay as they are.
+    pub on_strava: u32,
+    /// Why there is nothing to upload now, one sentence; None when ready.
+    pub blocked: Option<String>,
+    /// About today's activities already on Strava, when the press sends more beside them.
+    pub note: Option<String>,
 }
 
 /// Which uploads are hidden from the Strava home feed.
@@ -228,6 +271,10 @@ pub struct ConnectionSnapshot {
     /// How the last Engage went; a failure says what to do. None while one is
     /// pending, and cleared once the deck's status changes (it woke up).
     pub start_result: Option<crate::link::StartResult>,
+    /// Which press `start_pending` and `start_result` belong to: Engage, a
+    /// program's GO or the sit-too-long card's ENGAGE, so each shows under the
+    /// control that was pressed.
+    pub start_press: crate::link::StartPress,
     /// When the HUD asked the dashboard to open its connect dialog (epoch ms);
     /// the dashboard opens it once per new value.
     #[ts(type = "number | null")]
@@ -270,6 +317,9 @@ pub struct DeckSnapshot {
     /// The deck changed or refused the last target ("asked X, got Y"), for a
     /// few seconds; the HUD shows it under the speed controls.
     pub target_note: Option<String>,
+    /// Plain words under `target_note`: what the deck did and, where known,
+    /// the limit it met (its top or slowest speed, its top tilt).
+    pub target_note_hint: Option<String>,
     /// The speeds the controls may offer, slowest first: every speed from
     /// the floor to the top that DECK_PROFILE does not know the deck skips.
     /// Empty until the deck has answered a target, and the controls then
@@ -288,6 +338,10 @@ pub struct DeckSnapshot {
     /// or from a program (`stride_fit::above`). False while it is unset. A
     /// hint only; nothing changes the speed.
     pub above_stride_fit: bool,
+    /// The STASIS clock: whole seconds since the belt paused, counted from
+    /// the first paused frame. None unless the deck reports Paused; it
+    /// clears on resume and on stop. Only shown.
+    pub paused_for_s: Option<u32>,
 }
 
 /// One speed the deck runs, or has not been asked yet.
@@ -340,6 +394,10 @@ pub struct SessionSnapshot {
     pub calories: f32,
     /// Today's saved sessions plus the live one.
     pub daily_distance_m: f64,
+    /// Seconds walked today, from the same sessions as `daily_distance_m`
+    /// (a walk counts toward the day it started).
+    #[ts(type = "number")]
+    pub daily_time_s: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -568,12 +626,20 @@ pub enum Command {
     ProgramPause,
     ProgramResume,
     ProgramSkip,
+    /// PASS (#428): sit out one cycle of a repeating program and keep its
+    /// schedule (`OrchestratorState::pass_program`). Never starts the belt.
+    ProgramPass,
     ProgramEnd,
     /// FIT_TO_DECK, after the user confirmed it: the seeded program's steps
     /// above STRIDE_FIT set to it with more incline. Refused unless the
     /// program is still offered. Never starts the program or moves the belt.
     ProgramFitToDeck {
         id: u32,
+    },
+    /// Program tones on or off: the HUD beeps at step changes, a wait for
+    /// GO and just before a faster step. Sound only; never moves the belt.
+    ProgramTonesSet {
+        on: bool,
     },
 
     // ---- HUD and dashboard windows ----
@@ -668,6 +734,9 @@ pub enum Command {
         rollup_title: String,
         description: String,
     },
+    /// DAILY_UPLINK: upload today's walks not on Strava yet as one activity now
+    /// (queued; see `strava.last_result`).
+    StravaUploadToday,
 
     // ---- Belt reminder (maintenance) ----
     /// The belt was just serviced.
@@ -693,7 +762,7 @@ pub enum Command {
     /// The user dismissed the last-week card; remembered per ISO week.
     WeeklySummaryAck,
 
-    // ---- Idle nudge (STASIS_ALERT) ----
+    // ---- Idle nudge (ATROPHY_WARNING) ----
     /// Idle nudge settings: on or off, minutes 15 to 240, and up to three
     /// programs for the card's buttons (`None` or empty = the first three saved).
     SeatedSetConfig {
@@ -707,7 +776,8 @@ pub enum Command {
     SeatedStart {
         id: u32,
     },
-    /// SNOOZE 15 MIN on the card: hide it for 15 minutes; the idle time is kept.
+    /// SNOOZE on the card: hide it for 15 minutes, 30 the second time, then 60
+    /// (`seated.snooze_minutes`); the idle time is kept.
     SeatedSnooze,
 
     // ---- Eye breaks (OCULAR_IMPLANT) ----
@@ -749,6 +819,9 @@ pub enum Command {
         enabled: bool,
         quiet_kmh: f32,
     },
+    /// Quiet now: ease a running belt to the quiet speed, or put the speed
+    /// back on the second press. Never starts a still belt.
+    QuietNow,
 
     // ---- Walk-away safety ----
     /// Walk-away settings: pause on lock, and pause after no input for
@@ -764,11 +837,23 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
+    /// Labs: the deck's step count as walk-away presence (`on`), or not
+    /// (off, the default).
+    WalkawayStepsSet {
+        on: bool,
+    },
 
     // ---- LIGHTS_OUT ----
     /// Lights out: a full Stop (any program ends) when the PC's
     /// display turns off.
     LightsOutSetConfig {
+        enabled: bool,
+    },
+
+    // ---- Hold cards while presenting ----
+    /// Hold the HUD's non-urgent cards and toasts while Windows says the user
+    /// is presenting or a full-screen app is in front.
+    PresentingSetConfig {
         enabled: bool,
     },
 
@@ -780,7 +865,7 @@ pub enum Command {
     UpdateInstall,
     /// "Not now": hide the offer for this version until the next daily check.
     UpdateDismiss,
-    /// INSTALL (`open`) or LATER on the HUD's update card. INSTALL opens the
+    /// NOTES (`open`) or LATER on the HUD's update card. NOTES opens the
     /// dashboard on the notes; it never installs by itself.
     UpdateHudCard {
         open: bool,
@@ -992,6 +1077,18 @@ pub enum Command {
     OpenPermissionSettings {
         permission: crate::platform::PermissionKind,
     },
+
+    // ---- DAILY_QUOTA ----
+    /// The daily km target (`daily_quota::MIN_KM` to `MAX_KM`), or none to
+    /// switch DAILY_QUOTA off. Display only; never moves the belt.
+    DailyQuotaSet {
+        km: Option<f32>,
+    },
+
+    // ---- DESK_SYNC ----
+    /// History's DESK_SYNC card played today's light switching on
+    /// (`DeskSync::today_lit`), so no window plays it again today.
+    DeskSyncLightShown,
 }
 
 #[cfg(test)]
@@ -1249,6 +1346,8 @@ mod tests {
                 quiet_kmh: 1.8
             }
         );
+        let c: Command = serde_json::from_str(r#"{"type":"quiet_now"}"#).unwrap();
+        assert_eq!(c, Command::QuietNow);
         assert!(serde_json::from_str::<Command>(
             r#"{"type":"maintenance_set_basis","basis":"miles","hours":60.0}"#
         )

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Either } from "../../../components/Swap";
 import { Loader2, RefreshCw } from "lucide-react";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../../components/useAction";
@@ -66,7 +67,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
             className="flex items-center gap-1.5"
           >
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-            {loading ? "Loading…" : "Refresh"}
+            <Either on={loading} yes="Loading…" no="Refresh" glitch />
           </GhostButton>
         </div>
       </div>
@@ -77,8 +78,8 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
       />
       <Hint>
         {strava.needs_reconnect
-          ? "Strava needs two more permissions (shoes, duplicate check). Disconnect, connect again and keep every box ticked."
-          : "The chosen shoes go on every upload, and each pair shows Strava's logged distance."}
+          ? "Strava needs two more permissions (shoes, duplicate check): disconnect, connect again and keep every box ticked."
+          : "The chosen shoes go on every upload and each pair shows Strava's logged distance."}
       </Hint>
     </div>
   );
@@ -103,7 +104,6 @@ function MuteChoice({ strava }: { strava: StravaSnapshot }) {
       <Label>Home feed</Label>
       <ChoiceGroup
         label="Mute from home feed"
-        tone="magenta"
         options={MUTE_CHOICES}
         value={strava.mute_mode}
         onChange={(mode) =>

@@ -1,8 +1,8 @@
 //! What each `Command` does. `snapshot::dispatch` is the IPC entry point.
 
 use super::{
-    calls, desk, eyebreak, hud, hud_drag, lights_out, maintenance, seated, stasis, walkaway,
-    weekly, Command, HudConfig, HudWidget,
+    calls, desk, eyebreak, hud, hud_drag, lights_out, maintenance, presenting, seated, stasis,
+    walkaway, weekly, Command, HudConfig, HudWidget,
 };
 use crate::bluetooth::{self, ORCHESTRATOR};
 use crate::calibration;
@@ -132,8 +132,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             programs::persist_last_run(&app, Some(id))
         }
         Command::ProgramPause => ORCHESTRATOR.lock().await.pause_program(Instant::now()),
-        Command::ProgramResume => ORCHESTRATOR.lock().await.resume_program(Instant::now()),
+        Command::ProgramResume => ORCHESTRATOR.lock().await.go_program(Instant::now()),
         Command::ProgramSkip => ORCHESTRATOR.lock().await.skip_program(Instant::now()),
+        Command::ProgramPass => ORCHESTRATOR.lock().await.pass_program(Instant::now()),
         Command::ProgramEnd => {
             ORCHESTRATOR.lock().await.end_program(true, Instant::now());
             Ok(())
@@ -147,6 +148,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
                 state.fit_program_to_deck(id, fit)
             })
             .await
+        }
+        Command::ProgramTonesSet { on } => {
+            blocking(move || super::program_tones::set_enabled(&app, on)).await
         }
 
         // ---- HUD and dashboard windows ----
@@ -210,6 +214,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             rollup_title,
             description,
         } => strava::set_templates(&app, title, rollup_title, description),
+        Command::StravaUploadToday => strava::upload_today(&app).await,
 
         // ---- Belt reminder (maintenance) ----
         Command::MaintenanceMarkServiced => {
@@ -228,7 +233,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         // ---- Weekly summary ----
         Command::WeeklySummaryAck => blocking(move || weekly::acknowledge(&app)).await,
 
-        // ---- Idle nudge (STASIS_ALERT) ----
+        // ---- Idle nudge (ATROPHY_WARNING) ----
         Command::SeatedSetConfig {
             enabled,
             minutes,
@@ -287,6 +292,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::CallsSetConfig { enabled, quiet_kmh } => {
             blocking(move || calls::set_config(&app, enabled, quiet_kmh)).await
         }
+        Command::QuietNow => desk::press_quiet_now().await,
 
         // ---- Walk-away safety ----
         Command::WalkawaySetConfig {
@@ -303,10 +309,18 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
         Command::WalkawayResume => desk::walkaway_resume().await,
         Command::WalkawayEnd => desk::walkaway_end().await,
+        Command::WalkawayStepsSet { on } => {
+            blocking(move || walkaway::set_steps_presence(&app, on)).await
+        }
 
         // ---- LIGHTS_OUT ----
         Command::LightsOutSetConfig { enabled } => {
             blocking(move || lights_out::set_enabled(&app, enabled)).await
+        }
+
+        // ---- Hold cards while presenting ----
+        Command::PresentingSetConfig { enabled } => {
+            blocking(move || presenting::set_enabled(&app, enabled)).await
         }
 
         // ---- Auto-update ----
@@ -542,6 +556,15 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
         Command::OpenPermissionSettings { permission } => {
             crate::platform::open_permission_settings(permission)
+        }
+
+        // ---- DAILY_QUOTA ----
+        Command::DailyQuotaSet { km } => blocking(move || crate::daily_quota::set(&app, km)).await,
+
+        // ---- DESK_SYNC ----
+        Command::DeskSyncLightShown => {
+            super::desk_sync::light_shown();
+            Ok(())
         }
     }
 }

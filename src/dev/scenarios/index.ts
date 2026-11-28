@@ -16,6 +16,7 @@ import { echo } from "./echo";
 import { engage } from "./engage";
 import { eyeBreak } from "./eyebreak";
 import { fitToTime } from "./fittotime";
+import { footfall } from "./footfall";
 import { ghostPod } from "./ghostpod";
 import { guided } from "./guided";
 import { heartRate } from "./heart";
@@ -24,18 +25,25 @@ import { hrCool } from "./hrcool";
 import { hrSpark } from "./hrspark";
 import { hrZone } from "./hrzone";
 import { hud } from "./hud";
+import { hudMotion } from "./hudmotion";
 import { lightsOut } from "./lightsout";
 import { link } from "./link";
 import { maintenance } from "./maintenance";
 import { neural } from "./neural";
 import { pcWalkShare } from "./pcwalk";
 import { platform } from "./platform";
+import { presenting } from "./presenting";
 import { programs } from "./programs";
+import { programTones } from "./programtones";
+import { quota } from "./quota";
 import { seated } from "./seated";
 import { shortcuts } from "./shortcuts";
 import { speedDrift } from "./speeddrift";
+import { speedSpark } from "./speedspark";
 import { stasis } from "./stasis";
+import { stasisClock } from "./stasisclock";
 import { strava } from "./strava";
+import { stravaToday } from "./stravatoday";
 import { strideFit } from "./stridefit";
 import { today } from "./today";
 import { traffic } from "./traffic";
@@ -62,6 +70,7 @@ export const SCENARIOS: Scenario[] = [
   engage,
   lightsOut,
   walkaway,
+  footfall,
   update,
   stasis,
   traffic,
@@ -85,6 +94,19 @@ export const SCENARIOS: Scenario[] = [
   speedDrift,
   easyStop,
   fitToTime,
+  programTones,
+  // After strava and history: it reads the account and today's mock walks.
+  stravaToday,
+  // After belt: it reads today's km that ?daily sets.
+  quota,
+  // After the scenarios that set the belt's speed: VELOCITY reads the trace's last point.
+  speedSpark,
+  // After every scenario that pauses the belt at load.
+  stasisClock,
+  // After link and programs: it replays their connect and step changes.
+  hudMotion,
   // After platform: the keys follow ?mac.
   shortcuts,
+  // Last: it holds the cards the scenarios above put up.
+  presenting,
 ];

@@ -1,5 +1,7 @@
-//! Desk features at runtime: the sit-too-long nudge, eye breaks,
-//! slow-down-on-calls, walk-away safety and lights out.
+//! Desk features at runtime: the sit-too-long nudge, eye breaks, program
+//! tones, VELOCITY's speed trace, slow-down-on-calls, walk-away safety, lights
+//! out, and whether Windows says the user is presenting (`presenting`, which
+//! holds cards back).
 //!
 //! One loop, once a second. It reads the belt and the treadmill link under one
 //! short lock of the orchestrator, runs the pure state machines (`seated.rs`,
@@ -12,10 +14,13 @@
 //! This file is declared from `snapshot.rs` (`#[path]`), not `lib.rs`.
 
 use crate::bluetooth::{self, ORCHESTRATOR};
-use crate::engine::{DeckAction, OrchestratorState};
+use crate::engine::{DeckAction, OrchestratorState, SessionCut};
 use crate::programs::{self, ProgramPhase};
 use crate::protocol::MachineStatus;
-use crate::snapshot::{calls, desk_sync, eyebreak, lights_out, pc_walk_share, seated, walkaway};
+use crate::snapshot::{
+    calls, card_queue, desk_resume, desk_sync, eyebreak, lights_out, pc_walk_share, presenting,
+    program_tones, seated, speed_trace, walkaway,
+};
 use crate::util::{blocking, now_ms_u64 as now_ms};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -52,6 +57,20 @@ fn belt_walking(state: &OrchestratorState) -> bool {
             .is_none_or(|r| r.phase == ProgramPhase::Walking && !r.paused)
 }
 
+/// The deck's own step count for walk-away: the raw count from the latest
+/// status frame, while frames still arrive. Never the walk's steps, which the
+/// app works out from distance and stride and which move with the belt.
+fn deck_steps(state: &OrchestratorState) -> Option<u16> {
+    fresh_deck_steps(state.deck_steps, state.last_frame_at.map(|t| t.elapsed()))
+}
+
+/// `count` while the last frame is younger than the HUD's silence
+/// (`stasis::SILENCE`, 4 s): the deck reports about twice a second, so an
+/// older count is a stalled link, not a frozen counter.
+fn fresh_deck_steps(count: Option<u16>, frame_age: Option<Duration>) -> Option<u16> {
+    count.filter(|_| frame_age.is_some_and(|age| age < super::stasis::SILENCE))
+}
+
 /// Pause the belt for walk-away: the program's pause while one is walking (so
 /// it resumes at the same step), otherwise the treadmill's own pause. Never a
 /// stop, so the session carries on.
@@ -59,6 +78,7 @@ fn walkaway_pause(state: &mut OrchestratorState, reason: walkaway::WalkAwayReaso
     let why = match reason {
         walkaway::WalkAwayReason::Lock => "the PC was locked",
         walkaway::WalkAwayReason::Idle => "no keyboard or mouse input",
+        walkaway::WalkAwayReason::Steps => "no steps on the deck and no keyboard or mouse input",
     };
     if state.program_walking() {
         log::info!("Walk-away: pausing the program ({})", why);
@@ -142,6 +162,18 @@ fn eye_break_pause(state: &mut OrchestratorState, hold: eyebreak::Hold) {
     }
 }
 
+/// The screen as the eye-break machine sees it each second.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct EyeScreen {
+    pub idle_ms: Option<u64>,
+    pub locked: bool,
+    pub display_off: bool,
+    /// The HUD holds its non-urgent cards back (`presenting`).
+    pub held: bool,
+    /// Some app uses the microphone (a call): the break plays no tones.
+    pub mic_in_use: bool,
+}
+
 /// One eye-break tick against the belt: runs the machine and applies a pause.
 /// It never starts the belt.
 pub(crate) fn eye_break_tick(
@@ -149,19 +181,19 @@ pub(crate) fn eye_break_tick(
     rt: &mut eyebreak::Runtime,
     ready: bool,
     now: u64,
-    idle_ms: Option<u64>,
-    locked: bool,
-    display_off: bool,
+    screen: EyeScreen,
 ) {
     let belt = eye_belt(ready, state);
     let (rest_in_ms, rest_len_ms) = eye_rest(belt, state);
     let tick = eyebreak::Tick {
-        idle_ms,
-        locked,
-        display_off,
+        idle_ms: screen.idle_ms,
+        locked: screen.locked,
+        display_off: screen.display_off,
+        held: screen.held,
         belt,
         rest_in_ms,
         rest_len_ms,
+        mic_in_use: screen.mic_in_use,
     };
     if let Some(eyebreak::Effect::Pause(hold)) = rt.machine.tick(&rt.cfg, now, &tick) {
         eye_break_pause(state, hold);
@@ -184,7 +216,9 @@ pub(crate) fn eye_break_resume_on(
         return Ok(());
     }
     let refused = state.start_refusal().is_some();
+    state.start_press = crate::link::StartPress::SeatedEngage;
     state.trigger_action(DeckAction::Start);
+    state.start_press = crate::link::StartPress::Engage;
     if !refused {
         log::info!("Eye break: RESUME from the card");
         machine.release();
@@ -194,7 +228,7 @@ pub(crate) fn eye_break_resume_on(
 
 /// The target speed the call logic reads and writes: the running program's live
 /// step target, or the manual one (falling back to what the deck reports).
-fn belt_view(state: &OrchestratorState) -> calls::Belt {
+pub(crate) fn belt_view(state: &OrchestratorState) -> calls::Belt {
     let program = state.program_walking();
     let target_kmh = if program {
         state.active_program().map_or(0.0, |a| a.speed_kmh)
@@ -206,6 +240,7 @@ fn belt_view(state: &OrchestratorState) -> calls::Belt {
     };
     calls::Belt {
         running: belt_running(state),
+        paused: state.last_status == MachineStatus::Paused,
         program,
         target_kmh,
         min_kmh: state.min_physical_speed(),
@@ -232,14 +267,11 @@ struct Outcome {
     toast: Option<(&'static str, &'static str)>,
     /// The connected belt is Running, for the PC walk share.
     belt_running: bool,
+    /// This second's point for VELOCITY's speed trace (none is a gap).
+    speed_trace: Option<f32>,
 }
 
-async fn step(
-    connected: bool,
-    now: u64,
-    idle_ms: Option<u64>,
-    machine: &mut calls::CallMachine,
-) -> Outcome {
+async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
     let mut out = Outcome::default();
     let mut guard = ORCHESTRATOR.lock().await;
     let state: &mut OrchestratorState = &mut guard;
@@ -248,15 +280,35 @@ async fn step(
     // Eye breaks. First, so a break's pause is in before walk-away looks.
     let ready = treadmill_ready(connected, state);
     out.belt_running = ready && belt_running(state);
-    let display_off = crate::platform::display_off();
-    eyebreak::with(|rt| eye_break_tick(state, rt, ready, now, idle_ms, locked, display_off));
+    out.speed_trace = speed_trace::reading(
+        ready,
+        state.session.active_session_id.is_some(),
+        state.to_physical_speed(state.hardware_speed),
+    );
+    let screen = EyeScreen {
+        idle_ms,
+        locked,
+        display_off: crate::platform::display_off(),
+        // The presenting hold, or a card above the eye break holding its card
+        // back (`card_queue`, decided with the last snapshot).
+        held: presenting::holding() || card_queue::eye_break_waits(),
+        mic_in_use: calls::mic::in_use_now(),
+    };
+    eyebreak::with(|rt| eye_break_tick(state, rt, ready, now, screen));
+
+    // Program tones: only reads the program and the belt.
+    let tick = program_tones::Tick {
+        ready,
+        belt_running: belt_running(state),
+        program: state.active_program().as_ref().map(program_tones::View::of),
+    };
+    program_tones::with(|rt| rt.machine.tick(rt.enabled, now, &tick));
 
     // Sit-too-long nudge.
     let tick = seated::Tick {
         idle_ms,
         belt_running: belt_running(state),
         ready: treadmill_ready(connected, state),
-        program_waiting: state.program.as_ref().is_some_and(|r| r.wait.is_some()),
     };
     let effect = seated::with(|rt| rt.machine.tick(&rt.cfg, now, &tick));
     if let Some(seated::Effect::StartProgram(id)) = effect {
@@ -269,7 +321,7 @@ async fn step(
         mic_in_use: calls::mic::in_use_now(),
         belt: belt_view(state),
     };
-    match machine.tick(&cfg, now, &input) {
+    match calls::with_machine(|m| m.tick(&cfg, now, &input)) {
         Some(calls::Action::Quiet { to_kmh }) => {
             log::info!(
                 "Call detected: easing the belt from {:.1} to {:.1} km/h",
@@ -286,7 +338,6 @@ async fn step(
         }
         None => {}
     }
-    calls::set_quiet_active(machine.quiet_active());
 
     // Walk-away. After the call logic, which never restarts a paused belt.
     let input = walkaway::Input {
@@ -295,6 +346,7 @@ async fn step(
         locked,
         idle_ms,
         call_active: input.mic_in_use,
+        deck_steps: deck_steps(state),
     };
     let effect = walkaway::with(|rt| rt.machine.tick(&rt.cfg, now, &input));
     if let Some(walkaway::Effect::Pause(reason)) = effect {
@@ -352,9 +404,14 @@ fn announce(app: &AppHandle, kind: &'static str, message: &'static str) {
 pub fn init(app: &AppHandle) {
     seated::init(app);
     eyebreak::init(app);
+    program_tones::init(app);
     calls::init(app);
     walkaway::init(app);
     lights_out::init(app);
+    presenting::init(app);
+    crate::daily_quota::init(app);
+    // After the settings: a restart carries on the timers where they were.
+    desk_resume::restore(app);
 }
 
 /// Start the microphone poller and the one-second loop.
@@ -364,7 +421,7 @@ pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut machine = calls::CallMachine::default();
+        let mut saver = desk_resume::Saver::default();
         loop {
             ticker.tick().await;
             // Asked before the orchestrator lock is taken (see snapshot.rs's locking rule).
@@ -374,11 +431,15 @@ pub fn spawn(app: AppHandle) {
             // The PC's own idle time where the platform has one, else the hooks'.
             let idle =
                 crate::platform::input_idle_for().or_else(|| idle_ms.map(Duration::from_millis));
+            // Before the desk features run, so this second's cards already
+            // follow it.
+            presenting::observe(crate::platform::presenting());
             desk_sync::note_input(&app, idle);
-            let out = step(connected, now, idle_ms, &mut machine).await;
+            let out = step(connected, now, idle_ms).await;
             // Read before the desk features acted, so a walk-away pause this
             // second still counts the second it ends.
             pc_walk_share::tick(&app, idle, out.belt_running);
+            speed_trace::record(out.speed_trace);
             if let Some(id) = out.started_program {
                 let app_c = app.clone();
                 let saved = blocking(move || programs::persist_last_run(&app_c, Some(id))).await;
@@ -389,6 +450,16 @@ pub fn spawn(app: AppHandle) {
             if let Some((kind, message)) = out.toast {
                 announce(&app, kind, message);
             }
+            // Keep the timers on disk so a restart carries them on.
+            let kept = desk_resume::capture(now);
+            if saver.due(kept, std::time::Instant::now()) {
+                let app_c = app.clone();
+                let _ = blocking(move || {
+                    desk_resume::write(&app_c, &kept);
+                    Ok(())
+                })
+                .await;
+            }
         }
     });
 }
@@ -396,6 +467,50 @@ pub fn spawn(app: AppHandle) {
 // ---------------------------------------------------------------------------
 // Commands from the HUD card
 // ---------------------------------------------------------------------------
+
+/// Quiet now on the orchestrator: the press on `machine`, its speed applied
+/// the way a call's is (`apply_speed`). It only lowers a running belt or puts
+/// back the speed it lowered; it never starts, resumes or pauses the belt.
+pub(crate) fn quiet_now_on(
+    state: &mut OrchestratorState,
+    ready: bool,
+    machine: &mut calls::CallMachine,
+    cfg: &calls::Config,
+) -> Result<(), String> {
+    if !ready {
+        return Err(ENGAGE_OFFLINE.to_string());
+    }
+    let belt = belt_view(state);
+    match machine.press_quiet_now(cfg, &belt) {
+        Ok(Some(calls::Action::Quiet { to_kmh })) => {
+            log::info!(
+                "Quiet now: easing the belt from {:.1} to {:.1} km/h",
+                belt.target_kmh,
+                to_kmh
+            );
+            apply_speed(state, to_kmh);
+        }
+        Ok(Some(calls::Action::Restore { to_kmh })) => {
+            log::info!("Quiet now off: restoring {:.1} km/h", to_kmh);
+            apply_speed(state, to_kmh);
+        }
+        Ok(None) if machine.quiet_now() => {
+            log::info!("Quiet now: taking over the call's quiet speed");
+        }
+        Ok(None) => log::info!("Quiet now off: the speed was changed since, left as it is"),
+        Err(refusal) => return Err(refusal.message()),
+    }
+    Ok(())
+}
+
+/// QUIET on the HUD, QUIET NOW in the tray.
+pub async fn press_quiet_now() -> Result<(), String> {
+    let connected = bluetooth::is_bluetooth_connected().await;
+    let mut state = ORCHESTRATOR.lock().await;
+    let ready = treadmill_ready(connected, &state);
+    let cfg = calls::config();
+    calls::with_machine(|m| quiet_now_on(&mut state, ready, m, &cfg))
+}
 
 /// STAY on the walk-away warning card.
 pub fn walkaway_stay() {
@@ -425,12 +540,30 @@ pub async fn walkaway_resume() -> Result<(), String> {
     }
 }
 
-/// END on the walk-away paused card: stop, which ends the session (and any
-/// program).
+/// Where DUMP cuts the open walk: at the start of the stretch the belt ran
+/// empty (`walkaway::WalkAway::empty_stretch`), taking off its running time.
+fn walkaway_cut(stretch: Option<(u64, u64)>, session_id: Option<i64>) -> Option<SessionCut> {
+    let (from_ms, paused_ms) = stretch?;
+    Some(SessionCut {
+        session_id: session_id?,
+        at_ms: from_ms as i64,
+        empty_s: (paused_ms.saturating_sub(from_ms) / 1000) as i64,
+    })
+}
+
+/// DUMP on the walk-away paused card: stop, which ends the session (and any
+/// program). The walk ends where the walk-away began, so the minutes the
+/// belt ran with nobody on it are not in it.
 pub async fn walkaway_end() -> Result<(), String> {
-    walkaway::with(|rt| rt.machine.acknowledge(now_ms()));
+    let stretch = walkaway::with(|rt| {
+        let s = rt.machine.empty_stretch();
+        rt.machine.acknowledge(now_ms());
+        s
+    });
     log::info!("Walk-away: ending the session");
-    ORCHESTRATOR.lock().await.trigger_action(DeckAction::Stop);
+    let mut state = ORCHESTRATOR.lock().await;
+    state.session_cut = walkaway_cut(stretch, state.session.active_session_id);
+    state.trigger_action(DeckAction::Stop);
     Ok(())
 }
 
@@ -450,7 +583,7 @@ pub fn eye_break_stay_still() {
     }
 }
 
-/// SNOOZE 15 MIN.
+/// SNOOZE on the card (15, 30, then 60 minutes).
 pub fn snooze() {
     seated::with(|rt| rt.machine.snooze(now_ms()));
 }
@@ -462,7 +595,9 @@ const ENGAGE_OFFLINE: &str = "The treadmill is offline";
 /// (`DeckAction::Start`, which is also GO on a paused program). Nothing is
 /// remembered for later: without a link it fails at once. A deck in standby
 /// refuses the start in the engine, which says why (`start_result`, shown
-/// under the card's buttons), and the card stays up.
+/// under the card's buttons), and the card stays up. The start belongs to the
+/// card (`StartPress::SeatedEngage`), so its result shows there and nowhere
+/// else while the card is up.
 fn engage(
     state: &mut OrchestratorState,
     ready: bool,
@@ -473,7 +608,9 @@ fn engage(
         return Err(ENGAGE_OFFLINE.to_string());
     }
     let refused = state.start_refusal().is_some();
+    state.start_press = crate::link::StartPress::SeatedEngage;
     state.trigger_action(DeckAction::Start);
+    state.start_press = crate::link::StartPress::Engage;
     if !refused {
         log::info!("Nudge: Engage from the card");
         machine.engaged(now);
@@ -529,6 +666,33 @@ mod tests {
     const T0: u64 = 1_800_000_000_000;
     const MIN: u64 = 60_000;
 
+    #[test]
+    fn walk_away_reads_the_deck_count_never_the_walks_own_steps() {
+        let mut state = OrchestratorState::default();
+        assert_eq!(deck_steps(&state), None, "no frame yet");
+        // The walk's own steps (distance over stride) climb with the belt;
+        // the deck sends a short frame with no counters.
+        state.session.steps = 5000.0;
+        let short = crate::protocol::raw_packet(&[0x51, 3]).unwrap();
+        let t = crate::protocol::parse_status(&short).unwrap();
+        bluetooth::apply_telemetry(&mut state, &t);
+        assert_eq!(deck_steps(&state), Some(0));
+        state.session.steps = 6000.0;
+        bluetooth::apply_telemetry(&mut state, &t);
+        assert_eq!(deck_steps(&state), Some(0), "still the deck's 0");
+        state.reset_connection();
+        assert_eq!(deck_steps(&state), None, "a new link starts with none");
+    }
+
+    #[test]
+    fn a_count_from_a_silent_link_is_not_fresh() {
+        let s = Duration::from_secs;
+        assert_eq!(fresh_deck_steps(Some(7), Some(s(1))), Some(7));
+        assert_eq!(fresh_deck_steps(Some(7), Some(s(4))), None);
+        assert_eq!(fresh_deck_steps(Some(7), None), None);
+        assert_eq!(fresh_deck_steps(None, Some(s(1))), None);
+    }
+
     /// A machine with the card up: 16 minutes of typing, belt off, at 15 minutes.
     fn card_up() -> (seated::Seated, seated::Config) {
         let cfg = seated::Config {
@@ -545,7 +709,6 @@ mod tests {
                     idle_ms: Some(0),
                     belt_running: false,
                     ready: true,
-                    program_waiting: false,
                 },
             );
             t += 1000;
@@ -560,6 +723,30 @@ mod tests {
             hold_auto_start: true,
             ..OrchestratorState::default()
         }
+    }
+
+    #[test]
+    fn dump_cuts_the_walk_where_the_walk_away_began() {
+        let from = T0;
+        let paused = T0 + 10 * MIN + 30_000;
+        assert_eq!(
+            walkaway_cut(Some((from, paused)), Some(7)),
+            Some(SessionCut {
+                session_id: 7,
+                at_ms: T0 as i64,
+                empty_s: 630,
+            })
+        );
+        assert_eq!(
+            walkaway_cut(None, Some(7)),
+            None,
+            "a lock: nothing ran empty"
+        );
+        assert_eq!(
+            walkaway_cut(Some((from, paused)), None),
+            None,
+            "no walk open"
+        );
     }
 
     #[test]
@@ -611,5 +798,10 @@ mod tests {
         assert!(state.start_requested_at.is_none());
         assert!(state.start_blocked, "nothing starts it once it wakes");
         assert!(m.show_card());
+        assert_eq!(
+            state.start_press,
+            crate::link::StartPress::Engage,
+            "the next start is Engage's again"
+        );
     }
 }
