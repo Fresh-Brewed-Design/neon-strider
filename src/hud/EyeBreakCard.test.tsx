@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../ipc";
+import { wholeText } from "../test/swapText";
 
 const { snapshot: mock } = await import("../dev/mockBackend");
 const { EyeBreakCard } = await import("./HudCards");
@@ -24,7 +25,7 @@ describe("EyeBreakCard", () => {
   it("warns ahead of a break", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48 })} />);
     expect(screen.getByText("OCULAR_IMPLANT")).toBeInTheDocument();
-    expect(screen.getByText("IMPLANT COOLDOWN IN 48 S")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 S"))).toBeInTheDocument();
   });
 
   it("says a break set for the program's rest pauses nothing", () => {
@@ -41,7 +42,7 @@ describe("EyeBreakCard", () => {
     render(
       <EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 52, at_rest: true, moved_to_rest: true })} />,
     );
-    expect(screen.getByText("IMPLANT COOLDOWN IN 52 S")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 52 S"))).toBeInTheDocument();
     expect(
       screen.getByText("Finish what you are typing, then look away. The break moved earlier to fit the program's rest."),
     ).toBeInTheDocument();
@@ -67,7 +68,7 @@ describe("EyeBreakCard", () => {
   it("counts down a break and SKIP sends one command", async () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 72 })} />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();
-    expect(screen.getByText("72 S")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("72 S"))).toBeInTheDocument();
     expect(screen.getByText("Look away from the screen.")).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP BREAK" })));
     expect(sent()).toEqual([{ command: { type: "eye_break_skip" } }]);

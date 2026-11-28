@@ -74,8 +74,9 @@ describe("HUD PASS (#428)", () => {
       wait: null,
       pass_note: { label: "CYCLE 4 PASSED", sentence: "Cycle 4 passed. Cycle 5 stays on schedule." },
     });
-    render(<HudApp />);
-    const label = screen.getByTestId("hud-program-label");
+    const { container } = render(<HudApp />);
+    // The label shares one cell with PROGRAM, PAUSED and the GO headlines (#454); only the shown wording has text.
+    const label = container.querySelector(".hud-program-run:not(.hud-reserve) .hud-readout-head > .is-shown");
     expect(label).toHaveTextContent("CYCLE 4 PASSED");
     expect(label).toHaveClass("hud-pass-label");
   });
@@ -83,6 +84,6 @@ describe("HUD PASS (#428)", () => {
   it("reads PROGRAM without a pass", () => {
     current = running(30, { phase: "walking", paused: false, wait: null, pass_note: undefined });
     render(<HudApp />);
-    expect(screen.getByTestId("hud-program-label")).toHaveTextContent("PROGRAM");
+    expect(screen.getByText("PROGRAM")).toHaveClass("hud-label");
   });
 });

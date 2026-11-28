@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { Swap } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { errorText } from "../../components/useAction";
 import type { LinkError, LinkErrorKind } from "../../ipc";
-import { linkView } from "../../state/linkStatus";
+import { linkView, linkViews } from "../../state/linkStatus";
 import { subscribeAppSnapshot, useAppSnapshot } from "../../state/useAppState";
 import { readPref, writePref } from "../localPrefs";
 import { PLAIN } from "../../names";
@@ -103,11 +104,16 @@ export function LinkControl() {
             icon="bluetooth"
             tone={view?.tone ?? "problem"}
             label={view?.label ?? "NO_CARRIER"}
+            labels={conn ? linkViews(conn).map((v) => v.label) : []}
             className="tracking-[0.12em]"
             labelClassName="dash-rail-text"
             toneIconClassName="dash-rail-state"
           />
-          {sub && <PlainLine text={sub} className="dash-rail-text pl-5" />}
+          {/* The plain line's room stays while the link is up, so the rail above it never moves (#454). */}
+          <PlainLine
+            text={<Swap shown={sub ?? ""} all={[PLAIN.NO_CARRIER, ...(conn ? linkViews(conn).map((v) => v.sub ?? "") : [])]} align="start" />}
+            className="dash-rail-text pl-5"
+          />
         </span>
         {conn?.simulated && (
           <span

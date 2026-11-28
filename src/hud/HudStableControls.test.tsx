@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../ipc";
+import { swapWordings } from "../test/swapText";
 
 let current: AppSnapshot | null = null;
 vi.mock("../state/useAppState", () => ({ useAppSnapshot: () => current }));
@@ -79,7 +80,7 @@ describe("RUN PROGRAM buttons", () => {
 });
 
 /** The words laid in one swap cell, shown or not. */
-const swapWords = (el: Element | null) => Array.from(el?.querySelectorAll(":scope > span") ?? []).map((e) => e.textContent);
+const swapWords = swapWordings;
 
 describe("HUD controls keep one place in every program state", () => {
   const running = (s: AppSnapshot) => {
@@ -121,9 +122,9 @@ describe("HUD controls keep one place in every program state", () => {
       const engage = document.querySelector(".hud-transport .hud-btn-main");
       const hold = document.querySelector(".hud-program-run:not(.hud-reserve) .hud-auto-actions .hud-btn");
       const out = {
-        engage: swapWords(engage?.querySelector(".hud-swap") ?? null),
+        engage: swapWords(engage?.querySelector(".swap") ?? null),
         engageSub: swapWords(engage?.querySelector(".hud-btn-sub") ?? null),
-        hold: swapWords(hold?.querySelector(".hud-swap") ?? null),
+        hold: swapWords(hold?.querySelector(".swap") ?? null),
         holdSub: swapWords(hold?.querySelector(".hud-btn-sub") ?? null),
       };
       unmount();

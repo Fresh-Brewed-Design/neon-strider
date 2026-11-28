@@ -1,5 +1,6 @@
 import { CalendarClock, ChartNoAxesColumn, Pause, Play, SkipForward, Square } from "lucide-react";
 import type { ReactNode } from "react";
+import { Swap } from "../../components/Swap";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { isMoving, startOf } from "../../state/linkStatus";
@@ -7,6 +8,7 @@ import { useAppSnapshot } from "../../state/useAppState";
 import { GhostButton, Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
 import { describeActive, describeTimeLeft, waitHeadline, waitReason } from "./format";
+import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
 export interface StepMapToggle {
@@ -53,8 +55,23 @@ function ViewSwitch({ open, onToggle }: StepMapToggle) {
 }
 
 /** What HOLD or GO does to the program, in plain words beside the codename (as on the HUD). */
-function ButtonSub({ children }: { children: string }) {
-  return <span className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-70">{children}</span>;
+/** The program's first button while it runs or is paused: HOLD to pause, GO to resume. (A wait for GO is its own yellow button.) */
+const PRESS = {
+  paused: { word: "GO", sub: "resume program" },
+  walking: { word: "HOLD", sub: "pause program" },
+} as const;
+const PRESS_WORDS = Object.values(PRESS).map((p) => p.word);
+const PRESS_SUBS = Object.values(PRESS).map((p) => p.sub);
+const PROGRAM_LABELS = ["Program running", "Program paused"];
+
+/** The press's word and plain line, each holding the room of its longest form, so Skip and End stay put (#454). */
+function PressLabel({ press }: { press: keyof typeof PRESS }) {
+  return (
+    <>
+      <Swap shown={PRESS[press].word} all={PRESS_WORDS} />{" "}
+      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-70" shown={PRESS[press].sub} all={PRESS_SUBS} />
+    </>
+  );
 }
 
 /**
@@ -100,7 +117,9 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
           <div role="alert" className="break-words font-digital text-xs font-bold tracking-wider text-neon-yellow">{waitHeadline(wait)}</div>
         ) : (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="program-label-line">
-            <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">{a.paused ? "Program paused" : "Program running"}</Label>
+            <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">
+              <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" />
+            </Label>
             {a.phase === "walking" && (
               <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">
                 {a.speed_kmh.toFixed(1)}{" "}km/h · {a.incline_pct.toFixed(1)}%
@@ -129,7 +148,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
             className="flex items-center gap-1.5 text-neon-yellow"
             title="Resume the program."
           >
-            <Play size={14} /> <Stack>GO <ButtonSub>resume program</ButtonSub></Stack>
+            <Play size={14} /> <Stack><PressLabel press="paused" /></Stack>
           </GhostButton>
         ) : (
           <GhostButton
@@ -138,7 +157,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
             className="flex items-center gap-1.5"
             title="Hold the program."
           >
-            <Pause size={14} /> <Stack>HOLD <ButtonSub>pause program</ButtonSub></Stack>
+            <Pause size={14} /> <Stack><PressLabel press="walking" /></Stack>
           </GhostButton>
         )}
         <GhostButton
@@ -179,10 +198,10 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
         <div className="min-w-0 flex-1 basis-48">
           {/* The step and the time left share a line while they fit, and wrap apart when they do not. */}
           <div className="flex flex-wrap gap-x-3">
-            <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} />
+            <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} hold={describeActive(heldRun(a))} />
             {timeLeft && (
               <div data-testid="program-time-left">
-                <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} />
+                <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
               </div>
             )}
           </div>

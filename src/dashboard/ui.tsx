@@ -1,6 +1,7 @@
 // The dashboard's shared building blocks: page frame, panel, label, buttons and the option picker.
 
 import { Fragment, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Swap } from "../components/Swap";
 import { cx, type Tone } from "./util";
 
 const TONE_BUTTON: Record<Tone, string> = {
@@ -83,8 +84,20 @@ const SEPARATOR = { "·": /\s·\s/, "//": /\s\/\/\s/ } as const;
  * new line is clipped, so no line starts or ends with a lone separator. The separator is three (or
  * four) characters wide, so this is for monospace text with no letter spacing.
  */
-export function Joined({ text, sep = "·", className }: { text: string; sep?: keyof typeof SEPARATOR; className?: string }) {
+export function Joined({
+  text,
+  sep = "·",
+  className,
+  hold = null,
+}: {
+  text: string;
+  sep?: keyof typeof SEPARATOR;
+  className?: string;
+  /** The text at its longest, split the same way: each part keeps the room of its longest form, so the parts after it stay put (#454). */
+  hold?: string | null;
+}) {
   const parts = text.split(SEPARATOR[sep]);
+  const held = hold ? hold.split(SEPARATOR[sep]) : [];
   const width = `${sep.length + 2}ch`;
   return (
     <span data-joined className={cx("block overflow-hidden", className)}>
@@ -98,7 +111,7 @@ export function Joined({ text, sep = "·", className }: { text: string; sep?: ke
                 {` ${sep} `}
               </span>
             )}
-            {part}
+            {held[i] !== undefined && /\d/.test(part) ? <Swap shown={part} all={[held[i]]} align="start" /> : part}
           </span>
         ))}
       </span>
@@ -107,7 +120,7 @@ export function Joined({ text, sep = "·", className }: { text: string; sep?: ke
 }
 
 /** A codename's plain meaning: the small grey line under it (`PLAIN` in src/names.ts). */
-export function PlainLine({ text, className }: { text: string; className?: string }) {
+export function PlainLine({ text, className }: { text: ReactNode; className?: string }) {
   return <span className={cx("block font-mono text-[11px] font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Either } from "../../../components/Swap";
 import { Check, ChevronDown, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import {
   dispatch,
@@ -242,7 +243,7 @@ export function GuidedCalibration() {
                     title={blocked ?? undefined}
                     className="px-3 py-1.5"
                   >
-                    {row.point ? "ADD RUN" : "RUN"}
+                    <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" />
                   </NeonButton>
                 )}
                 {removable && (
@@ -574,7 +575,7 @@ function RunPanel({
           {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
           <div className="flex justify-end">
             <GhostButton disabled={closing.pending} onClick={close}>
-              {inSweep ? "SKIP" : "Close"}
+              <Either on={inSweep} yes="SKIP" no="Close" />
             </GhostButton>
           </div>
           <ActionStatus pending={closing.pending} error={closing.error} className="justify-end text-right" />
@@ -669,7 +670,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_sweep_end" }))}
         >
-          {done ? "Close" : "END SWEEP"}
+          <Either on={done} yes="Close" no="END SWEEP" />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Sweep speeds">

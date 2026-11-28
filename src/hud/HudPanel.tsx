@@ -1,17 +1,19 @@
 import { Fragment } from "react";
 import type { ActiveProgram, AppSnapshot, Command, HudWidget, PulseTarget, ZoneBand } from "../ipc";
-import { describeActive, describePlan, describeTimeLeft, waitHeadline } from "../dashboard/programs/format";
+import { describeActive, describePlan, describeTimeLeft, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
 import { nextStepLine } from "../dashboard/programs/stepMap";
 import { statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
+import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Sparkline } from "../widgets/Sparkline";
 import { targetAccent, targetRange, ZONE_ACCENT, zoneRange } from "../widgets/zone";
 import { NotePop, type PanelNote } from "./HudNote";
 import { linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
 import { DumpName } from "./DumpName";
-import { deckAsleep, dumpTitle, ENGAGE_SUBS, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
-import { Swap } from "./Swap";
+import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, programLabel, dumpTitle, ENGAGE_SUBS, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { Swap } from "../components/Swap";
+import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
 import { useWheelSteps } from "./useWheelSteps";
 
@@ -21,7 +23,7 @@ type Send = (c: Command) => Promise<boolean>;
 export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapshot }) {
   const def = statWidget(id);
   if (!def) return null;
-  const { value, of, unit } = def.read(snapshot);
+  const { of, unit } = def.read(snapshot);
   const spark = def.spark?.(snapshot);
   const zone = def.zone?.(snapshot);
   const target = def.target?.(snapshot);
@@ -32,7 +34,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
     <div className={`hud-stat accent-${def.accent}`}>
       <span className="hud-label">{def.label}</span>
       <span className="hud-value">
-        {value}
+        <StatValue def={def} snapshot={snapshot} />
         {/* Dropped in a narrow cell (hud.css), where it would wrap and make the cell taller; the bar stays. */}
         {of && <span className="hud-unit hud-quota-of">{of}</span>}
         {unit && <span className="hud-unit">{unit}</span>}
@@ -50,7 +52,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
       )}
       {hasDetail && (
         <span className={`hud-sub hud-stat-detail${detail ? "" : " hud-reserve"}`} aria-hidden={detail ? undefined : true}>
-          {detail ?? BLANK}
+          {detail ? <StatDetail def={def} snapshot={snapshot} text={detail} /> : BLANK}
         </span>
       )}
       {quota && <QuotaBar quota={quota} className="hud-quota" />}
@@ -92,6 +94,7 @@ function Stepper({
   name,
   label,
   value,
+  hold,
   accent,
   disabled,
   onDown,
@@ -103,6 +106,8 @@ function Stepper({
   /** The label over the stepper, which says it sets the target. */
   label: string;
   value: string;
+  /** The value's longest form (the deck's top), so the cell keeps its room. */
+  hold: string;
   accent: "cyan" | "magenta";
   disabled: boolean;
   onDown: () => void;
@@ -117,7 +122,9 @@ function Stepper({
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
           −
         </button>
-        <span ref={wheel} className="hud-stepper-value" title={wheelHint}>{value}</span>
+        <span ref={wheel} className="hud-stepper-value" title={wheelHint}>
+          <Swap shown={value} all={[hold]} />
+        </span>
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onUp} aria-label={`${name} up`}>
           +
         </button>
@@ -134,7 +141,7 @@ export function NeuralLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-neural accent-green" title={`Typing: easing ${n.base_kmh.toFixed(1)} to ${n.target_kmh.toFixed(1)} km/h`}>
       <span className="hud-label">NEURAL_FLUIDITY // {Math.round(n.factor * 100)}%</span>
       <span className="hud-neural-speed">
-        {n.target_kmh.toFixed(1)}
+        <Speed snapshot={snapshot} kmh={n.target_kmh} />
         <span className="hud-unit">/{n.base_kmh.toFixed(1)}</span>
       </span>
     </div>
@@ -159,7 +166,7 @@ export function StrideFitLine({ snapshot }: { snapshot: AppSnapshot }) {
       <span className="hud-label">ABOVE STRIDE_FIT</span>
       <span className="hud-stride-speed">
         <span className="hud-unit">slow to</span>
-        {fit.toFixed(1)}
+        <Speed snapshot={snapshot} kmh={fit} />
         <span className="hud-unit">km/h</span>
       </span>
     </div>
@@ -179,7 +186,7 @@ export function SpeedDriftLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-drift accent-cyan" data-testid="hud-drift" title={d.message}>
       <span className="hud-label">SPEED DRIFT</span>
       <span className="hud-drift-speed">
-        {d.band_low_kmh.toFixed(1)} to {d.band_high_kmh.toFixed(1)}
+        <Speed snapshot={snapshot} kmh={d.band_low_kmh} /> to <Speed snapshot={snapshot} kmh={d.band_high_kmh} />
         <span className="hud-unit">km/h</span>
       </span>
     </div>
@@ -198,9 +205,13 @@ export function EasyStopLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-easystop accent-yellow" data-testid="hud-easystop" title={e.message ?? undefined}>
       <span className="hud-label">EASY STOP</span>
       <span className="hud-easystop-speed">
-        to {e.to_kmh.toFixed(1)}
+        to <Speed snapshot={snapshot} kmh={e.to_kmh} />
         <span className="hud-unit">km/h</span>
-        {e.stop_in_s !== null && <span className="hud-unit">{e.stop_in_s} s</span>}
+        {e.stop_in_s !== null && (
+          <span className="hud-unit">
+            <Swap shown={`${e.stop_in_s} s`} all={[`${Math.max(e.stop_in_s, e.ramp_s)} s`]} align="end" />
+          </span>
+        )}
       </span>
     </div>
   );
@@ -228,7 +239,7 @@ export function QuietNowLine({ snapshot }: { snapshot: AppSnapshot }) {
     >
       <span className="hud-label">QUIET // DAMPED</span>
       <span className="hud-quiet-speed">
-        {quietKmh(snapshot).toFixed(1)}
+        <Speed snapshot={snapshot} kmh={quietKmh(snapshot)} />
         <span className="hud-unit">/{back.toFixed(1)} km/h</span>
       </span>
     </div>
@@ -246,11 +257,21 @@ export function SeatedLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-seated-line accent-yellow" data-testid="hud-seated-line" title="Minutes at the PC since the last walk of 2 minutes or more.">
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-seated-mins">
-        {snapshot.seated.seated_minutes}
+        <SeatedMinutes minutes={snapshot.seated.seated_minutes} />
         <span className="hud-unit">MIN IDLE</span>
       </span>
     </div>
   );
+}
+
+/** A speed in a status line, holding the room of the deck's top speed; it sits against its unit. */
+function Speed({ snapshot, kmh }: { snapshot: AppSnapshot; kmh: number }) {
+  return <Swap shown={kmh.toFixed(1)} all={[Math.max(snapshot.deck.max_speed_kmh, kmh).toFixed(1)]} align="end" />;
+}
+
+/** Minutes at the PC since the last walk, holding three digits' room. */
+export function SeatedMinutes({ minutes }: { minutes: number }) {
+  return <Swap shown={String(minutes)} all={[String(Math.max(minutes, 100))]} align="end" />;
 }
 
 /** The STASIS clock's tooltip, the same on the panel and both strips. */
@@ -260,7 +281,7 @@ export const STASIS_CLOCK_TITLE = "Time since the belt paused.";
 export function StasisClock({ clock }: { clock: string }) {
   return (
     <span className="hud-stasis-clock">
-      {clock}{" "}
+      <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="end" />{" "}
       <span className="hud-unit">PAUSED</span>
     </span>
   );
@@ -343,8 +364,8 @@ export function EngageButton({
  * the belt slow after the call (Rust takes the call's hold over). Every line
  * shares one cell, so the button keeps its width and nothing beside it moves.
  */
-/** QUIET's plain lines; a press's "back 3.5" takes the room of "back 00.0". */
-const QUIET_SUBS = ["slow down", "keep slow", "back 00.0"] as const;
+/** QUIET's plain lines; a press's "back 3.5" holds the room of the deck's top speed. */
+const quietBack = (kmh: number) => `back ${kmh.toFixed(1)}`;
 
 function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) {
   const hold = quietHold(snapshot);
@@ -356,7 +377,8 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
       : hold?.by === "call"
         ? `A call holds the belt at ${quiet} km/h. Press to keep ${quiet} km/h after the call.`
         : `Ease the belt to ${quiet} km/h.`;
-  const sub = hold?.by === "press" ? `back ${back}` : hold?.by === "call" ? "keep slow" : "slow down";
+  const sub = hold?.by === "press" ? quietBack(hold.back) : hold?.by === "call" ? "keep slow" : "slow down";
+  const subs = ["slow down", "keep slow", quietBack(Math.max(snapshot.deck.max_speed_kmh, hold?.back ?? 0))];
   return (
     <button
       type="button"
@@ -367,7 +389,7 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
       onClick={() => void send({ type: "quiet_now" })}
     >
       QUIET{" "}
-      <Swap className="hud-btn-sub" shown={sub} all={QUIET_SUBS} />
+      <Swap className="hud-btn-sub" shown={sub} all={subs} />
     </button>
   );
 }
@@ -394,7 +416,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           onClick={() => send({ type: "stop" })}
         >
           <DumpName />{" "}
-          <span className="hud-btn-sub">{snapshot.easy_stop.easing ? "stop now" : "end walk"}</span>
+          <Swap className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
         </button>
         <QuietButton snapshot={snapshot} send={send} />
       </div>
@@ -405,6 +427,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           accent="cyan"
           disabled={!connection.connected}
           value={deck.target_speed_kmh.toFixed(1)}
+          hold={Math.max(deck.max_speed_kmh, deck.target_speed_kmh).toFixed(1)}
           onDown={() => send({ type: "nudge_speed", up: false })}
           onUp={() => send({ type: "nudge_speed", up: true })}
           wheelHint="Scroll to change the target speed."
@@ -415,6 +438,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           accent="magenta"
           disabled={!connection.connected}
           value={deck.target_incline_pct.toFixed(1)}
+          hold={Math.max(deck.max_incline_pct, deck.target_incline_pct).toFixed(1)}
           onDown={() => send({ type: "nudge_incline", up: false })}
           onUp={() => send({ type: "nudge_incline", up: true })}
           wheelHint="Scroll to change the target incline."
@@ -517,7 +541,7 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
   const timeLeft = describeTimeLeft(a);
   // Every line whole, for the tooltip: a larger text size may cut one short.
   // After a PASS, the rest's label says what it did (Rust's words).
-  const label = a.pass_note?.label ?? (a.paused ? "PAUSED" : "PROGRAM");
+  const label = a.pass_note?.label ?? programLabel(a.paused);
   const lines = [wait ? waitHeadline(wait) : label, a.name, describeActive(a), timeLeft, next].filter(
     (l): l is string => !!l,
   );
@@ -527,14 +551,18 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
       <div className="hud-program-readout">
         <ReadoutReserve />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
-          {/* Waiting for GO: the headline is the one prompt, in place of the label. */}
-          {wait ? (
-            <span className="hud-ready-headline">{waitHeadline(wait)}</span>
-          ) : (
-            <span className={a.pass_note ? "hud-label hud-pass-label" : "hud-label"} data-testid="hud-program-label">
-              {label}
-            </span>
-          )}
+          {/* Waiting for GO: the headline is the one prompt, in place of the label. Label and
+              headlines share one cell, so the lines under them keep their place (#454). After a
+              PASS the label is Rust's words for what it did, in the same cell. */}
+          <Swap
+            className="hud-readout-head"
+            shown={wait ? waitHeadline(wait) : label}
+            all={[...PROGRAM_LABELS, ...PROGRAM_WAITS.map(waitHeadline)]}
+            align="start"
+            variantClass={(w) =>
+              (PROGRAM_LABELS as readonly string[]).includes(w) ? "hud-label" : w === a.pass_note?.label ? "hud-label hud-pass-label" : "hud-ready-headline"
+            }
+          />
           <span className="hud-value hud-value-sm">{a.name}</span>
           <span className="hud-sub hud-run-status">{describeActive(a)}</span>
           {timeLeft && (

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { Either } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
@@ -82,7 +83,7 @@ export function DiagnosticsSection() {
         className="flex w-fit items-center gap-2 rounded px-1 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {open ? "Hide diagnostics" : "Show diagnostics"}
+        <Either on={open} yes="Hide diagnostics" no="Show diagnostics" />
       </button>
       {open && (
         <>

@@ -1,5 +1,6 @@
 import type { AppSnapshot } from "../ipc";
 import { HudNote } from "./HudNote";
+import { Swap } from "../components/Swap";
 import { SegmentText } from "./SegmentText";
 import { SmallButton } from "./SmallButton";
 import { useHudSend } from "./useHudSend";
@@ -20,7 +21,7 @@ export function ToastCard({ toast, snapshot }: { toast: Toast; snapshot: AppSnap
       <div className={`hud-toast hud-toast-adjust accent-${isSpeed ? "cyan" : "magenta"}`}>
         <span className="hud-label">{isSpeed ? "VELOCITY" : "TILT"}</span>
         <span className="hud-value">
-          {value.toFixed(1)}
+          <Swap shown={value.toFixed(1)} all={[Math.max(max, value).toFixed(1)]} align="end" />
           <span className="hud-unit">{isSpeed ? "KM/H" : "%"}</span>
         </span>
         <div className="hud-bar">

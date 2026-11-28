@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Either } from "../../../components/Swap";
 import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
@@ -100,7 +101,7 @@ export function GuidePanel({
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
-          {done ? "Close" : "END WALK"}
+          <Either on={done} yes="Close" no="END WALK" />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">

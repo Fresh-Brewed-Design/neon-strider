@@ -91,6 +91,9 @@ export function describePlan(p: Program): string {
   return lines.join("\n");
 }
 
+/** Every reason a program waits for GO. */
+export const PROGRAM_WAITS: readonly ProgramWait[] = ["rest_complete", "hold_complete", "belt_still"];
+
 /** The HUD headline while a program waits for GO, e.g. "REST COMPLETE // PRESS GO". */
 export function waitHeadline(w: ProgramWait): string {
   switch (w) {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Swap } from "./Swap";
+import { Swap } from "../components/Swap";
 
 /** The HUD's small text button on cards, toasts and the program row. */
 export function SmallButton({

@@ -1,4 +1,5 @@
 @import "@fontsource/orbitron/latin-700.css";
+@import "../components/swap.css";
 
 /*
  * HUD overlay. Plain CSS on purpose: the HUD is a small, fixed design and this
@@ -915,11 +916,6 @@ body,
 }
 .hud-btn-quiet.is-on .hud-btn-sub { color: color-mix(in srgb, #05080c 75%, var(--accent)); }
 
-/* A plain line with two wordings in one cell: the button is as wide as the
-   longer one either way, so switching never moves its neighbours. */
-.hud-swap { display: grid; }
-.hud-swap > * { grid-area: 1 / 1; text-align: center; }
-.hud-swap > :not(.is-shown) { visibility: hidden; }
 /* "wake deck first" is a letter longer than the longest other line; at 11px it fits their cell. */
 .hud-btn-sub > .is-tight { font-size: 11px; }
 
@@ -994,6 +990,14 @@ body,
 }
 @container (max-width: 259px) { .hud-program-run .hud-auto-readout > * { --lines: 2; } }
 @container (max-width: 129px) { .hud-program-run .hud-auto-readout > * { --lines: 3; } }
+/* The label and the wait headlines share one cell (#454): each keeps its own
+   lines, in its own font, and the cell is as tall as the tallest. */
+.hud-program-run .hud-auto-readout > .hud-readout-head { min-height: 0; max-height: none; overflow: visible; }
+.hud-program-run .hud-auto-readout > .hud-readout-head > * {
+  min-height: calc(var(--lines) * 1lh);
+  max-height: calc(var(--lines) * 1lh);
+  overflow: hidden;
+}
 
 /* Running program: name and status on top, the four controls on their own
    row below, so the row never gets wider than the HUD window. */

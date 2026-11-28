@@ -1,9 +1,22 @@
-import type { AppSnapshot, ConnectionSnapshot } from "../ipc";
+import type { AppSnapshot, ConnectionSnapshot, MachineStatus } from "../ipc";
 import { stasisClock } from "../format";
 import { PLAIN } from "../names";
-import { isMoving, linkState, linkView } from "../state/linkStatus";
+import { isMoving, linkState, linkView, linkViews } from "../state/linkStatus";
 
 export type LinkTone = "live" | "idle" | "down" | "warn";
+
+/** The header's word for each belt state while the link is up. */
+const DECK_WORDS: Record<MachineStatus, { text: string; tone: LinkTone }> = {
+  Running: { text: "RUNNING", tone: "live" },
+  Starting: { text: "SPIN-UP", tone: "live" },
+  Paused: { text: "STASIS", tone: "idle" },
+  Stopping: { text: "SPIN-DOWN", tone: "idle" },
+  Stopped: { text: "STANDBY", tone: "idle" },
+};
+const DECK_OFF = "DECK OFF";
+const unknownStatus = (code: number) => `STATE ?${code}`;
+/** The word while a relink click waits for the link to move. */
+export const RELINK_PENDING = "LINKING…";
 
 /** The HUD header's status word and LED colour. */
 export function linkLabel(s: AppSnapshot): { text: string; tone: LinkTone } {
@@ -14,23 +27,31 @@ export function linkLabel(s: AppSnapshot): { text: string; tone: LinkTone } {
   }
   if (s.deck.unknown_status_code !== null) {
     // A status byte we don't know (screen off?): don't claim STANDBY.
-    return { text: `STATE ?${s.deck.unknown_status_code}`, tone: "warn" };
+    return { text: unknownStatus(s.deck.unknown_status_code), tone: "warn" };
   }
   // Standby: off or asleep, and it refuses starts.
-  if (s.deck.standby) return { text: "DECK OFF", tone: "warn" };
-  switch (s.deck.status) {
-    case "Running":
-      return { text: "RUNNING", tone: "live" };
-    case "Starting":
-      return { text: "SPIN-UP", tone: "live" };
-    case "Paused":
-      return { text: "STASIS", tone: "idle" };
-    case "Stopping":
-      return { text: "SPIN-DOWN", tone: "idle" };
-    default:
-      return { text: "STANDBY", tone: "idle" };
-  }
+  if (s.deck.standby) return { text: DECK_OFF, tone: "warn" };
+  return DECK_WORDS[s.deck.status] ?? DECK_WORDS.Stopped;
 }
+
+/**
+ * Every word the header's status can show (#454), from the same lookups as
+ * `linkLabel`, so its cell keeps the room of the longest and the logo and
+ * minify button never move. Counts are zeros: every digit has the same cell.
+ */
+export function linkLabelForms(s: AppSnapshot): string[] {
+  const linkWords = linkViews(s.connection, s.platform.settings).map((v) => v.hudLabel);
+  return [...Object.values(DECK_WORDS).map((w) => w.text), DECK_OFF, unknownStatus(0), RELINK_PENDING, ...linkWords];
+}
+
+
+/** A running program's label on the HUD: PAUSED while the program is paused. */
+export const PROGRAM_LABELS = ["PROGRAM", "PAUSED"] as const;
+export const programLabel = (paused: boolean) => (paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]);
+
+/** DUMP's plain line: "stop now" while easy stop eases the belt down, else "end walk". */
+export const DUMP_SUBS = ["end walk", "stop now"] as const;
+export const dumpSub = (s: AppSnapshot) => (s.easy_stop.easing ? DUMP_SUBS[1] : DUMP_SUBS[0]);
 
 /**
  * The STASIS clock while the belt is paused ("3:20", "1h05"): Rust's count of
@@ -73,7 +94,7 @@ export function relinkView(c: ConnectionSnapshot, pending: boolean): RelinkView 
   if (!c.has_saved_device) {
     return { clickable: true, opensConnectDialog: true, text: null, title: "No treadmill saved yet. Click to pick one." };
   }
-  if (pending) return { ...INERT, text: "LINKING…", title: "Trying the saved treadmill now…" };
+  if (pending) return { ...INERT, text: RELINK_PENDING, title: "Trying the saved treadmill now…" };
   // The dashboard's tooltip may end in its own "Click to …" hint.
   const title = linkView(c).title.replace(/\s*Click to [^.]*\.$/, "");
   const why = /[.?!]$/.test(title) ? title : `${title}.`;
@@ -84,6 +105,8 @@ export function relinkView(c: ConnectionSnapshot, pending: boolean): RelinkView 
 export const relinkKey = (c: ConnectionSnapshot) => `${c.connected}:${linkState(c).state}`;
 
 /** The word a resume press goes by: GO on a paused program (Rust resumes it), RE-JACK on the belt. */
+/** The two words a resume press can have, for a cell that keeps the room of both. */
+export const RESUME_WORDS = ["GO", "RE-JACK"] as const;
 export function resumeWord(snapshot: AppSnapshot): "GO" | "RE-JACK" {
   const a = snapshot.active_program;
   return a?.phase === "walking" && a.paused ? "GO" : "RE-JACK";

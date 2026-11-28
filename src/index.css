@@ -3,6 +3,7 @@
 @import "@fontsource/orbitron/latin-700.css";
 @import "@fontsource/orbitron/latin-900.css";
 @import "tailwindcss";
+@import "./components/swap.css";
 
 @theme {
   --color-neon-cyan: #00f3ff;

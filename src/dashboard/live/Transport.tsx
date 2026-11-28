@@ -1,8 +1,10 @@
 import { Loader2 } from "lucide-react";
+import { Swap } from "../../components/Swap";
+import { DUMP_SUBS, dumpSub } from "../../hud/status";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { dispatch, type AppSnapshot } from "../../ipc";
-import { isMoving, linkState, linkView, startOf } from "../../state/linkStatus";
+import { isMoving, linkState, linkView, linkViews, startOf } from "../../state/linkStatus";
 import { StatusPill } from "../StatusPill";
 import { NeonButton, Panel } from "../ui";
 import { cx, openLinkDialog } from "../util";
@@ -18,6 +20,18 @@ const DUMP_BUTTON = cx(
   "enabled:active:bg-neon-magenta enabled:active:text-black enabled:active:[text-shadow:none]",
   "disabled:cursor-default disabled:border disabled:opacity-30",
 );
+
+/** What Engage says for each state, word and plain line. Both keep the room of the longest (#454). */
+const ENGAGE = {
+  moving: { word: "Stasis", sub: "pause belt" },
+  go: { word: "GO", sub: "resume program" },
+  paused: { word: "Re-jack", sub: "resume belt" },
+  still: { word: "Engage", sub: "start" },
+} as const;
+type EngagePress = keyof typeof ENGAGE;
+const ENGAGE_WORDS = Object.values(ENGAGE).map((e) => e.word);
+const ENGAGE_SUBS = Object.values(ENGAGE).map((e) => e.sub);
+const RETRY_WORDS = ["Retry now", "Retrying…"];
 
 /** Engage / Stasis and Dump, or, while offline, the link state with Connect or Retry. */
 export function Transport({ s }: { s: AppSnapshot }) {
@@ -38,6 +52,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
   // On a paused program this button is its GO (Rust resumes the program).
   const programGo = !moving && s.active_program?.phase === "walking" && s.active_program.paused;
   const paused = deck.status === "Paused";
+  const press: EngagePress = moving ? "moving" : programGo ? "go" : paused ? "paused" : "still";
 
   if (!connection.connected) {
     const linking = state === "connecting" || state === "scanning";
@@ -48,7 +63,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
         {/* The headline keeps 8rem beside the pill; with less room (a large Windows text size) it
             and the button wrap onto lines of their own. */}
         <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-          <StatusPill tone={view.tone} label={view.label} title={view.title} className="shrink-0" />
+          <StatusPill tone={view.tone} label={view.label} labels={linkViews(connection).map((v) => v.label)} title={view.title} className="shrink-0" />
           <span className="min-w-0 flex-1 basis-32 break-words font-mono text-xs leading-snug text-white/60">
             {view.headline}
           </span>
@@ -58,8 +73,8 @@ export function Transport({ s }: { s: AppSnapshot }) {
               disabled={retry.pending}
               onClick={() => void retry.run(() => dispatch({ type: "connect_now" }), { done: "Trying the treadmill now…" })}
             >
-              {retry.pending && <Loader2 size={12} className="animate-spin" />}
-              {retry.pending ? "Retrying…" : "Retry now"}
+              <Loader2 size={12} className={cx("animate-spin", !retry.pending && "invisible")} />
+              <Swap shown={retry.pending ? RETRY_WORDS[1] : RETRY_WORDS[0]} all={RETRY_WORDS} />
             </NeonButton>
           ) : (
             !linking && (
@@ -83,11 +98,13 @@ export function Transport({ s }: { s: AppSnapshot }) {
         >
           <span className="flex items-center gap-2">
             {waiting && <Loader2 size={14} className="animate-spin" />}
-            {moving ? "Stasis" : programGo ? "GO" : paused ? "Re-jack" : "Engage"}
+            <Swap shown={ENGAGE[press].word} all={ENGAGE_WORDS} />
           </span>{" "}
-          <span className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal opacity-90">
-            {moving ? "pause belt" : programGo ? "resume program" : paused ? "resume belt" : "start"}
-          </span>
+          <Swap
+            className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal opacity-90"
+            shown={ENGAGE[press].sub}
+            all={ENGAGE_SUBS}
+          />
         </NeonButton>
         <button
           type="button"
@@ -100,9 +117,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
             <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />
             Dump
           </span>{" "}
-          <span className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal">
-            {s.easy_stop.easing ? "stop now" : "end walk"}
-          </span>
+          <Swap className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} />
         </button>
       </div>
       <ActionStatus

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { StatValue } from "../../widgets/StatValue";
 import { stasisClock } from "../../format";
 import { dispatch, type AppSnapshot, type DeckSnapshot } from "../../ipc";
 import { linkView } from "../../state/linkStatus";
@@ -284,7 +285,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           // in place of the page's 20) keep three rows under a program card at 760x600.
           <div className="-mb-2 grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,calc((100%_-_0.75rem)/3)),1fr))] gap-1.5">
             {stats.map((w) => {
-              const { value, of, unit } = w.read(s);
+              const { of, unit } = w.read(s);
               const spark = w.spark?.(s);
               const zone = w.zone?.(s);
               const target = w.target?.(s);
@@ -315,13 +316,16 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
                   <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
                     <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
-                      {value}
+                      <StatValue def={w} snapshot={s} />
                       {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
                       {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
                     </span>
                     {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
-                    {detail && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
+                    {/* Last on its row, so nothing beside it moves as it grows (#454). */}
+                    {detail && unbreakable && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
                   </div>
+                  {/* A detail that can break (DESK TIME WALKED's) has a line of its own, so its length never moves the value (#454). */}
+                  {detail && !unbreakable && <span className="block min-w-0 font-mono text-xs leading-tight text-white/60">{detail}</span>}
                   {/* Out of the flow at the tile's foot, so a target set or cleared moves nothing. */}
                   {quota && (
                     <QuotaBar quota={quota} className={cx("absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full", TONE_TEXT[w.accent], offline && "opacity-45")} />

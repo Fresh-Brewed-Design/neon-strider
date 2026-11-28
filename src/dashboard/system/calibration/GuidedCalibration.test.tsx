@@ -97,7 +97,7 @@ describe("GuidedCalibration", () => {
     renderOpen();
     expect(screen.getByText("LOOP_LENGTH")).toBeTruthy();
     expect(screen.queryByText("RUN ALL")).toBeNull();
-    for (const b of screen.getAllByText("RUN")) expect((b as HTMLButtonElement).disabled).toBe(true);
+    for (const b of screen.getAllByText("RUN")) expect(b.closest("button")!.disabled).toBe(true);
     const input = screen.getByLabelText("Belt loop length in cm") as HTMLInputElement;
     expect(input.value).toBe("");
     fireEvent.change(input, { target: { value: "276" } });
@@ -321,7 +321,7 @@ describe("GuidedCalibration", () => {
     renderOpen();
     expect(screen.getByText("14.0 km/h")).toBeTruthy();
     expect(screen.getByText(/14.0 km\/h is outside the treadmill's speed range/)).toBeTruthy();
-    const runs = screen.getAllByText("RUN") as HTMLButtonElement[];
+    const runs = screen.getAllByText("RUN").map((r) => r.closest("button")!);
     expect(runs[runs.length - 1].disabled).toBe(true);
     expect(screen.getByLabelText("Remove 14.0 km/h from the target list")).toBeTruthy();
   });

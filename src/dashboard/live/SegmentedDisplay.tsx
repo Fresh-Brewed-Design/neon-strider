@@ -45,10 +45,10 @@ const SegmentedDigit = memo(function SegmentedDigit({ value, color }: { value: s
   );
 });
 
-/** A number drawn as seven-segment digits, right-aligned to `length` digits before the point. */
+/** A number drawn as seven-segment digits, right-aligned to `length` characters (the longest form's, point included). */
 export const SegmentedDisplay = memo(function SegmentedDisplay({
   value,
-  length = 2,
+  length = 0,
   color = "#00f3ff",
   className = "",
   precision = 1,
@@ -59,7 +59,7 @@ export const SegmentedDisplay = memo(function SegmentedDisplay({
   className?: string;
   precision?: number;
 }) {
-  const chars = value.toFixed(precision).padStart(length + (precision > 0 ? 1 : 0), " ").split("");
+  const chars = value.toFixed(precision).padStart(length, " ").split("");
 
   return (
     <div className={`flex items-center justify-center gap-2 ${className} overflow-visible`}>

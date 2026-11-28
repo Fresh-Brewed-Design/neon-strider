@@ -69,7 +69,7 @@ describe("the STASIS clock on the HUD", () => {
       if (s.active_program) s.active_program.paused = true;
     });
     expect(screen.getByTestId("hud-run-clock")).toHaveTextContent("1h05");
-    expect(screen.getByText("PAUSED", { exact: false })).toHaveTextContent("PAUSED 1h05");
+    expect(screen.getByTestId("hud-run-clock").closest(".hud-label")).toHaveTextContent("PAUSED 1h05");
     expect(screen.getByRole("button", { name: "GO resume program" })).toBeInTheDocument();
   });
 });

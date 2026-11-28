@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../ipc";
+import { wholeText } from "../test/swapText";
 
 let current: AppSnapshot | null = null;
 vi.mock("../state/useAppState", () => ({ useAppSnapshot: () => current }));
@@ -47,7 +48,7 @@ describe("HUD strip", () => {
     expect(screen.getByText("NEON STRIDER")).toBeInTheDocument();
     expect(screen.getByText("STANDBY")).toBeInTheDocument();
     expect(screen.getByText("TODAY")).toBeInTheDocument();
-    expect(screen.getByText("4.31")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("4.31"))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the whole HUD" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeEnabled();
     // The full panel's stats and controls are gone.
@@ -407,7 +408,7 @@ describe("HUD eye breaks with nothing running", () => {
   it("shows the heads-up, the cooldown card and the resume card without the panel", () => {
     const { container, rerender } = show(nothingRunning({ phase: "upcoming", remaining_s: 48 }));
     expect(container.querySelector(".hud-panel")).toBeNull();
-    expect(screen.getByText("IMPLANT COOLDOWN IN 48 S")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 S"))).toBeInTheDocument();
     current = nothingRunning({ phase: "break", remaining_s: 72 });
     rerender(<HudApp />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const css = readFileSync(join(process.cwd(), "src/hud/hud.css"), "utf8");
+// The HUD's own sheet, then the shared one it imports (Swap's cells, #454).
+const css = ["src/hud/hud.css", "src/components/swap.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
 /** The body of the first rule whose selector list names `selector`, alone or beside others (`.a, .b`). */
 const rule = (selector: string) => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -245,8 +246,9 @@ describe("HUD controls stay put", () => {
   });
 
   it("sizes QUIET for both of its lines, so turning it on moves nothing", () => {
-    expect(rule(".hud-swap > *")).toMatch(/grid-area:\s*1 \/ 1/);
-    expect(rule(".hud-swap > :not(.is-shown)")).toMatch(/visibility:\s*hidden/);
+    expect(css).toMatch(/@import "\.\.\/components\/swap\.css"/);
+    expect(rule(".swap > *")).toMatch(/grid-area:\s*1 \/ 1/);
+    expect(rule(".swap > :not(.is-shown)")).toMatch(/visibility:\s*hidden/);
   });
 
   it("keeps the header one line while the link word is long", () => {

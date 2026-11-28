@@ -8,7 +8,8 @@ import { PLAIN } from "../names";
 import { formatChange, formatDeskDays } from "../dashboard/history/weekly";
 import { describePlan } from "../dashboard/programs/format";
 import { startOf } from "../state/linkStatus";
-import { deckAsleep, resumeWord, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { deckAsleep, RESUME_WORDS, resumeWord, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
 import { DumpName } from "./DumpName";
 import { SmallButton } from "./SmallButton";
@@ -18,6 +19,9 @@ import { useHudSend } from "./useHudSend";
  * Belt service reminder. Not a toast: it stays until the service is marked
  * done, and that takes two clicks so a stray one can't clear it.
  */
+/** The service button's two presses. */
+const SERVICED_WORDS = ["SERVICED", "CONFIRM?"];
+
 export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
   const [arming, setArming] = useState(false);
@@ -45,7 +49,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
           setArming(!arming);
         }}
       >
-        {arming ? "CONFIRM?" : "SERVICED"}
+        <Swap shown={arming ? "CONFIRM?" : "SERVICED"} all={SERVICED_WORDS} />
       </SmallButton>
     </div>
   );
@@ -167,6 +171,12 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
  * step (`blink`: SHUTTER // CLOSE, SQUEEZE, OPEN). Rust counts the time and owns
  * the pause; the tones are played by the HUD (`useEyeBreakTones`).
  */
+
+const shutterCue = (step: BlinkStep) => `SHUTTER // ${step.toUpperCase()}`;
+/** The cooldown's line: the blink step's hint, or look away; and whether the belt is paused for it. */
+const breakHint = (blink: BlinkStep | null, holdsBelt: boolean) =>
+  `${blink ? BLINK_HINT[blink] : "Look away from the screen."}${holdsBelt ? " The belt is paused." : ""}`;
+
 /** What each guided blink step asks, for when the tones are off. */
 const BLINK_HINT: Record<BlinkStep, string> = {
   close: "Close your eyes and hold them closed.",
@@ -187,7 +197,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
         <HudNote error={error} />
         <div className="hud-seated-actions">
-          <SmallButton onClick={() => send({ type: "eye_break_resume" })}>{resumeWord(snapshot)}</SmallButton>
+          <SmallButton onClick={() => send({ type: "eye_break_resume" })}>
+            <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} />
+          </SmallButton>
           <SmallButton onClick={() => send({ type: "eye_break_stay_still" })}>STAY STILL</SmallButton>
         </div>
       </div>
@@ -200,12 +212,15 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // COOLDOWN</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          {e.blink && <span className="hud-eyebreak-cue">SHUTTER // {e.blink.toUpperCase()}</span>}
-          <span className="hud-eyebreak-count">{e.remaining_s} S</span>
-          <span className="hud-sub">
-            {e.blink ? BLINK_HINT[e.blink] : "Look away from the screen."}
-            {e.holds_belt ? " The belt is paused." : ""}
-          </span>
+          {e.blink && <Swap className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={(Object.keys(BLINK_HINT) as BlinkStep[]).map(shutterCue)} align="start" />}
+          <Swap className="hud-eyebreak-count" shown={`${e.remaining_s} S`} keep align="start" />
+          {/* Each blink step's hint keeps the room of the longest, so SKIP BREAK under it stays put. */}
+          <Swap
+            className="hud-sub"
+            shown={breakHint(e.blink, e.holds_belt)}
+            all={e.blink ? (Object.keys(BLINK_HINT) as BlinkStep[]).map((b) => breakHint(b, e.holds_belt)) : []}
+            align="start"
+          />
           {/* END_TONE (eyeBreakTones.ts) plays as the break ends, only while tones are on and the mic is free. */}
           {e.sound && !e.silent && <span className="hud-sub">Two rising tones end the break.</span>}
           {e.sound && e.silent && <span className="hud-sub">No tones while the microphone is on.</span>}
@@ -221,7 +236,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-label">OCULAR_IMPLANT</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-toast-message">IMPLANT COOLDOWN IN {e.remaining_s} S</span>
+          <Swap className="hud-toast-message" shown={`IMPLANT COOLDOWN IN ${e.remaining_s} S`} keep align="start" />
           <span className="hud-sub">
             Finish what you are typing, then look away.
             {e.moved_to_rest
@@ -280,7 +295,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     return (
       <div className="hud-toast hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
-          <span className="hud-toast-message">WALK-AWAY // PAUSING IN {w.pause_in_s}s</span>
+          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
             {w.reason === "steps"
               ? `No steps on the deck and no input for ${w.steps_away_s}\u00a0s: move the mouse or press STAY to keep walking.`
@@ -309,7 +324,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       <div className="hud-walkaway-actions">
         <SmallButton className="hud-btn-primary accent-cyan" onClick={() => send({ type: "walkaway_resume" })}>
-          {resumeWord(snapshot)}
+          <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} />
         </SmallButton>
         <SmallButton
           className="hud-btn-dump"

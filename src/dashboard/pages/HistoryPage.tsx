@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { Either } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ActionStatus } from "../../components/ActionStatus";
 import { errorText, useAction } from "../../components/useAction";
@@ -137,7 +138,7 @@ export function HistoryPage() {
           disabled={exportAction.pending || nothingYet}
           title={nothingYet ? "No walks to export yet." : "Saves every session to a CSV file in Downloads, whatever time frame shows"}
         >
-          {exportAction.pending ? "Exporting…" : "Export CSV"}
+          <Either on={exportAction.pending} yes="Exporting…" no="Export CSV" />
         </NeonButton>
       }
     >
