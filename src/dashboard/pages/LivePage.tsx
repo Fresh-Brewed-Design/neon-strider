@@ -318,8 +318,10 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                     </span>
                     {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
                     {/* Last on its row, so nothing beside it moves as it grows (#454). */}
-                    {detail && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
+                    {detail && unbreakable && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
                   </div>
+                  {/* A detail that can break (DESK TIME WALKED's) has a line of its own, so its length never moves the value (#454). */}
+                  {detail && !unbreakable && <span className="block min-w-0 font-mono text-xs leading-tight text-white/60">{detail}</span>}
                 </Panel>
               );
             })}

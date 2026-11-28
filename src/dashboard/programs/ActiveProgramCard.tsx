@@ -6,7 +6,8 @@ import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { GhostButton, Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
-import { describeActive, describeTimeLeft, stepKey, waitHeadline, waitReason } from "./format";
+import { describeActive, describeTimeLeft, waitHeadline, waitReason } from "./format";
+import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
 export interface StepMapToggle {
@@ -176,10 +177,10 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
         <div className="min-w-0 flex-1 basis-48">
           {/* The step and the time left share a line while they fit, and wrap apart when they do not. */}
           <div className="flex flex-wrap gap-x-3">
-            <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} hold={stepKey(a)} />
+            <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} hold={describeActive(heldRun(a))} />
             {timeLeft && (
               <div data-testid="program-time-left">
-                <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={stepKey(a)} />
+                <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
               </div>
             )}
           </div>

@@ -88,18 +88,16 @@ export function Joined({
   text,
   sep = "·",
   className,
-  hold = false,
+  hold = null,
 }: {
   text: string;
   sep?: keyof typeof SEPARATOR;
   className?: string;
-  /**
-   * A part with a time or count keeps the room of its longest form, so the parts after it stay
-   * put (#454): `true` since mount, or a key (the step) that starts it afresh when it changes.
-   */
-  hold?: boolean | string | number;
+  /** The text at its longest, split the same way: each part keeps the room of its longest form, so the parts after it stay put (#454). */
+  hold?: string | null;
 }) {
   const parts = text.split(SEPARATOR[sep]);
+  const held = hold ? hold.split(SEPARATOR[sep]) : [];
   const width = `${sep.length + 2}ch`;
   return (
     <span data-joined className={cx("block overflow-hidden", className)}>
@@ -113,7 +111,7 @@ export function Joined({
                 {` ${sep} `}
               </span>
             )}
-            {hold !== false && /\d/.test(part) ? <Swap shown={part} keep={hold} align="start" /> : part}
+            {held[i] !== undefined && /\d/.test(part) ? <Swap shown={part} all={[held[i]]} align="start" /> : part}
           </span>
         ))}
       </span>

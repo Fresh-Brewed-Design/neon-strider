@@ -204,7 +204,7 @@ export function EasyStopLine({ snapshot }: { snapshot: AppSnapshot }) {
         <span className="hud-unit">km/h</span>
         {e.stop_in_s !== null && (
           <span className="hud-unit">
-            <Swap shown={`${e.stop_in_s} s`} keep align="start" />
+            <Swap shown={`${e.stop_in_s} s`} all={[`${Math.max(e.stop_in_s, e.ramp_s)} s`]} align="end" />
           </span>
         )}
       </span>
@@ -259,14 +259,14 @@ export function SeatedLine({ snapshot }: { snapshot: AppSnapshot }) {
   );
 }
 
-/** A speed in a status line, holding the room of the deck's top speed. */
+/** A speed in a status line, holding the room of the deck's top speed; it sits against its unit. */
 function Speed({ snapshot, kmh }: { snapshot: AppSnapshot; kmh: number }) {
-  return <Swap shown={kmh.toFixed(1)} all={[Math.max(snapshot.deck.max_speed_kmh, kmh).toFixed(1)]} align="start" />;
+  return <Swap shown={kmh.toFixed(1)} all={[Math.max(snapshot.deck.max_speed_kmh, kmh).toFixed(1)]} align="end" />;
 }
 
 /** Minutes at the PC since the last walk, holding three digits' room. */
 export function SeatedMinutes({ minutes }: { minutes: number }) {
-  return <Swap shown={String(minutes)} all={[String(Math.max(minutes, 100))]} align="start" />;
+  return <Swap shown={String(minutes)} all={[String(Math.max(minutes, 100))]} align="end" />;
 }
 
 /** The STASIS clock's tooltip, the same on the panel and both strips. */
@@ -276,7 +276,7 @@ export const STASIS_CLOCK_TITLE = "Time since the belt paused.";
 export function StasisClock({ clock }: { clock: string }) {
   return (
     <span className="hud-stasis-clock">
-      <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="start" />{" "}
+      <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="end" />{" "}
       <span className="hud-unit">PAUSED</span>
     </span>
   );

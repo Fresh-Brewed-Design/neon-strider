@@ -8,7 +8,7 @@ import { Fragment, useState } from "react";
  * any text size and in any font. Digits sit in cells as wide as the font's
  * widest digit (see swap.css), so a number keeps its width as its digits
  * change. `keep` also holds the room of the longest text shown so far, for a
- * countdown or a line whose longest form is the one it starts with. The hidden
+ * countdown whose longest form is its first tick. The hidden
  * wordings are hidden from screen readers too.
  */
 export function Swap({
@@ -23,11 +23,8 @@ export function Swap({
   shown: string;
   /** Every other wording the cell can show, from the same formatter or lookup as `shown`. */
   all?: readonly string[];
-  /**
-   * Also hold the longest text shown: since mount (`true`), or since the key
-   * last changed (a step's index, so a new step starts from its own length).
-   */
-  keep?: boolean | string | number;
+  /** Also hold the longest text shown since mount, for a countdown whose longest form is its first tick. */
+  keep?: boolean;
   /** Where a shorter wording sits in the cell. */
   align?: "start" | "center" | "end";
   className?: string;
@@ -36,10 +33,9 @@ export function Swap({
   /** A class for each wording, where wordings take different styles (a label and a headline in one place). */
   variantClass?: (wording: string) => string | undefined;
 }) {
-  const [held, setHeld] = useState({ key: keep, longest: shown });
-  if (keep !== false && keep !== held.key) setHeld({ key: keep, longest: shown });
-  else if (keep !== false && shown.length > held.longest.length) setHeld({ key: keep, longest: shown });
-  const words = [...all, shown, ...(keep !== false && held.key === keep ? [held.longest] : [])].filter((w, i, a) => a.indexOf(w) === i);
+  const [longest, setLongest] = useState(shown);
+  if (keep && shown.length > longest.length) setLongest(shown);
+  const words = [...all, shown, ...(keep ? [longest] : [])].filter((w, i, a) => a.indexOf(w) === i);
   const cls = ["swap", align !== "center" && `swap-${align}`, className].filter(Boolean).join(" ");
   return (
     <span className={cls}>

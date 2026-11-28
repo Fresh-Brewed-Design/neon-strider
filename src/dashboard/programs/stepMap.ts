@@ -52,6 +52,38 @@ export function cycleRestMinutes(steps: readonly ProgramStep[], repeat: number |
   return rest > 0 ? rest : null;
 }
 
+/** A long desk day, for the room a cycle count keeps. */
+const LONG_DESK_DAY_MIN = 10 * 60;
+
+/** The current step's whole length in seconds, or the rest's: its countdown's longest form. Null when open-ended. */
+export function stepLengthS(a: ActiveProgram): number | null {
+  if (a.phase === "resting") {
+    const rest = cycleRestMinutes(a.steps, a.repeat_every_minutes);
+    return rest == null ? null : rest * 60;
+  }
+  const m = a.steps[a.step_index]?.duration_minutes;
+  return m == null ? null : m * 60;
+}
+
+/**
+ * The run at its longest (#454): the step's whole length, the program's whole length and a
+ * long desk day's cycles. Its lines are the room the shown ones keep from the first tick, so
+ * 10:00 to 9:59 never shrinks and cycle 9 to 10 never grows.
+ */
+export function heldRun(a: ActiveProgram): ActiveProgram {
+  const step = stepLengthS(a);
+  const timed = a.repeat_every_minutes == null && a.steps.every((s) => s.duration_minutes != null);
+  const total = timed ? timedMinutes(a.steps) * 60 : null;
+  const max = (v: number | null, m: number | null) => (v == null || m == null ? v : Math.max(v, m));
+  const cycles = a.repeat_every_minutes ? Math.ceil(LONG_DESK_DAY_MIN / a.repeat_every_minutes) : a.cycle;
+  return {
+    ...a,
+    seconds_remaining: max(a.seconds_remaining, step),
+    program_seconds_remaining: max(a.program_seconds_remaining, total),
+    cycle: a.cycle > 1 ? Math.max(a.cycle, cycles) : a.cycle,
+  };
+}
+
 function stepState(a: ActiveProgram, index: number): StepState {
   // While resting, every step of the cycle has run; step_index already points at the next cycle's first.
   if (a.phase === "resting") return "done";

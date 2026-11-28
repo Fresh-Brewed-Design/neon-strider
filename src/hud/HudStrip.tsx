@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { AppSnapshot, Command, HudWidget } from "../ipc";
-import { describeActive, stepKey } from "../dashboard/programs/format";
+import { describeActive } from "../dashboard/programs/format";
+import { heldRun, stepLengthS } from "../dashboard/programs/stepMap";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
 import { Sparkline } from "../widgets/Sparkline";
@@ -20,13 +21,13 @@ type Send = (c: Command) => Promise<boolean>;
  * there: it is what the still belt is doing. Same label-over-value shape as
  * the total, so Engage beside it keeps its place.
  */
-function RestCell({ name, left }: { name: string; left: number }) {
+function RestCell({ name, left, length }: { name: string; left: number; length: number | null }) {
   const clock = formatClock(left);
   return (
     <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · Rest · next walk in ${clock}`} data-testid="hud-strip-rest">
       <span className="hud-label">{name} // REST</span>
       <span className="hud-value hud-value-sm">
-        <Swap shown={clock} keep align="start" />
+        <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
       </span>
     </div>
   );
@@ -48,14 +49,14 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
   const total = daily?.read(snapshot);
   const time = daily?.detail?.(snapshot);
   const a = snapshot.active_program;
-  const rest = a?.phase === "resting" && a.seconds_remaining !== null ? { name: a.name, left: a.seconds_remaining } : null;
+  const rest = a?.phase === "resting" && a.seconds_remaining !== null ? { name: a.name, left: a.seconds_remaining, length: stepLengthS(a) } : null;
   const clock = stasisClockOf(snapshot);
   return (
     <div className="hud-strip">
       <div className="hud-strip-row">
         <div className="hud-strip-cell">
           {rest ? (
-            <RestCell name={rest.name} left={rest.left} />
+            <RestCell name={rest.name} left={rest.left} length={rest.length} />
           ) : snapshot.seated.folded ? (
             <SeatedReadout snapshot={snapshot} />
           ) : clock !== null ? (
@@ -135,9 +136,10 @@ function programSegments(name: string, detail: string): string[] {
  * The program line: whole segments wrap, and a segment's trailing dot is
  * hidden when the next segment sits on the line below, so no line ends in one.
  */
-function ProgramLine({ name, detail, step }: { name: string; detail: string; step: string }) {
+function ProgramLine({ name, detail, held }: { name: string; detail: string; held: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const segs = programSegments(name, detail);
+  const heldSegs = programSegments(name, held);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -161,7 +163,7 @@ function ProgramLine({ name, detail, step }: { name: string; detail: string; ste
           {i > 0 && " "}
           <span className={i === 0 ? "hud-run-seg hud-run-seg-name" : "hud-run-seg"} title={i === 0 ? name : undefined}>
             {/* A part with a time or count keeps the room of its longest form, so the parts after it stay put. */}
-            {i > 0 && /\d/.test(seg) ? <Swap shown={seg} keep={step} align="start" /> : seg}
+            {i > 0 && /\d/.test(seg) ? <Swap shown={seg} all={heldSegs[i] === undefined ? [] : [heldSegs[i]]} align="start" /> : seg}
             {i < segs.length - 1 && <span className="hud-run-dot"> ·</span>}
           </span>
         </Fragment>
@@ -239,7 +241,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
               </span>
             )}
           </span>
-          <ProgramLine name={a.name} detail={describeActive(a)} step={stepKey(a)} />
+          <ProgramLine name={a.name} detail={describeActive(a)} held={describeActive(heldRun(a))} />
         </div>
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>

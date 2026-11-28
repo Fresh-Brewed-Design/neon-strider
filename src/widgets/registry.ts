@@ -47,8 +47,11 @@ export interface StatWidget {
 const tenths = (v: number) => v.toFixed(1);
 /** A walk or a day reaches 10 km: two whole digits. */
 const TWO_DIGIT_KM = 10_000;
-/** Calories and heart rate reach three digits. */
+/** Heart rate reaches three digits. */
 const THREE_DIGITS = 100;
+/** A long desk day's walk reaches four digits of kcal and five of steps. */
+const LONG_DAY_KCAL = 1000;
+const LONG_DAY_STEPS = 10_000;
 const LONGEST_ODOMETER_KM = 999.9;
 const HOUR_S = 3600;
 /** A day's walking or PC time reaches two-digit hours. */
@@ -111,6 +114,7 @@ export const STAT_WIDGETS: StatWidget[] = [
     plain: PLAIN.LOCOMOTION_INC,
     accent: "cyan",
     read: (s) => ({ value: s.session.steps.toString() }),
+    hold: (s) => Math.max(LONG_DAY_STEPS, s.session.steps).toString(),
   },
   {
     id: "CALORIES",
@@ -119,7 +123,7 @@ export const STAT_WIDGETS: StatWidget[] = [
     plain: PLAIN.METABOLIC_BURN,
     accent: "cyan",
     read: (s) => ({ value: Math.round(s.session.calories).toString(), unit: "KCAL" }),
-    hold: (s) => Math.round(Math.max(THREE_DIGITS, s.session.calories)).toString(),
+    hold: (s) => Math.round(Math.max(LONG_DAY_KCAL, s.session.calories)).toString(),
   },
   {
     id: "DAILY",

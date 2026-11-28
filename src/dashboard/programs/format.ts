@@ -68,9 +68,6 @@ export function describePlan(p: Program): string {
   return lines.join("\n");
 }
 
-/** One key per step of a run: a held time or count starts afresh with each step (#454). */
-export const stepKey = (a: ActiveProgram) => `${a.step_index}:${a.phase}`;
-
 /** Every reason a program waits for GO. */
 export const PROGRAM_WAITS: readonly ProgramWait[] = ["rest_complete", "hold_complete", "belt_still"];
 
