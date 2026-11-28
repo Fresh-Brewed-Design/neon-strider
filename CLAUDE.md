@@ -281,6 +281,7 @@ there. URL flags pick scenarios (one per line, sorted by flag name; add a new fl
 - `?stepsweep`: the running program moves to its next step 3 s after load and every 6 s after, so the HUD scanline sweeps with the step's name; with `?program=interval` Interval walk's names (WARM_UP, INTERVAL 3/5)
 - `?strava=authorizing|uploading|processing|checking|backoff|error|paused`: each Strava state
 - `?stridefit=4.5`: STRIDE_FIT set to 4.5 km/h in System, Calibration, so the program editor flags Brisk's 5.0 km/h step and Interval walk's 6.0 km/h steps; the belt runs at 5.0 km/h, so the Live speed slider shows the FIT mark and the HUD its ABOVE STRIDE_FIT line; Programs offers FIT_TO_DECK on Brisk, VO2 max and Interval walk
+- `?swapglitch`: the belt (or the running program) pauses 3 s after load and goes on again every 3 s, so the header status, Engage, DUMP's line and HOLD/GO decode their new words (#459); with `?eyebreak=break` the SHUTTER step moves on too
 - `?textscale=121`: the Windows text size setting, any whole percent from 100 to 225, as the page zoom WebView2 applies for it (dev previews only; size the HUD preview window to 340 px wide)
 - `?toasts`: the HUD toasts; `=deck` for the deck-start GO toast
 - `?today=early|long`: History's Today timeline for 08:02 to 14:25 with a walk after lunch; `=early` 20 minutes in, `=long` 06:40 to 21:30
