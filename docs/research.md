@@ -333,30 +333,42 @@ install gets it too (migration 11); an edited one and any program you made are l
 
 ## Idle nudge
 
-**Was:** after 60 minutes of PC use without walking. **Now:** 30 minutes.
+**Was:** after 60 minutes of PC use without walking, then 30. **Now:** 20 minutes.
 
 - The glucose benefit in Duran et al. (2023) only appeared with breaks every 30 minutes, not
   every 60. Dunstan et al. (2012) and Dempsey et al. (2016) used 20 and 30 minutes. Every-60
   breaks still lowered blood pressure, so 60 was not wrong, just weaker.
+- A 2026 meta-analysis of 39 sitting-break trials found breaks every 15 to 20 minutes lowered
+  post-meal glucose the most (SMD -0.51, CI -0.83 to -0.19), every 30 minutes less (-0.30, CI
+  -0.47 to -0.14), and every 45 to 60 minutes not significantly (Gale et al. 2026). Nothing shows
+  30 doing better than 20.
 - The WHO guidelines say to sit less but found the evidence too thin to set a limit (Bull et al.
-  2020). So 30 minutes follows the trials, not a guideline.
+  2020). So 20 minutes follows the trials, not a guideline.
 - Walking 2 minutes resets the timer, which matches the shortest breaks that helped (Dunstan et
   al. 2012).
 
-**Verdict:** change to 30 minutes. If you never changed it, it moves from 60 to 30; any other
-value you set is kept. The range stays 15 to 240.
+**Strength:** moderate. One meta-analysis, and its frequency result compares subgroups of
+different studies: their CIs overlap and no formal test between them is reported. No trial has
+tested the prompt interval itself. A card every 20 minutes interrupts more.
+
+**Verdict:** change to 20 minutes. If you never changed it, it moves from 30 to 20 (migration
+20); any other value you set is kept. The range stays 15 to 240. The card only reminds: it
+never moves the belt. Not medical advice.
+
+**Sources:** Gale JT et al. 2026, Obes Rev 27(11):e70152, doi:10.1111/obr.70152; Dunstan DW et
+al. 2012, Diabetes Care 35(5):976, doi:10.2337/dc11-1931. Checked 2026-11-28.
 
 ## Snooze
 
 **Was:** 15 minutes. No study tests a snooze. Idle time keeps counting while it is snoozed,
-so the next card still comes about half an interval later, which keeps the breaks close to
-every 30 minutes.
+so the next card still comes about 15 minutes later, which keeps the breaks close to
+every 15 to 20 minutes.
 
 **Now (#422):** the first snooze is 15 minutes, the second 30, then 60 each time, until a walk
 or time away resets the seated time. A simulated desk day from the owner's settings had 16
 cards and 12 snoozes, one every 15 minutes; the longer snoozes cut that repeat demand. The
 card also shows once: left unanswered for a minute it folds into a yellow seated-time readout
-on the HUD. Fresh Brewed Design's decision, not a study's; the 30 minute threshold stays.
+on the HUD. Fresh Brewed Design's decision, not a study's; snooze stays at 15 minutes first.
 
 ## Walk-away timings
 
