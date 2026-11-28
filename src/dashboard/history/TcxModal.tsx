@@ -53,7 +53,7 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
             className={cx("flex items-center gap-1.5", copyAction.done && "text-emerald-400")}
           >
             {copyAction.done ? <Check size={14} /> : <Clipboard size={14} />}
-            <Either on={Boolean(copyAction.done)} yes="Copied" no="Copy" />
+            <Either on={Boolean(copyAction.done)} yes="Copied" no="Copy" glitch />
           </GhostButton>
           <ActionStatus error={copyAction.error} done={copyAction.done} className="max-w-[16rem] justify-end text-right" />
         </div>

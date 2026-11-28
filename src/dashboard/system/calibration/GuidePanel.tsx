@@ -101,7 +101,7 @@ export function GuidePanel({
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
-          <Either on={done} yes="Close" no="END WALK" />
+          <Either on={done} yes="Close" no="END WALK" glitch />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">

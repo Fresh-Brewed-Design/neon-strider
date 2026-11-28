@@ -67,8 +67,8 @@ const PROGRAM_LABELS = ["Program running", "Program paused"];
 function PressLabel({ press }: { press: keyof typeof PRESS }) {
   return (
     <>
-      <Swap shown={PRESS[press].word} all={PRESS_WORDS} />{" "}
-      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-70" shown={PRESS[press].sub} all={PRESS_SUBS} />
+      <Swap shown={PRESS[press].word} all={PRESS_WORDS} glitch />{" "}
+      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-70" shown={PRESS[press].sub} all={PRESS_SUBS} glitch />
     </>
   );
 }
@@ -109,7 +109,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
         ) : (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="program-label-line">
             <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">
-              <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" />
+              <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
             </Label>
             {a.phase === "walking" && (
               <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">

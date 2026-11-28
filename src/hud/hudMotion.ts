@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { prefersReducedMotion } from "../components/decode";
 import type { ActiveProgram } from "../ipc";
 
 /**
@@ -7,9 +8,7 @@ import type { ActiveProgram } from "../ipc";
  * #376). Display only: nothing here sends a command. Both stay off while the
  * OS asks for reduced motion, and neither ever loops (hud.css).
  */
-export function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+export { prefersReducedMotion };
 
 /**
  * Counts connects: moves by one each time the link goes from down to up. The

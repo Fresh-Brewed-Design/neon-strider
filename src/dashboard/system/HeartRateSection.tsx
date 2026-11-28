@@ -71,7 +71,7 @@ export function HeartRateSection() {
             disabled={scanning}
             onClick={() => void scan.run(() => dispatch({ type: "heart_rate_scan" }))}
           >
-            <Either on={scanning} yes="Scanning..." no="Scan for sensors" />
+            <Either on={scanning} yes="Scanning..." no="Scan for sensors" glitch />
           </NeonButton>
           <ActionStatus
             pending={scan.pending ? "Listening for heart rate sensors for about 5 seconds." : null}

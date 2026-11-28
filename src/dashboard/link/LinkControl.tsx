@@ -111,7 +111,7 @@ export function LinkControl() {
           />
           {/* The plain line's room stays while the link is up, so the rail above it never moves (#454). */}
           <PlainLine
-            text={<Swap shown={sub ?? ""} all={[PLAIN.NO_CARRIER, ...(conn ? linkViews(conn).map((v) => v.sub ?? "") : [])]} align="start" />}
+            text={<Swap glitch shown={sub ?? ""} all={[PLAIN.NO_CARRIER, ...(conn ? linkViews(conn).map((v) => v.sub ?? "") : [])]} align="start" />}
             className="dash-rail-text pl-5"
           />
         </span>

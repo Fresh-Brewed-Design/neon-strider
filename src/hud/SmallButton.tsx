@@ -30,7 +30,7 @@ export function SmallButton({
     <button type="button" className={cls} title={title} disabled={disabled} onClick={onClick}>
       {children}
       {sub && " "}
-      {sub && (subs ? <Swap className="hud-btn-sub" shown={sub} all={subs} tight={tight} /> : <span className="hud-btn-sub">{sub}</span>)}
+      {sub && (subs ? <Swap glitch className="hud-btn-sub" shown={sub} all={subs} tight={tight} /> : <span className="hud-btn-sub">{sub}</span>)}
     </button>
   );
 }

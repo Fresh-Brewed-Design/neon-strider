@@ -219,7 +219,7 @@ export function SessionRow({
               ) : (
                 <CloudUpload size={15} />
               )}
-              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} />
+              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} glitch />
             </GhostButton>
           )}
           <GhostButton

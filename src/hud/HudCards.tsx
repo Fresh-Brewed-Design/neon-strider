@@ -49,7 +49,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
           setArming(!arming);
         }}
       >
-        <Swap shown={arming ? "CONFIRM?" : "SERVICED"} all={SERVICED_WORDS} />
+        <Swap shown={arming ? "CONFIRM?" : "SERVICED"} all={SERVICED_WORDS} glitch />
       </SmallButton>
     </div>
   );
@@ -198,7 +198,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <HudNote error={error} />
         <div className="hud-seated-actions">
           <SmallButton onClick={() => send({ type: "eye_break_resume" })}>
-            <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} />
+            <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
           </SmallButton>
           <SmallButton onClick={() => send({ type: "eye_break_stay_still" })}>STAY STILL</SmallButton>
         </div>
@@ -212,7 +212,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // COOLDOWN</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          {e.blink && <Swap className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={(Object.keys(BLINK_HINT) as BlinkStep[]).map(shutterCue)} align="start" />}
+          {e.blink && <Swap glitch className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={(Object.keys(BLINK_HINT) as BlinkStep[]).map(shutterCue)} align="start" />}
           <Swap className="hud-eyebreak-count" shown={`${e.remaining_s} S`} keep align="start" />
           {/* Each blink step's hint keeps the room of the longest, so SKIP BREAK under it stays put. */}
           <Swap
@@ -320,7 +320,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       <div className="hud-walkaway-actions">
         <SmallButton className="hud-btn-primary accent-cyan" onClick={() => send({ type: "walkaway_resume" })}>
-          <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} />
+          <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
         </SmallButton>
         <SmallButton
           className="hud-btn-dump"

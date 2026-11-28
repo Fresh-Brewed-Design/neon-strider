@@ -67,7 +67,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
             className="flex items-center gap-1.5"
           >
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-            <Either on={loading} yes="Loading…" no="Refresh" />
+            <Either on={loading} yes="Loading…" no="Refresh" glitch />
           </GhostButton>
         </div>
       </div>

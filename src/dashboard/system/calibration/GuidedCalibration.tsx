@@ -243,7 +243,7 @@ export function GuidedCalibration() {
                     title={blocked ?? undefined}
                     className="px-3 py-1.5"
                   >
-                    <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" />
+                    <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" glitch />
                   </NeonButton>
                 )}
                 {removable && (
@@ -575,7 +575,7 @@ function RunPanel({
           {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
           <div className="flex justify-end">
             <GhostButton disabled={closing.pending} onClick={close}>
-              <Either on={inSweep} yes="SKIP" no="Close" />
+              <Either on={inSweep} yes="SKIP" no="Close" glitch />
             </GhostButton>
           </div>
           <ActionStatus pending={closing.pending} error={closing.error} className="justify-end text-right" />
@@ -670,7 +670,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_sweep_end" }))}
         >
-          <Either on={done} yes="Close" no="END SWEEP" />
+          <Either on={done} yes="Close" no="END SWEEP" glitch />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Sweep speeds">
