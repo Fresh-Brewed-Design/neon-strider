@@ -1,1 +1,0 @@
-- The sit-too-long nudge now comes after 20 minutes of PC use without walking, down from 30. A setting you changed yourself is kept.
