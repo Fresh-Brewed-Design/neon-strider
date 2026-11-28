@@ -6,6 +6,7 @@ import { linkView } from "../../state/linkStatus";
 import { snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { STAT_WIDGETS, statWidget } from "../../widgets/registry";
+import { QuotaBar } from "../../widgets/QuotaBar";
 import { Sparkline } from "../../widgets/Sparkline";
 import { Axis } from "../live/Axis";
 import { PinToggle } from "../live/PinToggle";
@@ -175,7 +176,7 @@ type NoteFrom = "speed" | "tilt";
 
 /**
  * The Live page. `onCalibrate` opens System, Calibration from the first-connect offer, which
- * shows here under the controls so its arrival and SKIP never move them.
+ * shows here in the stats' place, under the controls, so its arrival and SKIP never move them.
  */
 export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   const s = useAppSnapshot();
@@ -270,11 +271,12 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
 
         <ActiveProgramCard stepMap={{ open: mapOpen, onToggle: toggleMap }} />
 
-        {onCalibrate && <CalibrateOffer onCalibrate={onCalibrate} />}
-
-        {/* STEP_MAP takes the stats' place and the height left under the program card;
-            time, distance and today's distance stay in its header. */}
-        {s.active_program && mapOpen ? (
+        {/* The first-connect offer stands in the stats' place (compact, no taller than them), so its
+            arrival and SKIP move nothing above it and the page keeps its height; the stats or
+            STEP_MAP come back at SKIP. */}
+        {onCalibrate && s.calibration.offer ? (
+          <CalibrateOffer compact onCalibrate={onCalibrate} />
+        ) : s.active_program && mapOpen ? (
           <StepMap a={s.active_program} readout={<WalkReadout s={s} />} />
         ) : (
           // At most three tiles a row (each a third of the row, less the two 0.375rem gaps), as at
@@ -283,11 +285,12 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           // in place of the page's 20) keep three rows under a program card at 760x600.
           <div className="-mb-2 grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,calc((100%_-_0.75rem)/3)),1fr))] gap-1.5">
             {stats.map((w) => {
-              const { unit } = w.read(s);
+              const { of, unit } = w.read(s);
               const spark = w.spark?.(s);
               const zone = w.zone?.(s);
               const target = w.target?.(s);
               const detail = w.detail?.(s);
+              const quota = w.quota?.(s);
               // A detail with no space to break at (today's walking time) drops under the value when the tile is too narrow.
               const unbreakable = detail != null && !detail.includes(" ");
               // PULSE_RATE with a sensor takes two tiles, so its chart sits
@@ -314,6 +317,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
                     <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
                       <StatValue def={w} snapshot={s} />
+                      {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
                       {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
                     </span>
                     {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
@@ -322,6 +326,10 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   </div>
                   {/* A detail that can break (DESK TIME WALKED's) has a line of its own, so its length never moves the value (#454). */}
                   {detail && !unbreakable && <span className="block min-w-0 font-mono text-xs leading-tight text-white/60">{detail}</span>}
+                  {/* Out of the flow at the tile's foot, so a target set or cleared moves nothing. */}
+                  {quota && (
+                    <QuotaBar quota={quota} className={cx("absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full", TONE_TEXT[w.accent], offline && "opacity-45")} />
+                  )}
                 </Panel>
               );
             })}

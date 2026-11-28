@@ -33,8 +33,9 @@ const KEY_MINUTES: &str = "seated_minutes";
 /// JSON array of program ids; absent means the first three saved programs.
 pub const KEY_PROGRAMS: &str = "seated_program_ids";
 
-/// Every 30 minutes: see docs/research.md (was 60 before migration 3).
-const DEFAULT_MINUTES: u32 = 30;
+/// Every 20 minutes: breaks every 15 to 20 minutes lowered post-meal glucose most (docs/research.md,
+/// Idle nudge; was 60, then 30, before migration 19).
+const DEFAULT_MINUTES: u32 = 20;
 /// Range 15 to 240: docs/research.md, Idle nudge. DeskSection reads it from `SettingLimits`.
 pub(crate) const MIN_MINUTES: u32 = 15;
 pub(crate) const MAX_MINUTES: u32 = 240;
@@ -336,7 +337,7 @@ pub struct Kept {
 // ---------------------------------------------------------------------------
 
 /// Build the config from raw stored values. Bad values fall back to the
-/// defaults (on, 30 minutes, the first three programs).
+/// defaults (on, 20 minutes, the first three programs).
 pub fn config_from_raw(
     enabled: Option<&str>,
     minutes: Option<&str>,
@@ -952,11 +953,11 @@ mod tests {
     // ---- settings ----
 
     #[test]
-    fn settings_default_to_on_thirty_minutes_first_three() {
+    fn settings_default_to_on_twenty_minutes_first_three() {
         let c = config_from_raw(None, None, None);
         assert_eq!(c, Config::default());
         assert!(c.enabled);
-        assert_eq!(c.minutes, 30);
+        assert_eq!(c.minutes, 20);
         assert_eq!(c.program_ids, None);
     }
 
@@ -973,7 +974,7 @@ mod tests {
         );
         let c = config_from_raw(Some("maybe"), Some("5"), Some("not json"));
         assert_eq!(c, Config::default());
-        assert_eq!(config_from_raw(None, Some("241"), None).minutes, 30);
+        assert_eq!(config_from_raw(None, Some("241"), None).minutes, 20);
         assert_eq!(config_from_raw(None, Some("\"45\""), None).minutes, 45);
         // Duplicates and extras are trimmed; an empty list means the default.
         assert_eq!(

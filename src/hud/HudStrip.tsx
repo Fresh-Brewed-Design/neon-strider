@@ -4,6 +4,7 @@ import { describeActive } from "../dashboard/programs/format";
 import { heldRun, stepLengthS } from "../dashboard/programs/stepMap";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
+import { QuotaBar } from "../widgets/QuotaBar";
 import { Sparkline } from "../widgets/Sparkline";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Swap } from "../components/Swap";
@@ -48,6 +49,7 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
   const daily = statWidget("DAILY");
   const total = daily?.read(snapshot);
   const time = daily?.detail?.(snapshot);
+  const quota = daily?.quota?.(snapshot);
   const a = snapshot.active_program;
   const rest = a?.phase === "resting" && a.seconds_remaining !== null ? { name: a.name, left: a.seconds_remaining, length: stepLengthS(a) } : null;
   const clock = stasisClockOf(snapshot);
@@ -75,8 +77,10 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
                 </span>
                 <span className="hud-value hud-value-sm">
                   <StatValue def={daily} snapshot={snapshot} />
+                  {total.of && <span className="hud-unit hud-quota-of">{total.of}</span>}
                   {total.unit && <span className="hud-unit">{total.unit}</span>}
                 </span>
+                {quota && <QuotaBar quota={quota} className="hud-quota" />}
               </div>
             )
           )}
@@ -118,7 +122,9 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-value hud-value-sm">
         <SeatedMinutes minutes={s.seated_minutes} />
-        <span className="hud-unit">MIN IDLE</span>
+        {/* Two words, so a narrow slot drops IDLE first and keeps 63 MIN. */}
+        <span className="hud-unit">MIN</span>{" "}
+        <span className="hud-unit">IDLE</span>
       </span>
     </div>
   );

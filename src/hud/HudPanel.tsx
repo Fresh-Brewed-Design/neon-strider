@@ -3,6 +3,7 @@ import type { ActiveProgram, AppSnapshot, Command, HudWidget, PulseTarget, ZoneB
 import { describeActive, describePlan, describeTimeLeft, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
 import { nextStepLine } from "../dashboard/programs/stepMap";
 import { statWidget } from "../widgets/registry";
+import { QuotaBar } from "../widgets/QuotaBar";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Sparkline } from "../widgets/Sparkline";
 import { targetAccent, targetRange, ZONE_ACCENT, zoneRange } from "../widgets/zone";
@@ -22,17 +23,20 @@ type Send = (c: Command) => Promise<boolean>;
 export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapshot }) {
   const def = statWidget(id);
   if (!def) return null;
-  const { unit } = def.read(snapshot);
+  const { of, unit } = def.read(snapshot);
   const spark = def.spark?.(snapshot);
   const zone = def.zone?.(snapshot);
   const target = def.target?.(snapshot);
   const hasDetail = def.detail !== undefined && def.panelDetail !== false;
   const detail = hasDetail ? def.detail?.(snapshot) : null;
+  const quota = def.quota?.(snapshot);
   return (
     <div className={`hud-stat accent-${def.accent}`}>
       <span className="hud-label">{def.label}</span>
       <span className="hud-value">
         <StatValue def={def} snapshot={snapshot} />
+        {/* Dropped in a narrow cell (hud.css), where it would wrap and make the cell taller; the bar stays. */}
+        {of && <span className="hud-unit hud-quota-of">{of}</span>}
         {unit && <span className="hud-unit">{unit}</span>}
       </span>
       {spark && <Sparkline data={spark} className="hud-spark" />}
@@ -51,6 +55,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
           {detail ? <StatDetail def={def} snapshot={snapshot} text={detail} /> : BLANK}
         </span>
       )}
+      {quota && <QuotaBar quota={quota} className="hud-quota" />}
     </div>
   );
 }
@@ -466,7 +471,8 @@ function NextLine({ next }: { next: string }) {
 }
 
 /**
- * HOLD / GO, SKIP and END. `a` null draws them for the reserve, unlabelled by state.
+ * HOLD / GO, SKIP, PASS and END. `a` null draws them for the reserve, unlabelled by state.
+ * PASS keeps its slot on a program that does not repeat (greyed out), so the row never changes.
  * `asleep`: the deck refuses starts, so GO says to wake it first (the press is the same).
  */
 function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram | null; offline: boolean; asleep?: boolean; send: Send }) {
@@ -503,6 +509,20 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
       >
         SKIP
       </SmallButton>
+      <SmallButton
+        disabled={offline || a?.repeat_every_minutes == null}
+        sub="skip cycle"
+        title={
+          offline
+            ? "Treadmill not connected."
+            : a?.repeat_every_minutes == null
+              ? "Only a program that repeats has a cycle to pass."
+              : "Skip one cycle and keep the schedule."
+        }
+        onClick={() => send({ type: "program_pass" })}
+      >
+        PASS
+      </SmallButton>
       <SmallButton sub="end program" title="End the program." onClick={() => send({ type: "program_end" })}>
         END
       </SmallButton>
@@ -510,7 +530,7 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
   );
 }
 
-/** The running program: what it does now over its three buttons. */
+/** The running program: what it does now over its four buttons. */
 function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boolean; asleep: boolean; send: Send }) {
   // Waiting for GO: the next step would start a still belt, so nothing moves
   // until GO (Rust says why in `wait`).
@@ -520,7 +540,9 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
   const next = nextStepLine(a);
   const timeLeft = describeTimeLeft(a);
   // Every line whole, for the tooltip: a larger text size may cut one short.
-  const lines = [wait ? waitHeadline(wait) : programLabel(a.paused), a.name, describeActive(a), timeLeft, next].filter(
+  // After a PASS, the rest's label says what it did (Rust's words).
+  const label = a.pass_note?.label ?? programLabel(a.paused);
+  const lines = [wait ? waitHeadline(wait) : label, a.name, describeActive(a), timeLeft, next].filter(
     (l): l is string => !!l,
   );
   return (
@@ -530,13 +552,16 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
         <ReadoutReserve />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
           {/* Waiting for GO: the headline is the one prompt, in place of the label. Label and
-              headlines share one cell, so the lines under them keep their place (#454). */}
+              headlines share one cell, so the lines under them keep their place (#454). After a
+              PASS the label is Rust's words for what it did, in the same cell. */}
           <Swap
             className="hud-readout-head"
-            shown={wait ? waitHeadline(wait) : programLabel(a.paused)}
+            shown={wait ? waitHeadline(wait) : label}
             all={[...PROGRAM_LABELS, ...PROGRAM_WAITS.map(waitHeadline)]}
             align="start"
-            variantClass={(w) => ((PROGRAM_LABELS as readonly string[]).includes(w) ? "hud-label" : "hud-ready-headline")}
+            variantClass={(w) =>
+              (PROGRAM_LABELS as readonly string[]).includes(w) ? "hud-label" : w === a.pass_note?.label ? "hud-label hud-pass-label" : "hud-ready-headline"
+            }
           />
           <span className="hud-value hud-value-sm">{a.name}</span>
           <span className="hud-sub hud-run-status">{describeActive(a)}</span>
@@ -570,7 +595,7 @@ function ReadoutReserve() {
 }
 
 /**
- * A blank running program over its three buttons. Laid unseen under whatever
+ * A blank running program over its four buttons. Laid unseen under whatever
  * the module shows, so the module is never shorter than a running program and
  * nothing moves when one starts, waits, rests or ends.
  */
