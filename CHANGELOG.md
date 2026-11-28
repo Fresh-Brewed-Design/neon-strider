@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.97.0 (2026-11-28)
+
+### New
+
+- State words and button labels decode from glitch noise in about a quarter second when they change. Ticking numbers stay plain. Reduced motion turns the effect off.
+
 ## 1.96.1 (2026-11-28)
 
 ### Changed

@@ -1,1 +1,0 @@
-- State words and button labels decode from glitch noise in about a quarter second when they change. Ticking numbers stay plain. Reduced motion turns the effect off.
