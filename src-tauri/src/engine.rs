@@ -3262,7 +3262,7 @@ mod tests {
 
         // The target now matches the deck, so nothing is sent.
         assert_eq!(
-            engine.determine_next_packet(&mut state, now + Duration::from_millis(200)),
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(100)),
             None
         );
     }
@@ -3288,7 +3288,7 @@ mod tests {
         state.last_cmd_time = now;
         // Unchanged: not sent again.
         assert_eq!(
-            engine.determine_next_packet(&mut state, now + Duration::from_millis(200)),
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(100)),
             None
         );
         assert!((engine.last_physical_speed - 3.5).abs() < 1e-6);
@@ -3330,6 +3330,30 @@ mod tests {
             .unwrap();
         assert_eq!(p.kind, PacketKind::PollStatus);
         assert_eq!(p.bytes, protocol::status_request());
+    }
+
+    #[test]
+    fn a_moving_belt_is_polled_every_150_ms_by_default() {
+        let mut engine = synced();
+        let mut state = OrchestratorState {
+            awaiting_first_packet: false,
+            last_status: MachineStatus::Running,
+            hardware_speed: 3.0,
+            ..Default::default()
+        };
+        assert_eq!(state.poll_interval(), POLL_EVERY);
+        assert_eq!(state.poll_interval(), Duration::from_millis(150));
+        let now = Instant::now();
+        state.last_poll_time = now;
+        state.last_cmd_time = now;
+        assert_eq!(
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(149)),
+            None
+        );
+        let p = engine
+            .determine_next_packet(&mut state, now + Duration::from_millis(150))
+            .unwrap();
+        assert_eq!(p.kind, PacketKind::PollStatus);
     }
 
     /// A running deck, with POLL_RATE at `ms`.
