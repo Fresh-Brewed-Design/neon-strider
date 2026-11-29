@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2 (2026-11-29)
+
+### Changed
+
+- The app now asks the treadmill for its readings every 150 ms while the belt moves, up from every 600 ms. Step counts and speed arrive about three times as often. A still belt keeps the slower rate.
+
 ## 2.0.1 (2026-11-29)
 
 ### New
