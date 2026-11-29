@@ -25,6 +25,7 @@ import {
   deckVerdict,
   droppedLine,
   learnedLines,
+  LEARNED_REPLACED,
   listedTarget,
   runRowFor,
   settingSteps,
@@ -297,6 +298,7 @@ export function GuidedCalibration() {
           </div>
           );
         })}
+        {rows.some((row) => row.point && learnedLines(row.point).length > 0) && <Hint>{LEARNED_REPLACED}</Hint>}
       </div>
       <button
         type="button"
@@ -339,14 +341,13 @@ export function GuidedCalibration() {
   );
 }
 
-/** DECK_GAIT on a point row: the stride came from the deck's step count. */
+/** DECK_GAIT on a point row: the stride came from the deck's step count. What replaces it shows once under the list. */
 function LearnedStride({ point }: { point: CalibrationPoint }) {
   const lines = learnedLines(point);
   if (lines.length === 0) return null;
   return (
     <div className="mt-2 space-y-0.5">
       <div className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-neon-cyan">DECK_GAIT</div>
-      <PlainLine text={PLAIN.DECK_GAIT} />
       {lines.map((line) => (
         <PlainLine key={line} text={line} />
       ))}

@@ -295,6 +295,9 @@ describe("GuidedCalibration", () => {
     });
     renderOpen();
     expect(screen.getAllByText("DECK_GAIT")).toHaveLength(2);
+    // What replaces a learned stride is the same for every row, so it shows once under the list.
+    expect(screen.getAllByText("A GAIT_SYNC run at a point's speed replaces its learned stride.")).toHaveLength(1);
+    expect(screen.queryByText("learned stride")).toBeNull();
     expect(screen.getByText("Stride learned from your treadmill's steps over 2 walks.")).toBeTruthy();
     expect(screen.getByText("Stride learned from your treadmill's steps over 3 walks.")).toBeTruthy();
     expect(screen.getByText("No belt run at 1.0 km/h yet.")).toBeTruthy();
