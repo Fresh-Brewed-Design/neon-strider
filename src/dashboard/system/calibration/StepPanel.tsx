@@ -50,7 +50,7 @@ export function StepPanel({
         <>
           <Hint>
             {deckCounts
-              ? `The deck counts your footsteps to measure your stride at ${kmh} km/h.`
+              ? `Your treadmill counts your footsteps to measure your stride at ${kmh} km/h.`
               : `Tap each footstep, left and right, to measure your stride at ${kmh} km/h.`}
           </Hint>
           <NeonButton
@@ -143,7 +143,7 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
 function countLines(steps: StepRunView, limits: CalibrationLimits): string[] {
   if (steps.spread_pct === null) {
     const counted = Math.min(Math.floor(steps.elapsed_s), limits.deck_span_s);
-    return [`${counted} of ${limits.deck_span_s} s counted.`];
+    return [`Footsteps counted for ${counted} of ${limits.deck_span_s} s.`];
   }
   return [
     `Your last two ${limits.deck_span_s / 2} s spans differ by ${steps.spread_pct.toFixed(1)} %.`,
@@ -159,7 +159,7 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
   const doubles = doubleCounts(steps.doubles);
   return (
     <div className="space-y-2">
-      <Hint>Walk at an even pace while the deck counts your footsteps.</Hint>
+      <Hint>Walk at an even pace while your treadmill counts footsteps.</Hint>
       <Hint>GAIT_SYNC ends by itself once your cadence settles.</Hint>
       <div className="flex flex-wrap gap-4">
         <Readout label="STEPS" value={String(steps.steps)} />
@@ -217,7 +217,7 @@ function StepResult({ steps, kmh, deckCounts }: { steps: StepRunView; kmh: numbe
       <div className="font-digital text-sm text-white">
         {steps.undone
           ? `UNDO restored the ${speed} km/h point to the belt run's result.`
-          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h${steps.source === "deck" ? ", from the deck's count" : ""}; saved.`}
+          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h${steps.source === "deck" ? ", from your treadmill's count" : ""}; saved.`}
       </div>
       <div className="flex gap-2">
         {steps.saved && (

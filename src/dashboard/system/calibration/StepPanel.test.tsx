@@ -161,7 +161,7 @@ describe("GAIT_SYNC", () => {
     it("offers COUNT STEPS, which starts the deck's count through Rust", async () => {
       current!.calibration.run = measuredRun(null);
       render(<GuidedCalibration />);
-      expect(screen.getByText("The deck counts your footsteps to measure your stride at 3.0 km/h.")).toBeTruthy();
+      expect(screen.getByText("Your treadmill counts your footsteps to measure your stride at 3.0 km/h.")).toBeTruthy();
       expect(screen.queryByText("TAP STEPS")).toBeNull();
       await act(async () => fireEvent.click(screen.getByText("COUNT STEPS")));
       expect(types()).toContain("calibration_steps_start");
@@ -172,8 +172,8 @@ describe("GAIT_SYNC", () => {
         steps({ phase: "tapping", source: "deck", steps: 43, kept: 43, doubles: 3, elapsed_s: 38.4, cadence_spm: 68, stride_cm: 69.1 }),
       );
       render(<GuidedCalibration />);
-      expect(screen.getByText("Walk at an even pace while the deck counts your footsteps.")).toBeTruthy();
-      expect(screen.getByText("38 of 60 s counted.")).toBeTruthy();
+      expect(screen.getByText("Walk at an even pace while your treadmill counts footsteps.")).toBeTruthy();
+      expect(screen.getByText("Footsteps counted for 38 of 60 s.")).toBeTruthy();
       expect(screen.getByText("3 double counts dropped.")).toBeTruthy();
       expect(screen.getByText("69.1 cm")).toBeTruthy();
       expect(screen.queryByText("TAP")).toBeNull();
@@ -193,7 +193,7 @@ describe("GAIT_SYNC", () => {
     it("a counted stride says where it came from, with UNDO and COUNT AGAIN", async () => {
       current!.calibration.run = measuredRun(steps({ phase: "measured", source: "deck", result: stepResult, saved: true }));
       render(<GuidedCalibration />);
-      expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h, from the deck's count; saved.")).toBeTruthy();
+      expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h, from your treadmill's count; saved.")).toBeTruthy();
       await act(async () => fireEvent.click(screen.getByText("COUNT AGAIN")));
       expect(types()).toContain("calibration_steps_start");
     });

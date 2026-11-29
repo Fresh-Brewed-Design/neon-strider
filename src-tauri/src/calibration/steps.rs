@@ -124,7 +124,7 @@ fn stride_from_deck(real_kmh: f32, step_s: f64) -> Result<(f32, f32), String> {
     stride_from(real_kmh, step_s).map_err(|_| {
         let stride_cm = real_kmh as f64 / 3.6 * step_s * 100.0;
         format!(
-            "The deck's steps give a stride of {stride_cm:.0} cm, outside {MIN_STRIDE_CM:.0} to {MAX_STRIDE_CM:.0} cm, so the count starts again."
+            "Deck steps gave a {stride_cm:.0} cm stride, outside {MIN_STRIDE_CM:.0} to {MAX_STRIDE_CM:.0} cm, so counting starts over."
         )
     })
 }
@@ -319,7 +319,7 @@ impl StepRun {
         all.extend_from_slice(&self.samples);
         summarize_samples(&all).map_err(|_| {
             format!(
-                "The belt left the timed {:.1} km/h, so the steps start again.",
+                "Belt speed left {:.1} km/h, so counting starts over.",
                 self.belt.reported_kmh
             )
         })
@@ -386,7 +386,7 @@ impl StepRun {
             }
             (StepSource::Deck, false) => {
                 self.switch_to(StepSource::Taps);
-                self.note = Some("The deck stopped counting steps, so tap each footstep.".into());
+                self.note = Some("Your treadmill's step counter went quiet. Tap each footstep instead.".into());
                 return;
             }
             (StepSource::Taps, _) | (StepSource::Deck, true) => {}
@@ -405,7 +405,7 @@ impl StepRun {
                 .is_some_and(|heard| f.at.saturating_duration_since(heard) >= DECK_QUIET);
             if quiet {
                 self.restart(format!(
-                    "No footsteps for {} s, so the count starts again.",
+                    "No footsteps for {} s, so counting starts over.",
                     DECK_QUIET.as_secs()
                 ));
             }
@@ -800,7 +800,7 @@ mod tests {
         s.sample(3.5);
         let v = s.view(t);
         assert_eq!(v.steps, 0);
-        assert!(v.note.unwrap().contains("timed 3.0 km/h"));
+        assert!(v.note.unwrap().contains("left 3.0 km/h"));
         s.tap(t, 0.0, 3.0, &[]);
         assert!(s.view(t).note.unwrap().contains("not moving"));
         assert_eq!(s.view(t).steps, 0);
@@ -964,7 +964,7 @@ mod tests {
         w.walk(&mut s, 20.2, 0.6, 0);
         let v = s.view(w.at(20.2));
         assert_eq!((v.source, v.steps), (StepSource::Taps, 0));
-        assert!(v.note.unwrap().contains("tap each footstep"));
+        assert!(v.note.unwrap().contains("Tap each footstep"));
         // Live again with no tap yet: the deck counts once more.
         w.walk(&mut s, 25.0, 0.6, 0);
         let v = s.view(w.at(25.0));
@@ -1003,6 +1003,6 @@ mod tests {
         let v = s.view(w.at(66.0));
         assert_eq!(v.result, None);
         let note = v.note.unwrap();
-        assert!(note.contains("The deck's steps give a stride of"), "{note}");
+        assert!(note.contains("Deck steps gave a "), "{note}");
     }
 }
