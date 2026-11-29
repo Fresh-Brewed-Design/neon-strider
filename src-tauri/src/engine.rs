@@ -357,11 +357,6 @@ pub struct OrchestratorState {
     pub hardware_speed: f32,
     pub hardware_incline: u8,
     pub hardware_time: u16,
-    /// The step count in the deck's latest status frame, raw (bytes 11 and
-    /// 12 of the 0x51 frame; 0 in a short frame). None before the first frame
-    /// on this connection. Walk-away's FOOTFALL reads it; the walk's steps
-    /// come from `footfall`.
-    pub deck_steps: Option<u16>,
     /// The deck's footfall sensor: every status frame's step count turned
     /// into steps (`footfall.rs`), fed by `take_footfalls`.
     pub footfall: crate::footfall::FootfallTracker,
@@ -608,7 +603,6 @@ impl Default for OrchestratorState {
             is_connecting: false,
             awaiting_first_packet: true,
             last_frame_at: None,
-            deck_steps: None,
             footfall: Default::default(),
             deck_steps_known_live: Default::default(),
             session_evaluated_on_connect: false,
@@ -2379,7 +2373,6 @@ impl OrchestratorState {
 
     pub fn reset_connection(&mut self) {
         self.awaiting_first_packet = true;
-        self.deck_steps = None;
         // Before the stop in flight is voided below: an armed footfall stop
         // is checked again on the next connection's first frame.
         self.footfall_stop_link_lost();
