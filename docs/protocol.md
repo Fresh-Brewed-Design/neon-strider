@@ -141,17 +141,56 @@ recording named after the local start time
 recording stops by itself after 4 hours or 20 MB (a walk makes about 2 MB an
 hour: the status poll runs every 600 ms).
 
-The file is JSON Lines (format 1), one object per line, `type` first:
+### Poll rate
+The 600 ms poll is the app's choice (`engine::POLL_EVERY`), not a limit of
+the deck or of BLE: it gives about two readings a second for the HUD and
+leaves the link free for commands. **POLL_RATE: Status poll interval**, under
+TRAFFIC_TAP, picks 600, 300, 150, 100 or 50 ms (`engine::POLL_CHOICES_MS`).
+It is not saved: every launch starts at 600 ms.
+
+- The picked rate applies only while the belt moves: running, counting down,
+  or still winding down after a pause or stop
+  (`OrchestratorState::poll_interval`). A still belt is polled every 600 ms.
+- Commands keep `COMMAND_GAP` (150 ms) from each other at every rate. Under
+  it, a poll may follow any write by the poll interval, and a command may
+  follow a poll by as much; a poll waits the full gap after a command.
+  A command that is due goes before a poll that is due, so polls never hold
+  a command back.
+- 50 ms is a poll on every tick of the protocol worker. The one timed
+  recording had the deck answer a poll about 55 ms after it, so 50 ms shows
+  whether its replies keep up (frames that stop, nacks, a dropped link).
+- **ADD POLL_TEST** saves a five-minute program to Programs (once; it never
+  starts by itself): a minute each at 2, 3 and 4 km/h, held to the deck's
+  range and STRIDE_FIT, a minute at 0 km/h (the program pauses the belt),
+  then 3 km/h, which waits for GO. When it ends the belt is paused again;
+  press DUMP. Run it with TRAFFIC_TAP on at 50 ms: every target should be
+  echoed, and the deck should report the pause, the countdown after GO, and
+  the stop. The sim runs the same program (`poll_test_runs_at_the_fastest_poll_rate`).
+- A recording grows about 5 MB an hour of walking at 150 ms and about 14 MB
+  at 50 ms, so the 20 MB limit ends one after about an hour and a half of
+  walking at 50 ms.
+
+The step count (bytes 11 and 12) is a running total, so the poll rate never
+loses steps; it only sets how closely a recording times them. Record at
+150 ms to see how often the deck itself updates a reading, and whether it
+keeps up with the faster polls (frames that stop, nacks, a dropped link).
+
+The file is JSON Lines (format 2), one object per line, `type` first:
 
 ```
-{"type":"header","format":1,"app_version":"1.3.2","started_ms":1763195412000,"started_local":"2026-11-15T09:30:12+01:00"}
+{"type":"header","format":2,"app_version":"1.3.2","started_ms":1763195412000,"started_local":"2026-11-15T09:30:12+01:00","poll_ms":600}
 {"type":"tx","t_ms":600,"at_ms":1763195412600,"kind":"POLL_STATUS","hex":"02515103"}
 {"type":"rx","t_ms":655,"at_ms":1763195412655,"uuid":"0000fff1-0000-1000-8000-00805f9b34fb","hex":"0251031e000c0100400005003a000003"}
+{"type":"poll","t_ms":42100,"at_ms":1763195454100,"every_ms":150}
 {"type":"end","t_ms":3600000,"at_ms":1763199012000,"reason":"stopped","packets":11873}
 ```
 
 - `t_ms`: milliseconds since the recording started (monotonic, for timings);
   `at_ms`: wall clock, epoch ms.
+- `header`: `poll_ms` is the poll interval when the recording started.
+  Format 1 files have none; they polled every 600 ms.
+- `poll`: POLL_RATE changed during the recording; polls from here on come
+  every `every_ms`. Not counted as a packet.
 - `tx`: a packet written to the treadmill, logged once the write succeeded
   (failed writes are not in the file). `kind` is the engine's `PacketKind`
   label (`POLL_STATUS`, `CONTROL_SET`, `HANDSHAKE_START`, ...) or `RAW` for

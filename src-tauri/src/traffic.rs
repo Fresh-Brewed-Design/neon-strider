@@ -9,6 +9,8 @@
 //! mutex (memory; the file is written at most about once a second), so the
 //! BLE tasks never wait on the disk.
 
+use crate::engine::OrchestratorState;
+use crate::programs::{Program, ProgramStep};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -17,13 +19,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// Version of the line format below.
-pub const FORMAT_VERSION: u32 = 1;
+/// Version of the line format below. 2 added the poll interval (the header's
+/// `poll_ms` and the `poll` line).
+pub const FORMAT_VERSION: u32 = 2;
 /// The folder inside the app log dir.
 pub const FOLDER: &str = "traffic";
 /// A recording stops by itself after this long. The status poll runs every
 /// 600 ms, so a walk makes about 2 sent and 2 received lines a second, about
 /// 2 MB an hour: 4 hours is a long walk plus the deck going to sleep after it.
+/// POLL_RATE runs faster only while the belt moves: at 150 ms about 5 MB an
+/// hour of walking, at 50 ms about 14, so `MAX_BYTES` ends a recording at
+/// that rate after about an hour and a half of walking.
 pub const MAX_DURATION: Duration = Duration::from_secs(4 * 3600);
 /// ...or at this size, in case a deck sends far more than expected.
 pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
@@ -42,6 +48,18 @@ pub enum TrafficLine {
         started_ms: i64,
         /// Local start time, RFC 3339.
         started_local: String,
+        /// How often the app asked the deck for a status frame when the
+        /// recording started, ms. Absent (0) in format 1 files, which polled
+        /// every 600 ms.
+        #[serde(default)]
+        poll_ms: u32,
+    },
+    /// Diagnostics' POLL_RATE changed during the recording: the polls from
+    /// here on come every `every_ms`.
+    Poll {
+        t_ms: u64,
+        at_ms: i64,
+        every_ms: u32,
     },
     /// A packet written to the treadmill (logged once the write succeeded).
     Tx {
@@ -115,6 +133,11 @@ pub struct TrafficSnapshot {
     /// Why the last recording stopped by itself or failed; None when it is
     /// running or the user stopped it.
     pub stop_reason: Option<String>,
+    /// POLL_RATE: how often the app asks the deck for a status frame now, ms
+    /// (filled from the engine by the emitter). 600 at every start.
+    pub poll_ms: u32,
+    /// The intervals POLL_RATE offers, ms, the usual one first.
+    pub poll_choices_ms: Vec<u32>,
 }
 
 struct Active {
@@ -168,6 +191,7 @@ impl Recorder {
         &mut self,
         dir: &Path,
         app_version: &str,
+        poll_ms: u32,
         now: Instant,
         local: chrono::DateTime<chrono::Local>,
     ) -> Result<PathBuf, String> {
@@ -199,6 +223,7 @@ impl Recorder {
             app_version: app_version.to_string(),
             started_ms: local.timestamp_millis(),
             started_local: local.to_rfc3339(),
+            poll_ms,
         };
         self.write(&header, now);
         match &self.active {
@@ -243,6 +268,21 @@ impl Recorder {
             hex: to_hex(bytes),
         };
         self.record(&line, now, at_ms);
+    }
+
+    /// POLL_RATE changed: the polls from here on come every `every_ms`.
+    /// Not a packet, so not counted.
+    pub fn record_poll_rate(&mut self, every_ms: u32, now: Instant, at_ms: i64) {
+        if self.active.is_none() {
+            return;
+        }
+        let line = TrafficLine::Poll {
+            t_ms: self.t_ms(now),
+            at_ms,
+            every_ms,
+        };
+        self.write(&line, now);
+        self.check_limits(now, at_ms);
     }
 
     /// Count and write one packet line, then check the limits.
@@ -348,8 +388,72 @@ impl Recorder {
             bytes,
             elapsed_s: elapsed.as_secs() as u32,
             stop_reason: reason,
+            poll_ms: 0,
+            poll_choices_ms: Vec::new(),
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// POLL_TEST: a program for a recording at a fast POLL_RATE
+// ---------------------------------------------------------------------------
+
+/// The name POLL_TEST saves under, once.
+pub const POLL_TEST_NAME: &str = "POLL_TEST";
+/// Its steps, km/h, a minute each: a start (easy start's ramp sends a target
+/// every 2 s), two speed changes, a 0 km/h step the program pauses the belt
+/// on, and a walking step that waits for GO, so GO is the resume. The end
+/// gives the belt back as it was before the program (paused when it started
+/// still) and DUMP stops it, as the sim scenario
+/// `at_the_fastest_poll_rate_every_press_still_reaches_the_deck` does.
+pub const POLL_TEST_KMH: [f32; 5] = [2.0, 3.0, 4.0, 0.0, 3.0];
+
+/// POLL_TEST for a deck that runs `min_kmh` to `max_kmh`: a walking step's
+/// speed held to that range and at or below STRIDE_FIT when it is set.
+pub fn poll_test_program(min_kmh: f32, max_kmh: f32, stride_fit_kmh: Option<f32>) -> Program {
+    let top = stride_fit_kmh
+        .map_or(max_kmh, |fit| fit.min(max_kmh))
+        .max(min_kmh);
+    let steps = POLL_TEST_KMH
+        .iter()
+        .map(|&kmh| ProgramStep {
+            duration_minutes: Some(1.0),
+            speed_kmh: if kmh == 0.0 {
+                0.0
+            } else {
+                kmh.clamp(min_kmh, top)
+            },
+            incline_pct: 0.0,
+            zone: None,
+            kind: None,
+            pulse_end: None,
+        })
+        .collect();
+    Program {
+        id: 0,
+        name: POLL_TEST_NAME.to_string(),
+        steps,
+        repeat_every_minutes: None,
+        note: None,
+    }
+}
+
+/// Save POLL_TEST into the program list (not yet to disk), unless a program
+/// of that name is there already. Never starts it.
+pub fn add_poll_test(state: &mut OrchestratorState) -> Result<(), String> {
+    if state
+        .programs
+        .iter()
+        .any(|p| p.name.trim().eq_ignore_ascii_case(POLL_TEST_NAME))
+    {
+        return Err(format!("{POLL_TEST_NAME} is already in Programs."));
+    }
+    let program = poll_test_program(
+        state.min_physical_speed(),
+        state.to_physical_speed(state.top_hw_speed()),
+        state.stride_fit_kmh,
+    );
+    state.save_program(program)
 }
 
 // ---------------------------------------------------------------------------
@@ -383,6 +487,13 @@ pub fn record_rx(uuid: &uuid::Uuid, bytes: &[u8]) {
     }
 }
 
+/// Hook: POLL_RATE changed to `every_ms`; a running recording notes it.
+pub fn record_poll_rate(every_ms: u32) {
+    if ACTIVE.load(Ordering::Relaxed) {
+        with_recorder(|r| r.record_poll_rate(every_ms, Instant::now(), crate::util::now_ms()));
+    }
+}
+
 /// The traffic folder inside the app log dir.
 pub fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
@@ -392,8 +503,9 @@ pub fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| format!("Could not find the log folder: {}", e))
 }
 
-/// Switch recording on (a new file) or off. Blocking (creates the file).
-pub fn set_recording(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
+/// Switch recording on (a new file) or off. `poll_ms` is the engine's poll
+/// interval now, for the header. Blocking (creates the file).
+pub fn set_recording(app: &tauri::AppHandle, on: bool, poll_ms: u32) -> Result<(), String> {
     let now = Instant::now();
     if !on {
         with_recorder(|r| r.stop(now, crate::util::now_ms(), StopReason::Stopped));
@@ -401,7 +513,7 @@ pub fn set_recording(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
     }
     let dir = folder(app)?;
     let version = app.package_info().version.to_string();
-    let path = with_recorder(|r| r.start(&dir, &version, now, chrono::Local::now()))?;
+    let path = with_recorder(|r| r.start(&dir, &version, poll_ms, now, chrono::Local::now()))?;
     log::info!("Traffic recording to {}", path.display());
     Ok(())
 }
@@ -490,7 +602,7 @@ mod tests {
         let dir = temp_dir("both");
         let mut r = Recorder::default();
         let t0 = Instant::now();
-        let path = r.start(&dir, "9.9.9", t0, local()).unwrap();
+        let path = r.start(&dir, "9.9.9", 600, t0, local()).unwrap();
         assert!(path.starts_with(&dir));
         let poll = crate::protocol::status_request();
         r.record_tx("POLL_STATUS", &poll, t0 + Duration::from_millis(600), 10);
@@ -512,7 +624,7 @@ mod tests {
         let got = lines(&path);
         assert_eq!(got.len(), 5);
         assert!(
-            matches!(&got[0], TrafficLine::Header { app_version, format: 1, .. } if app_version == "9.9.9")
+            matches!(&got[0], TrafficLine::Header { app_version, format: 2, poll_ms: 600, .. } if app_version == "9.9.9")
         );
         assert_eq!(
             got[1],
@@ -552,6 +664,107 @@ mod tests {
     }
 
     #[test]
+    fn the_poll_rate_is_in_the_header_and_each_change_gets_a_line() {
+        let dir = temp_dir("poll");
+        let mut r = Recorder::default();
+        let t0 = Instant::now();
+        // Changed while not recording: nothing is written anywhere.
+        r.record_poll_rate(300, t0, 0);
+        let path = r.start(&dir, "1", 150, t0, local()).unwrap();
+        r.record_poll_rate(600, t0 + Duration::from_secs(2), 20);
+        r.record_tx("POLL_STATUS", &[0x02], t0 + Duration::from_secs(3), 30);
+        assert_eq!(
+            r.snapshot(t0).packets,
+            1,
+            "a poll rate line is not a packet"
+        );
+        r.stop(t0 + Duration::from_secs(4), 40, StopReason::Stopped);
+
+        let got = lines(&path);
+        assert!(matches!(got[0], TrafficLine::Header { poll_ms: 150, .. }));
+        assert_eq!(
+            got[1],
+            TrafficLine::Poll {
+                t_ms: 2000,
+                at_ms: 20,
+                every_ms: 600
+            }
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(r#"{"type":"poll","t_ms":2000,"at_ms":20,"every_ms":600}"#));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_format_1_header_still_reads() {
+        let line: TrafficLine = serde_json::from_str(
+            r#"{"type":"header","format":1,"app_version":"1.0.0","started_ms":5,"started_local":"x"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            line,
+            TrafficLine::Header {
+                format: 1,
+                poll_ms: 0,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn poll_test_is_five_one_minute_steps_with_a_still_step_before_the_last() {
+        let p = poll_test_program(0.6, 6.0, None);
+        assert_eq!(p.name, "POLL_TEST");
+        let kmh: Vec<f32> = p.steps.iter().map(|s| s.speed_kmh).collect();
+        assert_eq!(kmh, vec![2.0, 3.0, 4.0, 0.0, 3.0]);
+        assert!(p
+            .steps
+            .iter()
+            .all(|s| s.duration_minutes == Some(1.0) && s.incline_pct == 0.0 && s.zone.is_none()));
+        assert_eq!(p.repeat_every_minutes, None);
+    }
+
+    #[test]
+    fn poll_test_keeps_to_the_deck_and_stride_fit() {
+        let kmh = |p: Program| p.steps.iter().map(|s| s.speed_kmh).collect::<Vec<f32>>();
+        assert_eq!(
+            kmh(poll_test_program(1.0, 3.5, None)),
+            vec![2.0, 3.0, 3.5, 0.0, 3.0]
+        );
+        assert_eq!(
+            kmh(poll_test_program(2.5, 6.0, None)),
+            vec![2.5, 3.0, 4.0, 0.0, 3.0]
+        );
+        assert_eq!(
+            kmh(poll_test_program(0.6, 6.0, Some(2.8))),
+            vec![2.0, 2.8, 2.8, 0.0, 2.8]
+        );
+        // A fit under the floor (never stored) still walks at the floor.
+        assert_eq!(
+            kmh(poll_test_program(1.0, 6.0, Some(0.5))),
+            vec![1.0, 1.0, 1.0, 0.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn poll_test_is_added_once_and_never_started() {
+        let mut state = OrchestratorState::default();
+        add_poll_test(&mut state).unwrap();
+        let saved = state.programs.last().unwrap();
+        assert_eq!(saved.name, POLL_TEST_NAME);
+        assert_ne!(saved.id, 0);
+        assert!(state.active_program().is_none());
+        assert_eq!(
+            add_poll_test(&mut state).unwrap_err(),
+            "POLL_TEST is already in Programs."
+        );
+        let count = state.programs.len();
+        state.programs.last_mut().unwrap().name = " poll_test ".into();
+        assert!(add_poll_test(&mut state).is_err());
+        assert_eq!(state.programs.len(), count);
+    }
+
+    #[test]
     fn nothing_is_written_while_off() {
         let dir = temp_dir("off");
         let mut r = Recorder::default();
@@ -562,7 +775,7 @@ mod tests {
         assert_eq!(r.snapshot(now), TrafficSnapshot::default());
 
         // After a stop, packets go nowhere either.
-        let path = r.start(&dir, "1", now, local()).unwrap();
+        let path = r.start(&dir, "1", 600, now, local()).unwrap();
         r.stop(now, 0, StopReason::Stopped);
         let before = std::fs::read_to_string(&path).unwrap();
         r.record_tx("POLL_STATUS", &[1, 2], now, 0);
@@ -575,7 +788,7 @@ mod tests {
         let dir = temp_dir("duration");
         let mut r = Recorder::with_limits(Duration::from_secs(10), MAX_BYTES);
         let t0 = Instant::now();
-        let path = r.start(&dir, "1", t0, local()).unwrap();
+        let path = r.start(&dir, "1", 600, t0, local()).unwrap();
         r.record_rx("0000fff1", &[1], t0 + Duration::from_secs(5), 0);
         r.check_limits(t0 + Duration::from_secs(9), 0);
         assert!(r.is_recording());
@@ -602,7 +815,7 @@ mod tests {
         let dir = temp_dir("size");
         let mut r = Recorder::with_limits(MAX_DURATION, 500);
         let t0 = Instant::now();
-        let path = r.start(&dir, "1", t0, local()).unwrap();
+        let path = r.start(&dir, "1", 600, t0, local()).unwrap();
         let mut sent = 0;
         while r.is_recording() && sent < 100 {
             r.record_tx("POLL_STATUS", &[0x02, 0x51, 0x51, 0x03], t0, 0);

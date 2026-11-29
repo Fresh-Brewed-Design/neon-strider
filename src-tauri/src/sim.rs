@@ -755,7 +755,7 @@ impl Rig {
                 }
                 return;
             }
-            self.state.last_cmd_time = now;
+            self.state.note_written(packet.kind, now);
             self.sent.push(packet);
         }
         self.toasts.extend(self.state.take_program_toast());
@@ -2399,6 +2399,99 @@ mod tests {
         r.run(20.0);
         assert_eq!(r.commands_since(mark), vec![]);
         assert_eq!(r.sessions_started, 1);
+    }
+
+    /// POLL_RATE at its fastest: the belt still starts, changes speed,
+    /// pauses, resumes and stops as at the usual rate, polls come every tick
+    /// only while it moves, and a still belt is polled every 600 ms.
+    #[test]
+    fn at_the_fastest_poll_rate_every_press_still_reaches_the_deck() {
+        let polls = |r: &Rig, mark: usize| {
+            r.sent[mark..]
+                .iter()
+                .filter(|p| p.kind == PacketKind::PollStatus)
+                .count()
+        };
+        let mut r = Rig::new();
+        r.state.set_poll_every(50).unwrap();
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+
+        let mark = r.mark();
+        r.run(5.0);
+        assert!(polls(&r, mark) >= 95, "{} polls in 5 s", polls(&r, mark));
+
+        let mark = r.mark();
+        r.press(DeckAction::Pause);
+        r.run(10.0);
+        assert_eq!(r.controls_since(mark, Control::Pause), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 10);
+        // Paused and still: the usual rate.
+        let mark = r.mark();
+        r.run(6.0);
+        assert!(polls(&r, mark) <= 11, "{} polls in 6 s", polls(&r, mark));
+
+        r.press(DeckAction::Start);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+
+        let mark = r.mark();
+        r.press(DeckAction::Stop);
+        r.run(15.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 0);
+        let mark = r.mark();
+        r.run(12.0);
+        assert!(polls(&r, mark) <= 21, "{} polls in 12 s", polls(&r, mark));
+        assert_eq!(r.commands_since(mark), vec![]);
+    }
+
+    /// Diagnostics' POLL_TEST at POLL_RATE's fastest, as on the hardware:
+    /// its speeds, its 0 km/h step's pause, GO for its last step, the end
+    /// leaving the belt paused, and DUMP.
+    #[test]
+    fn poll_test_runs_at_the_fastest_poll_rate() {
+        let mut r = Rig::new();
+        r.state.set_poll_every(50).unwrap();
+        crate::traffic::add_poll_test(&mut r.state).unwrap();
+        let id = r.state.programs.last().unwrap().id;
+        r.run(1.0);
+        r.run_program(id);
+        r.run(55.0);
+        assert!(r.deck.running_at(2.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "the 0 km/h step pauses"
+        );
+        r.run(20.0);
+        assert!(r.program().wait.is_some(), "the last step waits for GO");
+        assert!(r.deck.belt_still(), "nothing resumes it but GO");
+
+        r.go();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(45.0);
+        assert!(r.state.active_program().is_none(), "the program ended");
+        r.run(10.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "paused, as before it"
+        );
+
+        let mark = r.mark();
+        r.press(DeckAction::Stop);
+        r.run(15.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 0);
     }
 
     /// The deck forgets the speed when it stops (it starts again at its own

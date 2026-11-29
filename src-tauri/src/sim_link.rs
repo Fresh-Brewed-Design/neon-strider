@@ -165,7 +165,7 @@ mod tests {
             };
             if let Some(p) = packet {
                 deck.write(&p.bytes).await.expect("the sim takes the write");
-                state.lock().await.last_cmd_time = t;
+                state.lock().await.note_written(p.kind, t);
                 sent.push(p.kind);
             }
             tokio::time::sleep(Duration::from_millis(50)).await;

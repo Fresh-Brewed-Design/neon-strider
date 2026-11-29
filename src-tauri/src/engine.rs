@@ -63,7 +63,19 @@ const TARGET_NOTE_SHOWN: Duration = Duration::from_secs(8);
 /// How often the deck is asked for a status frame.
 /// The deck answers a poll within a frame or two; 600 ms gives about two speed
 /// readings a second for the HUD and physics while leaving the link room for commands.
+/// A choice, not a limit of the deck or of BLE: Diagnostics' POLL_RATE picks a
+/// faster one for a recording (`POLL_CHOICES_MS`), back to this at every start.
 const POLL_EVERY: Duration = Duration::from_millis(600);
+/// The poll intervals Diagnostics offers, ms, the usual one first, to see in
+/// a recording how often the deck itself updates a reading (its step count,
+/// say) and whether it keeps up. They apply only while the belt moves
+/// (`OrchestratorState::poll_interval`). Under `COMMAND_GAP` a poll may follow
+/// any write that soon, but commands keep the full gap from each other, and a
+/// command that is due goes before a poll that is due, so polls never hold a
+/// command back. 50 ms is the worker's tick (`bluetooth::WORKER_TICK`), so a
+/// poll every tick; the deck answered a poll about 55 ms after it in the one
+/// recording timed (`sim::REPLY_DELAY`), so 50 ms shows whether it keeps up.
+pub(crate) const POLL_CHOICES_MS: [u32; 5] = [600, 300, 150, 100, 50];
 /// While a stop is in flight it is repeated this often...
 /// Under two polls, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
@@ -342,9 +354,16 @@ pub struct OrchestratorState {
     pub(crate) handshake_is_pause: bool,
     pub last_handshake_tx: Option<Instant>,
 
-    /// When the last packet was written.
+    /// When the last packet was written, poll or command.
     pub last_cmd_time: Instant,
+    /// When the last packet that was not a status poll was written: commands
+    /// keep `COMMAND_GAP` from each other whatever the poll rate.
+    pub(crate) last_command_time: Instant,
     pub last_poll_time: Instant,
+    /// How often the deck is asked for a status frame while the belt moves:
+    /// `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
+    /// `POLL_CHOICES_MS`. Not saved, and kept across reconnects.
+    pub(crate) poll_every: Duration,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
     pub worker_id: u64,
 
@@ -509,7 +528,9 @@ impl Default for OrchestratorState {
             handshake_is_pause: false,
             last_handshake_tx: None,
             last_cmd_time: before(now, Duration::from_secs(1)),
+            last_command_time: before(now, Duration::from_secs(1)),
             last_poll_time: before(now, Duration::from_secs(2)),
+            poll_every: POLL_EVERY,
             worker_id: 0,
             calibration_points: Vec::new(),
             min_speed: 0.6,
@@ -2084,6 +2105,31 @@ impl OrchestratorState {
     }
 
     /// Forget everything DECK_PROFILE learned (System -> Diagnostics).
+    /// The poll interval now, ms.
+    pub fn poll_every_ms(&self) -> u32 {
+        self.poll_every.as_millis() as u32
+    }
+
+    /// Diagnostics' POLL_RATE: poll every `ms`, one of `POLL_CHOICES_MS`.
+    /// The next poll follows the new interval from the last one.
+    pub fn set_poll_every(&mut self, ms: u32) -> Result<(), String> {
+        if !POLL_CHOICES_MS.contains(&ms) {
+            let choices: Vec<String> = POLL_CHOICES_MS.iter().map(|m| format!("{m} ms")).collect();
+            return Err(format!(
+                "The poll rate must be one of {}",
+                choices.join(", ")
+            ));
+        }
+        if ms != self.poll_every_ms() {
+            log::info!(
+                "Status poll every {ms} ms (was {} ms)",
+                self.poll_every_ms()
+            );
+        }
+        self.poll_every = Duration::from_millis(ms as u64);
+        Ok(())
+    }
+
     pub fn forget_deck_profile(&mut self) {
         self.deck_profile.clear();
         log::info!("Deck profile forgotten");
@@ -2420,8 +2466,34 @@ impl OrchestratorState {
     }
 
     /// The command gap since the last write has passed.
+    /// A command may go: `COMMAND_GAP` since the last command, and since the
+    /// last write of any kind the gap or, at a POLL_RATE under it, the poll
+    /// interval. At the usual rates both are the gap since the last write.
     fn command_gap_passed(&self, now: Instant) -> bool {
-        now.duration_since(self.last_cmd_time) >= COMMAND_GAP
+        let since_write = COMMAND_GAP.min(self.poll_interval());
+        now.duration_since(self.last_command_time) >= COMMAND_GAP
+            && now.duration_since(self.last_cmd_time) >= since_write
+    }
+
+    /// The poll interval now: POLL_RATE's while the belt moves (running,
+    /// counting down, or still winding down after a pause or stop), else
+    /// the usual `POLL_EVERY`.
+    pub(crate) fn poll_interval(&self) -> Duration {
+        let moving = self.last_status.is_moving() || self.hardware_speed >= STILL_KMH;
+        if moving {
+            self.poll_every
+        } else {
+            POLL_EVERY
+        }
+    }
+
+    /// A packet was written: the command gap restarts from it, and from a
+    /// command the gap between commands too.
+    pub fn note_written(&mut self, kind: PacketKind, now: Instant) {
+        self.last_cmd_time = now;
+        if kind != PacketKind::PollStatus {
+            self.last_command_time = now;
+        }
     }
 }
 
@@ -2959,7 +3031,11 @@ impl ProtocolEngine {
     /// A status request when one is due. The session totals are brought up to
     /// date first.
     fn poll_packet(state: &mut OrchestratorState, now: Instant) -> Option<Packet> {
-        if now.duration_since(state.last_poll_time) < POLL_EVERY || !state.command_gap_passed(now) {
+        // After a command, a poll waits the full gap as at the usual rate.
+        if now.duration_since(state.last_poll_time) < state.poll_interval()
+            || now.duration_since(state.last_cmd_time) < COMMAND_GAP.min(state.poll_interval())
+            || now.duration_since(state.last_command_time) < COMMAND_GAP
+        {
             return None;
         }
         state.update_physics();
@@ -3240,6 +3316,159 @@ mod tests {
             .unwrap();
         assert_eq!(p.kind, PacketKind::PollStatus);
         assert_eq!(p.bytes, protocol::status_request());
+    }
+
+    /// A running deck, with POLL_RATE at `ms`.
+    fn polling_at(ms: u32) -> OrchestratorState {
+        let mut state = OrchestratorState {
+            awaiting_first_packet: false,
+            last_status: MachineStatus::Running,
+            hardware_speed: 3.0,
+            ..Default::default()
+        };
+        state.set_poll_every(ms).unwrap();
+        state
+    }
+
+    /// Drive the engine on 50 ms ticks from `t0` for `ticks`, writing what it
+    /// sends as the worker does; `at` runs before each tick. The writes, ms
+    /// from `t0`.
+    fn drive(
+        engine: &mut ProtocolEngine,
+        state: &mut OrchestratorState,
+        t0: Instant,
+        ticks: u64,
+        mut at: impl FnMut(u64, &mut OrchestratorState),
+    ) -> Vec<(u64, PacketKind)> {
+        let mut sent = vec![];
+        for i in 0..ticks {
+            let ms = i * 50;
+            let now = t0 + Duration::from_millis(ms);
+            at(ms, state);
+            if let Some(p) = engine.determine_next_packet(state, now) {
+                state.note_written(p.kind, now);
+                sent.push((ms, p.kind));
+            }
+        }
+        sent
+    }
+
+    #[test]
+    fn poll_rate_polls_faster_only_while_the_belt_moves() {
+        let mut state = polling_at(150);
+        assert_eq!(state.poll_interval(), Duration::from_millis(150));
+        // Winding down after a pause or stop still moves the belt.
+        for status in [MachineStatus::Paused, MachineStatus::Stopping] {
+            state.last_status = status;
+            assert_eq!(
+                state.poll_interval(),
+                Duration::from_millis(150),
+                "{status:?}"
+            );
+        }
+        state.hardware_speed = 0.0;
+        assert_eq!(state.poll_interval(), POLL_EVERY, "paused and still");
+        state.last_status = MachineStatus::Stopped;
+        assert_eq!(state.poll_interval(), POLL_EVERY);
+        state.last_status = MachineStatus::Starting;
+        assert_eq!(
+            state.poll_interval(),
+            Duration::from_millis(150),
+            "counting down"
+        );
+
+        // A still belt polls at the usual 600 ms whatever was picked.
+        let mut engine = synced();
+        let mut still = polling_at(50);
+        still.last_status = MachineStatus::Stopped;
+        still.hardware_speed = 0.0;
+        let polls: Vec<u64> = drive(&mut engine, &mut still, Instant::now(), 40, |_, _| {})
+            .into_iter()
+            .map(|(ms, _)| ms)
+            .collect();
+        assert_eq!(polls, vec![0, 600, 1200, 1800]);
+    }
+
+    #[test]
+    fn poll_rate_runs_the_poll_every_tick_at_50_ms() {
+        let mut engine = synced();
+        let mut state = polling_at(50);
+        let sent = drive(&mut engine, &mut state, Instant::now(), 20, |_, _| {});
+        // Adopting the running belt sends its target first; the polls wait
+        // the full gap after that command, then go every tick.
+        assert_eq!(sent[0], (0, PacketKind::ControlSet));
+        let polls: Vec<u64> = sent[1..]
+            .iter()
+            .map(|&(ms, k)| {
+                assert_eq!(k, PacketKind::PollStatus);
+                ms
+            })
+            .collect();
+        assert_eq!(polls, (3..20).map(|i| i * 50).collect::<Vec<u64>>());
+    }
+
+    #[test]
+    fn fast_polls_never_hold_a_command_back_and_commands_keep_their_gap() {
+        let mut engine = synced();
+        let mut state = polling_at(50);
+        // A pause asked for at 500 ms, and again at once after it went out.
+        let sent = drive(&mut engine, &mut state, Instant::now(), 30, |ms, s| {
+            if ms == 500 || (ms > 500 && s.pending_control.is_none() && ms < 600) {
+                s.trigger_action(DeckAction::Pause);
+            }
+        });
+        let commands: Vec<u64> = sent
+            .iter()
+            .filter(|(_, k)| *k == PacketKind::AtomicAction)
+            .map(|(ms, _)| *ms)
+            .collect();
+        assert_eq!(commands[0], 500, "the next tick, polls or not");
+        assert_eq!(commands[1], 650, "the full gap after the first command");
+        // A poll waits the full gap after a command, then polls go on.
+        let after: Vec<u64> = sent
+            .iter()
+            .filter(|(ms, k)| *k == PacketKind::PollStatus && *ms > 650)
+            .map(|(ms, _)| *ms)
+            .collect();
+        assert_eq!(after.first(), Some(&800));
+        assert!(sent.windows(2).all(|w| w[1].0 - w[0].0 >= 50));
+    }
+
+    #[test]
+    fn poll_rate_takes_only_the_offered_intervals() {
+        let mut state = OrchestratorState::default();
+        assert_eq!(state.poll_every_ms(), 600, "the usual rate at every start");
+        for ms in POLL_CHOICES_MS {
+            state.set_poll_every(ms).unwrap();
+            assert_eq!(state.poll_every_ms(), ms);
+        }
+        for bad in [0, 10, 49, 75, 200, 1000] {
+            let err = state.set_poll_every(bad).unwrap_err();
+            assert!(
+                err.contains("600 ms, 300 ms, 150 ms, 100 ms, 50 ms"),
+                "{err}"
+            );
+        }
+        assert_eq!(state.poll_every_ms(), 50, "a refused rate changes nothing");
+        assert_eq!(POLL_CHOICES_MS[0] as u128, POLL_EVERY.as_millis());
+    }
+
+    #[test]
+    fn at_the_usual_rates_a_command_waits_the_gap_after_a_poll() {
+        let mut engine = synced();
+        let mut state = polling_at(150);
+        let t0 = Instant::now();
+        state.last_poll_time = t0;
+        state.note_written(PacketKind::PollStatus, t0);
+        state.trigger_action(DeckAction::Pause);
+        assert_eq!(
+            engine.determine_next_packet(&mut state, t0 + Duration::from_millis(100)),
+            None
+        );
+        let p = engine
+            .determine_next_packet(&mut state, t0 + Duration::from_millis(150))
+            .unwrap();
+        assert_eq!(p.kind, PacketKind::AtomicAction);
     }
 
     #[test]
