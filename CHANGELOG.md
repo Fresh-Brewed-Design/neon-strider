@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 (2026-11-29)
+
+### New
+
+- System, Diagnostics: POLL_RATE sets how often the app asks the treadmill for its readings while the belt moves: 600 ms as usual, or 300, 150, 100 or 50 ms for a TRAFFIC_TAP recording that shows how often the deck updates them, such as its step count. A still belt is always asked every 600 ms, and commands never wait for the faster polls. Each recording notes the rate. Every launch starts at 600 ms.
+- System, Diagnostics: ADD POLL_TEST saves a five-minute test program to Programs for a recording at a fast POLL_RATE: three speeds, a pause, and a last step that waits for GO.
+
 ## 2.0.0 (2026-11-28)
 
 ### New
