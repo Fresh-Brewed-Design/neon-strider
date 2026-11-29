@@ -137,7 +137,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
             disabled={busy}
             onClick={pressGo}
             className="flex items-center gap-1.5 rounded bg-neon-yellow px-2 py-0.5 disabled:opacity-60 font-digital text-xs font-bold tracking-widest text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]"
-            title="Start the belt and the next walk"
+            title="Start your belt and the next walk"
           >
             <Play size={14} /> <Stack>GO <span className="font-mono text-[11px] font-normal normal-case tracking-normal">start belt</span></Stack>
           </button>
@@ -183,13 +183,13 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
           disabled={control.pending}
           onClick={() => void control.run(post({ type: "program_end" }))}
           className="flex items-center gap-1 px-1.5 hover:text-neon-yellow"
-          title="End the program and go back to the earlier speed."
+          title="End the program and return your belt to its earlier speed."
         >
           <Square size={14} /> End
         </GhostButton>
       </div>
       <ActionStatus
-        pending={goWaiting && "Waiting for the treadmill to start…"}
+        pending={goWaiting && "Waiting for your treadmill to start…"}
         error={control.error ?? go.error ?? own?.failure}
         className="basis-full justify-end text-right"
       />

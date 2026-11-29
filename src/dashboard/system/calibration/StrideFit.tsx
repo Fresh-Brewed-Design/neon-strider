@@ -28,7 +28,7 @@ export function StrideFit() {
         <Label className="text-neon-yellow">STRIDE_FIT</Label>
         <PlainLine text={PLAIN.STRIDE_FIT} />
       </div>
-      <Hint>Fastest speed your walking stride still fits the deck, set by feel.</Hint>
+      <Hint>Fastest speed your walking stride still fits your deck, set by feel.</Hint>
       <Hint>Program steps faster than STRIDE_FIT get a flag in the editor.</Hint>
       <StrideFitForm key={fit ?? "off"} fit={fit} save={save} />
       <ActionStatus pending={save.pending} error={save.error} done={save.done} />
@@ -65,7 +65,7 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
         SAVE
       </NeonButton>
       {moving && (
-        <GhostButton title="Fill in the belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
+        <GhostButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
           USE CURRENT
         </GhostButton>
       )}

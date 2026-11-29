@@ -147,7 +147,7 @@ function stasisClockStatus(s: AppSnapshot): ReactNode {
     <span
       role="status"
       data-testid="live-stasis-clock"
-      title="Time since the belt paused."
+      title="Time since your belt paused."
       aria-label={`STASIS ${stasisClock(p)}`}
       className="flex h-4 min-w-0 flex-row-reverse flex-wrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap font-mono text-[11px] font-bold leading-4 text-neon-cyan"
     >
@@ -164,7 +164,7 @@ function strideFitMark(deck: DeckSnapshot) {
   return {
     value: fit,
     label: `FIT ${fit.toFixed(1)}`,
-    title: `STRIDE_FIT: your stride fits the deck up to ${fit.toFixed(1)} km/h.`,
+    title: `STRIDE_FIT: your stride fits your deck up to ${fit.toFixed(1)} km/h.`,
   };
 }
 

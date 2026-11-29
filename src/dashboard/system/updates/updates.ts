@@ -55,9 +55,9 @@ export function installConfirmText(s: AppSnapshot, version: string): { message: 
   }
   const carriesOn =
     program && !resting
-      ? `The belt keeps going and ${program.name} carries on at the same step.`
-      : `The belt keeps going and the walk carries on as the same session${resting ? `, with ${program.name} still resting` : ""}.`;
-  return { message, hint: `${carriesOn} The HUD and shortcuts stop working for a few seconds, so use the treadmill's own controls.` };
+      ? `Your belt keeps going and ${program.name} carries on at the same step.`
+      : `Your belt keeps going and your walk carries on as the same session${resting ? `, with ${program.name} still resting` : ""}.`;
+  return { message, hint: `${carriesOn} The HUD and shortcuts stop working for a few seconds, so use your treadmill's own controls.` };
 }
 
 /** "14 Nov 2026" for an RFC 3339 time, or null. */

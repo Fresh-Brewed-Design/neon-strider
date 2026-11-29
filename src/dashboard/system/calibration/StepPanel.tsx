@@ -100,7 +100,7 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
       {dropped && <Hint>{dropped}</Hint>}
       {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
       <div className="flex items-center justify-end gap-2">
-        <Hint>SKIP keeps the stride as it was.</Hint>
+        <Hint>SKIP keeps your stride as it was.</Hint>
         <GhostButton
           disabled={skip.pending}
           onClick={() => void skip.run(() => dispatch({ type: "calibration_steps_skip" }))}
@@ -124,7 +124,7 @@ function StepResult({ steps, kmh }: { steps: StepRunView; kmh: number }) {
     <div className="space-y-2">
       <div className="font-digital text-sm text-white">
         {steps.undone
-          ? `UNDO restored the ${speed} km/h point to the belt run's result.`
+          ? `UNDO restored the ${speed} km/h point to your belt run's result.`
           : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h; saved.`}
       </div>
       <div className="flex gap-2">

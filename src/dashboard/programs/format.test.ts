@@ -28,7 +28,7 @@ const active: ActiveProgram = {
 
 describe("describePlan", () => {
   it("says a repeating program waits for GO after each rest", () => {
-    expect(describePlan(workday)).toContain("After each rest, the belt waits for GO before it moves.");
+    expect(describePlan(workday)).toContain("After each rest, your belt waits for GO before it moves.");
   });
 
   it("says a walk after a 0 km/h step waits for GO, and only then", () => {
@@ -40,7 +40,7 @@ describe("describePlan", () => {
         { duration_minutes: 2, speed_kmh: 3, incline_pct: 0 },
       ],
     };
-    expect(describePlan(hold)).toContain("After a 0 km/h step, the belt waits for GO before it moves.");
+    expect(describePlan(hold)).toContain("After a 0 km/h step, your belt waits for GO before it moves.");
     expect(describePlan({ ...workday, repeat_every_minutes: null })).not.toContain("GO");
   });
 });

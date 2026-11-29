@@ -21,11 +21,11 @@ export function FootfallSetting() {
     <div>
       <Label className="mb-1 block">FOOTFALL</Label>
       <span className="font-mono text-[11px] text-white/70">{deckStepsText(w.deck_steps)}</span>
-      <Hint className="mt-0.5">Walk, then step off the belt: a step sensor stops counting.</Hint>
+      <Hint className="mt-0.5">Walk, then step off your belt: a step sensor stops counting.</Hint>
       <div className="mt-3">
         <Toggle
-          label="FOOTFALL: Count the deck's steps as presence"
-          description="Walk-away treats a moving step count as you on the belt."
+          label="FOOTFALL: Count your deck's steps as presence"
+          description="Walk-away treats a moving step count as you on your belt."
           hint={[
             `No steps and no input for ${w.steps_away_s} s starts the walk-away warning.`,
             "Steps alone hold off the warning for up to an hour.",

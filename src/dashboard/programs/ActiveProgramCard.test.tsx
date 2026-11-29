@@ -134,7 +134,7 @@ describe("ActiveProgramCard GO", () => {
     // Rust takes the start: GO waits for the deck.
     current = { ...current!, connection: { ...current!.connection, start_pending: true, start_press: "program_go", start_result: null } };
     view.rerender(<ActiveProgramCard />);
-    expect(screen.getByText("Waiting for the treadmill to start…")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for your treadmill to start…")).toBeInTheDocument();
     // The deck never answers.
     current = {
       ...current!,

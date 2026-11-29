@@ -160,9 +160,9 @@ function IdleModePicker({ mode }: { mode: HudIdleMode }) {
   const set = useAction();
   return (
     <div className="flex flex-col gap-1.5">
-      <Label>When the belt is still</Label>
+      <Label>When your belt is still</Label>
       <OptionPicker
-        label="When the belt is still"
+        label="When your belt is still"
         className="flex flex-col gap-1"
         options={IDLE_MODES.map((m) => ({ value: m.mode, label: m.label }))}
         value={mode}
@@ -172,7 +172,7 @@ function IdleModePicker({ mode }: { mode: HudIdleMode }) {
       />
       <ActionStatus pending={set.pending} error={set.error} />
       <Hint>Cards that need an answer still show.</Hint>
-      <Hint>A hidden HUD comes back when the belt moves.</Hint>
+      <Hint>A hidden HUD comes back when your belt moves.</Hint>
     </div>
   );
 }
