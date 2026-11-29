@@ -103,7 +103,7 @@ describe("HUD belt buttons", () => {
       }),
     );
     expect(screen.getByRole("button", { name: "HOLD pause program" })).toHaveAttribute("title", "Hold your program.");
-    expect(screen.getByRole("button", { name: "SKIP next step" })).toHaveAttribute("title", "Skip to your next step.");
+    expect(screen.getByRole("button", { name: "NEXT next step" })).toHaveAttribute("title", "Go to your next step.");
     expect(screen.getByRole("button", { name: "END end program" })).toHaveAttribute("title", "End your program.");
   });
 
