@@ -6051,20 +6051,21 @@ mod tests {
             .collect()
     }
 
-    /// A slow walk at 1.0 km/h, below the slowest point, where the stride is
+    /// A slow walk at 1.9 km/h, below the slowest point, where the stride is
     /// held flat at 2.0's: the first walk only counts, the second adds a
     /// stride-only point with the walker's own stride. Speeds stay as they
-    /// were.
+    /// were. 1.9 km/h, not slower: under about 1.8 km/h the sim walker's
+    /// stride takes longer than `SLOWEST_STEP` and it takes short steps.
     #[test]
     fn two_slow_walks_below_the_slowest_point_add_a_stride_only_point() {
         let mut r = gait_rig(gait_points());
         let bytes_before = gait_bytes(&r);
         let mut kept = Vec::new();
-        let walk = gait_walk(&mut r, 1.0, 240.0);
+        let walk = gait_walk(&mut r, 1.9, 240.0);
         assert_eq!(walk.len(), 1);
-        assert_eq!(walk[0].byte, 10);
+        assert_eq!(walk[0].byte, 19);
         assert!(walk[0].secs > 150.0, "{}", walk[0].secs);
-        let walker_spm = 1000.0 / 60.0 / (WALKER_CM / 100.0);
+        let walker_spm = 1900.0 / 60.0 / (WALKER_CM / 100.0);
         assert!(
             (walk[0].spm() - walker_spm).abs() < 1.5,
             "{} vs {walker_spm}",
@@ -6073,11 +6074,11 @@ mod tests {
         assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
         assert_eq!(r.state.calibration_points, gait_points());
 
-        let walk = gait_walk(&mut r, 1.0, 240.0);
+        let walk = gait_walk(&mut r, 1.9, 240.0);
         let points = crate::calibration::learn_into(&mut r.state, &mut kept, &walk).unwrap();
         assert_eq!(points.len(), 4);
         let p = &points[0];
-        assert_eq!(p.speed, 1.0);
+        assert_eq!(p.speed, 1.9);
         assert!(p.stride_only && p.learned_walks == 2 && p.stride_runs == 0);
         assert!(
             (p.stride_length_cm - WALKER_CM).abs() < 1.5,
@@ -6085,13 +6086,13 @@ mod tests {
             p.stride_length_cm
         );
         assert_eq!(r.state.calibration_points, points);
-        assert!((r.state.calculate_stride_length(1.0) - p.stride_length_cm).abs() < 1e-3);
+        assert!((r.state.calculate_stride_length(1.9) - p.stride_length_cm).abs() < 1e-3);
         // The stride-only point is on the stride curve only.
         assert_eq!(bytes_before, gait_bytes(&r));
 
         // The next walks agree with the learned stride: nothing more changes.
         for _ in 0..2 {
-            let walk = gait_walk(&mut r, 1.0, 240.0);
+            let walk = gait_walk(&mut r, 1.9, 240.0);
             assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
         }
     }
@@ -6110,7 +6111,7 @@ mod tests {
         assert_eq!(r.state.calibration_points, gait_points());
     }
 
-    /// The deck counts every 3rd step twice at 1.0 km/h with points that
+    /// The deck counts every 3rd step twice at 1.9 km/h with points that
     /// already fit the walker. The raw count is a third over the curve, so
     /// learned from it the stride would shrink by a quarter; with the
     /// doubles dropped the walks agree and nothing is learned.
@@ -6121,7 +6122,7 @@ mod tests {
         r.deck.double_every(3);
         let mut kept = Vec::new();
         for _ in 0..3 {
-            let walk = gait_walk(&mut r, 1.0, 240.0);
+            let walk = gait_walk(&mut r, 1.9, 240.0);
             let s = &r.state.session;
             assert!(
                 s.raw_steps > s.steps * 1.25,
