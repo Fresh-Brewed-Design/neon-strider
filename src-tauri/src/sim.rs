@@ -719,6 +719,8 @@ pub(crate) struct Rig {
     pub(crate) closed_drops: u32,
     /// Writes that failed.
     pub(crate) failed_writes: u32,
+    /// Frames feed GROUND_TRUTH's footstep phase (`calibration::on_footfalls`).
+    pub(crate) gait_sync: bool,
 }
 
 #[cfg(test)]
@@ -749,6 +751,7 @@ impl Rig {
             silent_drops: 0,
             closed_drops: 0,
             failed_writes: 0,
+            gait_sync: false,
         };
         assert!(rig.reconnect());
         rig
@@ -788,7 +791,12 @@ impl Rig {
         };
         self.last_frame = Some(self.t);
         self.state.set_test_now(self.t);
-        apply_telemetry(&mut self.state, &t);
+        let found = apply_telemetry(&mut self.state, &t);
+        if self.gait_sync {
+            // As `bluetooth::listen_for_status`; only rigs that open a
+            // GROUND_TRUTH run, so other tests' frames never reach it.
+            crate::calibration::on_footfalls(&mut self.state, &found);
+        }
         self.state.update_physics();
         self.open_session_if_due();
         if self.state.should_stop_session() {
@@ -2947,6 +2955,174 @@ mod tests {
             r.run(3.0 / real_ms as f64);
         }
         saved
+    }
+
+    /// A GROUND_TRUTH run at 3.0 km/h measured and saved over a deck that
+    /// really runs at the deck's speed over 0.95, its frames feeding the
+    /// footstep phase. `walker` is somebody walking on the belt meanwhile
+    /// (off: the user stood on the rails, so the counter never counted).
+    /// The poll is left at its 600 ms start rate: the phase raises it.
+    fn gait_sync_rig(walker: bool, double_every: u64) -> Rig {
+        crate::calibration::close_all();
+        crate::calibration::set_belt_for_test(Some(300.0));
+        let mut r = Rig::new();
+        r.gait_sync = true;
+        r.state.easy_start_enabled = false;
+        r.deck.double_every(double_every);
+        r.deck.set_walker(walker, r.t);
+        r.run(5.0);
+        r.state.set_test_now(r.t);
+        crate::calibration::run_start(&mut r.state, 3.0).unwrap();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(tap_until_measured(&mut r, 0.95).is_some(), "the belt saved");
+        assert_eq!(r.state.footfall.live(), walker);
+        r
+    }
+
+    /// The open run's footstep phase as the windows see it.
+    fn gait_sync_view(r: &Rig) -> crate::calibration::StepRunView {
+        crate::calibration::snapshot(&r.state)
+            .run
+            .and_then(|v| v.steps)
+            .expect("the footstep phase is open")
+    }
+
+    /// GAIT_SYNC on a deck whose counter is live: TAP STEPS, then the user
+    /// only walks. The deck's steps are counted with its doubles dropped
+    /// (the phase polls at 150 ms for the rule), a counter reset mid-count
+    /// loses nothing, and about a minute in the cadence settles and the
+    /// stride saves by itself, through the same save and UNDO as a tapped
+    /// one. Not one packet that could move the belt; the poll goes back to
+    /// 600 ms once the stride is saved.
+    #[test]
+    fn gait_sync_counts_the_decks_steps_and_saves_the_stride() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut r = gait_sync_rig(true, 5);
+        let belt_point = r.state.calibration_points.clone();
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        let mark = r.mark();
+        r.state.set_test_now(r.t);
+        assert_eq!(crate::calibration::steps_start(&mut r.state), Ok(None));
+        assert_eq!(
+            r.state.poll_interval(),
+            crate::engine::FOOTSTEP_POLL,
+            "the double-step rule needs the fast poll"
+        );
+        r.run(20.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.source, crate::calibration::StepSource::Deck);
+        assert_eq!(v.phase, crate::calibration::CalibrationPhase::Tapping);
+        assert!(v.steps > 15 && v.doubles > 2, "{v:?}");
+        // The counter drops to 0 mid-count.
+        r.deck.reset_step_count(r.t);
+        r.run(30.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.result, None, "{v:?}");
+        assert_eq!(v.note, None, "a reset says nothing");
+        r.run(25.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            v.phase,
+            crate::calibration::CalibrationPhase::Measured,
+            "{v:?}"
+        );
+        assert!(v.saved);
+        // The walker steps every 0.74 m of the deck's belt, which really
+        // runs at 3.0 / 0.95 km/h: 77.9 cm a step at 67.6 steps a minute.
+        let res = v.result.unwrap();
+        assert!(
+            (res.point.stride_length_cm - 74.0 / 0.95).abs() < 0.8,
+            "{res:?}"
+        );
+        assert!((res.cadence_spm.unwrap() - 3.0 / 3.6 / 0.74 * 60.0).abs() < 0.7);
+        let p = &r.state.calibration_points[0];
+        assert_eq!(p.stride_runs, 1, "counted like a tapped stride");
+        assert_eq!(p.distance_scale, belt_point[0].distance_scale);
+        assert_eq!(p.runs, belt_point[0].runs);
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+
+        // UNDO puts the belt's point back, as for a tapped stride.
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_undo(&mut r.state).unwrap();
+        assert_eq!(r.state.calibration_points, belt_point);
+        crate::calibration::close_all();
+    }
+
+    /// GAIT_SYNC on a deck whose counter never counted: the user taps, as
+    /// before, and the poll stays fast only while the phase is open. Once
+    /// the link drops mid-count on a live deck, the phase falls back to
+    /// tapping and says so, then counts again when the counter is live
+    /// again with no tap taken.
+    #[test]
+    fn gait_sync_taps_without_a_live_counter_and_after_a_link_drop() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // The walker stays on the rails: the counter never counts.
+        let mut r = gait_sync_rig(false, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Taps
+        );
+        let mut saved = None;
+        for _ in 0..22 {
+            saved = saved.or(crate::calibration::tap(&mut r.state, r.t).unwrap());
+            r.run(0.6);
+        }
+        assert!(saved.is_some(), "tapped strides save as before");
+        assert!(gait_sync_view(&r).result.is_some());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        crate::calibration::close_all();
+
+        // A live deck, the link dropping 20 s into the count.
+        let mut r = gait_sync_rig(true, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(20.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.drop_link();
+        r.run(3.0);
+        assert!(r.reconnect());
+        r.run(0.7);
+        // From here on (the reconnect itself sends the belt's target again).
+        let mark = r.mark();
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            (v.source, v.steps),
+            (crate::calibration::StepSource::Taps, 0)
+        );
+        assert!(v.note.unwrap().contains("tap each footstep"));
+        // Walking on: the counter is live again within a few frames.
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.run(70.0);
+        assert!(gait_sync_view(&r).saved, "{:?}", gait_sync_view(&r));
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        crate::calibration::close_all();
     }
 
     /// The whole guided walk: "What's the fastest you'll walk?" plans the

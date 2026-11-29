@@ -610,16 +610,21 @@ impl ToastTracker {
     }
 }
 
-/// Take a decoded frame into the orchestrator.
-pub(crate) fn apply_telemetry(state: &mut OrchestratorState, t: &Telemetry) {
+/// Take a decoded frame into the orchestrator. Gives the frame's footfalls,
+/// for what reacts to a new step (GAIT_SYNC's count, `calibration::on_footfalls`).
+pub(crate) fn apply_telemetry(
+    state: &mut OrchestratorState,
+    t: &Telemetry,
+) -> crate::footfall::Footfalls {
     state.take_status(t);
     state.hardware_speed = t.speed_kmh;
     state.hardware_incline = t.incline;
     state.hardware_time = t.time_sec;
     state.deck_steps = Some(t.steps);
-    state.take_footfalls(t);
+    let found = state.take_footfalls(t);
     state.awaiting_first_packet = false;
     state.last_frame_at = Some(std::time::Instant::now());
+    found
 }
 
 /// Handle status frames until the notification stream ends.
@@ -647,7 +652,16 @@ async fn listen_for_status(
         crate::link::note_status_byte(t.status_code, t.status_known.then_some(t.status));
 
         let mut state = ORCHESTRATOR.lock().await;
-        apply_telemetry(&mut state, &t);
+        let found = apply_telemetry(&mut state, &t);
+        // GAIT_SYNC counting the deck's footsteps: the frame that settles
+        // the cadence saved the stride, which goes to the database off the
+        // async runtime, as a tapped one does.
+        if let Some(points) = crate::calibration::on_footfalls(&mut state, &found) {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::calibration::persist_points(&app, &points)
+            });
+        }
         if simulated {
             // In memory only, the way `sim::Rig` runs them.
             state.update_physics();

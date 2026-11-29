@@ -76,6 +76,13 @@ const POLL_EVERY: Duration = Duration::from_millis(600);
 /// poll every tick; the deck answered a poll about 55 ms after it in the one
 /// recording timed (`sim::REPLY_DELAY`), so 50 ms shows whether it keeps up.
 pub(crate) const POLL_CHOICES_MS: [u32; 5] = [600, 300, 150, 100, 50];
+/// While GAIT_SYNC counts the deck's footsteps the belt is polled at least
+/// this often. The double-step rule judges a count by frame timing
+/// (`footfall::DOUBLE_STEP_GAP`, 0.3 s), which needs frames about 0.18 s
+/// apart; at 600 ms a frame spans two steps and a double can't be told from
+/// a step. One of `POLL_CHOICES_MS`, and the rate #466 polls a moving belt
+/// at anyway, so the link has room for it; commands keep `COMMAND_GAP`.
+pub(crate) const FOOTSTEP_POLL: Duration = Duration::from_millis(150);
 /// While a stop is in flight it is repeated this often...
 /// Under two polls, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
@@ -382,6 +389,9 @@ pub struct OrchestratorState {
     /// `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
     /// `POLL_CHOICES_MS`. Not saved, and kept across reconnects.
     pub(crate) poll_every: Duration,
+    /// GROUND_TRUTH's footstep phase is open (`calibration::on_footfalls`):
+    /// a moving belt is polled at `FOOTSTEP_POLL` or faster meanwhile.
+    pub(crate) footstep_poll: bool,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
     pub worker_id: u64,
 
@@ -549,6 +559,7 @@ impl Default for OrchestratorState {
             last_command_time: before(now, Duration::from_secs(1)),
             last_poll_time: before(now, Duration::from_secs(2)),
             poll_every: POLL_EVERY,
+            footstep_poll: false,
             worker_id: 0,
             calibration_points: Vec::new(),
             min_speed: 0.6,
@@ -2566,11 +2577,14 @@ impl OrchestratorState {
     }
 
     /// The poll interval now: POLL_RATE's while the belt moves (running,
-    /// counting down, or still winding down after a pause or stop), else
-    /// the usual `POLL_EVERY`.
+    /// counting down, or still winding down after a pause or stop), at most
+    /// `FOOTSTEP_POLL` while GAIT_SYNC counts footsteps, else the usual
+    /// `POLL_EVERY`.
     pub(crate) fn poll_interval(&self) -> Duration {
         let moving = self.last_status.is_moving() || self.hardware_speed >= STILL_KMH;
-        if moving {
+        if moving && self.footstep_poll {
+            self.poll_every.min(FOOTSTEP_POLL)
+        } else if moving {
             self.poll_every
         } else {
             POLL_EVERY
