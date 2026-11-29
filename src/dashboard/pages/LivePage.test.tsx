@@ -91,8 +91,6 @@ describe("Live page STEP_MAP", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
-    // Neural flow off (its default), so DESK TIME WALKED has a tile.
-    current!.neural.enabled = false;
     render(<LivePage />);
     const tile = screen.getByText("DAILY_TOTAL").closest("[class*='@container']")!;
     expect(tile).toHaveTextContent("6.20KM");
@@ -103,23 +101,32 @@ describe("Live page STEP_MAP", () => {
     expect(walked.querySelector(".flex-wrap")).toBeNull();
   });
 
-  it("keeps three rows of stats: DESK TIME WALKED gives way first, then GAIT_TEMPO", () => {
+  it("keeps three rows of stats: GAIT_TEMPO gives way first, then DESK TIME WALKED", () => {
     current!.active_program = null;
     current!.neural.enabled = false;
-    const { unmount } = render(<LivePage />);
+    const first = render(<LivePage />);
     expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
     expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    unmount();
+    first.unmount();
+    // Neural flow on: one tile too many, and GAIT_TEMPO is the one that goes.
     current!.neural.enabled = true;
     const second = render(<LivePage />);
-    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
-    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
     second.unmount();
-    // PULSE_RATE's chart takes two tiles: GAIT_TEMPO gives way too.
+    // A heart rate sensor's chart (two tiles) with Neural flow off: DESK TIME WALKED keeps its tile.
+    current!.neural.enabled = false;
     current!.heart_rate.history = [100, 101, 102];
+    const third = render(<LivePage />);
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
+    third.unmount();
+    // Chart and Neural flow both: DESK TIME WALKED gives way too, as before GAIT_TEMPO.
+    current!.neural.enabled = true;
     render(<LivePage />);
     expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
+    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
   });
 
   it("puts each stat's plain line under its codename", () => {

@@ -39,13 +39,14 @@ export const CODENAME_FIT =
 const LIVE_STAT_CELLS = 9;
 
 /** The tiles that give way, first to last, when the Live page has more stats than cells. */
-const GIVE_WAY = ["PC_WALK_SHARE", "CADENCE"];
+const GIVE_WAY = ["CADENCE", "PC_WALK_SHARE"];
 
 /**
  * The Live page's stats. PULSE_RATE takes two tiles while it has a chart.
- * DESK TIME WALKED, then GAIT_TEMPO, join only when a tile is free, so the page
+ * GAIT_TEMPO, then DESK TIME WALKED, join only when a tile is free, so the page
  * stays three rows high (760x600 with a program card open has no room for a
- * fourth); the HUD page still offers both.
+ * fourth) and GAIT_TEMPO never pushes out a tile that fitted before it; the
+ * HUD page still offers both.
  */
 function liveStats(s: AppSnapshot) {
   let shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);

@@ -590,6 +590,12 @@ fn heart_rate_summary(points: &[Point]) -> Option<(u16, u16)> {
     Some((avg, max))
 }
 
+/// The rounded average of some readings, `None` without any.
+fn average(values: impl Iterator<Item = u16>) -> Option<u16> {
+    let (sum, n) = values.fold((0u64, 0u64), |(s, n), v| (s + v as u64, n + 1));
+    (n > 0).then(|| (sum as f64 / n as f64).round() as u16)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lap {
     pub start_ms: i64,
@@ -737,6 +743,7 @@ pub fn plan_activity(
         program: programs_of(&ordered),
         avg_heart_rate: heart_rate.map(|(avg, _)| avg),
         max_heart_rate: heart_rate.map(|(_, max)| max),
+        avg_cadence: average(all_points.iter().filter_map(|p| p.cadence)),
         max_speed: peak(|p| p.speed_kmh),
         max_incline: peak(|p| p.incline_percent),
         climb_m: (!all_points.is_empty()).then(|| climb_m(&laps)),
@@ -1943,6 +1950,31 @@ mod tests {
         let end = local_naive(90 * MIN).format("%H:%M").to_string();
         // (100 + 140 + 150) / 3 = 130.
         assert_eq!(plan.description, format!("5.2|10.0|9|130|150|38|{end}"));
+    }
+
+    /// `{avg_cadence}` is the average over the samples with a cadence; a
+    /// walk without one leaves it out with its label, like heart rate.
+    #[test]
+    fn average_cadence_reaches_the_template() {
+        let t = Templates {
+            description: "UPLINK {duration} \u{b7} GAIT_TEMPO {avg_cadence} spm".to_string(),
+            ..Templates::default()
+        };
+        let mut a = sample(1000, 3.6, 0.0, 0.0);
+        a.cadence = Some(100);
+        let b = sample(2000, 3.6, 0.0, 1.0);
+        let mut c = sample(3000, 3.6, 0.0, 2.0);
+        c.cadence = Some(105);
+        let plan = plan_activity(
+            &[(session(1, 0, 10), vec![a, b, c])],
+            Naming::Walk,
+            &t,
+            None,
+        );
+        assert_eq!(plan.description, "UPLINK 10:00 \u{b7} GAIT_TEMPO 103 spm");
+        let bare = vec![sample(1000, 3.6, 0.0, 0.0), sample(2000, 3.6, 0.0, 1.0)];
+        let plan = plan_activity(&[(session(1, 0, 10), bare)], Naming::Walk, &t, None);
+        assert_eq!(plan.description, "UPLINK 10:00");
     }
 
     #[test]
