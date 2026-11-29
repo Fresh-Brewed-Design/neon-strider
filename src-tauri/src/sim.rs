@@ -3179,7 +3179,10 @@ mod tests {
             (v.source, v.steps),
             (crate::calibration::StepSource::Taps, 0)
         );
-        assert!(v.note.unwrap().contains("press TAP or Space at each footstep"));
+        assert!(v
+            .note
+            .unwrap()
+            .contains("press TAP or Space at each footstep"));
         // Walking on: the counter is live again within a few frames.
         r.run(5.0);
         assert_eq!(

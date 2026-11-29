@@ -972,7 +972,10 @@ mod tests {
         w.walk(&mut s, 20.2, 0.6, 0);
         let v = s.view(w.at(20.2));
         assert_eq!((v.source, v.steps), (StepSource::Taps, 0));
-        assert!(v.note.unwrap().contains("press TAP or Space at each footstep"));
+        assert!(v
+            .note
+            .unwrap()
+            .contains("press TAP or Space at each footstep"));
         // Live again with no tap yet: the deck counts once more.
         w.walk(&mut s, 25.0, 0.6, 0);
         let v = s.view(w.at(25.0));
