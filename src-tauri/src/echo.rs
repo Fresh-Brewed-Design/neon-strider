@@ -58,22 +58,22 @@ pub enum EchoError {
 impl EchoError {
     pub fn message(self) -> String {
         match self {
-            Self::NoReadings => "The walk has no speed readings for ECHO.".to_string(),
+            Self::NoReadings => "Your walk has no speed readings for ECHO.".to_string(),
             Self::TooShort => format!(
                 "ECHO needs a walk of at least {} minutes.",
                 MIN_WALK_S as u32 / 60
             ),
             Self::NoSteadyStretch => {
-                "The walk has no steady stretch of a minute or more for ECHO.".to_string()
+                "Your walk has no steady stretch of a minute or more for ECHO.".to_string()
             }
         }
     }
 }
 
 /// Shown when the walk is still being recorded.
-const STILL_RECORDING: &str = "ECHO waits for the walk to end.";
+const STILL_RECORDING: &str = "ECHO waits for your walk to end.";
 /// Shown when the walk was deleted before the click landed.
-const WALK_GONE: &str = "The walk is no longer in History.";
+const WALK_GONE: &str = "Your walk is no longer in History.";
 
 // ---------------------------------------------------------------------------
 // Limits. Every number here shapes the program a walk turns into.

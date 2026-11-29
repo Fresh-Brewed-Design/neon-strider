@@ -61,11 +61,11 @@ describe("listedTarget", () => {
 
 describe("deckVerdict", () => {
   it("says how far the deck is from the belt, in plain words", () => {
-    expect(deckVerdict(3, 2.82, 3)).toBe("At 3.0 km/h the deck runs 6.0 % slow.");
-    expect(deckVerdict(4, 4.6, 4)).toBe("At 4.0 km/h the deck runs 15 % fast.");
-    expect(deckVerdict(3, 3.01, 3)).toBe("At 3.0 km/h the deck matches the belt.");
-    expect(deckVerdict(3, 2.82, 3, "saved")).toBe("At 3.0 km/h the deck runs 6.0 % slow; saved.");
-    expect(deckVerdict(3, 3.01, 3, "undone")).toBe("At 3.0 km/h the deck matches the belt; undone.");
+    expect(deckVerdict(3, 2.82, 3)).toBe("At 3.0 km/h your deck runs 6.0 % slow.");
+    expect(deckVerdict(4, 4.6, 4)).toBe("At 4.0 km/h your deck runs 15 % fast.");
+    expect(deckVerdict(3, 3.01, 3)).toBe("At 3.0 km/h your deck matches your belt.");
+    expect(deckVerdict(3, 2.82, 3, "saved")).toBe("At 3.0 km/h your deck runs 6.0 % slow; saved.");
+    expect(deckVerdict(3, 3.01, 3, "undone")).toBe("At 3.0 km/h your deck matches your belt; undone.");
   });
 });
 
@@ -117,16 +117,16 @@ describe("the guided walk's summary", () => {
     expect(checkLine(g.checks[0], 2)).toBe("0.6 to 5.0 km/h: the check at 2.8 km/h was skipped, so the error there is unknown.");
   });
 
-  it("says when the deck skips the halfway speed and the check moved", () => {
+  it("says when your deck skips the halfway speed and the check moved", () => {
     const c = { lo_kmh: 0.6, hi_kmh: 5, mid_kmh: 2.7, halfway_kmh: 2.8, ran_kmh: null, verdict: "pending" as const, error_pct: null };
-    expect(checkLine(c, 2)).toBe("0.6 to 5.0 km/h: the deck skips 2.8, so the check at 2.7 km/h waits for RUN.");
+    expect(checkLine(c, 2)).toBe("0.6 to 5.0 km/h: your deck skips 2.8, so the check at 2.7 km/h waits for RUN.");
     expect(checkLine({ ...c, halfway_kmh: null }, 2)).toBe("0.6 to 5.0 km/h: the check at 2.7 km/h waits for RUN.");
   });
 
   it("says when no deck speed fits between the two ends", () => {
     expect(guideSummary(view({ top_kmh: 0.7, speeds: saved([0.6, 0.7]) }))).toEqual([
       "Calibrated 0.6 and 0.7 km/h.",
-      "The deck has no speed between the two calibrated speeds to check.",
+      "Your deck has no speed between the two calibrated speeds to check.",
     ]);
   });
 });
@@ -135,13 +135,13 @@ describe("learnedLines", () => {
   it("says a stride came from the deck's steps and what replaces it", () => {
     expect(learnedLines(point(3))).toEqual([]);
     expect(learnedLines({ ...point(4.5), learned_walks: 2 })).toEqual([
-      "Stride learned from the deck's steps over 2 walks.",
+      "Stride learned from your treadmill's steps over 2 walks.",
       "A GAIT_SYNC run at 4.5 km/h replaces the learned stride.",
     ]);
     expect(learnedLines({ ...point(1), stride_only: true, learned_walks: 1 })).toEqual([
-      "Stride learned from the deck's steps over 1 walk.",
+      "Stride learned from your treadmill's steps over 1 walk.",
       "No belt run at 1.0 km/h yet.",
-      "Distance at 1.0 km/h follows the belt points.",
+      "Distance at 1.0 km/h follows your belt points.",
       "A GAIT_SYNC run at 1.0 km/h replaces the learned stride.",
     ]);
   });

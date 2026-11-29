@@ -4,7 +4,7 @@ import { deckStepsText } from "./deckSteps";
 describe("deckStepsText", () => {
   it("says when there is no count", () => {
     expect(deckStepsText({ count: null, moves: 0, live: false, still_s: null })).toBe(
-      "No step count from the treadmill yet.",
+      "No step count from your treadmill yet.",
     );
   });
 

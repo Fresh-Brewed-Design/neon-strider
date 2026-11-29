@@ -28,7 +28,7 @@ export function CalibrateOffer({
   return (
     <div
       role="region"
-      aria-label="Calibrate this treadmill"
+      aria-label="Calibrate your treadmill"
       className={cx("hacker-panel space-y-2 rounded-lg border-neon-yellow/40 bg-neon-yellow/5 p-3", className)}
     >
       <div>
@@ -38,10 +38,10 @@ export function CalibrateOffer({
         {!compact && <PlainLine text={PLAIN.GROUND_TRUTH} />}
       </div>
       <div className="font-digital text-sm text-white">The connected treadmill has no calibration yet.</div>
-      {!compact && <Hint>GROUND_TRUTH times the belt at a few speeds, so distance matches what you walk.</Hint>}
+      {!compact && <Hint>GROUND_TRUTH times your belt at a few speeds, so distance matches what you walk.</Hint>}
       <div className="flex gap-2">
         <NeonButton className="flex-1 py-2" onClick={onCalibrate}>
-          Calibrate this treadmill
+          Calibrate your treadmill
         </NeonButton>
         <GhostButton
           disabled={skip.pending}

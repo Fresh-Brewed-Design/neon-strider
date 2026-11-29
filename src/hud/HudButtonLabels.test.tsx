@@ -43,25 +43,25 @@ const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 
 describe("HUD belt buttons", () => {
   it("name what each does in plain words under the codename", () => {
     const { unmount } = show(panel());
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toHaveAttribute("title", "Start the belt.");
+    expect(screen.getByRole("button", { name: "ENGAGE start" })).toHaveAttribute("title", "Start your belt.");
     // DUMP is off on a stopped belt, and its tooltip says why.
-    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "The belt is already stopped.");
+    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "Your belt is already stopped.");
     unmount();
     show(panel((s) => (s.deck.status = "Running")));
-    expect(screen.getByRole("button", { name: "STASIS pause belt" })).toHaveAttribute("title", "Pause the belt.");
-    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "Stop the belt and end the session.");
+    expect(screen.getByRole("button", { name: "STASIS pause belt" })).toHaveAttribute("title", "Pause your belt.");
+    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "Stop your belt and end your session.");
   });
 
   it("covers every state of the main button's line", () => {
     expect(engageSub(panel((s) => (s.deck.status = "Paused")))).toBe("resume belt");
-    expect(engageTitle(panel((s) => (s.deck.status = "Paused")))).toBe("Resume the belt.");
+    expect(engageTitle(panel((s) => (s.deck.status = "Paused")))).toBe("Resume your belt.");
     expect(engageSub(panel((s) => (s.connection.start_pending = true)))).toBe("starting");
     const go = panel((s) => {
       s.deck.status = "Paused";
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null };
     });
     expect(engageSub(go)).toBe("resume program");
-    expect(engageTitle(go)).toBe("Resume the program.");
+    expect(engageTitle(go)).toBe("Resume your program.");
     const clocked = panel((s) => {
       s.deck.status = "Paused";
       s.deck.paused_for_s = 200;
@@ -71,7 +71,7 @@ describe("HUD belt buttons", () => {
   });
 
   it("say the deck must be woken first while it sleeps, on ENGAGE and on GO", () => {
-    const wake = "Wake the deck first at the treadmill or remote.";
+    const wake = "Wake your deck first from your treadmill console or remote.";
     const asleep = panel((s) => (s.deck.standby = true));
     expect(engageSub(asleep)).toBe("wake deck first");
     expect(engageTitle(asleep)).toBe(wake);
@@ -92,7 +92,7 @@ describe("HUD belt buttons", () => {
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: "rest_complete" };
     });
     expect(engageSub(waiting)).toBe("start belt");
-    expect(engageTitle(waiting)).toBe("Start the belt and carry on with the program.");
+    expect(engageTitle(waiting)).toBe("Start your belt and carry on with your program.");
   });
 
   it("label the running program's buttons and give them tooltips", () => {
@@ -102,9 +102,9 @@ describe("HUD belt buttons", () => {
         s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null };
       }),
     );
-    expect(screen.getByRole("button", { name: "HOLD pause program" })).toHaveAttribute("title", "Hold the program.");
-    expect(screen.getByRole("button", { name: "SKIP next step" })).toHaveAttribute("title", "Skip to the next step.");
-    expect(screen.getByRole("button", { name: "END end program" })).toHaveAttribute("title", "End the program.");
+    expect(screen.getByRole("button", { name: "HOLD pause program" })).toHaveAttribute("title", "Hold your program.");
+    expect(screen.getByRole("button", { name: "SKIP next step" })).toHaveAttribute("title", "Skip to your next step.");
+    expect(screen.getByRole("button", { name: "END end program" })).toHaveAttribute("title", "End your program.");
   });
 
   it("show GO with resume program while the program is paused", () => {
@@ -112,7 +112,7 @@ describe("HUD belt buttons", () => {
     // The main button and the program row both read GO.
     const go = screen.getAllByRole("button", { name: "GO resume program" });
     expect(go).toHaveLength(2);
-    for (const b of go) expect(b).toHaveAttribute("title", "Resume the program.");
+    for (const b of go) expect(b).toHaveAttribute("title", "Resume your program.");
   });
 });
 

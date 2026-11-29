@@ -213,7 +213,7 @@ describe("Live page STASIS clock", () => {
     current!.active_program = null;
     render(<LivePage />);
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
-    expect(clock).toHaveAttribute("title", "Time since the belt paused.");
+    expect(clock).toHaveAttribute("title", "Time since your belt paused.");
     // In Velocity's title row, beside its pin.
     const row = clock.parentElement!;
     expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
@@ -260,7 +260,7 @@ describe("Live page calibration offer", () => {
   it("shows under the controls, so its arrival and SKIP never move them", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
-    const offer = screen.getByRole("region", { name: "Calibrate this treadmill" });
+    const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
     const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     for (const control of [
       screen.getByRole("slider", { name: "Velocity target" }),
@@ -277,19 +277,19 @@ describe("Live page calibration offer", () => {
     current!.calibration.offer = true;
     current!.active_program = null;
     render(<LivePage onCalibrate={() => {}} />);
-    const offer = screen.getByRole("region", { name: "Calibrate this treadmill" });
+    const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
     // The stats tiles and the offer's two hints would add the height the page cannot spare.
     expect(screen.queryByText("DECK_CYCLES")).not.toBeInTheDocument();
     expect(within(offer).queryByText(/Calibration stays in System/)).toBeNull();
     expect(within(offer).queryByText(/times the belt at a few speeds/)).toBeNull();
-    expect(within(offer).getByRole("button", { name: /calibrate this treadmill/i })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: /calibrate your treadmill/i })).toBeInTheDocument();
     expect(within(offer).getByRole("button", { name: "SKIP" })).toBeInTheDocument();
   });
 
   it("takes STEP_MAP's place too while a program runs, and the controls above stay", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
-    expect(screen.getByRole("region", { name: "Calibrate this treadmill" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Calibrate your treadmill" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Program steps" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /hold/i })).toBeInTheDocument();
   });
@@ -297,7 +297,7 @@ describe("Live page calibration offer", () => {
   it("stays out of the page without a way to open calibration", () => {
     current!.calibration.offer = true;
     render(<LivePage />);
-    expect(screen.queryByRole("region", { name: "Calibrate this treadmill" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Calibrate your treadmill" })).toBeNull();
   });
 });
 

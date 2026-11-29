@@ -2230,7 +2230,7 @@ mod tests {
         assert!(note.contains("5.0") && note.contains("4.0"), "{note}");
         let hint = r.state.current_target_note_hint().expect("plain words");
         assert!(
-            hint.ends_with("4.0 km/h is the treadmill's top speed."),
+            hint.ends_with("4.0 km/h is your treadmill's top speed."),
             "{hint}"
         );
         r.run(20.0);
@@ -2256,7 +2256,7 @@ mod tests {
             "{note}"
         );
         let hint = r.state.current_target_note_hint().expect("plain words");
-        assert!(hint.starts_with("The treadmill turned down"), "{hint}");
+        assert!(hint.starts_with("Your treadmill turned down"), "{hint}");
         assert!(hint.ends_with("Pick another speed."), "{hint}");
         // A nack with no target in flight says nothing.
         r.state.target_note = None;
@@ -2518,7 +2518,7 @@ mod tests {
         assert_eq!(note, format!("DECK_ADJUSTED // TILT {a:.1} % -> {b:.1} %"));
         assert_eq!(
             r.state.current_target_note_hint().as_deref(),
-            Some(format!("The treadmill took tilt {b:.1} % in place of {a:.1} %.").as_str())
+            Some(format!("Your treadmill took tilt {b:.1} % in place of {a:.1} %.").as_str())
         );
     }
 
@@ -3179,7 +3179,10 @@ mod tests {
             (v.source, v.steps),
             (crate::calibration::StepSource::Taps, 0)
         );
-        assert!(v.note.unwrap().contains("Tap each footstep"));
+        assert!(v
+            .note
+            .unwrap()
+            .contains("press TAP or Space at each footstep"));
         // Walking on: the counter is live again within a few frames.
         r.run(5.0);
         assert_eq!(
@@ -5751,7 +5754,7 @@ mod tests {
         assert!(m.quiet_now(), "a pause keeps the hold");
         let mark = r.mark();
         let e = quiet_now(&mut r, &mut m).unwrap_err();
-        assert_eq!(e, "Quiet now puts the speed back once the belt runs.");
+        assert_eq!(e, "Quiet now puts your speed back once your belt runs.");
         r.run(30.0);
         assert!(r.deck.belt_still());
         assert!(!moves_belt(&r.commands_since(mark)));

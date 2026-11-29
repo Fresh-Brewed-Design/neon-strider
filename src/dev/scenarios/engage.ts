@@ -25,7 +25,7 @@ const startFailed = (at_ms: number, press: StartPress = "engage") => ({
 });
 const statusFlag = params.get("status");
 const START_SPINNING_DOWN = "Belt is still stopping. Press Engage once it stops.";
-const START_STANDBY = "Wake the deck first at the treadmill or remote.";
+const START_STANDBY = "Wake your deck first from your treadmill console or remote.";
 
 /** ?status=stopping: Engage (or `press`) while the belt spins down is refused at once. */
 export function refuseWhileStopping(press: StartPress = "engage") {

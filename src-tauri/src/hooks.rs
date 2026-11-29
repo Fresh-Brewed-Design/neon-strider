@@ -152,11 +152,11 @@ impl Shortcut {
     /// What it does, after "Alt+Home already ...".
     pub fn what_it_does(self) -> &'static str {
         match self {
-            Shortcut::SpeedUp => "speeds the belt up",
-            Shortcut::SpeedDown => "slows the belt down",
+            Shortcut::SpeedUp => "speeds your belt up",
+            Shortcut::SpeedDown => "slows your belt down",
             Shortcut::InclineUp => "raises the incline",
             Shortcut::InclineDown => "lowers the incline",
-            Shortcut::ToggleStart => "starts or pauses the belt",
+            Shortcut::ToggleStart => "starts or pauses your belt",
             Shortcut::ToggleProgram => "runs or ends a program",
             Shortcut::ToggleMinified => "minifies the HUD",
             Shortcut::CalibrationTap => "taps for GROUND_TRUTH",

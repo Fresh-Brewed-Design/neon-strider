@@ -75,7 +75,7 @@ describe("the guided walk", () => {
   it("asks for the top speed as the treadmill shows it, and START only plans", async () => {
     useTreadmillStore.setState({ minSpeed: 0.6, maxSpeed: 4 });
     render(<GuidedCalibration />);
-    expect(screen.getByText("Fastest setting you'll walk at, as the treadmill shows it.")).toBeTruthy();
+    expect(screen.getByText("Fastest setting you'll walk at, as your treadmill shows it.")).toBeTruthy();
     expect(screen.queryByText(/km\/h on the deck/)).toBeNull();
     // The stepper starts at the deck's top and stops there.
     expect(screen.getByLabelText("Top speed setting").textContent).toBe("4.0");
@@ -87,7 +87,7 @@ describe("the guided walk", () => {
     expect(beltMoves()).toEqual([]);
   });
 
-  it("offers only the speeds DECK_PROFILE knows the deck runs, from its top", () => {
+  it("offers only the speeds DECK_PROFILE knows your deck runs, from its top", () => {
     current!.deck.speed_steps = [0.8, 1, 1.2, 1.3].map((hw_kmh) => ({ hw_kmh, kmh: hw_kmh }));
     render(<GuidedCalibration />);
     expect(screen.getByLabelText("Top speed setting").textContent).toBe("1.3");
@@ -114,8 +114,8 @@ describe("the guided walk", () => {
   it("waits for RUN on each speed, with SKIP and STOP beside it", async () => {
     current!.calibration.guide = guide();
     render(<GuidedCalibration />);
-    expect(screen.queryByText("Fastest setting you'll walk at, as the treadmill shows it.")).toBeNull();
-    expect(screen.getByText("RUN sets the belt to the next speed, 0.6 km/h.")).toBeTruthy();
+    expect(screen.queryByText("Fastest setting you'll walk at, as your treadmill shows it.")).toBeNull();
+    expect(screen.getByText("RUN sets your belt to the next speed, 0.6 km/h.")).toBeTruthy();
     expect(screen.getByText("STOP")).toBeTruthy();
     expect(beltMoves()).toEqual([]);
     await act(async () => fireEvent.click(screen.getByText("RUN 0.6 km/h")));
@@ -139,7 +139,7 @@ describe("the guided walk", () => {
     expect(screen.getByText("0.6 to 5.0 km/h: the check at 2.8 km/h waits for RUN.")).toBeTruthy();
   });
 
-  it("says when the check moved off a halfway speed the deck skips", () => {
+  it("says when the check moved off a halfway speed your deck skips", () => {
     current!.calibration.guide = guide({
       speeds: [
         { kmh: 0.6, ran_kmh: null, mark: "saved", end: true },
@@ -150,7 +150,7 @@ describe("the guided walk", () => {
       next_kmh: 2.7,
     });
     render(<GuidedCalibration />);
-    expect(screen.getByText("0.6 to 5.0 km/h: the deck skips 2.8, so the check at 2.7 km/h waits for RUN.")).toBeTruthy();
+    expect(screen.getByText("0.6 to 5.0 km/h: your deck skips 2.8, so the check at 2.7 km/h waits for RUN.")).toBeTruthy();
     expect(screen.getByText("RUN 2.7 km/h")).toBeTruthy();
   });
 
@@ -213,7 +213,7 @@ describe("the guided walk", () => {
     });
     render(<GuidedCalibration />);
     expect(screen.getByText("Calibrated 0.6, 1.7, 2.8, 3.9 and 5.0 km/h.")).toBeTruthy();
-    expect(screen.getByText("Between the calibrated speeds, distance is within 1.2 % of the belt.")).toBeTruthy();
+    expect(screen.getByText("Between the calibrated speeds, distance is within 1.2 % of your belt.")).toBeTruthy();
     expect(screen.getByText("Each check run measured the error halfway between two calibrated speeds.")).toBeTruthy();
     expect(screen.getByText("Close")).toBeTruthy();
     expect(screen.queryByText(/^RUN \d/)).toBeNull();

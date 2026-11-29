@@ -671,7 +671,7 @@ const CAL_COMMANDS: Partial<Record<Command["type"], (c: Command) => void>> = {
   calibration_steps_start: () => {
     const r = snapshot.calibration.run;
     if (!r?.result) throw "Time the belt first, then tap each footstep.";
-    if (r.undone) throw "UNDO took the point at this speed back. TAP AGAIN times the belt again first.";
+    if (r.undone) throw "UNDO took back the 3.5 km/h point. TAP AGAIN times your belt again first.";
     undoSteps();
     stepTaps = [];
     r.steps = stepView();

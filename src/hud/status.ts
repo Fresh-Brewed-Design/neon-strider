@@ -119,7 +119,7 @@ export const WAKE_FIRST_SUB = "wake deck first";
  * The one sentence for a deck that is asleep or off: the start buttons' tooltip before a press, the
  * sit-too-long card's line, and Rust's refusal after one (`link::START_STANDBY`, the same words).
  */
-export const WAKE_FIRST = "Wake the deck first at the treadmill or remote.";
+export const WAKE_FIRST = "Wake your deck first from your treadmill console or remote.";
 
 /**
  * The deck is linked but asleep or off (standby): it refuses every start and the app can't wake it,
@@ -161,21 +161,21 @@ export function engageSub(snapshot: AppSnapshot): string {
 /** The main button's tooltip, the same words as `engageSub` in a sentence. */
 export function engageTitle(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
-  if (isMoving(deck)) return "Pause the belt.";
-  if (connection.start_pending) return "Waiting for the treadmill to start.";
+  if (isMoving(deck)) return "Pause your belt.";
+  if (connection.start_pending) return "Waiting for your treadmill to start.";
   if (deckAsleep(snapshot)) return WAKE_FIRST;
   const a = snapshot.active_program;
-  if (a?.phase === "walking" && a.paused) return a.wait ? "Start the belt and carry on with the program." : "Resume the program.";
-  return deck.status === "Paused" ? "Resume the belt." : "Start the belt.";
+  if (a?.phase === "walking" && a.paused) return a.wait ? "Start your belt and carry on with your program." : "Resume your program.";
+  return deck.status === "Paused" ? "Resume your belt." : "Start your belt.";
 }
 
 /** DUMP's tooltip on the panel and the running strip: what it does, or why it is off. */
 export function dumpTitle(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
   if (!connection.connected) return "Treadmill not connected.";
-  if (deck.status === "Stopped") return "The belt is already stopped.";
-  if (deck.status === "Stopping") return "The belt is already stopping.";
-  return snapshot.easy_stop.easing ? "Stop the belt at once." : "Stop the belt and end the session.";
+  if (deck.status === "Stopped") return "Your belt is already stopped.";
+  if (deck.status === "Stopping") return "Your belt is already stopping.";
+  return snapshot.easy_stop.easing ? "Stop your belt at once." : "Stop your belt and end your session.";
 }
 
 /** What a press on a saved program's button sets: its first step's speed. */
@@ -192,7 +192,7 @@ export function offlineText(connection: AppSnapshot["connection"]): string {
   const l = linkState(connection);
   switch (l.state) {
     case "scanning":
-      return "Scanning for the treadmill.";
+      return "Scanning for your treadmill.";
     case "connecting":
       return `Linking, try ${l.attempt} of ${l.of}.`;
     case "reconnecting":

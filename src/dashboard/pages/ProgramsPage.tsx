@@ -16,7 +16,7 @@ function OfflineLine({ linking }: { linking: boolean }) {
   return (
     <div className="flex min-h-8 items-center gap-3 px-1" data-testid="programs-offline">
       <span className="min-w-0 flex-1 font-mono text-xs text-white/60">
-        {linking ? "Connecting to the treadmill." : "Treadmill not connected."}
+        {linking ? "Connecting to your treadmill." : "Your treadmill is not connected."}
       </span>
       {!linking && (
         <NeonButton className="h-8 shrink-0 px-4" onClick={openLinkDialog}>

@@ -179,7 +179,7 @@ fn wait_for_callback(server: Server, generation: u64, state: &str) -> Result<Cal
                 log::info!("ignored a Strava callback that was not this connect attempt's");
                 let _ = request.respond(
                     Response::from_string(
-                        "Neon Strider is not waiting for this sign-in. Use Connect in Neon Strider to try again.",
+                        "Neon Strider is not waiting for a sign-in. Use Connect in Neon Strider to try again.",
                     )
                     .with_status_code(400),
                 );
@@ -261,7 +261,7 @@ pub async fn connect(app: &AppHandle) -> Result<(), String> {
 async fn login_with(client_id: &str, client_secret: &str, cb: Callback) -> Result<Auth, String> {
     if !plan::scope_allows_upload(cb.scope.as_deref()) {
         return Err(
-            "Strava needs permission to upload activities. Connect again and keep it ticked."
+            "Strava needs permission to upload activities. Connect again and keep the upload permission ticked."
                 .to_string(),
         );
     }

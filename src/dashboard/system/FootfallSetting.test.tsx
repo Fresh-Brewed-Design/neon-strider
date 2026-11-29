@@ -60,7 +60,7 @@ describe("System -> Desk FOOTFALL", () => {
 describe("System -> Diagnostics step counter line", () => {
   it("shows no count before a frame", () => {
     render(<DeckStepsLine />);
-    expect(screen.getByText("No step count from the treadmill yet.")).toBeTruthy();
+    expect(screen.getByText("No step count from your treadmill yet.")).toBeTruthy();
   });
 
   it("shows the deck's count with FOOTFALL off", () => {

@@ -15,8 +15,8 @@ export function EasyStopSetting() {
         label="Easy stop"
         checked={s.easy_stop.enabled}
         onChange={(on) => void action.run(() => dispatch({ type: "easy_stop_set", on }))}
-        description={`Ending a manual walk slows the belt to the slowest speed over ${s.easy_stop.ramp_s} s, then stops it.`}
-        hint="A second DUMP stops the belt at once."
+        description={`Ending a manual walk slows your belt to the slowest speed over ${s.easy_stop.ramp_s} s, then stops it.`}
+        hint="A second DUMP stops your belt at once."
       />
       <ActionStatus pending={action.pending} error={action.error} className="mt-1" />
     </div>

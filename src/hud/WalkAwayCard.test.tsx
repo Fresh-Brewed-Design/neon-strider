@@ -27,7 +27,7 @@ describe("WalkAwayCard", () => {
     expect(screen.getByText(/Press RE-JACK when you are back/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "DUMP end walk" }),
-    ).toHaveAttribute("title", "Stop the belt and end the session.");
+    ).toHaveAttribute("title", "Stop your belt and end your session.");
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "RE-JACK" })),
     );

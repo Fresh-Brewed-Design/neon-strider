@@ -122,7 +122,7 @@ pub fn clean_gear_id(raw: Option<&str>) -> Result<Option<String>, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     {
-        return Err("That is not a Strava shoe id".to_string());
+        return Err("Not a Strava shoe id".to_string());
     }
     Ok(Some(id.to_string()))
 }
@@ -410,7 +410,7 @@ impl TodayBlock {
     pub fn sentence(self) -> &'static str {
         match self {
             TodayBlock::NoWalks => "No walks today yet.",
-            TodayBlock::Running => "A walk is running. Stop the belt to upload today.",
+            TodayBlock::Running => "A walk is running. Stop your belt to upload today.",
             TodayBlock::AllOnStrava => "Today's walks are on Strava.",
             TodayBlock::TooShort => "Today's walks are under 50 m.",
         }

@@ -424,12 +424,12 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           />
           <span className={cx(!d.repeat && "opacity-40")}>minutes</span>
         </div>
-        <Hint className={cx(!d.repeat && "opacity-40")}>Between cycles the belt goes back to the speed from before the program.</Hint>
+        <Hint className={cx(!d.repeat && "opacity-40")}>Between cycles your belt goes back to its speed from before the program.</Hint>
         <FieldErrors id={`${ids}-repeat`} lines={[errors.repeat]} indent={false} />
       </div>
 
       <Hint>
-        When a program ends, the belt returns to the speed from before the program. A belt that was paused stays
+        When a program ends, your belt returns to its speed from before the program. A paused belt stays
         paused. A program never starts a still belt, so the walk after a rest or a 0 km/h step waits for GO.
       </Hint>
 

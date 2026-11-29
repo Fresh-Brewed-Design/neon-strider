@@ -181,10 +181,10 @@ impl OrchestratorState {
         if !self.last_status.is_moving() || self.hardware_speed < crate::engine::STILL_KMH {
             return Err(match kind {
                 SweepKind::Speed => {
-                    "Start the belt first: the sweep only changes the speed of a moving belt."
+                    "Start your belt first. A sweep only changes the speed of a moving belt."
                 }
                 SweepKind::Incline => {
-                    "Start the belt first: the sweep only changes the incline of a moving belt."
+                    "Start your belt first. A sweep only changes the incline of a moving belt."
                 }
             }
             .into());

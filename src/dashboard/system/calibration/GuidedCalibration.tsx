@@ -39,7 +39,7 @@ import { summaryParts } from "./summary";
 import { shortcutLabel } from "../../../hud/shortcutLabel";
 
 /** Why RUN is off until the belt loop is known. */
-const BELT_FIRST = "Enter the belt loop length first.";
+const BELT_FIRST = "Enter your belt loop length first.";
 
 /** Which way a run belongs to a walk: RUN ALL's sweep, the guided walk, or neither. */
 type Walk = "sweep" | "guide" | null;
@@ -198,7 +198,7 @@ export function GuidedCalibration() {
         ))}
       {beltSet && !run && (
         <Hint>
-          Stick a strip of tape across the belt as a mark, press RUN, and tap each time the mark passes.
+          Stick a strip of tape across your belt as a mark, press RUN, and tap each time the mark passes.
         </Hint>
       )}
       {beltSet && guide && <GuidePanel guide={guide} running={running} stop={<StopButton />} />}
@@ -216,7 +216,7 @@ export function GuidedCalibration() {
           const listed = listedTarget(cal.targets, row.targetKmh);
           const outOfRange = listed !== null && !listed.runnable;
           // Why RUN is off, said on the row itself.
-          const rowReason = outOfRange ? `${row.targetKmh.toFixed(1)} km/h is outside the treadmill's speed range.` : null;
+          const rowReason = outOfRange ? `${row.targetKmh.toFixed(1)} km/h is outside your treadmill's speed range.` : null;
           const blocked = !beltSet ? BELT_FIRST : rowReason;
           const removable = listed !== null && !row.point && !(run && row === runRow);
           return (
@@ -286,7 +286,7 @@ export function GuidedCalibration() {
             )}
             {pressed === row.targetKmh && (
               <ActionStatus
-                pending={runAction.pending && "Setting the belt speed…"}
+                pending={runAction.pending && "Setting your belt speed…"}
                 error={runAction.error}
                 className="mt-2"
               />
@@ -324,7 +324,7 @@ export function GuidedCalibration() {
               </NeonButton>
               {pressed === -1 && (
                 <ActionStatus
-                  pending={runAction.pending && "Setting the belt speed…"}
+                  pending={runAction.pending && "Setting your belt speed…"}
                   error={runAction.error}
                   className="mt-1"
                 />
@@ -384,11 +384,11 @@ function BeltLoopStep({
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
       <Label className="text-neon-yellow">BELT_LOOP</Label>
-      <Hint>GROUND_TRUTH times the belt, so it needs the belt loop's length once for each treadmill.</Hint>
+      <Hint>GROUND_TRUTH times your belt, so it needs your belt loop's length once for each treadmill.</Hint>
       <ol className="list-decimal space-y-1 pl-5 font-mono text-[11px] text-white/70">
-        <li>With the treadmill off, stick a strip of tape across the belt as a mark.</li>
-        <li>Measure along the top from the mark, pushing the belt round by hand until the mark comes back.</li>
-        <li>Enter the whole loop in cm, a little over twice the deck's length.</li>
+        <li>With your treadmill off, stick a strip of tape across your belt as a mark.</li>
+        <li>Measure along the top from the mark, pushing your belt round by hand until the mark comes back.</li>
+        <li>Enter the whole loop in cm, a little over twice your deck's length.</li>
       </ol>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
@@ -411,7 +411,7 @@ function BeltLoopStep({
         </NeonButton>
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
-      {!treadmillKnown && <Hint>Connect the treadmill first so the belt length is saved per treadmill.</Hint>}
+      {!treadmillKnown && <Hint>Connect your treadmill first so your belt length is saved per treadmill.</Hint>}
     </div>
   );
 }
@@ -558,7 +558,7 @@ function RunPanel({
         <div className="space-y-2">
           <Hint>
             {run.phase === "settling"
-              ? `When the belt is steady at ${run.target_kmh.toFixed(1)} km/h, tap each time the mark passes.`
+              ? `When your belt is steady at ${run.target_kmh.toFixed(1)} km/h, tap each time the mark passes.`
               : "Keep tapping each pass of the mark; the run ends by itself once the times agree."}
           </Hint>
           <button
@@ -591,7 +591,7 @@ function RunPanel({
           </div>
           {run.reported_kmh !== null && run.measured_kmh !== null && (
             <div className="font-mono text-xs text-white/60">
-              The deck shows {run.reported_kmh.toFixed(1)} km/h; the belt measures {run.measured_kmh.toFixed(2)} km/h.
+              Your deck shows {run.reported_kmh.toFixed(1)} km/h; your belt measures {run.measured_kmh.toFixed(2)} km/h.
             </div>
           )}
           {dropped && <Hint>{dropped}</Hint>}
@@ -720,7 +720,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
       )}
       {nextKmh !== null && !running && (
         <div>
-          <Hint>RUN sets the belt to the next speed, {nextKmh.toFixed(1)} km/h.</Hint>
+          <Hint>RUN sets your belt to the next speed, {nextKmh.toFixed(1)} km/h.</Hint>
           <div className="mt-2 flex items-start gap-2">
             <NeonButton
               className="flex-1 py-2"
@@ -737,7 +737,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
             </GhostButton>
             <StopButton />
           </div>
-          <ActionStatus pending={next.pending && "Setting the belt speed…"} error={next.error} className="mt-1" />
+          <ActionStatus pending={next.pending && "Setting your belt speed…"} error={next.error} className="mt-1" />
         </div>
       )}
     </div>
