@@ -135,13 +135,13 @@ describe("learnedLines", () => {
   it("says a stride came from the deck's steps and what replaces it", () => {
     expect(learnedLines(point(3))).toEqual([]);
     expect(learnedLines({ ...point(4.5), learned_walks: 2 })).toEqual([
-      "Stride learned from the deck's steps over 2 walks.",
+      "Stride learned from your treadmill's steps over 2 walks.",
       "A GAIT_SYNC run at 4.5 km/h replaces the learned stride.",
     ]);
     expect(learnedLines({ ...point(1), stride_only: true, learned_walks: 1 })).toEqual([
-      "Stride learned from the deck's steps over 1 walk.",
+      "Stride learned from your treadmill's steps over 1 walk.",
       "No belt run at 1.0 km/h yet.",
-      "Distance at 1.0 km/h follows the belt points.",
+      "Distance at 1.0 km/h follows your belt points.",
       "A GAIT_SYNC run at 1.0 km/h replaces the learned stride.",
     ]);
   });

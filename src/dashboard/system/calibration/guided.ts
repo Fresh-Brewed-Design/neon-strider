@@ -45,8 +45,8 @@ export function learnedLines(point: CalibrationPoint): string[] {
   const walks = point.learned_walks ?? 0;
   if (walks <= 0) return [];
   const kmh = point.speed.toFixed(1);
-  const lines = [`Stride learned from the deck's steps over ${walks === 1 ? "1 walk" : `${walks} walks`}.`];
-  if (point.stride_only) lines.push(`No belt run at ${kmh} km/h yet.`, `Distance at ${kmh} km/h follows the belt points.`);
+  const lines = [`Stride learned from your treadmill's steps over ${walks === 1 ? "1 walk" : `${walks} walks`}.`];
+  if (point.stride_only) lines.push(`No belt run at ${kmh} km/h yet.`, `Distance at ${kmh} km/h follows your belt points.`);
   lines.push(`A GAIT_SYNC run at ${kmh} km/h replaces the learned stride.`);
   return lines;
 }

@@ -295,8 +295,8 @@ describe("GuidedCalibration", () => {
     });
     renderOpen();
     expect(screen.getAllByText("DECK_GAIT")).toHaveLength(2);
-    expect(screen.getByText("Stride learned from the deck's steps over 2 walks.")).toBeTruthy();
-    expect(screen.getByText("Stride learned from the deck's steps over 3 walks.")).toBeTruthy();
+    expect(screen.getByText("Stride learned from your treadmill's steps over 2 walks.")).toBeTruthy();
+    expect(screen.getByText("Stride learned from your treadmill's steps over 3 walks.")).toBeTruthy();
     expect(screen.getByText("No belt run at 1.0 km/h yet.")).toBeTruthy();
     expect(screen.queryByText("No belt run at 4.5 km/h yet.")).toBeNull();
     expect(screen.getByText("--")).toBeTruthy();
