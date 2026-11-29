@@ -91,7 +91,7 @@ const POLL_STILL: Duration = Duration::from_millis(600);
 /// 77 % of polls, so 50 ms shows how a deck that cannot keep up behaves.
 pub(crate) const POLL_CHOICES_MS: [u32; 5] = [150, 100, 50, 300, 600];
 /// While a stop is in flight it is repeated this often...
-/// Under two polls, so a stop the deck missed goes out again before the walker notices.
+/// About a second, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
 /// ...for at most this long, if the deck never reports the belt at rest.
 /// The deck winds down from top speed in a few seconds (status 4, docs/protocol.md);
