@@ -73,7 +73,7 @@ describe("HUD panel at rest", () => {
 });
 
 describe("HUD waiting for GO", () => {
-  it("keeps one prompt on the program card, with what comes next, SKIP and END", () => {
+  it("keeps one prompt on the program card, with what comes next, NEXT and END", () => {
     show(panel(waiting));
     expect(screen.getByText("REST COMPLETE // PRESS GO")).toBeInTheDocument();
     expect(screen.queryByText("READY")).not.toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("HUD waiting for GO", () => {
     for (const b of gos) expect(b).toHaveAttribute("title", "Start the belt and carry on with the program.");
     expect(gos.filter((b) => b.classList.contains("hud-btn-go"))).toHaveLength(1);
     expect(screen.getByText(/cycle 4/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "SKIP next step" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "END end program" })).toBeInTheDocument();
     // The controls keep their layout: Engage reads GO in its own slot, DUMP beside it.
     // The shown word of each button (Engage's other words wait unseen in the same cell).
@@ -147,7 +147,7 @@ describe("HUD controls offline", () => {
     );
     expect(document.querySelector(".hud-panel")).toHaveClass("is-offline");
     expect(screen.getByRole("button", { name: "HOLD pause program" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "SKIP next step" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "END end program" })).toBeEnabled();
   });
 

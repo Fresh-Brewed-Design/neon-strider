@@ -18,7 +18,7 @@ export interface StepMapToggle {
 
 /**
  * The Live page's choice of STEP_MAP or the stats under the program: a two-way switch, drawn
- * apart from HOLD, SKIP and END because it changes the view, not the program.
+ * apart from HOLD, NEXT and END because it changes the view, not the program.
  */
 function ViewSwitch({ open, onToggle }: StepMapToggle) {
   const option = (on: boolean) =>
@@ -164,9 +164,9 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
           disabled={control.pending}
           onClick={() => void control.run(post({ type: "program_skip" }))}
           className="flex items-center gap-1 px-1.5"
-          title="Skip to the next step"
+          title="Go to the next step."
         >
-          <SkipForward size={14} /> Skip
+          <SkipForward size={14} /> Next
         </GhostButton>
         {/* PASS: only a repeating program has a cycle to sit out. */}
         {a.repeat_every_minutes != null && (

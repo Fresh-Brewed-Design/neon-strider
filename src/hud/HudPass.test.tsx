@@ -37,12 +37,12 @@ const passButton = () =>
   screen.getAllByRole("button", { name: /PASS/ }).find((b) => !b.closest(".hud-reserve")) as HTMLButtonElement;
 
 describe("HUD PASS (#428)", () => {
-  it("sits between SKIP and END and sends the command on a repeating program", () => {
+  it("sits between NEXT and END and sends the command on a repeating program", () => {
     current = running(30);
     const { container } = render(<HudApp />);
     const row = container.querySelector(".hud-program-run:not(.hud-reserve) .hud-auto-actions")!;
     const names = [...row.querySelectorAll("button")].map((b) => b.textContent ?? "");
-    expect(names.map((n) => n.split(" ")[0]).slice(1)).toEqual(["SKIP", "PASS", "END"]);
+    expect(names.map((n) => n.split(" ")[0]).slice(1)).toEqual(["NEXT", "PASS", "END"]);
     expect(names[0]).toMatch(/^HOLD/);
     const pass = passButton();
     expect(pass).toBeEnabled();

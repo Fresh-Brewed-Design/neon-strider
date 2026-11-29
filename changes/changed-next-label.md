@@ -1,0 +1,1 @@
+- SKIP on a running program is now NEXT, so it no longer reads like PASS. It still goes to the next step.

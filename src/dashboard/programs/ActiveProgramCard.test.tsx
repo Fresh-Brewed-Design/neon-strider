@@ -97,12 +97,12 @@ describe("ActiveProgramCard view switch", () => {
     const view = screen.getByRole("group", { name: "Step map or stats" });
     expect(within(view).getByRole("button", { name: /map/i })).toHaveAttribute("aria-pressed", "true");
     expect(within(view).getByRole("button", { name: /stats/i })).toHaveAttribute("aria-pressed", "false");
-    // HOLD, SKIP and END share a row; the switch is not in it.
+    // HOLD, NEXT and END share a row; the switch is not in it.
     const hold = screen.getByRole("button", { name: /hold/i });
     // Its plain words say it pauses the program, not the belt.
     expect(hold).toHaveAccessibleName("HOLD pause program");
     expect(hold.parentElement!.contains(view)).toBe(false);
-    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /skip/i }));
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /^next$/i }));
 
     fireEvent.click(within(view).getByRole("button", { name: /map/i }));
     expect(onToggle).not.toHaveBeenCalled();

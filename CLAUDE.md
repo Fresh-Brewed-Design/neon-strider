@@ -387,12 +387,12 @@ the default.
   treadmill is a press too: on a paused or waiting program it is GO (`watch_for_deck_start`:
   the deck reported the belt still since the pause, then moving for `DECK_GO_DEBOUNCE`, with
   no app start in flight), and during a rest it becomes a manual walk. A pause at the treadmill on a
-  walking program pauses the program with it (`notice_deck_pause`), so GO resumes the step. SKIP is a press and
+  walking program pauses the program with it (`notice_deck_pause`), so GO resumes the step. NEXT (`program_skip`) is a press and
   may start the belt; a step between two moving speeds stays automatic. PASS (`pass_program`,
   `Command::ProgramPass`, #428) sits out one cycle of a repeating program and rests until the next
   cycle's usual time (`ProgramRun::cycle_s`, wall-clock seconds since the cycle was due); it never
   starts the belt, and the next cycle on a still belt waits for GO. A program that ends
-  (END, SKIP on its last step, or into a rest) while the belt isn't moving leaves it still: the
+  (END, NEXT on its last step, or into a rest) while the belt isn't moving leaves it still: the
   speed from before waits in `engage_speed` for the next Engage or RE-JACK. New calibration
   points (a settings sync, a point saved or deleted) never move a running belt: the deck keeps
   its byte (`CurveHold`) until the next speed change or step. Tests in `engine.rs`,

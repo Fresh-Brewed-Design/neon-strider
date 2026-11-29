@@ -471,7 +471,7 @@ function NextLine({ next }: { next: string }) {
 }
 
 /**
- * HOLD / GO, SKIP, PASS and END. `a` null draws them for the reserve, unlabelled by state.
+ * HOLD / GO, NEXT, PASS and END. `a` null draws them for the reserve, unlabelled by state.
  * PASS keeps its slot on a program that does not repeat (greyed out), so the row never changes.
  * `asleep`: the deck refuses starts, so GO says to wake it first (the press is the same).
  */
@@ -504,10 +504,10 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
       <SmallButton
         disabled={offline}
         sub="next step"
-        title={offline ? "Treadmill not connected." : "Skip to the next step."}
+        title={offline ? "Treadmill not connected." : "Go to the next step."}
         onClick={() => send({ type: "program_skip" })}
       >
-        SKIP
+        NEXT
       </SmallButton>
       <SmallButton
         disabled={offline || a?.repeat_every_minutes == null}
