@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.3 (2026-11-29)
+
+### Changed
+
+- SKIP on a running program is now NEXT, so it no longer reads like PASS. It still goes to the next step.
+
 ## 2.7.2 (2026-11-29)
 
 ### Changed
