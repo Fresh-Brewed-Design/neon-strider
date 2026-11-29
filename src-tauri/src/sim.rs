@@ -58,6 +58,12 @@ const STANDBY_AFTER: Duration = Duration::from_secs(14 * 60);
 /// 0.057 kcal a metre (4 km/h at 75 kg), in the deck's 0.1 kcal units.
 /// The walker on the belt takes one step every `STRIDE_M` of belt.
 const STRIDE_M: f64 = 0.74;
+/// On a slow belt the walker shortens the stride instead: a step at least
+/// this often while the belt moves. The recordings' longest gap between
+/// steps was 2.4 s, and at 1.0 km/h the deck counted 80 steps a minute
+/// (`footfall_stop::STEP_SILENCE`, `footfall::DOUBLE_STEP_GAP`); 1.5 s is a
+/// slow shuffle, and it only shows below 1.8 km/h.
+const SLOWEST_STEP: Duration = Duration::from_millis(1500);
 /// A double step: the footfall sensor counts the same step again this long
 /// after it. Recorded pairs land in the same frame or the next one at the
 /// 150 ms poll (docs/protocol.md, "The step counter"); 100 ms assumed.
@@ -161,6 +167,8 @@ pub(crate) struct SimDeck {
     walker_on: bool,
     /// Belt metres since the walker's last step.
     stride_progress_m: f64,
+    /// When the walker last stepped on the moving belt (`SLOWEST_STEP`).
+    last_step: Option<Instant>,
     /// Steps the walker has really taken since the deck was made.
     walker_steps: u64,
     /// Every this-many-th step is counted twice (0: never), the second
@@ -193,6 +201,9 @@ pub(crate) struct SimDeck {
     /// sleeping): the link still reads as up and the deck still answers, but
     /// no frame reaches the app. A new connection subscribes again.
     muted: bool,
+    /// A running belt ignores every Stop until then: the deck echoes it and
+    /// carries on (#480).
+    ignore_stops_until: Option<Instant>,
     /// Windows closed the app's GATT session: the link still reads as up,
     /// but every write fails with RO_E_CLOSED and no frame arrives. A new
     /// connection opens a new session.
@@ -219,6 +230,7 @@ impl SimDeck {
             step_count: 0,
             walker_on: true,
             stride_progress_m: 0.0,
+            last_step: None,
             walker_steps: 0,
             double_every: 0,
             double_due: None,
@@ -235,8 +247,16 @@ impl SimDeck {
             incline_skips: vec![],
             status_override: None,
             muted: false,
+            ignore_stops_until: None,
             closed: false,
         }
+    }
+
+    /// A running belt ignores the Stop until `until`, echoing it and carrying
+    /// on, then obeys again.
+    #[cfg(test)]
+    pub(crate) fn ignore_stops_until(&mut self, until: Instant) {
+        self.ignore_stops_until = Some(until);
     }
 
     /// Frames report status byte `code` (None: the phase's own again); the
@@ -414,12 +434,20 @@ impl SimDeck {
             self.double_due = None;
             self.step_count = self.step_count.wrapping_add(1);
         }
-        if !self.walker_on {
+        if !self.walker_on || moved_m <= 0.0 {
+            self.last_step = None;
             return;
         }
         self.stride_progress_m += moved_m;
+        // A short step on a slow belt (`SLOWEST_STEP`), counted from the
+        // moment the walker is on the moving belt.
+        let last = *self.last_step.get_or_insert(t);
+        if self.stride_progress_m < STRIDE_M && t.duration_since(last) >= SLOWEST_STEP {
+            self.stride_progress_m = STRIDE_M;
+        }
         while self.stride_progress_m >= STRIDE_M {
             self.stride_progress_m -= STRIDE_M;
+            self.last_step = Some(t);
             self.step_count = self.step_count.wrapping_add(1);
             self.walker_steps += 1;
             if self.double_every > 0 && self.walker_steps.is_multiple_of(self.double_every) {
@@ -519,6 +547,7 @@ impl SimDeck {
             }
             // Assumed: the handshake's second Pause is a no-op.
             (Paused, Control::Pause) => true,
+            (Running, Control::Stop) if self.ignore_stops_until.is_some_and(|u| t < u) => true,
             (Running, Control::Stop) => {
                 self.still_since = None;
                 self.set(Stopping, t);
@@ -878,8 +907,13 @@ impl Rig {
         }
     }
 
+    /// A press on the HUD or a shortcut: any but stop ends a safety stop in
+    /// flight first, as `Command`s and the Alt shortcuts do.
     pub(crate) fn press(&mut self, action: crate::engine::DeckAction) {
         self.state.set_test_now(self.t);
+        if action != crate::engine::DeckAction::Stop {
+            self.state.user_took_over();
+        }
         self.state.trigger_action(action);
     }
 
@@ -887,6 +921,10 @@ impl Rig {
     /// code as `Command::SetSpeed`.
     pub(crate) fn set_speed(&mut self, kmh: f32) {
         self.state.set_test_now(self.t);
+        crate::snapshot::commands::note_press(
+            &mut self.state,
+            &crate::snapshot::Command::SetSpeed { kmh },
+        );
         crate::snapshot::commands::set_speed(&mut self.state, kmh).unwrap();
     }
 
@@ -5927,5 +5965,585 @@ mod tests {
         assert!(r.state.session.estimated_steps > steps + 60.0);
         assert!(r.deck.running_at(3.0), "the belt is left alone");
         assert_eq!(r.commands_since(mark), vec![], "only polls");
+    }
+
+    /// A treadmill whose counter proved live on an earlier connection
+    /// (#481). The belt runs empty for 30 s, then the walker steps on: STEPS
+    /// stays at 0 and then follows the walker's steps from the first one,
+    /// with no estimate and no jump when the counter goes live.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        // 150 ms is the default once #473 merges.
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(s.deck_counted && s.deck_on_trust);
+        assert_eq!(s.steps, 0.0, "an empty belt");
+        assert!(s.estimated_steps > 20.0, "{}", s.estimated_steps);
+
+        r.deck.set_walker(true, r.t);
+        let mut last = 0.0;
+        for _ in 0..40 {
+            r.run(0.25);
+            let steps = r.state.session.steps;
+            let walked = r.deck.walker_steps() as f64;
+            assert!(steps >= last, "{steps} after {last}");
+            assert!(steps <= walked + 1.0, "{steps} of {walked}");
+            assert!(steps - last <= 2.0, "a jump: {last} to {steps}");
+            last = steps;
+        }
+        assert!(r.state.footfall.live());
+        let s = &r.state.session;
+        assert!(s.deck_counted && !s.deck_on_trust);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+    }
+
+    /// A remembered counter that does not count: the walk records nothing
+    /// for KNOWN_LIVE_FROZEN of running belt, then falls back to the
+    /// estimate, and the treadmill is no longer taken as known live.
+    #[test]
+    fn a_known_live_deck_that_stops_counting_falls_back_to_the_estimate() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(100.0);
+        assert!(r.state.session.deck_counted, "an empty start is no proof");
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 60.0, "the estimate: {}", s.steps);
+        assert!((s.steps - s.estimated_steps).abs() < 1.0);
+        assert!(!r.state.deck_steps_known_live.get());
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
+    }
+
+    // ---- DEADMAN_SWITCH, the footfall safety stop (footfall_stop.rs, #468) ----
+
+    /// Fixture: the footfall stop on, a walker on the belt at 3.0 km/h (a
+    /// step every 0.9 s), the counter live and the stop armed. Polled every
+    /// 150 ms, which becomes the default while the belt moves with #466.
+    fn deadman_walk() -> Rig {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall.live());
+        assert!(r.state.footfall_stop_armed());
+        r
+    }
+
+    fn deadman_card(r: &Rig) -> Option<crate::footfall_stop::FootfallStopCard> {
+        r.state.footfall_stop_snapshot(true).card
+    }
+
+    /// After the stop: the belt stays still for ten minutes whatever the
+    /// walker does, and the app sent nothing but Stops since `mark`.
+    fn stays_stopped(r: &mut Rig, mark: usize) {
+        r.run(15.0);
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        r.deck.set_walker(true, r.t);
+        r.run(600.0);
+        assert!(r.deck.belt_still(), "nothing starts the belt again");
+        let sent = r.commands_since(mark);
+        assert!(!sent.is_empty());
+        assert!(
+            sent.iter().all(|k| *k == PacketKind::AtomicAction),
+            "{sent:?}"
+        );
+        assert_eq!(r.controls_since(mark, Control::Stop), sent.len());
+        assert!(r.state.hold_auto_start);
+        assert!(r.state.manual_intent.is_none() && r.state.program.is_none());
+    }
+
+    /// Stepping off: 3 s after the last step the deck gets a Stop, the walk
+    /// is saved once the belt is still, the card says why, and nothing ever
+    /// starts the belt again.
+    #[test]
+    fn stepping_off_stops_the_belt_three_seconds_after_the_last_step() {
+        let mut r = deadman_walk();
+        r.run(60.0);
+        assert_eq!(
+            r.controls_since(0, Control::Stop),
+            0,
+            "walking is left alone"
+        );
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        // The last step came up to 0.9 s before stepping off.
+        r.run(2.0);
+        assert_eq!(r.commands_since(mark), vec![], "under 3 s without a step");
+        assert!(deadman_card(&r).is_none());
+        r.run(1.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            deadman_card(&r).map(|c| c.reason),
+            Some(crate::footfall_stop::FootfallStopReason::NoSteps)
+        );
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(true));
+        assert_eq!(
+            (r.sessions_started, r.finalised.len()),
+            (1, 1),
+            "the walk is saved, ending at the stop"
+        );
+        stays_stopped(&mut r, mark);
+
+        // OK hides the card; Engage afterwards is an ordinary new start.
+        r.state.footfall_stop_ok();
+        assert!(deadman_card(&r).is_none());
+        r.press(DeckAction::Start);
+        r.run(10.0);
+        assert!(!r.deck.belt_still(), "Engage starts a new walk");
+        assert_eq!(r.sessions_started, 2);
+    }
+
+    /// A deck that ignores the Stop for 30 s, then obeys (#480). The Stop
+    /// goes out once a second all along, past `STOP_TIMEOUT`; the card turns
+    /// from STOPPING to saying the treadmill has not stopped; nothing starts
+    /// the belt or changes its speed; and once the deck takes a Stop the
+    /// belt winds down, the walk is saved and the card says BELT STOPPED.
+    #[test]
+    fn a_stop_the_deck_ignores_for_30_s_keeps_going_until_it_obeys() {
+        let mut r = deadman_walk();
+        let mark = r.mark();
+        // The stop fires 3 s after the last step, up to 3.9 s from here.
+        r.deck.ignore_stops_until(r.t + Duration::from_secs(33));
+        r.deck.set_walker(false, r.t);
+        r.run(3.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        let card = |r: &Rig| deadman_card(r).map(|c| (c.stopped, c.ignored));
+        r.run(19.0);
+        assert!(r.deck.running_at(3.0));
+        assert_eq!(card(&r), Some((false, false)), "STOPPING");
+        r.run(2.0);
+        assert!(r.deck.running_at(3.0), "the deck ignores it");
+        assert_eq!(
+            card(&r),
+            Some((false, true)),
+            "not stopped, past STOP_TIMEOUT"
+        );
+        assert!(r.state.stop_requested, "the Stop never gives up");
+        r.run(8.5);
+        let stops = r.controls_since(mark, Control::Stop);
+        assert!((29..=32).contains(&stops), "{stops} Stops in 30 s");
+        assert_eq!(
+            r.commands_since(mark).len(),
+            stops,
+            "nothing but Stops: no start, no target"
+        );
+        assert!(r.deck.running_at(3.0));
+        // 30 s in, the deck takes the next Stop.
+        r.run(15.0);
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(card(&r), Some((true, false)), "BELT STOPPED");
+        assert_eq!(
+            (r.sessions_started, r.finalised.len()),
+            (1, 1),
+            "the walk is saved"
+        );
+        stays_stopped(&mut r, mark);
+    }
+
+    /// The deck ignores the Stop and the walker carries on: setting a speed
+    /// ends the safety stop, so no more Stops go out and the deck obeying
+    /// later stops nothing; the card goes; DEADMAN_SWITCH arms again at the
+    /// next step and catches the walker stepping off later. Engage (or GO)
+    /// does the same.
+    #[test]
+    fn a_press_during_an_ignored_stop_hands_the_belt_back() {
+        for engage in [false, true] {
+            let mut r = deadman_walk();
+            let mark = r.mark();
+            r.deck.ignore_stops_until(r.t + Duration::from_secs(60));
+            r.deck.set_walker(false, r.t);
+            r.run(25.0);
+            assert_eq!(deadman_card(&r).map(|c| c.ignored), Some(true));
+            // Back on the belt, and a press.
+            r.deck.set_walker(true, r.t);
+            if engage {
+                r.press(DeckAction::Start);
+            } else {
+                r.set_speed(3.5);
+            }
+            assert!(!r.state.stop_requested, "the stop ended");
+            assert!(deadman_card(&r).is_none(), "the card went");
+            let stops = r.controls_since(mark, Control::Stop);
+            // Past the time the deck would have obeyed: nothing stops it.
+            r.run(60.0);
+            assert_eq!(
+                r.controls_since(mark, Control::Stop),
+                stops,
+                "no more Stops"
+            );
+            assert!(!r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+            if !engage {
+                assert!(r.deck.running_at(3.5), "{} km/h", r.deck.speed_kmh());
+            }
+            assert!(r.state.footfall_stop_armed(), "armed by the next step");
+            // Stepping off later is caught as usual, on a deck that now obeys.
+            r.deck.set_walker(false, r.t);
+            r.run(4.0);
+            assert_eq!(r.controls_since(mark, Control::Stop), stops + 1);
+            r.run(10.0);
+            assert!(r.deck.belt_still());
+        }
+    }
+
+    /// The stop ends a running program as END does: no program left, no
+    /// wait for GO, and the belt stays still.
+    #[test]
+    fn stepping_off_mid_program_ends_the_program() {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.run(1.0);
+        r.run_program(POST_MEAL);
+        r.run(20.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            r.controls_since(mark, Control::Pause),
+            0,
+            "a stop, not a pause"
+        );
+        assert!(r.state.active_program().is_none());
+        stays_stopped(&mut r, mark);
+    }
+
+    /// Easy stop never eases this stop: the belt gets the Stop itself, at
+    /// once, with no slower targets first.
+    #[test]
+    fn the_footfall_stop_is_never_eased_by_easy_stop() {
+        let mut r = deadman_walk();
+        r.state.easy_stop_enabled = true;
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(3.5);
+        assert_eq!(r.commands_since(mark), vec![PacketKind::AtomicAction]);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(!r.state.easing_down());
+        stays_stopped(&mut r, mark);
+    }
+
+    /// DUMP with Easy stop on, then stepping off mid-ramp: the Stop comes
+    /// 3 s after the last step instead of at the ramp's end, and with no
+    /// card, since the user asked for the stop.
+    #[test]
+    fn stepping_off_during_an_easy_stop_cuts_the_ramp_short() {
+        let mut r = deadman_walk();
+        r.state.easy_stop_enabled = true;
+        r.press(DeckAction::Stop);
+        r.run(2.0);
+        assert!(r.state.easing_down());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(!r.state.easing_down());
+        assert!(deadman_card(&r).is_none());
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+    }
+
+    /// Silence: the frames stop arriving while the link reads as up. 3 s
+    /// with no frame showing a step fires the stop the same way, well before
+    /// the silent link is dropped, and the Stop is repeated once a second.
+    #[test]
+    fn frames_going_silent_stop_the_belt_too() {
+        let mut r = deadman_walk();
+        let mark = r.mark();
+        r.deck.mute();
+        r.run(2.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        r.run(1.5);
+        let stops = r.controls_since(mark, Control::Stop);
+        assert!((1..=2).contains(&stops), "{stops}");
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(false));
+        assert_eq!(r.silent_drops, 0, "long before the link is dropped");
+        // No frame says the belt is still, so the Stop goes out again.
+        r.run(3.0);
+        assert!(r.controls_since(mark, Control::Stop) >= 3);
+        assert!(r.deck.belt_still() || r.deck.status_code() == 4);
+        // The link is dropped as silent; the reconnect finds the belt still.
+        r.run(15.0);
+        assert_eq!(r.silent_drops, 1);
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(600.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(
+            r.commands_since(mark),
+            vec![],
+            "only polls after the reconnect"
+        );
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(true));
+    }
+
+    /// The link drops and the walker steps off. The Stop can't reach the
+    /// deck, so the belt runs on; the reconnect's first frame shows it
+    /// running with the counter where the drop left it, and it is stopped at
+    /// once.
+    #[test]
+    fn a_reconnect_stops_a_belt_left_running_empty_during_the_drop() {
+        let mut r = deadman_walk();
+        // Off the belt just before the drop, so the last frame has every step.
+        r.deck.set_walker(false, r.t);
+        r.run(0.4);
+        r.drop_link();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "the belt ran on, unreachable");
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(1.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            deadman_card(&r).map(|c| c.reason),
+            Some(crate::footfall_stop::FootfallStopReason::LinkLost)
+        );
+        stays_stopped(&mut r, mark);
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 1));
+    }
+
+    /// The walker took a few more steps after the link dropped, then left:
+    /// the counter moved, so the first frame stops nothing, and 3 s later
+    /// with no new step the belt is stopped.
+    #[test]
+    fn a_reconnect_catches_a_walker_who_left_during_the_drop() {
+        let mut r = deadman_walk();
+        r.drop_link();
+        r.run(4.0);
+        r.deck.set_walker(false, r.t);
+        r.run(16.0);
+        assert!(r.deck.running_at(3.0));
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(2.5);
+        assert_eq!(r.commands_since(mark), vec![]);
+        r.run(1.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+    }
+
+    /// The link drops and the walker keeps walking: the counter moved, so
+    /// the reconnect stops nothing, sends nothing, and the walk carries on.
+    /// Stepping off afterwards stops the belt as usual.
+    #[test]
+    fn a_reconnect_leaves_a_walker_who_kept_walking_alone() {
+        let mut r = deadman_walk();
+        r.drop_link();
+        r.run(20.0);
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(30.0);
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
+        assert!(r.deck.running_at(3.0));
+        assert!(deadman_card(&r).is_none());
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 0));
+        assert!(r.state.footfall_stop_armed(), "armed again on this link");
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+    }
+
+    /// A belt nobody ever steps onto is never armed: it runs on (walk-away's
+    /// idle timer covers it), on a fresh link and after a pause and RE-JACK
+    /// of a walk whose counter is live.
+    #[test]
+    fn a_belt_nobody_steps_onto_is_left_running() {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(300.0);
+        assert!(r.deck.running_at(3.0));
+        assert!(!r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+
+        let mut r = deadman_walk();
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        assert!(r.deck.belt_still());
+        assert!(!r.state.footfall_stop_armed(), "a pause disarms");
+        r.deck.set_walker(false, r.t);
+        r.press(DeckAction::Start);
+        r.run(300.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(!r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+    }
+
+    /// A resume arms again at the walker's first step: pause, RE-JACK, walk
+    /// on, and stepping off stops the belt.
+    #[test]
+    fn a_resume_arms_again_at_the_first_step() {
+        let mut r = deadman_walk();
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        assert!(!r.state.footfall_stop_armed());
+        r.press(DeckAction::Start);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+
+        // A start at the treadmill's own buttons arms it the same way.
+        let mut r = deadman_walk();
+        r.deck.press_pause(r.t);
+        r.run(8.0);
+        r.deck.press_start(r.t);
+        r.run(15.0);
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+    }
+
+    /// Easy start's slow first seconds never fire it: the walker's steps on
+    /// the slow belt come closer together than 3 s.
+    #[test]
+    fn an_easy_start_ramp_never_fires_the_footfall_stop() {
+        let mut r = deadman_walk();
+        r.state.easy_start_enabled = true;
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        r.press(DeckAction::Start);
+        r.run(60.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+    }
+
+    /// GROUND_TRUTH: while the belt mark is timed the user stands on the
+    /// rails, so the stop is disarmed for the whole belt-mark run. The
+    /// GAIT_SYNC footstep phase has the user walking: its first step arms the
+    /// stop again, and stepping off then stops the belt.
+    #[test]
+    fn a_belt_mark_run_is_disarmed_and_the_footstep_phase_arms_again() {
+        let mut r = deadman_walk();
+        r.state.set_test_now(r.t);
+        crate::calibration::begin_run(&mut r.state, 3.0).unwrap();
+        let mut run = crate::calibration::Run::new(3.0, 300.0);
+        // As the worker does before each tick (`calibration::belt_mark_run`).
+        r.state.set_belt_mark_run(run.times_belt_mark());
+        r.deck.set_walker(false, r.t);
+        r.run(20.0);
+        for _ in 0..9 {
+            run.tap(r.t, r.state.hardware_speed, |_| 70.0);
+            r.run(3.6);
+            run.sample(r.state.hardware_speed);
+        }
+        assert_eq!(
+            run.view(r.t).phase,
+            crate::calibration::CalibrationPhase::Measured
+        );
+        assert!(r.deck.running_at(3.0), "the belt ran on with nobody on it");
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        assert!(!r.state.footfall_stop_armed());
+
+        run.autosave(&mut r.state).unwrap();
+        run.start_steps(&mut r.state).unwrap();
+        r.state.set_belt_mark_run(run.times_belt_mark());
+        r.run(10.0);
+        assert_eq!(
+            r.controls_since(0, Control::Stop),
+            0,
+            "still on the rails: only a new step arms it"
+        );
+        r.deck.set_walker(true, r.t);
+        r.run(5.0);
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+    }
+
+    /// LABS // DECK_SWEEP: the user stands on the rails while the deck is
+    /// asked every speed (or incline level), so the stop is disarmed for the
+    /// sweep, and after it only a new step arms it.
+    #[test]
+    fn a_deck_sweep_is_disarmed() {
+        for incline in [false, true] {
+            let mut r = deadman_walk();
+            r.state.max_speed = 3.5;
+            r.state.max_incline = 15;
+            r.state.profile_sweep_enabled = true;
+            if incline {
+                r.state.profile_sweep_incline_start().unwrap();
+            } else {
+                r.state.profile_sweep_start().unwrap();
+            }
+            r.deck.set_walker(false, r.t);
+            r.run(10.0);
+            assert!(r.state.profile_sweep.is_some());
+            assert!(!r.state.footfall_stop_armed());
+            r.run(240.0);
+            assert!(r.state.profile_sweep.is_none(), "the sweep finished");
+            r.run(30.0);
+            assert_eq!(r.controls_since(0, Control::Stop), 0, "incline {incline}");
+            assert!(!r.deck.belt_still());
+
+            r.deck.set_walker(true, r.t);
+            r.run(5.0);
+            assert!(r.state.footfall_stop_armed());
+            let mark = r.mark();
+            r.deck.set_walker(false, r.t);
+            r.run(4.0);
+            assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        }
+    }
+
+    /// Switched off in System, an empty belt is left running, as before.
+    #[test]
+    fn switched_off_an_empty_belt_runs_on() {
+        let mut r = deadman_walk();
+        r.state.footfall_stop_enabled = false;
+        r.deck.set_walker(false, r.t);
+        r.run(120.0);
+        assert!(r.deck.running_at(3.0));
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        assert!(deadman_card(&r).is_none());
     }
 }

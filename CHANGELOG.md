@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.2.1 (2026-11-29)
+
+### Fixed
+
+- DEADMAN_SWITCH and Lights out keep sending the stop for as long as your treadmill reports the belt running, instead of giving up after 20 s.
+- The DEADMAN_SWITCH card shows BELT RUNNING when your treadmill ignores the stop for 20 s, and asks you to press stop on your treadmill's console or remote.
+- The DEADMAN_SWITCH card shows BELT STOPPED once your belt stops.
+- Any press that drives your belt (Engage, GO, a speed or incline) ends the stop, so your belt is not stopped later once you carry on walking.
+
+## 2.2.0 (2026-11-29)
+
+### New
+
+- DEADMAN_SWITCH stops your belt 3 seconds after you step off.
+- Your treadmill's step sensor arms DEADMAN_SWITCH at your first footstep after each start.
+- After 3 seconds with no footstep, DEADMAN_SWITCH stops your belt, ends any program and saves the walk.
+- The HUD shows a DEADMAN_SWITCH card with the reason and an OK button. Press Engage to start a new walk.
+- DEADMAN_SWITCH is on by default, with a switch in System, Treadmill.
+- DEADMAN_SWITCH never arms on a treadmill with no working step counter.
+- If the Bluetooth link drops mid-walk, DEADMAN_SWITCH stops your belt on reconnect when no footstep was counted since the drop.
+
+## 2.1.0 (2026-11-29)
+
+### New
+
+- History, the STEPS stat, the CSV export and Strava's `{steps}` now show the footsteps the treadmill counts, on a treadmill with a working step sensor. Before, steps were worked out from distance and stride.
+- Steps the treadmill counts twice are dropped, so a heel-toe strike is one step.
+- A treadmill's step count that resets mid-walk, or a treadmill switched off and on, keeps the steps already counted.
+- A treadmill without a step sensor keeps the estimate from distance and stride.
+
+### Fixed
+
+- The first walk after connecting counts the treadmill's own steps from the first step, on a treadmill whose step sensor has counted before. STEPS no longer starts on the estimate and then drops to the treadmill's count.
+- A treadmill whose step sensor stops counting goes back to the estimate from distance and stride after 2 minutes of running belt.
+
 ## 2.0.2 (2026-11-29)
 
 ### Changed

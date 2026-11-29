@@ -9,6 +9,7 @@ import { belt } from "./belt";
 import { cadence } from "./cadence";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
+import { deadman } from "./deadman";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
 import { easyStart } from "./easystart";
@@ -94,6 +95,8 @@ export const SCENARIOS: Scenario[] = [
   today,
   speedDrift,
   easyStop,
+  // After the scenarios that set the belt's status: the card shows on a stopped belt.
+  deadman,
   fitToTime,
   programTones,
   cadence,

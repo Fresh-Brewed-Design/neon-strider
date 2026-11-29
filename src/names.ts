@@ -24,6 +24,8 @@ export const PLAIN = {
   HEART_LINK: "heart sensor",
   STRIDE_FIT: "stride limit",
   ATROPHY_WARNING: "sit-too-long reminder",
+  DEADMAN_SWITCH: "empty-belt stop",
+  FOOTFALL: "steps count as input",
   DAILY_QUOTA: "daily km target",
   NO_CARRIER: "treadmill offline",
   DAILY_UPLINK: "today as one Strava activity",

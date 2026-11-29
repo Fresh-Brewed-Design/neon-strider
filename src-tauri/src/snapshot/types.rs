@@ -109,6 +109,9 @@ pub struct AppSnapshot {
     /// STOP on a manual walk eases the belt down first (off by default),
     /// and the ramp while the belt eases down.
     pub easy_stop: crate::easy_stop::EasyStopSnapshot,
+    /// DEADMAN_SWITCH, the footfall safety stop: its switch, whether the
+    /// deck's step counter is live, and the card after it stopped the belt.
+    pub footfall_stop: crate::footfall_stop::FootfallStopSnapshot,
 
     // ---- Auto-update ----
     /// Auto-update: the running version, any update on offer and its notes.
@@ -844,9 +847,9 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
-    /// Labs: the deck's step count as walk-away presence (`on`), or not
-    /// (off, the default).
-    WalkawayStepsSet {
+    /// FOOTFALL: the deck's steps count as input for walk-away's idle timer
+    /// (`on`, the default), or not.
+    WalkawayStepsInputSet {
         on: bool,
     },
 
@@ -934,6 +937,13 @@ pub enum Command {
     EasyStopSet {
         on: bool,
     },
+    /// System -> Treadmill: the footfall safety stop stops the belt 3 s
+    /// after the deck's steps stop (`on`, the default) or never. Persisted.
+    FootfallStopSet {
+        on: bool,
+    },
+    /// OK on the footfall safety stop's card. It only hides the card.
+    FootfallStopOk,
 
     // ---- Guided calibration (GROUND_TRUTH) ----
     /// RUN (or REPEAT) on a target speed: set the belt to `target_kmh` (deck
