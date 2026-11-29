@@ -27,7 +27,7 @@ describe("WalkAwayCard", () => {
     expect(screen.getByText(/Press RE-JACK when you are back/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "DUMP end walk" }),
-    ).toHaveAttribute("title", "Stop the belt and end the session.");
+    ).toHaveAttribute("title", "Stop your belt and end your session.");
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "RE-JACK" })),
     );
@@ -53,11 +53,11 @@ describe("WalkAwayCard", () => {
     const s = structuredClone(mock);
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "steps", steps_away_s: 45 };
     const { unmount } = render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No steps on the deck and no input for 45 s/)).toBeInTheDocument();
+    expect(screen.getByText(/No steps on your deck and no input for 45 s/)).toBeInTheDocument();
     unmount();
     s.walkaway = { ...s.walkaway, card: "paused", reason: "steps" };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No steps on the deck and no keyboard or mouse input for 45 s\./)).toBeInTheDocument();
+    expect(screen.getByText(/No steps on your deck and no keyboard or mouse input for 45 s\./)).toBeInTheDocument();
   });
 
   it("keeps the idle minutes on an idle warning", () => {

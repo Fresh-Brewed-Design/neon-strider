@@ -36,7 +36,7 @@ describe("Quiet now on the HUD", () => {
     render(<Panel snapshot={snap(false)} />);
     const button = screen.getByRole("button", { name: "QUIET slow down" });
     expect(button).toHaveAttribute("aria-pressed", "false");
-    expect(button).toHaveAttribute("title", "Ease the belt to 2.0 km/h.");
+    expect(button).toHaveAttribute("title", "Ease your belt to 2.0 km/h.");
     await act(async () => fireEvent.click(button));
     expect(dispatched()).toEqual([{ command: { type: "quiet_now" } }]);
   });
@@ -46,7 +46,7 @@ describe("Quiet now on the HUD", () => {
     const button = screen.getByRole("button", { name: "QUIET back 3.5" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveClass("is-on");
-    expect(button).toHaveAttribute("title", "QUIET holds the belt at 2.0 km/h. Press again for 3.5 km/h.");
+    expect(button).toHaveAttribute("title", "QUIET holds your belt at 2.0 km/h. Press again for 3.5 km/h.");
   });
 
   it("is off while no treadmill is connected", () => {
@@ -90,7 +90,7 @@ describe("QUIET during a call", () => {
     const button = screen.getByRole("button", { name: "QUIET keep slow" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveClass("is-on");
-    expect(button).toHaveAttribute("title", "A call holds the belt at 2.0 km/h. Press to keep 2.0 km/h after the call.");
+    expect(button).toHaveAttribute("title", "A call holds your belt at 2.0 km/h. Press to keep 2.0 km/h after the call.");
   });
 
   it("fills the status row like a pressed QUIET, with the speed the call's end puts back", () => {
@@ -98,7 +98,7 @@ describe("QUIET during a call", () => {
     const line = screen.getByTestId("hud-quiet");
     expect(line).toHaveTextContent("QUIET // DAMPED");
     expect(line).toHaveTextContent("2.0/3.5 km/h");
-    expect(line).toHaveAttribute("title", "After a call, the belt goes back to 3.5 km/h.");
+    expect(line).toHaveAttribute("title", "After a call, your belt goes back to 3.5 km/h.");
   });
 
   it("keeps QUIET one size whether it is off, on a call or holding the belt", () => {

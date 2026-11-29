@@ -101,7 +101,7 @@ export function HudHeader({
           <span className={`hud-led tone-${link.tone}`} />
           <span
             className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
-            title="Drag to move the HUD. Double-click to put it back in its corner."
+            title="Drag to move the HUD. Double-click to put the HUD back in its corner."
             {...logo}
           >
             <HudTitle linkUp={linkUp} />
