@@ -112,7 +112,7 @@ export function resumeWord(snapshot: AppSnapshot): "GO" | "RE-JACK" {
   return a?.phase === "walking" && a.paused ? "GO" : "RE-JACK";
 }
 
-/** The plain line on every start button (ENGAGE, GO, the sit-too-long card's) while the deck is asleep. */
+/** The plain line under the panel's start button (ENGAGE, GO) while the deck is asleep. Cards say WAKE_FIRST once instead. */
 export const WAKE_FIRST_SUB = "wake deck first";
 
 /**

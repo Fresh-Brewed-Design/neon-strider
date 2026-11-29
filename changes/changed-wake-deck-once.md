@@ -1,0 +1,2 @@
+- ATROPHY_WARNING, the sit-too-long card, says to wake your deck once in its line under the buttons. The buttons no longer repeat it.
+- With your deck asleep, the HUD shows "wake deck first" once: on ENGAGE when the panel has it, else on the program card's GO or the program toast.

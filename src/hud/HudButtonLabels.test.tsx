@@ -81,9 +81,21 @@ describe("HUD belt buttons", () => {
     });
     expect(engageSub(waiting)).toBe("wake deck first");
     show(waiting);
-    // The main button and the program card's GO both say so; the press is unchanged.
-    expect(screen.getAllByRole("button", { name: "GO wake deck first" })).toHaveLength(2);
-    for (const b of screen.getAllByRole("button", { name: "GO wake deck first" })) expect(b).toHaveAttribute("title", wake);
+    // ENGAGE says so once; the program card's GO keeps its own line and the same tooltip. The press is unchanged.
+    expect(screen.getAllByText("wake deck first")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "GO wake deck first" })).toHaveAttribute("title", wake);
+    expect(screen.getByRole("button", { name: "GO start belt" })).toHaveAttribute("title", wake);
+  });
+
+  it("put the wake line on the program card's GO when the panel has no ENGAGE", () => {
+    const waiting = panel((s) => {
+      s.deck.standby = true;
+      s.hud.widgets = s.hud.widgets.filter((w) => w !== "CONTROLS");
+      s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: "rest_complete" };
+    });
+    show(waiting);
+    expect(screen.getAllByText("wake deck first")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "GO wake deck first" })).toBeInTheDocument();
   });
 
   it("start the belt from GO after a wait, in the program card's words", () => {

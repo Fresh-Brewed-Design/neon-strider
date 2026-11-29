@@ -101,15 +101,19 @@ describe("SeatedCard", () => {
     expect(within(card).getAllByText(message)).toHaveLength(1);
   });
 
-  it("says the deck must be woken first on every start button while it sleeps, before any press", async () => {
+  it("says once that the deck must be woken first while it sleeps, before any press", async () => {
     const s = seated((x) => (x.deck.standby = true));
     render(<SeatedCard snapshot={s} />);
-    expect(screen.getByText("Wake your deck first from your treadmill console or remote.")).toBeInTheDocument();
-    const engage = screen.getByRole("button", { name: "ENGAGE wake deck first" });
+    const wake = "Wake your deck first from your treadmill console or remote.";
+    expect(screen.getAllByText(wake)).toHaveLength(1);
+    // The card's line says it for every button: none repeats it under its own name.
+    expect(screen.queryByText("wake deck first")).not.toBeInTheDocument();
+    const engage = screen.getByRole("button", { name: "ENGAGE" });
     expect(engage).toBeEnabled();
+    expect(engage).toHaveAttribute("title", wake);
     for (const id of s.seated.program_ids) {
       const name = s.programs.find((p) => p.id === id)!.name;
-      expect(screen.getByRole("button", { name: `${name} wake deck first` })).toBeEnabled();
+      expect(screen.getByRole("button", { name })).toBeEnabled();
     }
     // The press sends what it always does; Rust refuses it with the same words.
     await act(async () => fireEvent.click(engage));
