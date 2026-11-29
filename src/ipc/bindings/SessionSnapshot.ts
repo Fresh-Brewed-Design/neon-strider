@@ -9,4 +9,10 @@ daily_distance_m: number,
  * Seconds walked today, from the same sessions as `daily_distance_m`
  * (a walk counts toward the day it started).
  */
-daily_time_s: number, };
+daily_time_s: number, 
+/**
+ * GAIT_TEMPO (#472): steps a minute from the deck's footfall sensor over
+ * the last 20 s (`footfall::CADENCE_WINDOW`). None unless the counter is
+ * live and the belt is running; never worked out from speed and stride.
+ */
+cadence_spm: number | null, };

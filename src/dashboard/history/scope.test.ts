@@ -15,6 +15,7 @@ function sample(timestamp: number, heart_rate: number | null): Sample {
     raw_steps: 0,
     estimated_steps: 0,
     heart_rate,
+    cadence: null,
   };
 }
 

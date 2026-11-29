@@ -28,6 +28,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    avg_cadence: null,
     ...extra,
   };
 }
@@ -100,6 +101,19 @@ describe("SessionRow heart rate", () => {
   it("shows no heart rate for a walk without a sensor", () => {
     const { container } = row(walk());
     expect(container.textContent).not.toMatch(/heart rate|bpm/i);
+  });
+});
+
+describe("SessionRow cadence", () => {
+  it("shows the average cadence for a walk the deck counted", () => {
+    row(walk({ avg_cadence: 101 }));
+    expect(screen.getByText("Avg cadence")).toBeTruthy();
+    expect(screen.getByText("101 spm")).toBeTruthy();
+  });
+
+  it("shows no cadence for a walk on a deck that counts nothing", () => {
+    const { container } = row(walk());
+    expect(container.textContent).not.toMatch(/cadence|spm/i);
   });
 });
 

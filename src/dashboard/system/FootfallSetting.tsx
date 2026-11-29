@@ -1,46 +1,66 @@
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch } from "../../ipc";
-import { useAppState } from "../../state/useAppState";
+import { systemLabel } from "../../names";
+import { useAppSnapshot, useAppState } from "../../state/useAppState";
 import { Hint, Label } from "../ui";
 import { deckStepsText } from "./deckSteps";
 import { Toggle } from "./fields";
 
 /**
- * System -> Diagnostics: the deck's own step counter (`walkaway.deck_steps`)
- * and FOOTFALL, the Labs switch that lets walk-away count those steps as
- * presence (Rust's `walkaway.rs`). The readout shows with the switch off too,
- * so the counter can be checked on the treadmill first.
+ * System -> Desk, under the idle pause: FOOTFALL (Rust's `walkaway.rs`, on by
+ * default). The treadmill's counted steps are input for walk-away's idle
+ * timer, so a hands-free walk never sets off the warning. It sits with the
+ * idle settings because it only changes when the idle pause comes; stepping
+ * off is DEADMAN_SWITCH's job, in System -> Treadmill.
  */
 export function FootfallSetting() {
-  const w = useAppState((s) => s.walkaway);
+  const s = useAppSnapshot();
   const toggle = useAction();
-  if (!w) return null;
-
+  if (!s) return null;
+  const w = s.walkaway;
+  const label = systemLabel("FOOTFALL");
+  // Whether steps count on the connected treadmill, shown without opening More.
+  const counter = !s.connection.connected
+    ? null
+    : w.deck_steps.live
+      ? "Your treadmill's step counter is counting."
+      : "Your treadmill's step counter has counted nothing since connecting.";
   return (
     <div>
-      <Label className="mb-1 block">FOOTFALL</Label>
-      <span className="font-mono text-[11px] text-white/70">{deckStepsText(w.deck_steps)}</span>
+      <Toggle
+        label={label}
+        description="Footsteps on your treadmill hold off the idle pause."
+        hint={[
+          "Your walk carries on without keyboard or mouse input while you keep stepping.",
+          "Idle minutes count from your last footstep.",
+          "FOOTFALL changes nothing on a treadmill with no step counter.",
+        ]}
+        checked={w.steps_input}
+        onChange={(on) => void toggle.run(() => dispatch({ type: "walkaway_steps_input_set", on }))}
+      />
+      {w.steps_input && counter && <Hint className="mt-1">{counter}</Hint>}
+      <ActionStatus
+        pending={toggle.pending}
+        error={toggle.error && `Could not switch FOOTFALL ${w.steps_input ? "off" : "on"}: ${toggle.error}`}
+        className="mt-1"
+      />
+    </div>
+  );
+}
+
+/**
+ * System -> Diagnostics: the treadmill's own step counter as walk-away reads
+ * it (`walkaway.deck_steps`), for checking the counter on the treadmill.
+ */
+export function DeckStepsLine() {
+  const r = useAppState((s) => s.walkaway.deck_steps);
+  if (!r) return null;
+  return (
+    <div>
+      <Label className="mb-1 block">STEP COUNTER</Label>
+      <span className="font-mono text-[11px] text-white/70">{deckStepsText(r)}</span>
       <Hint className="mt-0.5">Walk, then step off the belt: a step sensor stops counting.</Hint>
-      <div className="mt-3">
-        <Toggle
-          label="FOOTFALL: Count the deck's steps as presence"
-          description="Walk-away treats a moving step count as you on the belt."
-          hint={[
-            `No steps and no input for ${w.steps_away_s} s starts the walk-away warning.`,
-            "Steps alone hold off the warning for up to an hour.",
-            "A deck with no moving step count changes nothing.",
-            "Walk-away's idle pause must be on.",
-          ]}
-          checked={w.steps_presence}
-          onChange={(on) => void toggle.run(() => dispatch({ type: "walkaway_steps_set", on }))}
-        />
-        <ActionStatus
-          pending={toggle.pending}
-          error={toggle.error && `Could not switch FOOTFALL ${w.steps_presence ? "off" : "on"}: ${toggle.error}`}
-          className="mt-1"
-        />
-      </div>
     </div>
   );
 }

@@ -403,7 +403,7 @@ pub(crate) async fn spawn_protocol_worker(app: tauri::AppHandle, deck: DeckLink)
                 return;
             }
         }
-        let (packet, program_toasts) = {
+        let (packet, program_toasts, known_live) = {
             let mut state = ORCHESTRATOR.lock().await;
             let warning = if second {
                 last_second = now;
@@ -411,14 +411,30 @@ pub(crate) async fn spawn_protocol_worker(app: tauri::AppHandle, deck: DeckLink)
             } else {
                 None
             };
+            // The footfall stop stays disarmed while the user may stand on
+            // the rails to tap the belt mark.
+            state.set_belt_mark_run(crate::calibration::belt_mark_run());
             let packet = engine.determine_next_packet(&mut state, now);
+            if state.take_footfall_stop_fired() {
+                // As a STOP press: a GROUND_TRUTH run still tapping closes.
+                crate::calibration::on_stop();
+            }
             // A start at the treadmill taken as GO in this engine tick.
             let toasts: Vec<_> = warning
                 .into_iter()
                 .chain(state.take_program_toast())
                 .collect();
-            (packet, toasts)
+            (packet, toasts, state.deck_steps_known_live.take_unsaved())
         };
+
+        if let Some((key, live)) = known_live {
+            let app_b = app.clone();
+            let _ = crate::util::blocking(move || {
+                save_known_live(&app_b, &key, live);
+                Ok::<_, String>(())
+            })
+            .await;
+        }
 
         for toast in program_toasts {
             // The 30 s warning offers SKIP REST; a program waiting for GO has
@@ -616,7 +632,6 @@ pub(crate) fn apply_telemetry(state: &mut OrchestratorState, t: &Telemetry) {
     state.hardware_speed = t.speed_kmh;
     state.hardware_incline = t.incline;
     state.hardware_time = t.time_sec;
-    state.deck_steps = Some(t.steps);
     state.take_footfalls(t);
     state.awaiting_first_packet = false;
     state.last_frame_at = Some(std::time::Instant::now());
@@ -1217,8 +1232,10 @@ fn swap_profile(
 
 /// Make GROUND_TRUTH's belt length and calibration points the ones of the
 /// treadmill with this (normalized) id. When the treadmill changed, the engine
-/// takes its points; a running belt keeps its byte (`CurveHold`).
+/// takes its points; a running belt keeps its byte (`CurveHold`). The memory
+/// of its step counter proving live goes with them (`switch_known_live`).
 async fn switch_calibration(app: &tauri::AppHandle, device_id: &str) {
+    switch_known_live(app, device_id).await;
     let (app_b, id_b) = (app.clone(), device_id.to_string());
     let points = crate::util::blocking(move || {
         Ok::<_, String>(crate::calibration::switch_belt(&app_b, &id_b))
@@ -1233,6 +1250,53 @@ async fn switch_calibration(app: &tauri::AppHandle, device_id: &str) {
         );
         ORCHESTRATOR.lock().await.set_calibration_points(points);
     }
+}
+
+/// Save a change to the memory of the step counter proving live
+/// (`footfall::KnownLive`): `true` is kept, `false` removes the key.
+fn save_known_live(store: &impl crate::persistence::SettingsStore, key: &str, live: bool) {
+    let saved = if live {
+        store.put(key, "true")
+    } else {
+        store.remove(key)
+    };
+    if let Err(e) = saved {
+        log::warn!("could not save the step counter's state: {}", e);
+    }
+}
+
+/// Load whether the step counter of the treadmill with this id proved live
+/// on an earlier connection. A change still unsaved for the treadmill before
+/// is saved first.
+async fn switch_known_live(app: &tauri::AppHandle, device_id: &str) {
+    let pending = ORCHESTRATOR
+        .lock()
+        .await
+        .deck_steps_known_live
+        .take_unsaved();
+    let key = crate::footfall::known_live_key_for(device_id);
+    let (app_b, key_b) = (app.clone(), key.clone());
+    let live = crate::util::blocking(move || {
+        if let Some((old, live)) = pending {
+            save_known_live(&app_b, &old, live);
+        }
+        Ok::<_, String>(load_known_live(&app_b, &key_b))
+    })
+    .await
+    .unwrap_or(false);
+    if live {
+        log::info!("Step counter known live on this treadmill");
+    }
+    ORCHESTRATOR
+        .lock()
+        .await
+        .deck_steps_known_live
+        .load(key, live);
+}
+
+/// The stored memory of a treadmill's step counter proving live.
+fn load_known_live(store: &impl crate::persistence::SettingsStore, key: &str) -> bool {
+    crate::persistence::parse_setting(store.get(key).as_deref()).unwrap_or(false)
 }
 
 /// Make DECK_PROFILE the one of the treadmill with this device id: what the
@@ -1779,6 +1843,21 @@ mod tests {
             "0000fff0-0000-1000-8000-00805f9b34fb"
         );
         assert!(has_tag(&FITSHOW_SERVICE, SERVICE_TAG));
+    }
+
+    /// The memory of a counter proving live is kept per treadmill, and
+    /// forgetting it removes the key.
+    #[test]
+    fn known_live_is_kept_per_treadmill() {
+        let store = crate::persistence::memory_db();
+        let a = crate::footfall::known_live_key_for("AAAA");
+        let b = crate::footfall::known_live_key_for("BBBB");
+        assert!(!load_known_live(&store, &a));
+        save_known_live(&store, &a, true);
+        assert!(load_known_live(&store, &a));
+        assert!(!load_known_live(&store, &b));
+        save_known_live(&store, &a, false);
+        assert!(!load_known_live(&store, &a));
     }
 
     /// Connect to the treadmill with `id`: what `switch_deck_profile` does to

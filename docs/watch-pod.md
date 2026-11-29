@@ -19,6 +19,20 @@ the first slice builds.
   (steps per minute), stride length (1/100 m) and total distance (1/10 m), sent as a
   notification once a second. The layout is in the Bluetooth SIG RSC Service spec 1.0.1.
 
+### Where the cadence comes from (#472)
+
+- **The deck's own steps, when it counts them.** On a treadmill whose step counter is a working
+  footfall sensor (`footfall.rs`, live once it has counted in 3 frames with the belt running on
+  this connection), the cadence is GAIT_TEMPO: the real steps of the last 20 s
+  (`footfall::CADENCE_WINDOW`), doubles dropped. The stride sent with it is the belt speed over
+  that cadence, the stride actually walked.
+- **Speed over stride otherwise.** With no live counter, nobody stepping for 3 s
+  (`footfall::CADENCE_SILENCE`) or under 10 s of steps yet, the pod falls back to the belt
+  speed over the calibrated stride, as before.
+- A paused, stopped or still belt still sends 0 steps per minute.
+- WRIST_LINK and its Connect IQ field were removed in #329, so the pod is the only thing the
+  watch reads.
+
 ## Watch to pad (pause on the watch pauses the belt): not possible with RSC
 
 - The RSC profile has no message from the watch to the pod for pause or resume. The only thing

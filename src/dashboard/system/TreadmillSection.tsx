@@ -4,6 +4,7 @@ import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
 import { GhostButton, Hint } from "../ui";
 import { EasyStartSetting } from "./EasyStartSetting";
+import { FootfallStopSetting } from "./FootfallStopSetting";
 import { EasyStopSetting } from "./EasyStopSetting";
 import { NumberField, Section, SliderField } from "./fields";
 
@@ -99,6 +100,7 @@ export function TreadmillSection() {
       />
       <EasyStartSetting />
       <EasyStopSetting />
+      <FootfallStopSetting />
     </Section>
   );
 }
