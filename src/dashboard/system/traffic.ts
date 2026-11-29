@@ -22,7 +22,7 @@ export function trafficSummary(t: Pick<TrafficSnapshot, "packets" | "elapsed_s" 
   return `${packets} · ${clock(t.elapsed_s)} · ${fileSize(t.bytes)}`;
 }
 
-/** POLL_RATE's choice: "150 ms", or "600 ms · usual" for the usual one. */
+/** POLL_RATE's choice: "600 ms", or "150 ms · usual" for the usual one. */
 export function pollChoiceLabel(ms: number, usual: number): string {
   return ms === usual ? `${ms} ms · usual` : `${ms} ms`;
 }

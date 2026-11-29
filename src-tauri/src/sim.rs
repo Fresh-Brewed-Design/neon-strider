@@ -580,6 +580,17 @@ impl SimDeck {
         due.into_iter().map(|(_, b)| b).collect()
     }
 
+    /// Every reply still on its way, as if it had arrived now. For a test that
+    /// acts at the treadmill at a moment a poll's reply is in flight: BLE
+    /// delivers in order, so those frames reach the app before any later one.
+    #[cfg(test)]
+    pub(crate) fn drain_in_flight(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.outbox)
+            .into_iter()
+            .map(|(_, b)| b)
+            .collect()
+    }
+
     /// The subscription goes stale: frames stop reaching the app while the
     /// link stays up (`muted`).
     #[cfg(test)]
@@ -811,6 +822,14 @@ impl Rig {
         if self.state.should_stop_session() {
             self.finalised.push(self.state.session.duration_seconds);
             self.state.stop_session();
+        }
+    }
+
+    /// The poll replies on their way reach the app first, as BLE delivers in
+    /// order (at 150 ms a poll's reply is nearly always in flight).
+    fn settle_in_flight(&mut self) {
+        for frame in self.deck.drain_in_flight() {
+            self.rx(&frame);
         }
     }
 
@@ -2507,7 +2526,7 @@ mod tests {
 
     /// POLL_RATE at its fastest: the belt still starts, changes speed,
     /// pauses, resumes and stops as at the usual rate, polls come every tick
-    /// only while it moves, and a still belt is polled every 600 ms.
+    /// only while it moves, and a still belt is polled every `POLL_STILL` (600 ms).
     #[test]
     fn at_the_fastest_poll_rate_every_press_still_reaches_the_deck() {
         let polls = |r: &Rig, mark: usize| {
@@ -3607,6 +3626,7 @@ mod tests {
     #[test]
     fn stop_sweep_on_a_paused_belt_never_resumes_it() {
         let mut r = sweeping_rig();
+        r.settle_in_flight();
         let mark = r.mark();
         r.deck.press_pause(r.t);
         let frame = r.deck.current_frame();
@@ -5356,6 +5376,7 @@ mod tests {
     /// before the engine sends anything for the walk at the old speed.
     fn paused_at_the_treadmill_after(raise: impl FnOnce(&mut Rig)) -> (Rig, usize) {
         let mut r = walking_at_three();
+        r.settle_in_flight();
         let mark = r.mark();
         let t = r.t;
         r.deck.press_pause(t);
@@ -5923,6 +5944,74 @@ mod tests {
         assert!(r.state.session.estimated_steps > steps + 60.0);
         assert!(r.deck.running_at(3.0), "the belt is left alone");
         assert_eq!(r.commands_since(mark), vec![], "only polls");
+    }
+
+    /// A treadmill whose counter proved live on an earlier connection
+    /// (#481). The belt runs empty for 30 s, then the walker steps on: STEPS
+    /// stays at 0 and then follows the walker's steps from the first one,
+    /// with no estimate and no jump when the counter goes live.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        // 150 ms is the default once #473 merges.
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(s.deck_counted && s.deck_on_trust);
+        assert_eq!(s.steps, 0.0, "an empty belt");
+        assert!(s.estimated_steps > 20.0, "{}", s.estimated_steps);
+
+        r.deck.set_walker(true, r.t);
+        let mut last = 0.0;
+        for _ in 0..40 {
+            r.run(0.25);
+            let steps = r.state.session.steps;
+            let walked = r.deck.walker_steps() as f64;
+            assert!(steps >= last, "{steps} after {last}");
+            assert!(steps <= walked + 1.0, "{steps} of {walked}");
+            assert!(steps - last <= 2.0, "a jump: {last} to {steps}");
+            last = steps;
+        }
+        assert!(r.state.footfall.live());
+        let s = &r.state.session;
+        assert!(s.deck_counted && !s.deck_on_trust);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+    }
+
+    /// A remembered counter that does not count: the walk records nothing
+    /// for KNOWN_LIVE_FROZEN of running belt, then falls back to the
+    /// estimate, and the treadmill is no longer taken as known live.
+    #[test]
+    fn a_known_live_deck_that_stops_counting_falls_back_to_the_estimate() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(100.0);
+        assert!(r.state.session.deck_counted, "an empty start is no proof");
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 60.0, "the estimate: {}", s.steps);
+        assert!((s.steps - s.estimated_steps).abs() < 1.0);
+        assert!(!r.state.deck_steps_known_live.get());
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
     }
 
     // ---- DEADMAN_SWITCH, the footfall safety stop (footfall_stop.rs, #468) ----
