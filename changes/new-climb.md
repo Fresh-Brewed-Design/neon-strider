@@ -1,2 +1,0 @@
-- New ALTITUDE_GAIN stat (CLIMB on the HUD) counts the metres you climb while walking on an incline. Pin CLIMB on the HUD page.
-- History shows metres climbed on each walk that went uphill, plus a Climbed total. Older walks get their climb from the readings saved with them.
