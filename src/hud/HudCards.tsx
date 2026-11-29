@@ -355,19 +355,19 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
   if (!f.card) return null;
   const why =
     f.card.reason === "link_lost"
-      ? "The treadmill link dropped and the belt ran on with no steps."
-      : `No steps on the belt for ${f.silence_s}\u00a0s.`;
+      ? "Bluetooth link dropped while your belt ran with no footsteps."
+      : `No footsteps for ${f.silence_s}\u00a0s on a running belt.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
         <Swap className="hud-toast-message" shown={DEADMAN_TITLES[f.card.stopped ? 1 : 0]} all={DEADMAN_TITLES} glitch align="start" />
         <span className="hud-plain">{PLAIN.DEADMAN_SWITCH}</span>
         <span className="hud-sub">{why}</span>
-        <span className="hud-sub">{f.card.stopped ? "The walk is saved." : "The treadmill has not confirmed the stop yet."}</span>
+        <span className="hud-sub">{f.card.stopped ? "Walk saved to History." : "Waiting for your treadmill to report a still belt."}</span>
         <HudNote error={error} />
       </div>
       <div className="hud-walkaway-actions">
-        <SmallButton title="Hide the card." onClick={() => send({ type: "footfall_stop_ok" })}>
+        <SmallButton title="Hide DEADMAN_SWITCH card." onClick={() => send({ type: "footfall_stop_ok" })}>
           OK
         </SmallButton>
       </div>
