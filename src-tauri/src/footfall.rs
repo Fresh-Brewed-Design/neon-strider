@@ -234,7 +234,7 @@ impl FootfallTracker {
         let Some((before, from)) = self.last.replace((count, at)) else {
             return out;
         };
-        if count == before || count < before || count - before > RESET_JUMP {
+        if count <= before || count - before > RESET_JUMP {
             // Not counting: time with the belt running adds up.
             if running {
                 self.frozen_running += at.saturating_duration_since(from);

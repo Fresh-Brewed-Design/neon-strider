@@ -1297,7 +1297,8 @@ impl OrchestratorState {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
         let live = self.footfall.live();
-        let not_counting = !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
+        let not_counting =
+            !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
         if live {
             self.deck_steps_known_live.set(true);
         } else if not_counting && self.deck_steps_known_live.get() {
@@ -4319,7 +4320,11 @@ mod tests {
         assert_eq!(seen, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
         assert!(state.footfall.live());
         assert!(state.session.deck_counted && !state.session.deck_on_trust);
-        assert_eq!(state.deck_steps_known_live.take_unsaved(), None, "already known");
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            None,
+            "already known"
+        );
     }
 
     /// A counter that goes live is remembered for the treadmill, once.
@@ -4375,7 +4380,12 @@ mod tests {
         state.take_footfalls(&step_frame(8));
         let s = &state.session;
         assert!(!s.deck_counted && !s.deck_on_trust);
-        assert!((s.steps - s.estimated_steps).abs() < 0.01, "{} {}", s.steps, s.estimated_steps);
+        assert!(
+            (s.steps - s.estimated_steps).abs() < 0.01,
+            "{} {}",
+            s.steps,
+            s.estimated_steps
+        );
         assert!(!state.deck_steps_known_live.get());
         assert_eq!(
             state.deck_steps_known_live.take_unsaved(),
