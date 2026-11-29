@@ -63,9 +63,9 @@ export function deckVerdict(speedKmh: number, realKmh: number, reportedKmh: numb
   const at = `At ${speedKmh.toFixed(1)} km/h`;
   const end = status ? `; ${status}.` : ".";
   if (!Number.isFinite(pct)) return `${at} the taps gave no speed${end}`;
-  if (Math.abs(pct) < MATCH_PCT) return `${at} the deck matches the belt${end}`;
+  if (Math.abs(pct) < MATCH_PCT) return `${at} your deck matches your belt${end}`;
   const size = Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.abs(pct).toFixed(0);
-  return `${at} the deck runs ${size} % ${pct < 0 ? "slow" : "fast"}${end}`;
+  return `${at} your deck runs ${size} % ${pct < 0 ? "slow" : "fast"}${end}`;
 }
 
 /** The line under a tap run's counter about taps dropped against the median, if any. */
@@ -97,7 +97,7 @@ export function checkLine(c: GuideCheck, tolerancePct: number): string {
       // Rust moved the check off a halfway speed the deck skips (DECK_PROFILE).
       return c.halfway_kmh === null
         ? `${span}: the check at ${at} km/h waits for RUN.`
-        : `${span}: the deck skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
+        : `${span}: your deck skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
     case "agreed":
       return `${span}: ${off} off at ${at} km/h, within ${pct(tolerancePct)}.`;
     case "split":
@@ -118,11 +118,11 @@ export function guideSummary(g: CalibrationGuideView): string[] {
     const within = g.remaining_error_pct <= g.tolerance_pct;
     lines.push(
       within
-        ? `Between the calibrated speeds, distance is within ${pct(g.remaining_error_pct)} of the belt.`
+        ? `Between the calibrated speeds, distance is within ${pct(g.remaining_error_pct)} of your belt.`
         : `Distance is still up to ${pct(g.remaining_error_pct)} off between some calibrated speeds.`,
     );
   } else if (saved.length >= 2 && g.checks.length === 0) {
-    lines.push("The deck has no speed between the two calibrated speeds to check.");
+    lines.push("Your deck has no speed between the two calibrated speeds to check.");
   }
   if (g.checks.some((c) => c.verdict === "skipped")) lines.push("A skipped check leaves the distance error at its midpoint unknown.");
   if (ended.length > 0) lines.push("Each check run measured the error halfway between two calibrated speeds.");

@@ -15,7 +15,7 @@ export function LightsOutSetting() {
         label="LIGHTS_OUT: Stop when the display turns off"
         checked={s.lights_out.enabled}
         onChange={(enabled) => void action.run(() => dispatch({ type: "lights_out_set_config", enabled }))}
-        description="The treadmill stops and a walking program ends."
+        description="Your treadmill stops and a walking program ends."
         hint="A program at rest carries on."
       />
       <ActionStatus pending={action.pending} error={action.error} className="mt-1" />

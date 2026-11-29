@@ -111,7 +111,7 @@ export function BleDiscoveryModal({
                     <div className="flex flex-col gap-1">
                       <p className="text-xs font-bold text-white/60 uppercase tracking-widest">No treadmills found</p>
                       <p className="text-xs text-white/60">
-                        Make sure it&apos;s switched on and in range, then scan again.
+                        Make sure your treadmill is switched on and in range, then scan again.
                       </p>
                     </div>
                   ) : null}
@@ -140,7 +140,7 @@ export function BleDiscoveryModal({
                         )}
                       </button>
                       <ActionStatus
-                        pending={linking ? "Linking to the treadmill takes up to 20 seconds." : null}
+                        pending={linking ? "Linking to your treadmill takes up to 20 seconds." : null}
                         error={failure}
                         className="px-1"
                       >

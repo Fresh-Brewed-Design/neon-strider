@@ -147,7 +147,7 @@ export function SessionRow({
   const uploadLabel = uploaded
     ? "Uploaded to Strava"
     : live
-      ? "Still recording: upload once the walk has ended."
+      ? "Still recording. Upload once your walk has ended."
       : uploadState === "uploading"
         ? (step ?? "Uploading to Strava…")
         : uploadState === "error"
@@ -156,7 +156,7 @@ export function SessionRow({
   // The words beside the icon, so the state reads without hovering.
   const uploadWord =
     UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
-  const deleteLabel = live ? "Still recording. Delete once the walk has ended." : "Delete session";
+  const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
@@ -325,7 +325,7 @@ export function SessionRow({
             </div>
           </div>
           {live && (
-            <p className="mt-1 font-mono text-[11px] text-white/55">Save for Strava and ECHO wait for the walk to end.</p>
+            <p className="mt-1 font-mono text-[11px] text-white/55">Save for Strava and ECHO wait for your walk to end.</p>
           )}
         </div>
       )}

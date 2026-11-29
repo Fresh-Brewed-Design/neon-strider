@@ -76,13 +76,13 @@ export function describePlan(p: Program): string {
     lines.push(`${prefix}${kind}${time} at ${st.speed_kmh.toFixed(1)} km/h, ${num(st.incline_pct)}% incline${zone}${pulse}`);
   });
   if (walksAfterAHold(p)) {
-    lines.push("After a 0 km/h step, the belt waits for GO before it moves.");
+    lines.push("After a 0 km/h step, your belt waits for GO before it moves.");
   }
   if (p.repeat_every_minutes != null) {
     lines.push(`Repeats every ${num(p.repeat_every_minutes)} min; back to your previous speed in between.`);
-    lines.push("After each rest, the belt waits for GO before it moves.");
+    lines.push("After each rest, your belt waits for GO before it moves.");
   } else if (p.steps.every((st) => st.duration_minutes != null)) {
-    lines.push("Then back to what the treadmill was doing before.");
+    lines.push("Then back to what your treadmill was doing before.");
   }
   const km = distanceLabel(p);
   if (km) {
@@ -110,9 +110,9 @@ export function waitHeadline(w: ProgramWait): string {
 export function waitReason(w: ProgramWait): string {
   switch (w) {
     case "rest_complete":
-      return "Rest over. GO starts the belt.";
+      return "Rest over. GO starts your belt.";
     case "hold_complete":
-      return "Hold over. GO starts the belt.";
+      return "Hold over. GO starts your belt.";
     case "belt_still":
       return "Belt found still. GO carries on.";
   }

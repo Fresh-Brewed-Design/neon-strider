@@ -84,7 +84,7 @@ export function UpdatesSection() {
       <div>
         <Toggle
           label="Install automatically"
-          description={`At most once a day, never on a call or while presenting, after the belt is still for 10 minutes and the ${s?.platform.computer ?? "PC"} idle for 5.`}
+          description={`At most once a day, never on a call or while presenting, after your belt is still for 10 minutes and the ${s?.platform.computer ?? "PC"} idle for 5.`}
           checked={u.auto_install}
           onChange={(on) => void autoToggle.run(() => dispatch({ type: "update_auto_install", on }))}
         />

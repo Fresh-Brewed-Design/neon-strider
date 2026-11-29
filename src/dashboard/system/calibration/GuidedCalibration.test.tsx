@@ -125,7 +125,7 @@ describe("GuidedCalibration", () => {
     current!.calibration.belt_cm = null;
     current!.calibration.belt_treadmill = false;
     renderOpen();
-    expect(screen.getByText(/Connect the treadmill first/)).toBeTruthy();
+    expect(screen.getByText(/Connect your treadmill first/)).toBeTruthy();
   });
 
   it("TAP, and Space in the dashboard, each send one tap; Rust times them", async () => {
@@ -133,7 +133,7 @@ describe("GuidedCalibration", () => {
     renderOpen();
     expect(screen.getByText("TAPPING")).toBeTruthy();
     expect(screen.getByText("3 of 8 agreeing times between passes.")).toBeTruthy();
-    expect(screen.getByText("The deck shows 3.0 km/h; the belt measures 2.80 km/h.")).toBeTruthy();
+    expect(screen.getByText("Your deck shows 3.0 km/h; your belt measures 2.80 km/h.")).toBeTruthy();
     await act(async () => fireEvent.pointerDown(screen.getByText("TAP"), { button: 0 }));
     await act(async () => fireEvent.keyDown(window, { key: " " }));
     // A held key repeats, and Alt+Space is the input hook's, not the window's.
@@ -185,7 +185,7 @@ describe("GuidedCalibration", () => {
   it("a measured run says in plain words that Rust saved the point, and offers UNDO and TAP AGAIN", async () => {
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, saved: true, result: result() });
     renderOpen();
-    expect(screen.getByText("At 3.0 km/h the deck runs 6.0 % slow; saved.")).toBeTruthy();
+    expect(screen.getByText("At 3.0 km/h your deck runs 6.0 % slow; saved.")).toBeTruthy();
     expect(screen.queryByText("TAP")).toBeNull();
     for (const gone of ["SAVE POINT", "AVERAGE IN", "Discard"]) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText("STOP")).toBeTruthy();
@@ -202,7 +202,7 @@ describe("GuidedCalibration", () => {
   it("after UNDO the card says the run is undone and offers no UNDO", () => {
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, undone: true, result: result() });
     renderOpen();
-    expect(screen.getByText("At 3.0 km/h the deck runs 6.0 % slow; undone.")).toBeTruthy();
+    expect(screen.getByText("At 3.0 km/h your deck runs 6.0 % slow; undone.")).toBeTruthy();
     expect(screen.queryByText("UNDO")).toBeNull();
     expect(screen.getByText("TAP AGAIN")).toBeTruthy();
     expect(screen.getByText("Close")).toBeTruthy();
@@ -320,7 +320,7 @@ describe("GuidedCalibration", () => {
     current!.calibration.targets.push({ kmh: 14, runnable: false });
     renderOpen();
     expect(screen.getByText("14.0 km/h")).toBeTruthy();
-    expect(screen.getByText(/14.0 km\/h is outside the treadmill's speed range/)).toBeTruthy();
+    expect(screen.getByText(/14.0 km\/h is outside your treadmill's speed range/)).toBeTruthy();
     const runs = screen.getAllByText("RUN").map((r) => r.closest("button")!);
     expect(runs[runs.length - 1].disabled).toBe(true);
     expect(screen.getByLabelText("Remove 14.0 km/h from the target list")).toBeTruthy();
@@ -364,7 +364,7 @@ describe("GuidedCalibration Close", () => {
   it("says on the row why RUN is off", () => {
     current!.calibration.belt_cm = null;
     renderOpen();
-    expect(screen.getAllByText("Enter the belt loop length first.")).toHaveLength(1);
-    expect(screen.getAllByTitle("Enter the belt loop length first.").length).toBe(5);
+    expect(screen.getAllByText("Enter your belt loop length first.")).toHaveLength(1);
+    expect(screen.getAllByTitle("Enter your belt loop length first.").length).toBe(5);
   });
 });

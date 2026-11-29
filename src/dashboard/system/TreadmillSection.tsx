@@ -23,11 +23,11 @@ export function TreadmillSection() {
     <Section
       id="sys-treadmill"
       title="Treadmill"
-      description="Limits and scaling for the treadmill, applied as soon as they change."
+      description="Limits and scaling for your treadmill, applied as soon as they change."
     >
       {deck && offer && (
         <div className="flex flex-wrap items-center gap-3">
-          <Hint>DECK_PROFILE saw the treadmill run {limitsText(deck.profile)}, inside your speed limits.</Hint>
+          <Hint>DECK_PROFILE saw your treadmill run {limitsText(deck.profile)}, inside your speed limits.</Hint>
           <GhostButton onClick={() => updateSettings(offer)}>Use deck limits</GhostButton>
         </div>
       )}
@@ -40,7 +40,7 @@ export function TreadmillSection() {
           max={L.min_speed_kmh.max}
           step={0.1}
           value={minSpeed}
-          hint="Slowest speed is the lowest the controls request, never below the deck's own floor."
+          hint="Slowest speed is the lowest the controls request, never below your deck's own floor."
           onCommit={(v) => updateSettings({ minSpeed: Math.min(v, maxSpeed) })}
         />
         <NumberField
@@ -50,7 +50,7 @@ export function TreadmillSection() {
           max={L.max_speed_kmh.max}
           step={0.5}
           value={maxSpeed}
-          hint="Top speed is the highest the controls request, never above the deck's own top speed."
+          hint="Top speed is the highest the controls request, never above your deck's own top speed."
           snap={(v) => snapToDeck(v, deck, "hw_kmh")}
           onCommit={(v) => updateSettings({ maxSpeed: v })}
         />
@@ -60,7 +60,7 @@ export function TreadmillSection() {
           min={L.max_incline_level.min}
           max={L.max_incline_level.max}
           value={maxIncline}
-          hint="Highest incline level is the treadmill's top step, never above the deck's own top level."
+          hint="Highest incline level is your treadmill's top step, never above your deck's own top level."
           snap={(v) => snapToLevel(v, deck)}
           onCommit={(v) => updateSettings({ maxIncline: v })}
         />
@@ -83,7 +83,7 @@ export function TreadmillSection() {
         step={0.1}
         value={tiltMultiplier}
         format={(v) => `1 level = ${v.toFixed(1)}%`}
-        hint="Percent of grade for each whole incline step the treadmill reports."
+        hint="Percent of grade for each whole incline step your treadmill reports."
         onCommit={(v) => updateSettings({ tiltMultiplier: v })}
       />
       <SliderField

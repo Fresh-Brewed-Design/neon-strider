@@ -151,10 +151,10 @@ export function SessionScope({ session }: { session: MergedSession }) {
     return () => observer.disconnect();
   }, [points, runs]);
 
-  if (failed) return <p className="py-4 text-center font-mono text-xs text-red-400">Could not load this session's samples.</p>;
+  if (failed) return <p className="py-4 text-center font-mono text-xs text-red-400">Could not load session samples.</p>;
   if (!points) return <p className="py-4 text-center font-mono text-xs text-white/60">Loading samples…</p>;
   if (points.length < 2) {
-    return <p className="py-4 text-center font-mono text-xs text-white/60">This session has too few samples to plot.</p>;
+    return <p className="py-4 text-center font-mono text-xs text-white/60">Too few samples to plot a graph.</p>;
   }
 
   return (

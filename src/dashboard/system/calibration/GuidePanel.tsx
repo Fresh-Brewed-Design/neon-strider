@@ -29,7 +29,7 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
       <Label className="text-neon-yellow">TOP_SPEED</Label>
-      <div className="font-digital text-sm text-white">Fastest setting you'll walk at, as the treadmill shows it.</div>
+      <div className="font-digital text-sm text-white">Fastest setting you'll walk at, as your treadmill shows it.</div>
       <Hint>GROUND_TRUTH times the slowest speed and your top speed, then checks the speed halfway between.</Hint>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -143,7 +143,7 @@ export function GuidePanel({
           <Hint>
             {nextIsCheck
               ? "A check run measures the distance error halfway between two calibrated speeds."
-              : `RUN sets the belt to the next speed, ${guide.next_kmh.toFixed(1)} km/h.`}
+              : `RUN sets your belt to the next speed, ${guide.next_kmh.toFixed(1)} km/h.`}
           </Hint>
           <div className="mt-2 flex items-start gap-2">
             <NeonButton
@@ -161,7 +161,7 @@ export function GuidePanel({
             </GhostButton>
             {stop}
           </div>
-          <ActionStatus pending={next.pending && "Setting the belt speed…"} error={next.error} className="mt-1" />
+          <ActionStatus pending={next.pending && "Setting your belt speed…"} error={next.error} className="mt-1" />
         </div>
       )}
     </div>

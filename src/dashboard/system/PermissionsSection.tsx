@@ -9,7 +9,7 @@ import { Section } from "./fields";
 
 /** What each permission is for, as the OS's settings name it. */
 const PERMISSION_TEXT: Record<PermissionKind, { name: string; why: string }> = {
-  bluetooth: { name: "Bluetooth", why: "Connects to the treadmill and a heart rate sensor." },
+  bluetooth: { name: "Bluetooth", why: "Connects to your treadmill and a heart rate sensor." },
   input_monitoring: {
     name: "Input Monitoring",
     why: "Counts key presses for Neural flow and typing by speed. Never which keys.",
@@ -22,7 +22,7 @@ const STATE: Record<PermissionState, { label: string; tone: StatusTone; title: s
   not_asked: {
     label: "NOT ASKED YET",
     tone: "idle",
-    title: "macOS asks the first time the app needs it.",
+    title: "macOS asks the first time Neon Strider needs it.",
   },
 };
 
