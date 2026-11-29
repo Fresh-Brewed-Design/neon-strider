@@ -39,7 +39,7 @@ describe("System -> Desk status lines", () => {
     current!.seated = { ...current!.seated, enabled: true };
     render(<DeskSection />);
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
-    const chips = screen.getByRole("list", { name: "Programs on the card" });
+    const chips = screen.getByRole("list", { name: "Programs on the HUD card" });
     await act(async () => fireEvent.click(within(chips).getAllByRole("button")[0]));
     const status = screen.getByRole("alert");
     expect(status).toHaveTextContent("Treadmill not connected");

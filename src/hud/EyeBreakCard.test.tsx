@@ -33,7 +33,7 @@ describe("EyeBreakCard", () => {
     s.deck.status = "Running";
     render(<EyeBreakCard snapshot={s} />);
     expect(
-      screen.getByText("Finish what you are typing, then look away. The break starts at the program's rest."),
+      screen.getByText("Finish what you are typing, then look away. Your eye break starts at your program's rest."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/The belt will pause/)).toBeNull();
   });
@@ -44,7 +44,7 @@ describe("EyeBreakCard", () => {
     );
     expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 52 S"))).toBeInTheDocument();
     expect(
-      screen.getByText("Finish what you are typing, then look away. The break moved earlier to fit the program's rest."),
+      screen.getByText("Finish what you are typing, then look away. Your eye break moved earlier to fit your program's rest."),
     ).toBeInTheDocument();
   });
 
@@ -60,15 +60,15 @@ describe("EyeBreakCard", () => {
       .replace(/ /g, String.fromCharCode(160));
     expect(screen.getByText("OCULAR_IMPLANT // DEFERRED")).toBeInTheDocument();
     // Exact text: the locale's own no-break spaces in the time stay as they are.
-    expect(screen.getByText(`Pausing the belt for the eye break at ${at}.`, { normalizer: (t) => t })).toBeInTheDocument();
-    expect(screen.queryByText(/once the belt stops/)).toBeNull();
+    expect(screen.getByText(`Your belt pauses for your eye break at ${at}.`, { normalizer: (t) => t })).toBeInTheDocument();
+    expect(screen.queryByText(/once your belt stops/)).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP BREAK" })));
     expect(sent()).toEqual([{ command: { type: "eye_break_skip" } }]);
   });
 
   it("says no tones play while the microphone is in use", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, sound: true, silent: true })} />);
-    expect(screen.getByText("No tones while the microphone is on.")).toBeInTheDocument();
+    expect(screen.getByText("No tones while your microphone is on.")).toBeInTheDocument();
     expect(screen.queryByText("Two rising tones end the break.")).toBeNull();
   });
 
@@ -76,7 +76,7 @@ describe("EyeBreakCard", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 72 })} />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();
     expect(screen.getByText(wholeText("72 S"))).toBeInTheDocument();
-    expect(screen.getByText("Look away from the screen.")).toBeInTheDocument();
+    expect(screen.getByText("Look away from your screen.")).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP BREAK" })));
     expect(sent()).toEqual([{ command: { type: "eye_break_skip" } }]);
   });
@@ -92,7 +92,7 @@ describe("EyeBreakCard", () => {
       <EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 68, blink: "open", holds_belt: true })} />,
     );
     expect(screen.getByText("SHUTTER // OPEN")).toBeInTheDocument();
-    expect(screen.getByText("Open your eyes and look far away. The belt is paused.")).toBeInTheDocument();
+    expect(screen.getByText("Open your eyes and look far away. Your belt is paused.")).toBeInTheDocument();
   });
 
   it("says the end tone ends the break only while tones are on", () => {
@@ -104,14 +104,14 @@ describe("EyeBreakCard", () => {
 
   it("says the belt is paused while the break holds it", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, holds_belt: true })} />);
-    expect(screen.getByText("Look away from the screen. The belt is paused.")).toBeInTheDocument();
+    expect(screen.getByText("Look away from your screen. Your belt is paused.")).toBeInTheDocument();
   });
 
   it("says GO when a program is paused", () => {
     const s = withEye({ phase: "complete", holds_belt: true });
     s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null };
     render(<EyeBreakCard snapshot={s} />);
-    expect(screen.getByText("The belt stays paused until you press GO.")).toBeInTheDocument();
+    expect(screen.getByText("Your belt stays paused until you press GO.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "GO" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "RE-JACK" })).toBeNull();
   });
@@ -120,7 +120,7 @@ describe("EyeBreakCard", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "complete", holds_belt: true })} />);
     expect(screen.getByText("OCULAR_IMPLANT // RECALIBRATED")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "SKIP BREAK" })).toBeNull();
-    expect(screen.getByText("The belt stays paused until you press RE-JACK.")).toBeInTheDocument();
+    expect(screen.getByText("Your belt stays paused until you press RE-JACK.")).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "RE-JACK" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "STAY STILL" })));
     expect(sent()).toEqual([

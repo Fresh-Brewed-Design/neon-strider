@@ -64,7 +64,7 @@ pub(super) type SessionData = Vec<(Session, Vec<Sample>)>;
 fn load_session_data(app: &AppHandle, ids: &[i64]) -> Result<SessionData, String> {
     let sessions = persistence::db_sessions_by_ids(app, ids)?;
     if sessions.len() != ids.len() {
-        return Err("Some of the selected sessions no longer exist".to_string());
+        return Err("Some selected sessions no longer exist".to_string());
     }
     sessions
         .into_iter()
@@ -136,7 +136,7 @@ pub(super) async fn upload_sessions(
     let data = load_data(app, ids.to_vec()).await?;
     let active = active_session_id().await;
     if data.iter().any(|(s, _)| active.is_some() && s.id == active) {
-        return Err("The session is still running".to_string());
+        return Err("Your walk is still running".to_string());
     }
     if data.iter().any(|(s, _)| plan::is_uploaded(&s.strava_id)) {
         return Err(if explicit {
@@ -240,7 +240,7 @@ async fn push(
         tokio::time::sleep(POLL_EVERY).await;
         reply = api::with_token(app, |t| api::get_upload(t, upload_id.clone())).await?;
     }
-    Err("Strava is still processing the upload; it will be retried".to_string())
+    Err("Strava is still processing your upload. Neon Strider will retry.".to_string())
 }
 
 /// Record the Strava activity id on each session. A session that cannot be

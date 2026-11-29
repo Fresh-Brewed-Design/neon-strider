@@ -180,7 +180,7 @@ pub fn label(os: Os, combo: &KeyCombo) -> String {
 /// Why `combo` can't be a shortcut on `os`, in one sentence; `None` when it can.
 pub fn refusal(os: Os, combo: &KeyCombo) -> Option<String> {
     let Some(key) = find(&combo.code) else {
-        return Some("That key can't be part of a shortcut.".to_string());
+        return Some("A shortcut can't use the key you pressed.".to_string());
     };
     let simple = letter_or_digit(&combo.code);
     match os {

@@ -115,7 +115,7 @@ pub fn persist(app: &AppHandle, save: &FreshSave) -> Result<(), String> {
 }
 
 fn treadmill() -> Result<String, String> {
-    with_belt(|b| b.device_id.clone()).ok_or_else(|| "Connect the treadmill first.".to_string())
+    with_belt(|b| b.device_id.clone()).ok_or_else(|| "Connect your treadmill first.".to_string())
 }
 
 /// START FRESH: the treadmill's points go aside and the walk starts from none.
@@ -191,6 +191,8 @@ mod tests {
             distance_scale: 0.9,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 

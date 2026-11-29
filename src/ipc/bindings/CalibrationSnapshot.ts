@@ -45,4 +45,9 @@ guide: CalibrationGuideView | null,
  * How many points START FRESH set aside for this treadmill; none when no
  * set is aside. While a set is aside, RESTORE and KEEP NEW are offered.
  */
-aside_count: number | null, };
+aside_count: number | null, 
+/**
+ * The deck's step counter is live on this connection, so GAIT_SYNC
+ * counts the deck's footsteps instead of taps.
+ */
+deck_counts: boolean, };

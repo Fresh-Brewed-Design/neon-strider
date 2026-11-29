@@ -49,7 +49,7 @@ pub fn permissions() -> Vec<super::Permission> {
 }
 
 pub fn open_permission_settings(_kind: super::PermissionKind) -> Result<(), String> {
-    Err("There is no permission to change on this computer.".to_string())
+    Err("No permission to change on your computer.".to_string())
 }
 
 /// The autostart entry (`tauri-plugin-autostart`), passing `--autostart`.
@@ -948,14 +948,14 @@ mod peripheral {
                 "Bluetooth is off or the adapter is missing.".to_string()
             }
             BluetoothError::ResourceInUse => {
-                "Another app is already serving this Bluetooth service on this PC.".to_string()
+                "Another app is already serving this Bluetooth service on your PC.".to_string()
             }
             BluetoothError::DisabledByPolicy => {
-                "A Windows policy turns Bluetooth sensors off on this PC.".to_string()
+                "A Windows policy turns Bluetooth sensors off on your PC.".to_string()
             }
             BluetoothError::DisabledByUser => "Bluetooth is turned off in Windows.".to_string(),
             BluetoothError::NotSupported | BluetoothError::TransportNotSupported => {
-                "This PC's Bluetooth adapter can't act as a sensor.".to_string()
+                "Your PC's Bluetooth adapter can't act as a sensor.".to_string()
             }
             BluetoothError::ConsentRequired => {
                 "Windows needs permission to use Bluetooth.".to_string()
@@ -1092,7 +1092,7 @@ mod peripheral {
             .map_err(|_| "No Bluetooth adapter found.".to_string())?;
         if !adapter.IsPeripheralRoleSupported().map_err(win)? {
             return Err(
-                "This PC's Bluetooth adapter can't act as a sensor (no peripheral role)."
+                "Your PC's Bluetooth adapter can't act as a sensor (no peripheral role)."
                     .to_string(),
             );
         }

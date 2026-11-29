@@ -56,7 +56,7 @@ describe("update helpers", () => {
     manual.active_program = null;
     const manualText = installConfirmText(manual, "1.3.0");
     expect(manualText.message).toMatch(/installs v1\.3\.0/);
-    expect(manualText.hint).toMatch(/belt keeps going and the walk carries on as the same session\./);
+    expect(manualText.hint).toMatch(/belt keeps going and your walk carries on as the same session\./);
     expect(manualText.hint).toMatch(/HUD and shortcuts stop working for a few seconds.*treadmill's own controls/);
     expect(manualText.hint).not.toMatch(/pause|RE-JACK/);
 

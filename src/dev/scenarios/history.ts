@@ -37,6 +37,8 @@ function mockSessions(): MockSession[] {
         max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
         program_name: null,
         avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
+        // ALTITUDE_GAIN at the walk's 4 % average incline.
+        climb_m: dist * 0.04,
       });
     }
   }
@@ -81,6 +83,7 @@ function stats(from: number | null, to: number | null, calendarFrom: number) {
       meters: inRange.reduce((t, w) => t + w.distance_meters, 0),
       seconds: inRange.reduce((t, w) => t + w.duration_seconds, 0),
       kcal: inRange.reduce((t, w) => t + w.calories, 0),
+      climb_m: inRange.reduce((t, w) => t + w.climb_m, 0),
       sessions: inRange.length,
     },
     meters_by_day: [...byDay].map(([d, meters]) => ({ day: d, meters })),

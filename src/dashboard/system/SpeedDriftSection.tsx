@@ -56,7 +56,7 @@ export function SpeedDriftSection() {
     <Section
       id="sys-drift"
       title="Speed drift"
-      description="Speed drift moves the belt speed a little within a band on a long manual walk."
+      description="Speed drift moves your belt speed a little within a band on a long manual walk."
     >
       <div>
         <Toggle
@@ -96,7 +96,7 @@ export function SpeedDriftSection() {
             hint={
               fit !== null && fit < d.high_kmh
                 ? `Speed drift stays at or below STRIDE_FIT ${fit.toFixed(1)} km/h.`
-                : "Speed drift only uses speeds the deck runs."
+                : "Speed drift only uses speeds your deck runs."
             }
             onCommit={(kmh) => saveEnd("high", kmh)}
           />

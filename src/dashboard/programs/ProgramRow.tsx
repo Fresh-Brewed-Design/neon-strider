@@ -61,7 +61,7 @@ export function ProgramRow({
             {lastRun && !running && (
               <span
                 className="shrink-0 rounded border border-neon-cyan/60 px-1 font-mono text-[11px] font-bold leading-tight tracking-[0.12em] text-neon-cyan"
-                title="The program run last"
+                title="Program run last"
               >
                 LAST_RUN
               </span>
@@ -123,7 +123,7 @@ export function ProgramRow({
             tone="yellow"
             className="flex h-9 w-24 shrink-0 items-center justify-center gap-1.5"
             disabled={!connected || running || run.pending}
-            title={connected ? describePlan(p) : "Connect the treadmill first"}
+            title={connected ? describePlan(p) : "Connect your treadmill first"}
             onClick={() => void run.run(() => dispatch(runCommand(p.id, minutes)))}
           >
             {running ? "Running" : (

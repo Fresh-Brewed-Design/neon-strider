@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.7.1 (2026-11-29)
+
+### Fixed
+
+- Hints, notes, cards and error messages on the HUD and the dashboard now say "your belt", "your treadmill" or the feature's codename, so each line makes sense read alone.
+- Messages that ask you to act say what to press and where, such as "Wake your deck first from your treadmill console or remote."
+
+## 2.7.0 (2026-11-29)
+
+### New
+
+- New ALTITUDE_GAIN stat (CLIMB on the HUD) counts the metres you climb while walking on an incline. Pin CLIMB on the HUD page.
+- History shows metres climbed on each walk that went uphill, plus a Climbed total. Older walks get their climb from the readings saved with them.
+
+## 2.6.1 (2026-11-29)
+
+### Changed
+
+- With the deck off (standby), the HUD hides its panel whatever "When the belt is still" says, since nothing on it works until the deck is woken. Cards and toasts still show, and the panel comes back as soon as the deck wakes; a program waiting for GO then gets its 30 s of the whole panel.
+
+## 2.6.0 (2026-11-29)
+
+### Changed
+
+- GROUND_TRUTH: on a treadmill whose step counter counts, GAIT_SYNC now measures your stride from your treadmill's own footsteps.
+- Press COUNT STEPS and walk at an even pace. GAIT_SYNC ends by itself once your cadence settles, about a minute in, and saves the stride with UNDO as before.
+- Double counts are dropped first.
+- GAIT_SYNC still takes taps on a treadmill that counts no steps, and TAP INSTEAD or Space switches to tapping at any time.
+- If your treadmill stops counting, for example when the link drops, GAIT_SYNC says so and takes taps.
+
+## 2.5.0 (2026-11-29)
+
+### New
+
+- DECK_GAIT: on a treadmill with a working step sensor, GROUND_TRUTH learns your stride from your walks. When the treadmill's step count and your calibration disagree by more than 5 % at one speed, over 2 minutes of steady walking on 2 walks that agree, that speed's stride is updated after the walk.
+- Slow speeds below your slowest calibration point get a stride of their own, so steps and cadence there stop using the slowest point's stride.
+- Only the stride is learned. Distance and belt speed stay as you calibrated them, and a learned stride never changes the belt's speed.
+- A stride you tapped with GAIT_SYNC is kept. A GAIT_SYNC run or deleting the point replaces a learned stride, and each point row says when its stride was learned.
+- GROUND_TRUTH accepts strides from 15 cm, for the short steps of a very slow walk.
+
+## 2.4.0 (2026-11-29)
+
+### New
+
+- GAIT_TEMPO, a new stat for the HUD and the Live page, shows your cadence in steps per minute from the steps the treadmill counts, over the last 20 seconds. It shows `--` on a treadmill without a step sensor and while the belt isn't running.
+- History shows each walk's average cadence, and walks sent to Strava (automatically or as a saved file) carry the cadence on every point.
+- GHOST_POD sends your watch the cadence the treadmill counts. A treadmill without a step sensor still sends the cadence worked out from speed and stride.
+- Strava titles and descriptions can show the average cadence with `{avg_cadence}`, and the CSV export has an average cadence column.
+
 ## 2.3.0 (2026-11-29)
 
 ### Changed

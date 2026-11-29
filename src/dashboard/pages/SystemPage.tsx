@@ -35,7 +35,7 @@ function CalibrationSection() {
     <Section
       id="sys-calibration"
       title="Calibration"
-      description="Teach the app how far the belt really travels, so distance and speed match what you walk."
+      description="Teach Neon Strider how far your belt really travels, so distance and speed match what you walk."
     >
       <GuidedCalibration />
     </Section>

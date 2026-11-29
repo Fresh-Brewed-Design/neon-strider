@@ -24,7 +24,7 @@ export function TrafficRecorder() {
     <div>
       <Toggle
         label="TRAFFIC_TAP: Record treadmill traffic"
-        description="Saves every packet to and from the treadmill in the log folder."
+        description="Saves every packet to and from your treadmill in the log folder."
         hint={["Each packet is saved with a timestamp.", "TRAFFIC_TAP only listens and starts off at every launch.", "A recording stops by itself after 4 hours or 20 MB."]}
         checked={t.recording}
         onChange={(on) => void record.run(() => dispatch({ type: "traffic_record", on }))}

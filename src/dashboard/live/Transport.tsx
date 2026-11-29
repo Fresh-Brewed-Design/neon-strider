@@ -71,7 +71,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
             <NeonButton
               className="flex h-7 shrink-0 items-center gap-1.5 px-3"
               disabled={retry.pending}
-              onClick={() => void retry.run(() => dispatch({ type: "connect_now" }), { done: "Trying the treadmill now…" })}
+              onClick={() => void retry.run(() => dispatch({ type: "connect_now" }), { done: "Trying your treadmill now…" })}
             >
               <Loader2 size={12} className={cx("animate-spin", !retry.pending && "invisible")} />
               <Swap shown={retry.pending ? RETRY_WORDS[1] : RETRY_WORDS[0]} all={RETRY_WORDS} glitch />
@@ -84,7 +84,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
             )
           )}
         </div>
-        <ActionStatus pending={retry.pending && "Asking the treadmill to link…"} error={retry.error} done={retry.done} />
+        <ActionStatus pending={retry.pending && "Asking your treadmill to link…"} error={retry.error} done={retry.done} />
       </Panel>
     );
   }
@@ -112,7 +112,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
           className={cx(DUMP_BUTTON, "flex h-12 w-32 flex-col items-center justify-center")}
           disabled={deck.status === "Stopped" || deck.status === "Stopping" || control.pending}
           onClick={() => void control.run(() => dispatch({ type: "stop" }))}
-          title={s.easy_stop.easing ? "Stop the belt at once" : "Stop the belt and end the session"}
+          title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}
         >
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />
@@ -122,7 +122,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
         </button>
       </div>
       <ActionStatus
-        pending={(waiting && !moving && "Waiting for the treadmill to start…") || s.easy_stop.message}
+        pending={(waiting && !moving && "Waiting for your treadmill to start…") || s.easy_stop.message}
         error={engage.error ?? failed ?? control.error}
       />
     </div>

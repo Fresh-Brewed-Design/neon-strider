@@ -74,10 +74,10 @@ export function NeuralSection() {
     <Section
       id="sys-neural"
       title="Neural flow"
-      description="Eases the belt off while you type a lot and brings it back once you stop."
+      description="Eases your belt off while you type a lot and brings it back once you stop."
     >
       <Toggle
-        label="Ease the belt while I type"
+        label="Ease my belt while I type"
         checked={enabled}
         onChange={(v) => updateSettings({ focusStabilityEnabled: v })}
         description="Works on any walk, set by hand or by a program."
@@ -101,7 +101,7 @@ export function NeuralSection() {
             step={1}
             value={floor}
             format={(v) => `${v.toFixed(0)}% of your speed`}
-            hint="How far Neural flow can ease the belt, reached only during intense typing."
+            hint="How far Neural flow can ease your belt, reached only during intense typing."
             onCommit={(v) => updateSettings({ neuralFloorPct: v })}
           />
           <SensitivityChoice />

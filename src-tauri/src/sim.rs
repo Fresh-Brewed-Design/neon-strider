@@ -759,6 +759,8 @@ pub(crate) struct Rig {
     pub(crate) closed_drops: u32,
     /// Writes that failed.
     pub(crate) failed_writes: u32,
+    /// Frames feed GROUND_TRUTH's footstep phase (`calibration::on_footfalls`).
+    pub(crate) gait_sync: bool,
 }
 
 #[cfg(test)]
@@ -789,6 +791,7 @@ impl Rig {
             silent_drops: 0,
             closed_drops: 0,
             failed_writes: 0,
+            gait_sync: false,
         };
         assert!(rig.reconnect());
         rig
@@ -828,7 +831,12 @@ impl Rig {
         };
         self.last_frame = Some(self.t);
         self.state.set_test_now(self.t);
-        apply_telemetry(&mut self.state, &t);
+        let found = apply_telemetry(&mut self.state, &t);
+        if self.gait_sync {
+            // As `bluetooth::listen_for_status`; only rigs that open a
+            // GROUND_TRUTH run, so other tests' frames never reach it.
+            crate::calibration::on_footfalls(&mut self.state, &found);
+        }
         self.state.update_physics();
         self.open_session_if_due();
         if self.state.should_stop_session() {
@@ -2222,7 +2230,7 @@ mod tests {
         assert!(note.contains("5.0") && note.contains("4.0"), "{note}");
         let hint = r.state.current_target_note_hint().expect("plain words");
         assert!(
-            hint.ends_with("4.0 km/h is the treadmill's top speed."),
+            hint.ends_with("4.0 km/h is your treadmill's top speed."),
             "{hint}"
         );
         r.run(20.0);
@@ -2248,7 +2256,7 @@ mod tests {
             "{note}"
         );
         let hint = r.state.current_target_note_hint().expect("plain words");
-        assert!(hint.starts_with("The treadmill turned down"), "{hint}");
+        assert!(hint.starts_with("Your treadmill turned down"), "{hint}");
         assert!(hint.ends_with("Pick another speed."), "{hint}");
         // A nack with no target in flight says nothing.
         r.state.target_note = None;
@@ -2510,7 +2518,7 @@ mod tests {
         assert_eq!(note, format!("DECK_ADJUSTED // TILT {a:.1} % -> {b:.1} %"));
         assert_eq!(
             r.state.current_target_note_hint().as_deref(),
-            Some(format!("The treadmill took tilt {b:.1} % in place of {a:.1} %.").as_str())
+            Some(format!("Your treadmill took tilt {b:.1} % in place of {a:.1} %.").as_str())
         );
     }
 
@@ -2686,6 +2694,8 @@ mod tests {
                     distance_scale: 0.6 / 1.46,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 1.5,
@@ -2693,6 +2703,8 @@ mod tests {
                     distance_scale: 1.5 / 4.84,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 2.0,
@@ -2700,6 +2712,8 @@ mod tests {
                     distance_scale: 2.0 / 2.97,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
             ],
             max_speed: 5.0,
@@ -2774,6 +2788,8 @@ mod tests {
                 distance_scale: 0.8,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             ..Default::default()
         });
@@ -3004,6 +3020,183 @@ mod tests {
             r.run(3.0 / real_ms as f64);
         }
         saved
+    }
+
+    /// A GROUND_TRUTH run at 3.0 km/h measured and saved over a deck that
+    /// really runs at the deck's speed over 0.95, its frames feeding the
+    /// footstep phase. `walker` is somebody walking on the belt meanwhile
+    /// (off: the user stood on the rails, so the counter never counted).
+    /// The poll is left at its 600 ms start rate: the phase raises it.
+    fn gait_sync_rig(walker: bool, double_every: u64) -> Rig {
+        crate::calibration::close_all();
+        crate::calibration::set_belt_for_test(Some(300.0));
+        let mut r = Rig::new();
+        r.gait_sync = true;
+        r.state.easy_start_enabled = false;
+        r.deck.double_every(double_every);
+        r.deck.set_walker(walker, r.t);
+        r.run(5.0);
+        r.state.set_test_now(r.t);
+        crate::calibration::run_start(&mut r.state, 3.0).unwrap();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(tap_until_measured(&mut r, 0.95).is_some(), "the belt saved");
+        assert_eq!(r.state.footfall.live(), walker);
+        // POLL_RATE at 600 ms (picked in Diagnostics; 150 is the default since
+        // #473), so the footstep phase's own FOOTSTEP_POLL shows.
+        r.state.set_poll_every(600).unwrap();
+        r
+    }
+
+    /// The open run's footstep phase as the windows see it.
+    fn gait_sync_view(r: &Rig) -> crate::calibration::StepRunView {
+        crate::calibration::snapshot(&r.state)
+            .run
+            .and_then(|v| v.steps)
+            .expect("the footstep phase is open")
+    }
+
+    /// GAIT_SYNC on a deck whose counter is live: TAP STEPS, then the user
+    /// only walks. The deck's steps are counted with its doubles dropped
+    /// (the phase polls at 150 ms for the rule), a counter reset mid-count
+    /// loses nothing, and about a minute in the cadence settles and the
+    /// stride saves by itself, through the same save and UNDO as a tapped
+    /// one. Not one packet that could move the belt; the poll goes back to
+    /// 600 ms once the stride is saved.
+    #[test]
+    fn gait_sync_counts_the_decks_steps_and_saves_the_stride() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut r = gait_sync_rig(true, 5);
+        let belt_point = r.state.calibration_points.clone();
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        let mark = r.mark();
+        r.state.set_test_now(r.t);
+        assert_eq!(crate::calibration::steps_start(&mut r.state), Ok(None));
+        assert_eq!(
+            r.state.poll_interval(),
+            crate::engine::FOOTSTEP_POLL,
+            "the double-step rule needs the fast poll"
+        );
+        r.run(20.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.source, crate::calibration::StepSource::Deck);
+        assert_eq!(v.phase, crate::calibration::CalibrationPhase::Tapping);
+        assert!(v.steps > 15 && v.doubles > 2, "{v:?}");
+        // The counter drops to 0 mid-count.
+        r.deck.reset_step_count(r.t);
+        r.run(30.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.result, None, "{v:?}");
+        assert_eq!(v.note, None, "a reset says nothing");
+        r.run(25.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            v.phase,
+            crate::calibration::CalibrationPhase::Measured,
+            "{v:?}"
+        );
+        assert!(v.saved);
+        // The walker steps every 0.74 m the deck reports, 67.6 steps a minute.
+        // The belt run measured the real speed (3.0 / 0.95 km/h in the sim,
+        // within the tap run's error), and the stride is that speed over the
+        // cadence: 74 cm scaled by the measured real/reported speed.
+        let res = v.result.unwrap();
+        let want_cm = 74.0 * res.real_kmh / res.reported_kmh;
+        assert!(
+            (res.point.stride_length_cm - want_cm).abs() < 0.8,
+            "{want_cm} cm, {res:?}"
+        );
+        assert!((res.cadence_spm.unwrap() - 3.0 / 3.6 / 0.74 * 60.0).abs() < 0.7);
+        let p = &r.state.calibration_points[0];
+        assert_eq!(p.stride_runs, 1, "counted like a tapped stride");
+        assert_eq!(p.distance_scale, belt_point[0].distance_scale);
+        assert_eq!(p.runs, belt_point[0].runs);
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+
+        // UNDO puts the belt's point back, as for a tapped stride.
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_undo(&mut r.state).unwrap();
+        assert_eq!(r.state.calibration_points, belt_point);
+        crate::calibration::close_all();
+    }
+
+    /// GAIT_SYNC on a deck whose counter never counted: the user taps, as
+    /// before, and the poll stays fast only while the phase is open. Once
+    /// the link drops mid-count on a live deck, the phase falls back to
+    /// tapping and says so, then counts again when the counter is live
+    /// again with no tap taken.
+    #[test]
+    fn gait_sync_taps_without_a_live_counter_and_after_a_link_drop() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // The walker stays on the rails: the counter never counts.
+        let mut r = gait_sync_rig(false, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Taps
+        );
+        let mut saved = None;
+        for _ in 0..22 {
+            saved = saved.or(crate::calibration::tap(&mut r.state, r.t).unwrap());
+            r.run(0.6);
+        }
+        assert!(saved.is_some(), "tapped strides save as before");
+        assert!(gait_sync_view(&r).result.is_some());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        crate::calibration::close_all();
+
+        // A live deck, the link dropping 20 s into the count.
+        let mut r = gait_sync_rig(true, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(20.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.drop_link();
+        r.run(3.0);
+        assert!(r.reconnect());
+        r.run(0.7);
+        // From here on (the reconnect itself sends the belt's target again).
+        let mark = r.mark();
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            (v.source, v.steps),
+            (crate::calibration::StepSource::Taps, 0)
+        );
+        assert!(v
+            .note
+            .unwrap()
+            .contains("press TAP or Space at each footstep"));
+        // Walking on: the counter is live again within a few frames.
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.run(70.0);
+        assert!(gait_sync_view(&r).saved, "{:?}", gait_sync_view(&r));
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        crate::calibration::close_all();
     }
 
     /// The whole guided walk: "What's the fastest you'll walk?" plans the
@@ -4446,6 +4639,8 @@ mod tests {
             distance_scale: hw / real,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         };
         crate::persistence::AppConfig {
             calibration_points: vec![point(1.2, 1.86), point(2.3, 3.62), point(4.0, 6.20)],
@@ -4587,6 +4782,8 @@ mod tests {
                 distance_scale: 0.8,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             ..Default::default()
         }
@@ -5557,7 +5754,7 @@ mod tests {
         assert!(m.quiet_now(), "a pause keeps the hold");
         let mark = r.mark();
         let e = quiet_now(&mut r, &mut m).unwrap_err();
-        assert_eq!(e, "Quiet now puts the speed back once the belt runs.");
+        assert_eq!(e, "Quiet now puts your speed back once your belt runs.");
         r.run(30.0);
         assert!(r.deck.belt_still());
         assert!(!moves_belt(&r.commands_since(mark)));
@@ -5965,6 +6162,210 @@ mod tests {
         assert!(r.state.session.estimated_steps > steps + 60.0);
         assert!(r.deck.running_at(3.0), "the belt is left alone");
         assert_eq!(r.commands_since(mark), vec![], "only polls");
+    }
+
+    // ---- DECK_GAIT: strides learned from the deck's steps (#470) ----
+
+    /// A belt point (a factor of 1, so the sim's real speed is the deck's)
+    /// with this stride.
+    fn gait_point(speed: f32, stride_cm: f32) -> protocol::CalibrationPoint {
+        protocol::CalibrationPoint {
+            speed,
+            stride_length_cm: stride_cm,
+            distance_scale: 1.0,
+            runs: 1,
+            stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
+        }
+    }
+
+    /// The sim walker's stride (`STRIDE_M`), cm.
+    const WALKER_CM: f32 = (STRIDE_M * 100.0) as f32;
+
+    /// Points from 2.0 to 4.0 km/h: right at 3 and 4 km/h, and 40 % long at
+    /// 2.0, so every walk below 2.0 (held flat there) is far off.
+    fn gait_points() -> Vec<protocol::CalibrationPoint> {
+        vec![
+            gait_point(2.0, WALKER_CM * 1.4),
+            gait_point(3.0, WALKER_CM),
+            gait_point(4.0, WALKER_CM),
+        ]
+    }
+
+    /// A rig polled every 150 ms (Diagnostics' POLL_RATE; #466 makes it the
+    /// default while the belt moves) with `points`.
+    fn gait_rig(points: Vec<protocol::CalibrationPoint>) -> Rig {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state.set_calibration_points(points);
+        r.run(1.0);
+        r
+    }
+
+    /// One walk of `secs` at `kmh`, stopped at the end: what DECK_GAIT is
+    /// handed when it ends.
+    fn gait_walk(r: &mut Rig, kmh: f32, secs: f64) -> Vec<crate::calibration::WalkCadence> {
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(kmh);
+        r.run(secs);
+        assert!(r.deck.running_at(kmh), "{} km/h", r.deck.speed_kmh());
+        r.press(DeckAction::Stop);
+        r.run(20.0);
+        assert!(r.deck.belt_still());
+        r.state
+            .stride_walk
+            .take()
+            .expect("the walk was handed over")
+    }
+
+    /// The byte each tenth from 0.5 to 4.0 km/h is sent as.
+    fn gait_bytes(r: &Rig) -> Vec<u8> {
+        (5..=40)
+            .map(|b| {
+                crate::engine::calculate_hardware_bytes(
+                    b as f32 / 10.0,
+                    0,
+                    &r.state.calibration_points,
+                    12.0,
+                )
+                .0
+            })
+            .collect()
+    }
+
+    /// A slow walk at 1.9 km/h, below the slowest point, where the stride is
+    /// held flat at 2.0's: the first walk only counts, the second adds a
+    /// stride-only point with the walker's own stride. Speeds stay as they
+    /// were. 1.9 km/h, not slower: under about 1.8 km/h the sim walker's
+    /// stride takes longer than `SLOWEST_STEP` and it takes short steps.
+    #[test]
+    fn two_slow_walks_below_the_slowest_point_add_a_stride_only_point() {
+        let mut r = gait_rig(gait_points());
+        let bytes_before = gait_bytes(&r);
+        let mut kept = Vec::new();
+        let walk = gait_walk(&mut r, 1.9, 240.0);
+        assert_eq!(walk.len(), 1);
+        assert_eq!(walk[0].byte, 19);
+        assert!(walk[0].secs > 150.0, "{}", walk[0].secs);
+        let walker_spm = 1900.0 / 60.0 / (WALKER_CM / 100.0);
+        assert!(
+            (walk[0].spm() - walker_spm).abs() < 1.5,
+            "{} vs {walker_spm}",
+            walk[0].spm()
+        );
+        assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        assert_eq!(r.state.calibration_points, gait_points());
+
+        let walk = gait_walk(&mut r, 1.9, 240.0);
+        let points = crate::calibration::learn_into(&mut r.state, &mut kept, &walk).unwrap();
+        assert_eq!(points.len(), 4);
+        let p = &points[0];
+        assert_eq!(p.speed, 1.9);
+        assert!(p.stride_only && p.learned_walks == 2 && p.stride_runs == 0);
+        assert!(
+            (p.stride_length_cm - WALKER_CM).abs() < 1.5,
+            "{}",
+            p.stride_length_cm
+        );
+        assert_eq!(r.state.calibration_points, points);
+        assert!((r.state.calculate_stride_length(1.9) - p.stride_length_cm).abs() < 1e-3);
+        // The stride-only point is on the stride curve only.
+        assert_eq!(bytes_before, gait_bytes(&r));
+
+        // The next walks agree with the learned stride: nothing more changes.
+        for _ in 0..2 {
+            let walk = gait_walk(&mut r, 1.9, 240.0);
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+    }
+
+    /// From 3 to 4 km/h the calibration matches the walker: walks there
+    /// change nothing.
+    #[test]
+    fn walks_where_the_calibration_agrees_change_nothing() {
+        let mut r = gait_rig(gait_points());
+        let mut kept = Vec::new();
+        for kmh in [3.0, 3.5, 4.0, 3.0] {
+            let walk = gait_walk(&mut r, kmh, 200.0);
+            assert_eq!(walk.len(), 1, "{kmh}");
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+        assert_eq!(r.state.calibration_points, gait_points());
+    }
+
+    /// The deck counts every 3rd step twice at 1.9 km/h with points that
+    /// already fit the walker. The raw count is a third over the curve, so
+    /// learned from it the stride would shrink by a quarter; with the
+    /// doubles dropped the walks agree and nothing is learned.
+    #[test]
+    fn doubles_left_in_would_not_be_learned() {
+        let points = vec![gait_point(2.0, WALKER_CM), gait_point(4.0, WALKER_CM)];
+        let mut r = gait_rig(points.clone());
+        r.deck.double_every(3);
+        let mut kept = Vec::new();
+        for _ in 0..3 {
+            let walk = gait_walk(&mut r, 1.9, 240.0);
+            let s = &r.state.session;
+            assert!(
+                s.raw_steps > s.steps * 1.25,
+                "{} raw, {} steps",
+                s.raw_steps,
+                s.steps
+            );
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+        assert_eq!(r.state.calibration_points, points);
+    }
+
+    /// At the 600 ms poll the doubles can't be told, so a walk counts nothing.
+    #[test]
+    fn a_slow_poll_counts_nothing() {
+        let mut r = gait_rig(gait_points());
+        r.state.set_poll_every(600).unwrap();
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(1.0);
+        r.run(240.0);
+        r.press(DeckAction::Stop);
+        r.run(20.0);
+        assert_eq!(r.state.stride_walk, None);
+    }
+
+    /// A learned stride saved while the belt runs (at the walk's own speed)
+    /// keeps the deck at its byte: only polls go out, and the next speed set
+    /// by hand runs as before.
+    #[test]
+    fn saving_a_learned_stride_never_moves_a_running_belt() {
+        let mut points = gait_points();
+        points[1].stride_length_cm = WALKER_CM * 1.3;
+        let mut r = gait_rig(points);
+        let mut kept = Vec::new();
+        let first = gait_walk(&mut r, 3.0, 200.0);
+        assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &first).is_none());
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(200.0);
+        assert!(r.deck.running_at(3.0));
+        let kmh = r.deck.speed_kmh();
+        let mark = r.mark();
+        let walk = r.state.session.stride_tally.take();
+        let points = crate::calibration::learn_into(&mut r.state, &mut kept, &walk).unwrap();
+        let p = points.iter().find(|p| p.speed == 3.0).unwrap();
+        assert!(
+            (p.stride_length_cm - WALKER_CM).abs() < 1.5,
+            "{}",
+            p.stride_length_cm
+        );
+        r.run(30.0);
+        assert_eq!(r.deck.speed_kmh(), kmh);
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
+        r.set_speed(3.5);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.5));
     }
 
     /// A treadmill whose counter proved live on an earlier connection

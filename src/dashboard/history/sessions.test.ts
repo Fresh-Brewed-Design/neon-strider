@@ -29,6 +29,7 @@ function walk(id: number, daysAgo: number, hour: number, meters: number): Merged
     max_heart_rate: null,
     program_name: null,
     avg_cadence: null,
+    climb_m: 0,
   };
 }
 

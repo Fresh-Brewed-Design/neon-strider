@@ -78,7 +78,7 @@ describe("Transport belt buttons", () => {
       s.deck = { ...s.deck, status: "Paused", speed_kmh: 0 };
       s.connection = { ...s.connection, start_pending: true, start_press: "program_go", start_result: null };
     });
-    expect(screen.queryByText("Waiting for the treadmill to start…")).toBeNull();
+    expect(screen.queryByText("Waiting for your treadmill to start…")).toBeNull();
     // Still held, so a second start is never sent over GO's.
     expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeDisabled();
   });

@@ -51,7 +51,7 @@ export function DiagnosticsSection() {
         store.confirm({
           title: "Send raw commands",
           confirmLabel: "Send",
-          message: "Raw commands can start the belt. Step off first. Armed for 5 minutes.",
+          message: "Raw commands can start your belt. Step off first. Armed for 5 minutes.",
           onConfirm: () => {
             armedUntil.current = Date.now() + RAW_ARMED_MS;
             resolve(fire());
@@ -92,7 +92,7 @@ export function DiagnosticsSection() {
           <PollRate />
           <Toggle
             label="Developer tools"
-            description="Show tools that send raw commands to the treadmill."
+            description="Show tools that send raw commands to your treadmill."
             checked={devTools}
             onChange={toggleDevTools}
           />
@@ -100,7 +100,7 @@ export function DiagnosticsSection() {
             <div>
               <Label className="mb-1 block">Command cycler</Label>
               <p className="mb-3 font-mono text-xs leading-relaxed text-white/60">
-                Raw commands can start the belt, so step off the treadmill first.
+                Raw commands can start your belt, so step off your treadmill first.
               </p>
               <CommandCycler onSend={sendRaw} />
               <ActionStatus error={raw.error && `Could not send: ${raw.error}`} className="mt-2" />

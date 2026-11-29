@@ -53,7 +53,7 @@ export function linkView(c: ConnectionSnapshot, settings = "Windows settings"): 
         hudLabel: `LINKING ${l.attempt}/${l.of}`,
         sub: null,
         headline: `Linking to treadmill… try ${l.attempt} of ${l.of}`,
-        title: `Linking to the treadmill, try ${l.attempt} of ${l.of}.`,
+        title: `Linking to your treadmill, try ${l.attempt} of ${l.of}.`,
         canRetry: false,
       };
     case "connected":
@@ -82,7 +82,7 @@ export function linkView(c: ConnectionSnapshot, settings = "Windows settings"): 
         label: "BT OFF",
         hudLabel: "BT OFF",
         sub: null,
-        headline: `Bluetooth is off. Turn it on in ${settings}.`,
+        headline: `Bluetooth is off. Turn on Bluetooth in ${settings}.`,
         title: c.last_error?.message ?? "Bluetooth is off or there is no Bluetooth adapter.",
         canRetry: true,
       };
@@ -102,8 +102,8 @@ export function linkView(c: ConnectionSnapshot, settings = "Windows settings"): 
         label: "NO SIGNAL",
         hudLabel: "NO SIGNAL",
         sub: null,
-        headline: "Treadmill asleep? Press a button on it or the remote.",
-        title: `Linked, but no data for ${l.since_s} s. The treadmill may be asleep or out of range.`,
+        headline: "Treadmill asleep? Press a button on your treadmill or its remote.",
+        title: `Linked, but no data for ${l.since_s} s. Your treadmill may be asleep or out of range.`,
         canRetry: false,
       };
     default:

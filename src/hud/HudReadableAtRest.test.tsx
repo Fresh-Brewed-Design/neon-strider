@@ -81,7 +81,7 @@ describe("HUD waiting for GO", () => {
     // The card's GO and Engage's GO say the same: both start the belt.
     const gos = screen.getAllByRole("button", { name: "GO start belt" });
     expect(gos).toHaveLength(2);
-    for (const b of gos) expect(b).toHaveAttribute("title", "Start the belt and carry on with the program.");
+    for (const b of gos) expect(b).toHaveAttribute("title", "Start your belt and carry on with your program.");
     expect(gos.filter((b) => b.classList.contains("hud-btn-go"))).toHaveLength(1);
     expect(screen.getByText(/cycle 4/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "SKIP next step" })).toBeInTheDocument();
@@ -164,10 +164,10 @@ describe("HUD controls offline", () => {
 
 describe("HUD DUMP tooltip", () => {
   it("says why DUMP is off", () => {
-    expect(dumpTitle(panel())).toBe("The belt is already stopped.");
-    expect(dumpTitle(panel((s) => (s.deck.status = "Stopping")))).toBe("The belt is already stopping.");
+    expect(dumpTitle(panel())).toBe("Your belt is already stopped.");
+    expect(dumpTitle(panel((s) => (s.deck.status = "Stopping")))).toBe("Your belt is already stopping.");
     expect(dumpTitle(panel(offline))).toBe("Treadmill not connected.");
-    expect(dumpTitle(panel((s) => (s.deck.status = "Running")))).toBe("Stop the belt and end the session.");
+    expect(dumpTitle(panel((s) => (s.deck.status = "Running")))).toBe("Stop your belt and end your session.");
   });
 
   it("gives the running strip's DUMP a tooltip too", () => {
@@ -177,7 +177,7 @@ describe("HUD DUMP tooltip", () => {
         s.hud_view = "minified";
       }),
     );
-    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "Stop the belt and end the session.");
+    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveAttribute("title", "Stop your belt and end your session.");
   });
 });
 
