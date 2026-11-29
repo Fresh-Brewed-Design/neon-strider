@@ -92,7 +92,7 @@ pub fn set(
 ) -> Result<Option<f32>, String> {
     let kmh = checked(kmh, min_kmh, max_kmh)?;
     let key = with_fit(|f| f.key.clone())
-        .ok_or("Connect the treadmill first, so STRIDE_FIT is kept for that treadmill.")?;
+        .ok_or("Connect your treadmill first, so STRIDE_FIT is kept for it.")?;
     match kmh {
         Some(v) => store.put(&key, &format!("{v}"))?,
         None => store.remove(&key)?,
@@ -240,6 +240,6 @@ mod tests {
         let store = crate::persistence::memory_db();
         assert!(set(&store, Some(5.0), 0.6, 6.0)
             .unwrap_err()
-            .contains("Connect the treadmill"));
+            .contains("Connect your treadmill"));
     }
 }

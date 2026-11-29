@@ -151,7 +151,7 @@ pub struct CallMachine {
 pub enum QuietRefusal {
     /// The belt is still: Quiet now never starts it.
     NotRunning,
-    /// The belt already runs at or under the quiet speed (this one).
+    /// Your belt already runs at or under the quiet speed (this one).
     AlreadySlow { quiet_kmh: f32 },
     /// Quiet now holds a paused belt: the speed goes back once it runs.
     PausedHold,
@@ -162,10 +162,10 @@ impl QuietRefusal {
         match self {
             QuietRefusal::NotRunning => "Quiet now works on a running belt.".to_string(),
             QuietRefusal::AlreadySlow { quiet_kmh } => {
-                format!("The belt already runs at {quiet_kmh:.1} km/h or slower.")
+                format!("Your belt already runs at {quiet_kmh:.1} km/h or slower.")
             }
             QuietRefusal::PausedHold => {
-                "Quiet now puts the speed back once the belt runs.".to_string()
+                "Quiet now puts your speed back once your belt runs.".to_string()
             }
         }
     }
@@ -873,7 +873,7 @@ mod tests {
         assert!(!m.quiet_now());
         assert_eq!(
             QuietRefusal::AlreadySlow { quiet_kmh: 2.0 }.message(),
-            "The belt already runs at 2.0 km/h or slower."
+            "Your belt already runs at 2.0 km/h or slower."
         );
         // The treadmill's slowest speed is the floor, as for a call.
         let c = Config {

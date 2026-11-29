@@ -310,7 +310,8 @@ pub fn describe_failure(step: Step, raw: &str) -> Failure {
         }
         _ if raw.to_lowercase().contains(NO_MEASUREMENT) => (
             false,
-            "The picked device has no heart rate measurement. Pick a different sensor.".to_string(),
+            "The device you picked has no heart rate measurement. Pick a different sensor."
+                .to_string(),
             "the device has no heart rate measurement",
         ),
         kind => match step {
@@ -491,7 +492,7 @@ mod tests {
             assert!(!none.waiting);
             assert_eq!(
                 none.message,
-                format!("No Bluetooth adapter found on this {}.", words.computer)
+                format!("No Bluetooth adapter found on your {}.", words.computer)
             );
             assert!(none.log.starts_with(&format!("{} failed: ", step.name())));
         }

@@ -48,9 +48,9 @@ describe("the first-connect offer", () => {
 
   it("shows a failed SKIP under the button", async () => {
     current!.calibration.offer = true;
-    vi.mocked(invoke).mockRejectedValueOnce("Connect the treadmill first.");
+    vi.mocked(invoke).mockRejectedValueOnce("Connect your treadmill first.");
     render(<CalibrateOffer onCalibrate={() => {}} />);
     await act(async () => fireEvent.click(screen.getByText("SKIP")));
-    expect(screen.getByText("Connect the treadmill first.")).toBeTruthy();
+    expect(screen.getByText("Connect your treadmill first.")).toBeTruthy();
   });
 });

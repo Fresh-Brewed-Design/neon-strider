@@ -380,7 +380,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         // ---- Guided calibration (GROUND_TRUTH) ----
         Command::CalibrationRunStart { target_kmh } => {
             if !super::emitter::read_connection().await.0 {
-                return Err("Connect the treadmill first.".to_string());
+                return Err("Connect your treadmill first.".to_string());
             }
             calibration::run_start(&mut *ORCHESTRATOR.lock().await, target_kmh)
         }
@@ -442,13 +442,13 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
         Command::CalibrationSweepStart => {
             if !super::emitter::read_connection().await.0 {
-                return Err("Connect the treadmill first.".to_string());
+                return Err("Connect your treadmill first.".to_string());
             }
             calibration::sweep_start(&mut *ORCHESTRATOR.lock().await)
         }
         Command::CalibrationSweepRun => {
             if !super::emitter::read_connection().await.0 {
-                return Err("Connect the treadmill first.".to_string());
+                return Err("Connect your treadmill first.".to_string());
             }
             calibration::sweep_run(&mut *ORCHESTRATOR.lock().await)
         }
@@ -475,7 +475,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
         Command::CalibrationGuideRun => {
             if !super::emitter::read_connection().await.0 {
-                return Err("Connect the treadmill first.".to_string());
+                return Err("Connect your treadmill first.".to_string());
             }
             calibration::guide_run(&mut *ORCHESTRATOR.lock().await)
         }

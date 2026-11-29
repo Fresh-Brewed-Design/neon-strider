@@ -125,7 +125,7 @@ describe("GuidedCalibration", () => {
     current!.calibration.belt_cm = null;
     current!.calibration.belt_treadmill = false;
     renderOpen();
-    expect(screen.getByText(/Connect the treadmill first/)).toBeTruthy();
+    expect(screen.getByText(/Connect your treadmill first/)).toBeTruthy();
   });
 
   it("TAP, and Space in the dashboard, each send one tap; Rust times them", async () => {

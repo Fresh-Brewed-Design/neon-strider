@@ -167,7 +167,7 @@ pub fn check(os: Os, bindings: &Bindings, changed: Option<Shortcut>) -> Result<(
         if let Some((b, _)) = all[i + 1..].iter().find(|(_, other)| other == combo) {
             let label = keys::label(os, combo);
             if a == b {
-                return Err(format!("{label} is already one of its keys."));
+                return Err(format!("{label} is already one of this shortcut's keys."));
             }
             let other = if Some(*a) == changed { b } else { a };
             return Err(format!("{label} already {}.", other.what_it_does()));
@@ -301,7 +301,7 @@ mod tests {
         let mut b = keys::defaults(Os::Windows, Some("Insert"));
         assert_eq!(check(Os::Windows, &b, None), Ok(()));
         b.insert(Shortcut::ToggleProgram, vec![c("Home", false, true)]);
-        let taken = Err("Alt+Home already starts or pauses the belt.".to_string());
+        let taken = Err("Alt+Home already starts or pauses your belt.".to_string());
         assert_eq!(check(Os::Windows, &b, Some(Shortcut::ToggleProgram)), taken);
         // Named the same way when the shortcut changed sorts first.
         let mut b = keys::defaults(Os::Windows, Some("Insert"));
@@ -316,7 +316,7 @@ mod tests {
         );
         assert!(check(Os::Windows, &b, Some(Shortcut::SpeedUp))
             .unwrap_err()
-            .contains("already one of its keys"));
+            .contains("already one of this shortcut's keys"));
     }
 
     #[test]

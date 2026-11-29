@@ -1913,62 +1913,62 @@ impl OrchestratorState {
         match reply {
             protocol::DeckReply::Nack if self.target_speed_changed => {
                 let next = match top_speed.filter(|c| asked_speed > *c) {
-                    Some(c) => format!("The treadmill's top speed is {:.1} km/h.", kmh(c)),
+                    Some(c) => format!("Your treadmill's top speed is {:.1} km/h.", kmh(c)),
                     None => "Pick another speed.".to_string(),
                 };
                 format!(
-                    "The treadmill turned down {:.1} km/h. {next}",
+                    "Your treadmill turned down {:.1} km/h. {next}",
                     kmh(asked_speed)
                 )
             }
             protocol::DeckReply::Nack if self.target_incline_changed => {
                 let next = match top_level.filter(|c| asked_incline > *c) {
-                    Some(c) => format!("The treadmill's top tilt is {:.1} %.", tilt(c)),
+                    Some(c) => format!("Your treadmill's top tilt is {:.1} %.", tilt(c)),
                     None => "Pick another tilt.".to_string(),
                 };
                 format!(
-                    "The treadmill turned down tilt {:.1} %. {next}",
+                    "Your treadmill turned down tilt {:.1} %. {next}",
                     tilt(asked_incline)
                 )
             }
             protocol::DeckReply::Nack => {
-                "The treadmill turned down the new target. Pick another speed or tilt.".to_string()
+                "Your treadmill turned down the new target. Pick another speed or tilt.".to_string()
             }
             protocol::DeckReply::TargetEcho { speed, incline } => {
                 let speed_moved = speed != asked_speed;
                 let incline_moved = incline != asked_incline;
                 let took = if speed_moved && incline_moved {
                     format!(
-                        "The treadmill took {:.1} km/h and tilt {:.1} % in place of the targets sent.",
+                        "Your treadmill took {:.1} km/h and tilt {:.1} % in place of your targets.",
                         kmh(speed),
                         tilt(incline)
                     )
                 } else if speed_moved {
                     format!(
-                        "The treadmill took {:.1} km/h in place of {:.1} km/h.",
+                        "Your treadmill took {:.1} km/h in place of {:.1} km/h.",
                         kmh(speed),
                         kmh(asked_speed)
                     )
                 } else {
                     format!(
-                        "The treadmill took tilt {:.1} % in place of {:.1} %.",
+                        "Your treadmill took tilt {:.1} % in place of {:.1} %.",
                         tilt(incline),
                         tilt(asked_incline)
                     )
                 };
                 let limit = if speed_moved && top_speed == Some(speed) {
                     Some(format!(
-                        "{:.1} km/h is the treadmill's top speed.",
+                        "{:.1} km/h is your treadmill's top speed.",
                         kmh(speed)
                     ))
                 } else if speed_moved && self.deck_profile.floor() == Some(speed) {
                     Some(format!(
-                        "{:.1} km/h is the treadmill's slowest speed.",
+                        "{:.1} km/h is your treadmill's slowest speed.",
                         kmh(speed)
                     ))
                 } else if incline_moved && !speed_moved && top_level == Some(incline) {
                     Some(format!(
-                        "Tilt {:.1} % is the treadmill's top tilt.",
+                        "Tilt {:.1} % is your treadmill's top tilt.",
                         tilt(incline)
                     ))
                 } else {
@@ -2115,10 +2115,7 @@ impl OrchestratorState {
     pub fn set_poll_every(&mut self, ms: u32) -> Result<(), String> {
         if !POLL_CHOICES_MS.contains(&ms) {
             let choices: Vec<String> = POLL_CHOICES_MS.iter().map(|m| format!("{m} ms")).collect();
-            return Err(format!(
-                "The poll rate must be one of {}",
-                choices.join(", ")
-            ));
+            return Err(format!("Poll rate must be one of {}", choices.join(", ")));
         }
         if ms != self.poll_every_ms() {
             log::info!(

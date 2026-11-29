@@ -14,7 +14,8 @@ pub const MICROPHONE: bool = false;
 pub const WORDS: super::Words = super::Words {
     computer: "computer",
     settings: "the system settings",
-    bluetooth_blocked: "The system blocked Bluetooth access. Allow it in the system settings.",
+    bluetooth_blocked:
+        "Your system blocked Bluetooth access. Allow Bluetooth in your system settings.",
     login_not_saved: "The Strava login could not be saved securely in the system keyring.",
     release_download: "download for this system",
 };
@@ -30,7 +31,7 @@ pub fn permissions() -> Vec<super::Permission> {
 }
 
 pub fn open_permission_settings(_kind: super::PermissionKind) -> Result<(), String> {
-    Err("There is no permission to change on this computer.".to_string())
+    Err("No permission to change on your computer.".to_string())
 }
 
 /// The autostart entry (`tauri-plugin-autostart`), passing `--autostart`.
@@ -112,7 +113,7 @@ pub fn peripheral_add(
     _service: &super::PeripheralService,
     _events: super::PeripheralEvents,
 ) -> Result<(), String> {
-    Err("The watch pod only works on Windows for now.".to_string())
+    Err("GHOST_POD only works on Windows for now.".to_string())
 }
 
 pub fn peripheral_notify(_uuid: u128, _value: &[u8]) -> Result<(), String> {
