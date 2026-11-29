@@ -201,6 +201,9 @@ pub(crate) struct SimDeck {
     /// sleeping): the link still reads as up and the deck still answers, but
     /// no frame reaches the app. A new connection subscribes again.
     muted: bool,
+    /// A running belt ignores every Stop until then: the deck echoes it and
+    /// carries on (#480).
+    ignore_stops_until: Option<Instant>,
     /// Windows closed the app's GATT session: the link still reads as up,
     /// but every write fails with RO_E_CLOSED and no frame arrives. A new
     /// connection opens a new session.
@@ -244,8 +247,16 @@ impl SimDeck {
             incline_skips: vec![],
             status_override: None,
             muted: false,
+            ignore_stops_until: None,
             closed: false,
         }
+    }
+
+    /// A running belt ignores the Stop until `until`, echoing it and carrying
+    /// on, then obeys again.
+    #[cfg(test)]
+    pub(crate) fn ignore_stops_until(&mut self, until: Instant) {
+        self.ignore_stops_until = Some(until);
     }
 
     /// Frames report status byte `code` (None: the phase's own again); the
@@ -536,6 +547,7 @@ impl SimDeck {
             }
             // Assumed: the handshake's second Pause is a no-op.
             (Paused, Control::Pause) => true,
+            (Running, Control::Stop) if self.ignore_stops_until.is_some_and(|u| t < u) => true,
             (Running, Control::Stop) => {
                 self.still_since = None;
                 self.set(Stopping, t);
@@ -6010,6 +6022,53 @@ mod tests {
         r.run(10.0);
         assert!(!r.deck.belt_still(), "Engage starts a new walk");
         assert_eq!(r.sessions_started, 2);
+    }
+
+    /// A deck that ignores the Stop for 30 s, then obeys (#480). The Stop
+    /// goes out once a second all along, past `STOP_TIMEOUT`; the card turns
+    /// from STOPPING to saying the treadmill has not stopped; nothing starts
+    /// the belt or changes its speed; and once the deck takes a Stop the
+    /// belt winds down, the walk is saved and the card says BELT STOPPED.
+    #[test]
+    fn a_stop_the_deck_ignores_for_30_s_keeps_going_until_it_obeys() {
+        let mut r = deadman_walk();
+        let mark = r.mark();
+        // The stop fires 3 s after the last step, up to 3.9 s from here.
+        r.deck.ignore_stops_until(r.t + Duration::from_secs(33));
+        r.deck.set_walker(false, r.t);
+        r.run(3.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        let card = |r: &Rig| deadman_card(r).map(|c| (c.stopped, c.ignored));
+        r.run(19.0);
+        assert!(r.deck.running_at(3.0));
+        assert_eq!(card(&r), Some((false, false)), "STOPPING");
+        r.run(2.0);
+        assert!(r.deck.running_at(3.0), "the deck ignores it");
+        assert_eq!(
+            card(&r),
+            Some((false, true)),
+            "not stopped, past STOP_TIMEOUT"
+        );
+        assert!(r.state.stop_requested, "the Stop never gives up");
+        r.run(8.5);
+        let stops = r.controls_since(mark, Control::Stop);
+        assert!((29..=32).contains(&stops), "{stops} Stops in 30 s");
+        assert_eq!(
+            r.commands_since(mark).len(),
+            stops,
+            "nothing but Stops: no start, no target"
+        );
+        assert!(r.deck.running_at(3.0));
+        // 30 s in, the deck takes the next Stop.
+        r.run(15.0);
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(card(&r), Some((true, false)), "BELT STOPPED");
+        assert_eq!(
+            (r.sessions_started, r.finalised.len()),
+            (1, 1),
+            "the walk is saved"
+        );
+        stays_stopped(&mut r, mark);
     }
 
     /// The stop ends a running program as END does: no program left, no

@@ -82,7 +82,19 @@ const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
 /// ...for at most this long, if the deck never reports the belt at rest.
 /// The deck winds down from top speed in a few seconds (status 4, docs/protocol.md);
 /// 20 s is well past that, so only a deck that ignores stops runs it out.
-const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+///
+/// A safety stop (`OrchestratorState::safety_stop`: DEADMAN_SWITCH, Lights
+/// out) has no time limit: past this it keeps going out every
+/// `STOP_REISSUE_INTERVAL` for as long as the deck reports the belt running,
+/// and the stop counts as ignored (`stop_ignored`, the DEADMAN_SWITCH card
+/// says to stop the belt at the treadmill). A belt running with nobody on it
+/// is what those stops are for, and one Stop a second still leaves the polls
+/// their slots (#480). Its only bounds are the deck reporting the belt at
+/// rest and the link going (`reset_connection` voids any stop in flight;
+/// DEADMAN_SWITCH checks the belt again on the next connection's first frame).
+/// A stop the user pressed (END, DUMP) keeps the 20 s: the user is at the
+/// belt, and the treadmill's own buttons rule after that.
+pub(crate) const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 /// Incline levels above this are never sent, whatever the settings say.
 /// The top of the Highest incline level setting (0 to 20, TreadmillSection), so a
 /// corrupted setting can never send a level no FitShow deck has.
@@ -412,6 +424,14 @@ pub struct OrchestratorState {
     /// A stop is in flight: the stop is repeated, and the automatic start,
     /// pause and adoption logic held off, until the deck reports the belt at rest.
     pub stop_requested: bool,
+    /// The stop in flight is a safety stop (`safety_stop`): repeated past
+    /// `STOP_TIMEOUT` while the deck reports the belt running. Cleared with
+    /// `stop_requested`.
+    pub(crate) safety_stop_in_flight: bool,
+    /// The safety stop in flight passed `STOP_TIMEOUT` with the deck still
+    /// reporting the belt running: the deck is ignoring it. Cleared with
+    /// `stop_requested`.
+    pub(crate) stop_ignored: bool,
     pub tilt_multiplier: f32,
     pub incline_offset: f32,
     /// Highest incline level the deck supports (`AppConfig::max_incline`).
@@ -571,6 +591,8 @@ impl Default for OrchestratorState {
             pause_saved: false,
             session_cut: None,
             stop_requested: false,
+            safety_stop_in_flight: false,
+            stop_ignored: false,
             tilt_multiplier: 1.0,
             incline_offset: 0.0,
             max_incline: 15,
@@ -1937,13 +1959,23 @@ impl OrchestratorState {
     /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
     /// The deck's Stop at once, never eased by Easy stop; any program ends as
     /// END ends it and every intent clears (`do_stop`); the stop repeats while
-    /// in flight (`STOP_REISSUE_INTERVAL`); and nothing starts or resumes the
-    /// belt afterwards until the user asks (`hold_auto_start`). The walk is
-    /// saved by `manage_session_lifecycle` once the deck reports Stopped. It
-    /// never sends anything but the Stop.
+    /// in flight (`STOP_REISSUE_INTERVAL`), past `STOP_TIMEOUT` for as long as
+    /// the deck reports the belt running (`stop_ignored` once it passed); and
+    /// nothing starts or resumes the belt afterwards until the user asks
+    /// (`hold_auto_start`). The walk is saved by `manage_session_lifecycle`
+    /// once the deck reports Stopped. It never sends anything but the Stop.
     pub(crate) fn safety_stop(&mut self, now: Instant) {
         self.stop_now(now);
+        self.safety_stop_in_flight = true;
         self.hold_auto_start = true;
+    }
+
+    /// The stop in flight is over (the belt at rest, given up, or the link
+    /// gone).
+    fn end_stop_in_flight(&mut self) {
+        self.stop_requested = false;
+        self.safety_stop_in_flight = false;
+        self.stop_ignored = false;
     }
 
     /// Take the deck's echo of a target, or a nack. The echo is what the deck
@@ -2271,7 +2303,7 @@ impl OrchestratorState {
         // dropped when it lands (`finish_session_open`).
         self.session_opening = None;
         // A stop in flight is void without a link.
-        self.stop_requested = false;
+        self.end_stop_in_flight();
         self.start_requested_at = None;
         self.start_blocked = false;
         self.start_sent_at = None;
@@ -2804,7 +2836,9 @@ impl ProtocolEngine {
     /// While a stop is in flight nothing else drives the deck. The stop is
     /// repeated at most once a second (any faster starves the status poll, so
     /// the deck's "at rest" never arrives), until the belt is at rest or
-    /// `STOP_TIMEOUT` passes.
+    /// `STOP_TIMEOUT` passes. A safety stop has no time limit: past
+    /// `STOP_TIMEOUT` it is marked ignored and carries on while the deck
+    /// reports the belt running.
     fn drive_stop(&mut self, state: &mut OrchestratorState, now: Instant) {
         if !state.stop_requested {
             self.stop_started = None;
@@ -2820,11 +2854,22 @@ impl ProtocolEngine {
                 MachineStatus::Stopped | MachineStatus::Paused | MachineStatus::Stopping
             );
         let timed_out = now.duration_since(started) >= STOP_TIMEOUT;
-        if at_rest || timed_out {
+        if timed_out && !at_rest && state.safety_stop_in_flight && !state.stop_ignored {
+            log::warn!(
+                "Safety stop not confirmed by the deck after {} s; still re-issuing while the belt runs.",
+                STOP_TIMEOUT.as_secs()
+            );
+            state.stop_ignored = true;
+            state.footfall_stop_ignored();
+        }
+        if at_rest || (timed_out && !state.safety_stop_in_flight) {
             if timed_out && !at_rest {
                 log::warn!("Stop not confirmed by the deck; giving up re-issuing.");
             }
-            state.stop_requested = false;
+            if at_rest && state.stop_ignored {
+                log::info!("Safety stop confirmed by the deck at last.");
+            }
+            state.end_stop_in_flight();
             self.stop_started = None;
             self.last_stop_issue = None;
         } else if self
@@ -3822,6 +3867,62 @@ mod tests {
         state.trigger_action(DeckAction::Stop);
         run_ticks(&mut engine, &mut state, start, 20 * 25); // 25 s
         assert!(!state.stop_requested);
+    }
+
+    /// A safety stop (DEADMAN_SWITCH, Lights out) never gives up while the
+    /// deck reports the belt running (#480): past `STOP_TIMEOUT` it is marked
+    /// ignored and still goes out once a second, the hold on automatic starts
+    /// stays, and the deck reporting the belt still ends it.
+    #[test]
+    fn a_safety_stop_keeps_going_while_the_deck_reports_the_belt_running() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        // 19 s: an ordinary stop in flight.
+        run_ticks(&mut engine, &mut state, start, 20 * 19);
+        assert!(state.stop_requested && !state.stop_ignored);
+        // 30 s in: ignored, and the Stop still goes out once a second.
+        run_ticks(
+            &mut engine,
+            &mut state,
+            start + Duration::from_secs(19),
+            20 * 11,
+        );
+        assert!(state.stop_requested && state.stop_ignored);
+        let later = start + Duration::from_secs(30);
+        let (stops, polls) = run_ticks(&mut engine, &mut state, later, 20 * 10);
+        assert!((9..=11).contains(&stops), "{stops} stops in 10 s");
+        assert!(polls >= 8, "only {polls} polls in 10 s");
+        assert!(state.hold_auto_start, "nothing may start the belt");
+        assert_eq!(state.handshake_step, HandshakeStep::Idle);
+
+        // The deck obeys at last: released, and nothing more is sent.
+        state.last_status = MachineStatus::Stopped;
+        state.hardware_speed = 0.0;
+        let later = start + Duration::from_secs(40);
+        let (stops, _) = run_ticks(&mut engine, &mut state, later, 40);
+        assert_eq!(stops, 0);
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
+        assert!(state.hold_auto_start);
+    }
+
+    /// The link going voids a safety stop like any stop in flight.
+    #[test]
+    fn a_dropped_link_ends_a_safety_stop_in_flight() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        run_ticks(&mut engine, &mut state, start, 20 * 25);
+        assert!(state.stop_ignored);
+        state.reset_connection();
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
     }
 
     #[test]
