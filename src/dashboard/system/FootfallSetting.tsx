@@ -24,17 +24,17 @@ export function FootfallSetting() {
   const counter = !s.connection.connected
     ? null
     : w.deck_steps.live
-      ? "The treadmill's step counter is counting."
-      : "The treadmill's step counter has not counted since the treadmill connected.";
+      ? "Your treadmill's step counter is counting."
+      : "Your treadmill's step counter has counted nothing since connecting.";
   return (
     <div>
       <Toggle
         label={label}
-        description="Steps the treadmill counts hold off the idle pause."
+        description="Footsteps on your treadmill hold off the idle pause."
         hint={[
-          "A walk with no keyboard or mouse input carries on while you keep stepping.",
-          "The idle minutes count from the last step.",
-          "A treadmill with no step counter changes nothing.",
+          "Your walk carries on without keyboard or mouse input while you keep stepping.",
+          "Idle minutes count from your last footstep.",
+          "FOOTFALL changes nothing on a treadmill with no step counter.",
         ]}
         checked={w.steps_input}
         onChange={(on) => void toggle.run(() => dispatch({ type: "walkaway_steps_input_set", on }))}

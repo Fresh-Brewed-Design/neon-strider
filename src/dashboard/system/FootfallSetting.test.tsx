@@ -42,11 +42,11 @@ describe("System -> Desk FOOTFALL", () => {
   it("says whether the connected treadmill's counter counts", () => {
     current!.walkaway = { ...current!.walkaway, deck_steps: live };
     const { unmount } = render(<FootfallSetting />);
-    expect(screen.getByText("The treadmill's step counter is counting.")).toBeTruthy();
+    expect(screen.getByText("Your treadmill's step counter is counting.")).toBeTruthy();
     unmount();
     current!.walkaway = { ...current!.walkaway, deck_steps: { ...live, live: false } };
     render(<FootfallSetting />);
-    expect(screen.getByText("The treadmill's step counter has not counted since the treadmill connected.")).toBeTruthy();
+    expect(screen.getByText("Your treadmill's step counter has counted nothing since connecting.")).toBeTruthy();
   });
 
   it("shows a failed switch under itself", async () => {

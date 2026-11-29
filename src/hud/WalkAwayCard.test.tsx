@@ -54,11 +54,11 @@ describe("WalkAwayCard", () => {
     const deck_steps = { count: 2318, moves: 40, live: true, still_s: 600 };
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "idle", idle_minutes: 10, steps_input: true, deck_steps };
     const { unmount } = render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No steps or input for 10 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps or input for 10 minutes/)).toBeInTheDocument();
     unmount();
     s.walkaway = { ...s.walkaway, card: "paused" };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No steps, keyboard or mouse input for 10 minutes\./)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps, keyboard or mouse input for 10 minutes\./)).toBeInTheDocument();
   });
 
   it("keeps the idle minutes on an idle warning", () => {

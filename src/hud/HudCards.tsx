@@ -299,7 +299,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
-            {`No ${steps ? "steps or input" : "input"} for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
+            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
           </span>
           <HudNote error={error} />
         </div>
@@ -312,7 +312,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const why =
     w.reason === "lock"
       ? `You locked the ${snapshot.platform.computer}.`
-      : `No ${steps ? "steps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
+      : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
