@@ -1,1 +1,1 @@
-- Lights out now puts your treadmill to sleep after stopping a walk or pause, and also when the app restarts or relinks while your display is off.
+- Lights out keeps your treadmill asleep while your display is off: after it stops a walk or pause, after the app restarts or relinks, and after you wake the deck at the treadmill without walking.

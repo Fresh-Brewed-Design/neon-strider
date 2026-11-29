@@ -4105,6 +4105,29 @@ mod tests {
         assert!(lights_out_for(&mut r, &mut m, true, 600).is_empty());
     }
 
+    /// The deck asleep with the display off, woken at the treadmill and left
+    /// still: a minute on, one Stop puts it back to sleep.
+    #[test]
+    fn lights_out_sleeps_a_deck_woken_at_the_treadmill_again() {
+        use crate::snapshot::lights_out::{Effect, LightsOut};
+        let mut r = Rig::new();
+        r.run(5.0);
+        let mut m = LightsOut::default();
+        assert_eq!(lights_out_for(&mut r, &mut m, true, 10), vec![Effect::Stop]);
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        let t = r.t;
+        r.deck.wake(t);
+        let mark = r.mark();
+        assert!(lights_out_for(&mut r, &mut m, true, 50).is_empty());
+        assert_eq!(r.deck.status_code(), 0, "awake, screen on");
+        assert_eq!(
+            lights_out_for(&mut r, &mut m, true, 20),
+            vec![Effect::Again]
+        );
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(r.deck.status_code(), 6, "asleep again");
+    }
+
     /// The same late link on a belt someone is walking on at the treadmill:
     /// left alone.
     #[test]
