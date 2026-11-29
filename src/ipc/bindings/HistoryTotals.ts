@@ -3,4 +3,8 @@
 /**
  * Totals of the walks in a range, each joined walk counted once.
  */
-export type HistoryTotals = { meters: number, seconds: number, kcal: number, sessions: number, };
+export type HistoryTotals = { meters: number, seconds: number, kcal: number, sessions: number, 
+/**
+ * ALTITUDE_GAIN: metres climbed over the range.
+ */
+climb_m: number, };

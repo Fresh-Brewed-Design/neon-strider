@@ -1,10 +1,11 @@
 //! The HUD's cards, one at a time (#421).
 //!
-//! Each card is still decided by its own machine (`walkaway`, `eyebreak`,
-//! `seated`, `weekly`, `maintenance`, `update`). This module picks the one the
+//! Each card is still decided by its own machine (`footfall_stop`, `walkaway`,
+//! `eyebreak`, `seated`, `weekly`, `maintenance`, `update`). This module picks the one the
 //! HUD shows (`snapshot.hud_card`), by rank:
 //!
-//! 1. belt safety: walk-away, then the eye-break resume card;
+//! 1. belt safety: the footfall safety stop (the belt was just stopped),
+//!    walk-away, then the eye-break resume card;
 //! 2. a program waiting for GO (its prompt lives on the panel, so no card);
 //! 3. the eye break (heads-up, DEFERRED while a walk runs, and the break);
 //! 4. ATROPHY_WARNING (sit-too-long);
@@ -67,6 +68,8 @@ const MAX_STEP_MS: u64 = 10 * SECOND;
 pub enum HudCard {
     #[default]
     None,
+    /// `footfall_stop.card`: DEADMAN_SWITCH stopped the belt.
+    FootfallStop,
     /// `walkaway.card`: the warning or the paused card.
     WalkAway,
     /// `eye_break.phase`: the heads-up, the break or the resume card.
@@ -85,7 +88,7 @@ impl HudCard {
     /// Belt safety never waits for a grace.
     fn waits(self, eye: EyeBreakPhase) -> bool {
         match self {
-            HudCard::None | HudCard::WalkAway => false,
+            HudCard::None | HudCard::FootfallStop | HudCard::WalkAway => false,
             // The resume card holds the belt; a break under way is running.
             HudCard::EyeBreak => matches!(eye, EyeBreakPhase::Upcoming | EyeBreakPhase::Waiting),
             _ => true,
@@ -99,6 +102,8 @@ pub struct Input {
     pub now_ms: u64,
     /// The presenting hold (`presenting.holding`).
     pub holding: bool,
+    /// The footfall safety stop's card is up (`footfall_stop.card`).
+    pub footfall_stop: bool,
     pub walkaway: bool,
     pub eye: EyeBreakPhase,
     /// The heads-up is set for a program's rest (`eye_break.at_rest`).
@@ -190,6 +195,7 @@ impl Queue {
             && ((i.eye_at_rest && i.belt_running) || i.belt_starting);
         // Highest rank first. `None` for the GO prompt: it is on the panel.
         let ranked = [
+            (i.footfall_stop, HudCard::FootfallStop),
             (i.walkaway, HudCard::WalkAway),
             (i.eye == EyeBreakPhase::Complete, HudCard::EyeBreak),
             (i.eye == EyeBreakPhase::Break, HudCard::EyeBreak),
@@ -258,7 +264,11 @@ impl Queue {
             // machine then would start its wait, and its cap, again.
             eye_break_waits: card != HudCard::EyeBreak
                 && !matches!(i.eye, EyeBreakPhase::Waiting | EyeBreakPhase::Break)
-                && (i.walkaway || i.program_go || i.eye == EyeBreakPhase::Complete || in_grace),
+                && (i.footfall_stop
+                    || i.walkaway
+                    || i.program_go
+                    || i.eye == EyeBreakPhase::Complete
+                    || in_grace),
         }
     }
 }
@@ -270,6 +280,7 @@ pub fn input_of(s: &AppSnapshot, now_ms: u64) -> Input {
     Input {
         now_ms,
         holding: s.presenting.holding,
+        footfall_stop: s.footfall_stop.card.is_some(),
         walkaway: s.walkaway.card != WalkAwayCard::None,
         eye: s.eye_break.phase,
         eye_at_rest: s.eye_break.at_rest,
@@ -399,6 +410,29 @@ mod tests {
             i.now_ms = T0 + t;
             assert_eq!(q.step(&i).card, *next);
         }
+    }
+
+    /// The footfall safety stop just stopped the belt: its card comes at
+    /// once, above everything (walk-away included), through the presenting
+    /// hold, and walk-away's follows with no grace once OK is pressed.
+    #[test]
+    fn the_footfall_stop_card_outranks_every_other_card() {
+        let mut q = Queue::default();
+        let mut i = everything(at(0));
+        assert_eq!(q.step(&i).card, HudCard::WalkAway);
+        i.now_ms += S;
+        i.footfall_stop = true;
+        i.holding = true;
+        let d = q.step(&i);
+        assert_eq!(d.card, HudCard::FootfallStop);
+        assert!(d.eye_break_waits, "no break begins behind it");
+        i.now_ms += S;
+        i.footfall_stop = false;
+        assert_eq!(
+            q.step(&i).card,
+            HudCard::WalkAway,
+            "belt safety never waits"
+        );
     }
 
     #[test]

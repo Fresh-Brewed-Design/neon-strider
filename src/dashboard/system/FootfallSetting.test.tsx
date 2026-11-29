@@ -10,50 +10,62 @@ vi.mock("../../state/useAppState", () => ({
 }));
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
-const { FootfallSetting } = await import("./FootfallSetting");
+const { FootfallSetting, DeckStepsLine } = await import("./FootfallSetting");
 
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
-const LABEL = "FOOTFALL: Count your deck's steps as presence";
+const LABEL = "FOOTFALL: Steps count as input";
+const live = { count: 2318, moves: 40, live: true, still_s: 0 };
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
   current = structuredClone(mock);
 });
 
-describe("System -> Diagnostics FOOTFALL", () => {
-  it("is off by default and shows no count before a frame", () => {
-    render(<FootfallSetting />);
-    expect(screen.getByRole("switch", { name: LABEL })).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("No step count from your treadmill yet.")).toBeTruthy();
-  });
-
-  it("asks Rust to switch it on", async () => {
-    render(<FootfallSetting />);
-    await act(async () => fireEvent.click(screen.getByRole("switch", { name: LABEL })));
-    expect(dispatched()).toEqual([{ command: { type: "walkaway_steps_set", on: true } }]);
-  });
-
-  it("shows Rust's state and the seconds Rust waits", () => {
-    current!.walkaway = { ...current!.walkaway, steps_presence: true, steps_away_s: 45 };
+describe("System -> Desk FOOTFALL", () => {
+  it("is on by default", () => {
     render(<FootfallSetting />);
     expect(screen.getByRole("switch", { name: LABEL })).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(screen.getByRole("button", { name: `More about ${LABEL}` }));
-    expect(screen.getByText("No steps and no input for 45 s starts the walk-away warning.")).toBeTruthy();
   });
 
-  it("shows the deck's count with the switch off", () => {
-    current!.walkaway = {
-      ...current!.walkaway,
-      deck_steps: { count: 2318, moves: 40, live: true, still_s: 0 },
-    };
+  it("asks Rust to switch it off", async () => {
     render(<FootfallSetting />);
-    expect(screen.getByText("Deck step count 2318, moving.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: LABEL })));
+    expect(dispatched()).toEqual([{ command: { type: "walkaway_steps_input_set", on: false } }]);
+  });
+
+  it("shows Rust's state", () => {
+    current!.walkaway = { ...current!.walkaway, steps_input: false };
+    render(<FootfallSetting />);
+    expect(screen.getByRole("switch", { name: LABEL })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("says whether the connected treadmill's counter counts", () => {
+    current!.walkaway = { ...current!.walkaway, deck_steps: live };
+    const { unmount } = render(<FootfallSetting />);
+    expect(screen.getByText("Your treadmill's step counter is counting.")).toBeTruthy();
+    unmount();
+    current!.walkaway = { ...current!.walkaway, deck_steps: { ...live, live: false } };
+    render(<FootfallSetting />);
+    expect(screen.getByText("Your treadmill's step counter has counted nothing since connecting.")).toBeTruthy();
   });
 
   it("shows a failed switch under itself", async () => {
     vi.mocked(invoke).mockRejectedValueOnce("database is locked");
     render(<FootfallSetting />);
     await act(async () => fireEvent.click(screen.getByRole("switch", { name: LABEL })));
-    expect(screen.getByText("Could not switch FOOTFALL on: database is locked")).toBeTruthy();
+    expect(screen.getByText("Could not switch FOOTFALL off: database is locked")).toBeTruthy();
+  });
+});
+
+describe("System -> Diagnostics step counter line", () => {
+  it("shows no count before a frame", () => {
+    render(<DeckStepsLine />);
+    expect(screen.getByText("No step count from your treadmill yet.")).toBeTruthy();
+  });
+
+  it("shows the deck's count with FOOTFALL off", () => {
+    current!.walkaway = { ...current!.walkaway, steps_input: false, deck_steps: live };
+    render(<DeckStepsLine />);
+    expect(screen.getByText("Deck step count 2318, moving.")).toBeTruthy();
   });
 });

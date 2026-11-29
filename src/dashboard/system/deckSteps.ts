@@ -7,7 +7,7 @@ import type { DeckStepsReading } from "../../ipc";
  */
 const MOVING_WITHIN_S = 3;
 
-/** The Diagnostics line for the deck's own step counter (FOOTFALL). */
+/** The Diagnostics line for the deck's own step counter. */
 export function deckStepsText(r: DeckStepsReading): string {
   if (r.count === null) return "No step count from your treadmill yet.";
   const head = `Deck step count ${r.count}`;

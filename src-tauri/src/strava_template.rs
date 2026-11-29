@@ -46,6 +46,8 @@ pub struct Stats {
     pub duration_s: i64,
     pub avg_incline: f64,
     pub calories: f64,
+    /// The recorded steps (`Session::steps`): the deck's count with double
+    /// steps dropped on a deck with a live counter, else the estimate.
     pub steps: f64,
     /// Merged walks in the activity (1 for a single walk).
     pub walks: usize,
@@ -58,6 +60,9 @@ pub struct Stats {
     /// Beats per minute over the samples with a reading; `None` without any.
     pub avg_heart_rate: Option<u16>,
     pub max_heart_rate: Option<u16>,
+    /// Steps a minute from the deck's footfall sensor over the samples with
+    /// one (GAIT_TEMPO); `None` on a deck that counts nothing.
+    pub avg_cadence: Option<u16>,
     /// Fastest sample in km/h; `None` without samples.
     pub max_speed: Option<f64>,
     /// Steepest sample in %; `None` without samples.
@@ -128,6 +133,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("steps", "Step count."),
     ("avg_heart_rate", "Average heart rate in bpm."),
     ("max_heart_rate", "Highest heart rate in bpm."),
+    ("avg_cadence", "Average cadence in steps per minute."),
     ("program", "Name of the program walked."),
     ("pc_walked", "Share of the day's desk time walked, in %."),
     ("walks", "Walks joined into the activity."),
@@ -151,6 +157,7 @@ fn value(name: &str, stats: &Stats) -> Option<Option<String>> {
         "steps" => Some(format!("{:.0}", stats.steps.max(0.0))),
         "avg_heart_rate" => stats.avg_heart_rate.map(|b| b.to_string()),
         "max_heart_rate" => stats.max_heart_rate.map(|b| b.to_string()),
+        "avg_cadence" => stats.avg_cadence.map(|c| c.to_string()),
         "program" => stats
             .program
             .as_deref()
@@ -381,6 +388,7 @@ pub fn sample_stats() -> Stats {
         program: Some("Brisk".to_string()),
         avg_heart_rate: Some(118),
         max_heart_rate: Some(134),
+        avg_cadence: Some(104),
         max_speed: Some(4.2),
         max_incline: Some(6.0),
         climb_m: Some(154.0),
@@ -454,6 +462,7 @@ mod tests {
             program: Some("VO2 max".to_string()),
             avg_heart_rate: Some(121),
             max_heart_rate: Some(148),
+            avg_cadence: Some(98),
             max_speed: Some(5.04),
             max_incline: Some(8.0),
             climb_m: Some(60.4),
@@ -468,6 +477,7 @@ mod tests {
             program: None,
             avg_heart_rate: None,
             max_heart_rate: None,
+            avg_cadence: None,
             max_speed: None,
             max_incline: None,
             climb_m: None,
@@ -500,7 +510,7 @@ mod tests {
         // "|" without spaces round it is not a separator.
         assert_eq!(
             render(&every_field(), &stats()),
-            "1.50|30:00|3.0|5.0|4.0|8.0|60|99|2100|121|148|VO2 max|42|2|2026-11-03|07:05|07:41"
+            "1.50|30:00|3.0|5.0|4.0|8.0|60|99|2100|121|148|98|VO2 max|42|2|2026-11-03|07:05|07:41"
         );
     }
 
@@ -519,6 +529,7 @@ mod tests {
             ("steps", "2100"),
             ("avg_heart_rate", "121"),
             ("max_heart_rate", "148"),
+            ("avg_cadence", "98"),
             ("program", "VO2 max"),
             ("pc_walked", "42"),
             ("walks", "2"),
@@ -549,6 +560,7 @@ mod tests {
                 "climb_m",
                 "avg_heart_rate",
                 "max_heart_rate",
+                "avg_cadence",
                 "program",
                 "pc_walked"
             ]

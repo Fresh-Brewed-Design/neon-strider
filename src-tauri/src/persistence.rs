@@ -27,7 +27,7 @@ pub(crate) const SESSION_COLS: &str =
     "id, start_time, end_time, duration_seconds, distance_meters, \
      raw_distance_meters, calories, steps, raw_steps, avg_speed, raw_avg_speed, avg_incline, \
      strava_id, neural_heat, neural_ticks, last_hardware_time, hardware_time_offset, \
-     avg_heart_rate, max_heart_rate, program_name";
+     avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m";
 
 /// Settings key: JSON array of the widgets pinned to the HUD.
 pub const KEY_PINNED_ELEMENTS: &str = "pinned_elements";
@@ -1078,6 +1078,47 @@ fn migration_18_belt_extra(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Migration 21: a walk's steps come from the deck's footfall sensor (#467).
+/// `raw_steps` becomes the deck's own count, like `raw_speed` and
+/// `raw_distance`, and the distance/stride estimate gets a column of its own,
+/// `estimated_steps`, in `sessions` and `samples`. Every row saved before
+/// this held the estimate in `raw_steps` and no deck count: the estimate
+/// moves to `estimated_steps` and `raw_steps` becomes 0. `steps` stays as it
+/// was.
+fn migration_21_deck_steps(tx: &Transaction) -> rusqlite::Result<()> {
+    for table in ["sessions", "samples"] {
+        if has_column(tx, table, "estimated_steps")? {
+            continue;
+        }
+        tx.execute_batch(&format!(
+            "ALTER TABLE {table} ADD COLUMN estimated_steps REAL DEFAULT 0"
+        ))?;
+        // A table from a very old build may have no `raw_steps` to move.
+        if has_column(tx, table, "raw_steps")? {
+            tx.execute_batch(&format!(
+                "UPDATE {table} SET estimated_steps = COALESCE(raw_steps, 0), raw_steps = 0"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
+/// Migration 22: cadence from the deck's footfall sensor (#472). Each sample
+/// keeps the steps a minute in that second (`footfall::FootfallTracker::cadence_spm`)
+/// and each session its average over the samples that have one. Both stay
+/// NULL on a deck that counts nothing and for every walk saved before, so
+/// those read as before.
+fn migration_22_cadence(tx: &Transaction) -> rusqlite::Result<()> {
+    for (table, column) in [("samples", "cadence"), ("sessions", "avg_cadence")] {
+        if !has_column(tx, table, column)? {
+            tx.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN {column} INTEGER DEFAULT NULL"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
 /// Migration 20: the sit-too-long nudge moves from 30 to 20 minutes if it is
 /// still at 30 (the old default; the settings page saves it with every change,
 /// so a stored 30 is treated as never chosen). Any other value is kept
@@ -1088,6 +1129,50 @@ fn migration_20_seated_twenty(tx: &Transaction) -> rusqlite::Result<()> {
          WHERE key = 'seated_minutes' AND trim(value, ' \"') = '30'",
         [],
     )?;
+    Ok(())
+}
+
+/// Migration 23: ALTITUDE_GAIN, metres climbed per walk (`sessions.climb_m`),
+/// so History shows it without reading every sample. The engine writes it
+/// from now on; every walk saved before gets it from its samples, read the
+/// way a Strava upload reads them (`strava_plan::session_climb_m`), so the
+/// two agree. A walk that never went uphill keeps 0.
+///
+/// Frozen: only the columns that exist at migration 23 are read.
+fn migration_23_session_climb(tx: &Transaction) -> rusqlite::Result<()> {
+    if !has_column(tx, "sessions", "climb_m")? {
+        tx.execute_batch("ALTER TABLE sessions ADD COLUMN climb_m REAL DEFAULT 0")?;
+    }
+    let uphill: Vec<(i64, f64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, COALESCE(distance_meters, 0) FROM sessions
+             WHERE id IN (SELECT DISTINCT session_id FROM samples WHERE incline > 0)",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut read = tx.prepare(
+        "SELECT timestamp, speed, incline, distance FROM samples
+         WHERE session_id = ?1 ORDER BY timestamp ASC",
+    )?;
+    let mut write = tx.prepare("UPDATE sessions SET climb_m = ?1 WHERE id = ?2")?;
+    for (id, distance_m) in uphill {
+        let samples = read
+            .query_map(params![id], |r| {
+                Ok(Sample {
+                    timestamp: r.get(0)?,
+                    speed: r.get::<_, Option<f32>>(1)?.unwrap_or(0.0),
+                    incline: r.get::<_, Option<f32>>(2)?.unwrap_or(0.0),
+                    distance: r.get::<_, Option<f32>>(3)?.unwrap_or(0.0),
+                    // Frozen at v21: only the columns read above, so a later
+                    // field on `Sample` never changes the migration.
+                    ..Default::default()
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let climb = crate::strava_plan::session_climb_m(distance_m, &samples);
+        write.execute(params![climb, id])?;
+    }
     Ok(())
 }
 
@@ -1116,6 +1201,9 @@ const MIGRATIONS: &[Migration] = &[
     migration_18_belt_extra,
     migration_19_workday_every_20,
     migration_20_seated_twenty,
+    migration_21_deck_steps,
+    migration_22_cadence,
+    migration_23_session_climb,
 ];
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
@@ -1625,8 +1713,16 @@ pub struct Session {
     pub distance_meters: f64,
     pub raw_distance_meters: f64,
     pub calories: f32,
+    /// The recorded step count: the deck's count with double steps dropped
+    /// on a deck with a live counter, else the estimate.
     pub steps: f64,
+    /// The deck's own count: the sum of its counter's increases, doubles
+    /// kept. 0 for a deck that counts nothing and for every walk saved
+    /// before migration 21.
     pub raw_steps: f64,
+    /// Distance over stride from the calibration.
+    #[serde(default)]
+    pub estimated_steps: f64,
     pub avg_speed: f32,
     pub raw_avg_speed: f32,
     pub avg_incline: f32,
@@ -1649,18 +1745,32 @@ pub struct Session {
     /// name, so a reconnect without the program never forgets it.
     #[serde(default)]
     pub program_name: Option<String>,
+    /// Average cadence in steps a minute over the samples that have one;
+    /// `None` on a deck that counts nothing. Kept running like the heart
+    /// rate ([`CadenceTotals`]) and written on each save.
+    #[serde(default)]
+    pub avg_cadence: Option<u16>,
+    /// ALTITUDE_GAIN: metres climbed (`climb.rs`). The engine keeps it as
+    /// the walk goes and writes it on each save; migration 23 worked it out
+    /// from the samples of every walk saved before.
+    #[serde(default)]
+    pub climb_m: f64,
 }
 
 /// One telemetry reading during a session, as stored in `samples`.
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct Sample {
     pub timestamp: Option<i64>,
     pub speed: f32,
     pub incline: f32,
     pub distance: f32,
     pub raw_distance: f32,
+    /// The walk's steps so far, as `Session` has them: recorded, the deck's
+    /// own count, and the estimate.
     pub steps: f32,
     pub raw_steps: f32,
+    #[serde(default)]
+    pub estimated_steps: f32,
     pub raw_speed: f32,
     /// Beats per minute from HEART_LINK in that second; `None` without a
     /// fresh reading.
@@ -1671,6 +1781,11 @@ pub struct Sample {
     /// sample and whenever the Labs switch is off.
     #[serde(default)]
     pub key_presses: Option<u16>,
+    /// Steps a minute from the deck's footfall sensor in that second
+    /// (`footfall::FootfallTracker::cadence_spm`); `None` while the counter
+    /// isn't live or the belt isn't running.
+    #[serde(default)]
+    pub cadence: Option<u16>,
 }
 
 /// Insert an empty session starting now and return its id.
@@ -1731,7 +1846,10 @@ fn update_session(conn: &Connection, id: i64, data: &Session, now: i64) -> rusql
                 hardware_time_offset = ?14,
                 avg_heart_rate = ?17,
                 max_heart_rate = ?18,
-                program_name = COALESCE(?16, program_name)
+                program_name = COALESCE(?16, program_name),
+                estimated_steps = ?19,
+                avg_cadence = ?20,
+                climb_m = ?21
              WHERE id = ?15",
         params![
             now,
@@ -1751,7 +1869,10 @@ fn update_session(conn: &Connection, id: i64, data: &Session, now: i64) -> rusql
             id,
             data.program_name,
             data.avg_heart_rate,
-            data.max_heart_rate
+            data.max_heart_rate,
+            data.estimated_steps,
+            data.avg_cadence,
+            data.climb_m
         ],
     )
     .map(|_| ())
@@ -1795,9 +1916,32 @@ pub fn db_heart_rate_totals(
 
 /// `db_heart_rate_totals` on a connection.
 fn heart_rate_totals(conn: &Connection, session_id: i64) -> rusqlite::Result<HeartRateTotals> {
+    sample_totals(conn, session_id, "heart_rate")
+}
+
+/// Running cadence over a walk's samples, kept the same way as the heart
+/// rate: the sum and count of the readings (steps a minute) for the average.
+/// `max` is kept too but not saved.
+pub type CadenceTotals = HeartRateTotals;
+
+/// The cadence totals of a session's saved samples, read once when a walk is
+/// resumed so the average carries on from them.
+pub fn db_cadence_totals(app: &tauri::AppHandle, session_id: i64) -> Result<CadenceTotals, String> {
+    with_conn(app, |conn| sample_totals(conn, session_id, "cadence"))
+}
+
+/// Sum, count and maximum of one of a session's sample columns, skipping
+/// NULLs. `column` is one of ours, never from outside.
+fn sample_totals(
+    conn: &Connection,
+    session_id: i64,
+    column: &str,
+) -> rusqlite::Result<HeartRateTotals> {
     conn.query_row(
-        "SELECT COALESCE(SUM(heart_rate), 0), COUNT(heart_rate), MAX(heart_rate)
-         FROM samples WHERE session_id = ?1",
+        &format!(
+            "SELECT COALESCE(SUM({column}), 0), COUNT({column}), MAX({column})
+             FROM samples WHERE session_id = ?1"
+        ),
         params![session_id],
         |r| {
             Ok(HeartRateTotals {
@@ -1827,8 +1971,8 @@ fn insert_sample(
     now: i64,
 ) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO samples (session_id, timestamp, speed, raw_speed, incline, distance, raw_distance, steps, raw_steps, heart_rate, key_presses)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO samples (session_id, timestamp, speed, raw_speed, incline, distance, raw_distance, steps, raw_steps, heart_rate, key_presses, estimated_steps, cadence)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             session_id,
             now,
@@ -1840,7 +1984,9 @@ fn insert_sample(
             sample.steps,
             sample.raw_steps,
             sample.heart_rate,
-            sample.key_presses
+            sample.key_presses,
+            sample.estimated_steps,
+            sample.cadence
         ],
     )
     .map(|_| ())
@@ -1868,6 +2014,9 @@ pub(crate) fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session>
         avg_heart_rate: row.get(17)?,
         max_heart_rate: row.get(18)?,
         program_name: row.get(19)?,
+        estimated_steps: row.get::<_, Option<f64>>(20)?.unwrap_or(0.0),
+        avg_cadence: row.get(21)?,
+        climb_m: row.get::<_, Option<f64>>(22)?.unwrap_or(0.0),
     })
 }
 
@@ -1940,7 +2089,7 @@ pub fn db_get_samples(app: &tauri::AppHandle, session_id: i64) -> Result<Vec<Sam
 /// `db_get_samples` on a connection.
 fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample>> {
     let mut stmt = conn.prepare(
-        "SELECT timestamp, speed, incline, distance, raw_distance, steps, raw_steps, raw_speed, heart_rate, key_presses
+        "SELECT timestamp, speed, incline, distance, raw_distance, steps, raw_steps, raw_speed, heart_rate, key_presses, estimated_steps, cadence
          FROM samples WHERE session_id = ?1 ORDER BY timestamp ASC",
     )?;
     let rows = stmt.query_map(params![session_id], |row| {
@@ -1955,6 +2104,8 @@ fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample
             raw_speed: row.get(7)?,
             heart_rate: row.get(8)?,
             key_presses: row.get(9)?,
+            estimated_steps: row.get::<_, Option<f32>>(10)?.unwrap_or(0.0),
+            cadence: row.get(11)?,
         })
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -2080,9 +2231,9 @@ fn cut_session(
     if at_ms <= start || at_ms >= end {
         return Ok(None);
     }
-    let (kept_m, kept_steps) = tx
+    let (kept_m, kept_steps, kept_raw_steps, kept_estimated_steps) = tx
         .query_row(
-            "SELECT distance, steps FROM samples
+            "SELECT distance, steps, raw_steps, estimated_steps FROM samples
              WHERE session_id = ?1 AND timestamp <= ?2
              ORDER BY timestamp DESC LIMIT 1",
             params![id, at_ms],
@@ -2090,10 +2241,12 @@ fn cut_session(
                 Ok((
                     r.get::<_, Option<f64>>(0)?.unwrap_or(0.0),
                     r.get::<_, Option<f64>>(1)?.unwrap_or(0.0),
+                    r.get::<_, Option<f64>>(2)?.unwrap_or(0.0),
+                    r.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
                 ))
             },
         )
-        .unwrap_or((0.0, 0.0));
+        .unwrap_or((0.0, 0.0, 0.0, 0.0));
     let kept_m = kept_m.clamp(0.0, distance.max(0.0));
     let ratio = if distance > 0.0 {
         kept_m / distance
@@ -2105,11 +2258,18 @@ fn cut_session(
         "DELETE FROM samples WHERE session_id = ?1 AND timestamp > ?2",
         params![id, at_ms],
     )?;
-    let (avg_hr, max_hr) = tx.query_row(
-        "SELECT CAST(ROUND(AVG(heart_rate)) AS INTEGER), MAX(heart_rate)
+    let (avg_hr, max_hr, avg_cadence) = tx.query_row(
+        "SELECT CAST(ROUND(AVG(heart_rate)) AS INTEGER), MAX(heart_rate),
+                CAST(ROUND(AVG(cadence)) AS INTEGER)
          FROM samples WHERE session_id = ?1",
         params![id],
-        |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?)),
+        |r| {
+            Ok((
+                r.get::<_, Option<i64>>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+            ))
+        },
     )?;
     let per_hour = |m: f64| {
         if duration_s > 0 {
@@ -2119,19 +2279,24 @@ fn cut_session(
         }
     };
     let raw_m = raw_distance * ratio;
+    // ALTITUDE_GAIN of what is kept, from the samples left.
+    let climb_m = crate::strava_plan::session_climb_m(kept_m, &samples_of(tx, id)?);
     tx.execute(
         "UPDATE sessions SET
+            climb_m = ?17,
             end_time = ?2,
             duration_seconds = ?3,
             distance_meters = ?4,
             raw_distance_meters = ?5,
             calories = ?6,
             steps = ?7,
-            raw_steps = ?7,
+            raw_steps = ?14,
+            estimated_steps = ?15,
             avg_speed = ?8,
             raw_avg_speed = ?9,
             avg_heart_rate = ?10,
             max_heart_rate = ?11,
+            avg_cadence = ?16,
             belt_extra_meters = COALESCE(belt_extra_meters, 0) + ?12,
             belt_extra_seconds = COALESCE(belt_extra_seconds, 0) + ?13
          WHERE id = ?1",
@@ -2148,7 +2313,11 @@ fn cut_session(
             avg_hr,
             max_hr,
             distance.max(0.0) - kept_m,
-            duration - duration_s
+            duration - duration_s,
+            kept_raw_steps,
+            kept_estimated_steps,
+            avg_cadence,
+            climb_m
         ],
     )?;
     Ok(Some(CutTotals {
@@ -2689,9 +2858,11 @@ pub fn backfill_session_averages(app: &AppHandle, tilt_multiplier: f32, incline_
                             raw_distance: 0.0,
                             steps: 0.0,
                             raw_steps: 0.0,
+                            estimated_steps: 0.0,
                             raw_speed: 0.0,
                             heart_rate: None,
                             key_presses: None,
+                            cadence: None,
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?;
@@ -3186,9 +3357,11 @@ mod db_tests {
             raw_distance: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             raw_speed: 3.0,
             heart_rate,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -3203,6 +3376,7 @@ mod db_tests {
             calories: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 3.0,
             raw_avg_speed: 3.0,
             avg_incline: 0.0,
@@ -3214,6 +3388,8 @@ mod db_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
+            climb_m: 0.0,
         }
     }
 
@@ -3628,6 +3804,60 @@ mod db_tests {
         assert!(tcx.contains("<MaximumHeartRateBpm><Value>117</Value></MaximumHeartRateBpm>"));
     }
 
+    /// Cadence round-trips through the samples, its average through the
+    /// session row and the totals a resume reads, and the upload carries it.
+    #[test]
+    fn a_saved_walk_keeps_and_uploads_its_cadence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch("INSERT INTO sessions (id, start_time, end_time) VALUES (1, 0, 10000);")
+            .unwrap();
+        for (i, spm) in [Some(98), None, Some(103)].into_iter().enumerate() {
+            let mut sample = hr_sample(None);
+            sample.distance = i as f32;
+            sample.cadence = spm;
+            insert_sample(&conn, 1, &sample, 1000 * (i as i64 + 1)).unwrap();
+        }
+        let totals = sample_totals(&conn, 1, "cadence").unwrap();
+        assert_eq!(
+            (totals.sum, totals.count, totals.avg()),
+            (201, 2, Some(101))
+        );
+        let mut row = walk_row();
+        row.avg_cadence = totals.avg();
+        update_session(&conn, 1, &row, 10000).unwrap();
+        assert_eq!(saved_session(&conn, 1).avg_cadence, Some(101));
+        let cadences: Vec<Option<u16>> = samples_of(&conn, 1)
+            .unwrap()
+            .iter()
+            .map(|s| s.cadence)
+            .collect();
+        assert_eq!(cadences, [Some(98), None, Some(103)]);
+        let tcx = uploaded_tcx(&conn, 1);
+        assert_eq!(tcx.matches("<RunCadence>").count(), 2);
+        assert!(tcx.contains("<RunCadence>49</RunCadence>"));
+        // Cut after the first sample: the average is the kept samples'.
+        let cut = cut_session(&conn, 1, 1500, 0).unwrap();
+        assert!(cut.is_some());
+        assert_eq!(saved_session(&conn, 1).avg_cadence, Some(98));
+    }
+
+    /// Migration 22 adds the columns empty: older walks have no cadence.
+    #[test]
+    fn migration_22_leaves_older_walks_without_cadence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 21);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time) VALUES (1, 1000, 2000);
+             INSERT INTO samples (session_id, timestamp, speed, incline) VALUES (1, 1500, 3.0, 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), latest());
+        assert_eq!(saved_session(&conn, 1).avg_cadence, None);
+        assert_eq!(samples_of(&conn, 1).unwrap()[0].cadence, None);
+    }
+
     #[test]
     fn a_saved_walk_without_heart_rate_uploads_as_before() {
         let mut conn = Connection::open_in_memory().unwrap();
@@ -4039,6 +4269,112 @@ mod db_tests {
         conn.execute_batch("PRAGMA user_version = 18").unwrap();
         migrate(&mut conn).unwrap();
         assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    /// Migration 21: rows from before it held the estimate in `raw_steps`.
+    /// It moves to `estimated_steps`, `raw_steps` becomes 0 (no deck count
+    /// was saved), and `steps` stays.
+    #[test]
+    fn migration_21_moves_the_estimate_out_of_raw_steps() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 20);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, steps, raw_steps)
+             VALUES (1, 1000, 2000, 812.4, 812.4), (2, 3000, 4000, 0, NULL);
+             INSERT INTO samples (session_id, timestamp, speed, incline, steps, raw_steps)
+             VALUES (1, 1500, 3.0, 0, 400.5, 400.5), (1, 2000, 3.0, 0, 812.4, 812.4);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), latest());
+        let row = |sql: &str| -> (f64, f64, f64) {
+            conn.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+        };
+        assert_eq!(
+            row("SELECT steps, raw_steps, estimated_steps FROM sessions WHERE id = 1"),
+            (812.4, 0.0, 812.4)
+        );
+        assert_eq!(
+            row("SELECT steps, raw_steps, estimated_steps FROM sessions WHERE id = 2"),
+            (0.0, 0.0, 0.0)
+        );
+        let (steps, raw, estimated) =
+            row("SELECT steps, raw_steps, estimated_steps FROM samples WHERE timestamp = 1500");
+        assert!((steps - 400.5).abs() < 0.01 && raw == 0.0 && (estimated - 400.5).abs() < 0.01);
+        // The row maps back with the new column.
+        let s = conn
+            .query_row(
+                &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = 1"),
+                [],
+                session_from_row,
+            )
+            .unwrap();
+        assert_eq!(
+            (s.steps, s.raw_steps, s.estimated_steps),
+            (812.4, 0.0, 812.4)
+        );
+        assert_eq!(samples_of(&conn, 1).unwrap()[1].estimated_steps, 812.4);
+    }
+
+    /// Run twice (a database that already has the column): the saved deck
+    /// counts are left alone.
+    #[test]
+    fn migration_21_leaves_a_database_that_has_the_column_alone() {
+        let mut conn = memory_db();
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, steps, raw_steps, estimated_steps)
+             VALUES (1, 1000, 2000, 800, 860, 790);",
+        )
+        .unwrap();
+        let tx = conn.transaction().unwrap();
+        migration_21_deck_steps(&tx).unwrap();
+        tx.commit().unwrap();
+        let got: (f64, f64, f64) = conn
+            .query_row(
+                "SELECT steps, raw_steps, estimated_steps FROM sessions WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(got, (800.0, 860.0, 790.0));
+    }
+
+    /// A save writes the three step counts, each to its own column, and a
+    /// sample keeps them too.
+    #[test]
+    fn a_saved_walk_keeps_recorded_deck_and_estimated_steps_apart() {
+        let conn = memory_db();
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time) VALUES (1, 1000, 1000);",
+        )
+        .unwrap();
+        let mut row = walk_row();
+        row.steps = 800.0;
+        row.raw_steps = 860.0;
+        row.estimated_steps = 790.0;
+        update_session(&conn, 1, &row, 5000).unwrap();
+        let s = conn
+            .query_row(
+                &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = 1"),
+                [],
+                session_from_row,
+            )
+            .unwrap();
+        assert_eq!(
+            (s.steps, s.raw_steps, s.estimated_steps),
+            (800.0, 860.0, 790.0)
+        );
+        let mut sample = hr_sample(None);
+        sample.steps = 80.0;
+        sample.raw_steps = 86.0;
+        sample.estimated_steps = 79.0;
+        insert_sample(&conn, 1, &sample, 2000).unwrap();
+        let got = &samples_of(&conn, 1).unwrap()[0];
+        assert_eq!(
+            (got.steps, got.raw_steps, got.estimated_steps),
+            (80.0, 86.0, 79.0)
+        );
     }
 
     #[test]
@@ -4455,6 +4791,53 @@ mod db_tests {
         }
     }
 
+    /// Migration 23 gives every walk saved before its metres climbed, from
+    /// its samples as a Strava upload reads them; a flat walk keeps 0.
+    #[test]
+    fn migration_23_backfills_metres_climbed_from_the_samples() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 22);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, distance_meters) VALUES
+                (1, 0, 4000, 300.0), (2, 0, 4000, 200.0), (3, 0, 0, 0.0);
+             INSERT INTO samples (session_id, timestamp, speed, incline, distance) VALUES
+                (1, 1000, 4.0, 0.0, 0.0),
+                (1, 2000, 4.0, 5.0, 100.0),
+                (1, 3000, 4.0, 10.0, 200.0),
+                (1, 4000, 4.0, -2.0, 300.0),
+                (2, 1000, 4.0, 0.0, 0.0),
+                (2, 2000, 4.0, 0.0, 200.0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        // 100 m at 5 % and 100 m at 10 %; downhill adds nothing.
+        let climbed = saved_session(&conn, 1).climb_m;
+        assert!((climbed - 15.0).abs() < 1e-4, "{climbed}");
+        let shared = crate::strava_plan::session_climb_m(300.0, &samples_of(&conn, 1).unwrap());
+        assert!((climbed - shared).abs() < 1e-9);
+        assert_eq!(saved_session(&conn, 2).climb_m, 0.0);
+        assert_eq!(saved_session(&conn, 3).climb_m, 0.0);
+        // Running it again (a half-applied file) changes nothing.
+        let tx = conn.transaction().unwrap();
+        migration_23_session_climb(&tx).unwrap();
+        tx.commit().unwrap();
+        assert!((saved_session(&conn, 1).climb_m - 15.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_save_writes_the_metres_climbed() {
+        let conn = memory_db();
+        conn.execute_batch("INSERT INTO sessions (id, start_time, end_time) VALUES (1, 0, 0);")
+            .unwrap();
+        assert_eq!(saved_session(&conn, 1).climb_m, 0.0);
+        let mut row = walk_row();
+        row.climb_m = 33.25;
+        update_session(&conn, 1, &row, 5000).unwrap();
+        assert_eq!(saved_session(&conn, 1).climb_m, 33.25);
+        let json = serde_json::to_value(saved_session(&conn, 1)).unwrap();
+        assert_eq!(json["climb_m"], 33.25);
+    }
+
     #[test]
     fn fresh_database_migrates_to_latest() {
         let mut conn = Connection::open_in_memory().unwrap();
@@ -4653,6 +5036,7 @@ mod averages_tests {
             calories: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 0.0,
             raw_avg_speed: 0.0,
             avg_incline,
@@ -4664,6 +5048,8 @@ mod averages_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
+            climb_m: 0.0,
         }
     }
 
@@ -4676,9 +5062,11 @@ mod averages_tests {
             raw_distance: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             raw_speed: 0.0,
             heart_rate: None,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -4867,6 +5255,8 @@ mod settings_tests {
                 distance_scale: 0.9,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             min_speed: 1.0,
             max_speed: 10.0,
@@ -5032,15 +5422,25 @@ mod settings_tests {
                 speed: if running { 4.0 } else { 0.0 },
                 heart_rate: walked.then_some(100 + m as u16),
                 timestamp: None,
-                incline: 0.0,
+                // Uphill at 3 % the whole time, so the cut lowers the climb too.
+                incline: 3.0,
                 raw_distance: 0.0,
-                raw_steps: 0.0,
+                raw_steps: (110 * m.min(20)) as f32,
+                estimated_steps: (95 * m.min(20)) as f32,
                 raw_speed: 4.0,
                 key_presses: None,
+                cadence: None,
             };
             insert_sample(&conn, 1, &sample, m * min).unwrap();
         }
         let out = cut_session(&conn, 1, 10 * min, 600).unwrap().unwrap();
+        // 666.5 m kept at 3 %: about 20 m.
+        let climbed: f64 = conn
+            .query_row("SELECT climb_m FROM sessions WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!((climbed - 666.5 * 0.03).abs() < 0.01, "{climbed}");
         assert_eq!(out.duration_s, 600);
         assert!((out.distance_m - 666.5).abs() < 0.01, "{}", out.distance_m);
 
@@ -5083,6 +5483,15 @@ mod settings_tests {
         assert!((raw - 650.0).abs() < 0.5, "{raw}");
         assert!((kcal - 40.0).abs() < 0.1, "{kcal}");
         assert_eq!(steps, 1000.0);
+        // The deck's own count and the estimate are cut at the same sample.
+        let (raw_steps, estimated): (f64, f64) = conn
+            .query_row(
+                "SELECT raw_steps, estimated_steps FROM sessions WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((raw_steps, estimated), (1100.0, 950.0));
         assert_eq!((avg, max), (Some(106), Some(110)));
         assert!((speed - 666.5 / 600.0 * 3.6).abs() < 0.01);
     }
@@ -5109,9 +5518,11 @@ mod settings_tests {
                 raw_distance: 0.0,
                 steps: (100 * m) as f32,
                 raw_steps: 0.0,
+                estimated_steps: 0.0,
                 raw_speed: 4.0,
                 heart_rate: None,
                 key_presses: None,
+                cadence: None,
             };
             insert_sample(&conn, 1, &sample, 1000 + m * min).unwrap();
         }

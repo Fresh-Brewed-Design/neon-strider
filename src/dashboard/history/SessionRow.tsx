@@ -18,8 +18,8 @@ import { useAction } from "../../components/useAction";
 import type { EchoProgram, SavedFile } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
 import { GhostButton, Panel } from "../ui";
-import { cx } from "../util";
-import { formatDuration, km } from "../../format";
+import { cx, TONE_TEXT } from "../util";
+import { climbM, formatDuration, km } from "../../format";
 import { SessionScope } from "./SessionScope";
 
 
@@ -187,6 +187,8 @@ export function SessionRow({
             <Stat value={formatDuration(s.duration_seconds)} unit="" />
             <Stat value={Math.round(s.calories)} unit="kcal" />
             <Stat value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+            {/* ALTITUDE_GAIN, only for a walk that went uphill. */}
+            {s.climb_m > 0 && <Stat value={climbM(s.climb_m)} unit="m climbed" tone={TONE_TEXT.magenta} />}
           </span>
           {s.mergedIds.length > 1 && (
             <span
@@ -269,6 +271,11 @@ export function SessionRow({
             {s.max_heart_rate !== null && (
               <div>
                 Max heart rate <span className="text-white/80">{s.max_heart_rate} bpm</span>
+              </div>
+            )}
+            {s.avg_cadence !== null && (
+              <div>
+                Avg cadence <span className="text-white/80">{s.avg_cadence} spm</span>
               </div>
             )}
             {rawDelta !== 0 && (

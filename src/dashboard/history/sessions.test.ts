@@ -17,6 +17,7 @@ function walk(id: number, daysAgo: number, hour: number, meters: number): Merged
     calories: 40,
     steps: 0,
     raw_steps: 0,
+    estimated_steps: 0,
     avg_speed: 3,
     raw_avg_speed: 3,
     avg_incline: 0,
@@ -27,6 +28,8 @@ function walk(id: number, daysAgo: number, hour: number, meters: number): Merged
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    avg_cadence: null,
+    climb_m: 0,
   };
 }
 

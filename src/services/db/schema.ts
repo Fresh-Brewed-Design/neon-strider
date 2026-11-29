@@ -11,8 +11,12 @@ export const SessionSchema = z.object({
   distance_meters: z.number().default(0),
   raw_distance_meters: z.number().default(0),
   calories: z.number().default(0),
+  /** The recorded steps: the deck's count with double steps dropped, or the estimate. */
   steps: z.number().default(0),
+  /** The deck's own step count, doubles kept; 0 when the deck counted nothing. */
   raw_steps: z.number().default(0),
+  /** Distance over stride from the calibration. */
+  estimated_steps: z.number().default(0),
   avg_speed: z.number().default(0),
   raw_avg_speed: z.number().default(0),
   avg_incline: z.number().default(0),
@@ -25,6 +29,10 @@ export const SessionSchema = z.object({
   max_heart_rate: z.number().nullable().default(null),
   /** The programs the walk ran, joined with " + "; null for a walk without one. */
   program_name: z.string().nullable().default(null),
+  /** Steps a minute from the deck's footfall sensor over the walk; null on a deck that counts nothing. */
+  avg_cadence: z.number().nullable().default(null),
+  /** ALTITUDE_GAIN: metres climbed on the walk; 0 for a flat one. */
+  climb_m: z.number().default(0),
 });
 
 export const SampleSchema = z.object({
@@ -38,8 +46,11 @@ export const SampleSchema = z.object({
   raw_distance: z.number().default(0),
   steps: z.number().default(0),
   raw_steps: z.number().default(0),
+  estimated_steps: z.number().default(0),
   /** Beats per minute from HEART_LINK in that second; null without a reading. */
   heart_rate: z.number().nullable().default(null),
+  /** Steps a minute from the deck's footfall sensor in that second; null without one. */
+  cadence: z.number().nullable().default(null),
 });
 
 export type Session = z.infer<typeof SessionSchema>;

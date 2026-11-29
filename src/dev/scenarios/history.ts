@@ -7,6 +7,7 @@ import { dayKey } from "../../format";
 import { mergeSessions } from "../../services/sessionMerge";
 import type { Session } from "../../services/db/schema";
 import { params, snapshot } from "../mockState";
+import { cadenceWalks } from "./cadence";
 import type { Scenario } from "./types";
 
 /** Mock rows always carry an id. */
@@ -30,11 +31,14 @@ function mockSessions(): MockSession[] {
       out.push({
         id: id++, start_time: start, end_time: start + dur * 1000, duration_seconds: dur,
         distance_meters: dist, raw_distance_meters: dist, calories: dist * 0.06, steps: dist * 1.4,
-        raw_steps: dist * 1.4, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
+        raw_steps: dist * 1.5, estimated_steps: dist * 1.35, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
         strava_id: d % 4 === 0 ? "123" : null, neural_heat: 0, neural_ticks: 0, last_hardware_time: dur,
         avg_heart_rate: heartWalks && d % 2 === 0 ? 104 + (d % 9) : null,
         max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
         program_name: null,
+        avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
+        // ALTITUDE_GAIN at the walk's 4 % average incline.
+        climb_m: dist * 0.04,
       });
     }
   }
@@ -45,11 +49,13 @@ function mockSamples(sessionId: number) {
   // Walks saved with heart rate (?heart=on) get a pulse that follows the speed,
   // with the watch dropping out for a stretch in the middle.
   const avgHeart = sessions.find((s) => s.id === sessionId)?.avg_heart_rate ?? null;
+  const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
   return Array.from({ length: 120 }, (_, i) => ({
     id: i, session_id: sessionId, timestamp: Date.now() - (120 - i) * 10000,
     speed: 3 + Math.sin(i / 10), raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
-    distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 13,
+    distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
     heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
+    cadence: avgCadence !== null ? Math.round(avgCadence + 6 * Math.sin(i / 10)) : null,
   }));
 }
 
@@ -77,6 +83,7 @@ function stats(from: number | null, to: number | null, calendarFrom: number) {
       meters: inRange.reduce((t, w) => t + w.distance_meters, 0),
       seconds: inRange.reduce((t, w) => t + w.duration_seconds, 0),
       kcal: inRange.reduce((t, w) => t + w.calories, 0),
+      climb_m: inRange.reduce((t, w) => t + w.climb_m, 0),
       sessions: inRange.length,
     },
     meters_by_day: [...byDay].map(([d, meters]) => ({ day: d, meters })),

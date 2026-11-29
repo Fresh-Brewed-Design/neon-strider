@@ -291,15 +291,15 @@ export function UpdateCard({ snapshot }: { snapshot: AppSnapshot }) {
 export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
   const w = snapshot.walkaway;
+  // FOOTFALL: the treadmill's steps count as input on this connection.
+  const steps = w.steps_input && w.deck_steps.live;
   if (w.card === "warning") {
     return (
       <div className="hud-toast hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
-            {w.reason === "steps"
-              ? `No steps on your deck and no input for ${w.steps_away_s}\u00a0s. Move your mouse or press STAY to keep walking.`
-              : `No input for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
+            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
           </span>
           <HudNote error={error} />
         </div>
@@ -312,9 +312,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const why =
     w.reason === "lock"
       ? `You locked the ${snapshot.platform.computer}.`
-      : w.reason === "steps"
-        ? `No steps on your deck and no keyboard or mouse input for ${w.steps_away_s}\u00a0s.`
-        : `No keyboard or mouse input for ${w.idle_minutes} minutes.`;
+      : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
@@ -339,9 +337,59 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   );
 }
 
+/**
+ * The card's title while the Stop is on its way, once the treadmill has ignored it past
+ * Rust's `STOP_TIMEOUT` (Rust keeps sending it), and once the treadmill reports the belt out of Running.
+ */
+const DEADMAN_TITLES = ["DEADMAN_SWITCH // STOPPING", "DEADMAN_SWITCH // BELT RUNNING", "DEADMAN_SWITCH // BELT STOPPED"];
+
+/**
+ * DEADMAN_SWITCH, the footfall safety stop (Rust's `footfall_stop.rs`): the
+ * deck's step sensor saw no step for `silence_s` on a running belt, and Rust
+ * stopped it and ended any program. The card only reports the stop: OK hides
+ * it, and walking again is an ordinary new start (Engage). Yellow, the warning
+ * role: the card carries no destructive control, and magenta is kept for those.
+ */
+export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
+  const { send, error } = useHudSend();
+  const f = snapshot.footfall_stop;
+  if (!f.card) return null;
+  const why =
+    f.card.reason === "link_lost"
+      ? "Bluetooth link dropped while your belt ran with no footsteps."
+      : `No footsteps for ${f.silence_s}\u00a0s on a running belt.`;
+  return (
+    <div className="hud-toast hud-walkaway accent-yellow" role="alert">
+      <div className="hud-toast-body">
+        <Swap className="hud-toast-message" shown={DEADMAN_TITLES[f.card.stopped ? 2 : f.card.ignored ? 1 : 0]} all={DEADMAN_TITLES} glitch align="start" />
+        <span className="hud-plain">{PLAIN.DEADMAN_SWITCH}</span>
+        <span className="hud-sub">{why}</span>
+        {f.card.stopped ? (
+          <span className="hud-sub">Walk saved to History.</span>
+        ) : f.card.ignored ? (
+          <>
+            <span className="hud-sub">Your treadmill ignores every stop command.</span>
+            <span className="hud-sub">Press stop on your treadmill's console or remote.</span>
+          </>
+        ) : (
+          <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
+        )}
+        <HudNote error={error} />
+      </div>
+      <div className="hud-walkaway-actions">
+        <SmallButton title="Hide DEADMAN_SWITCH card." onClick={() => send({ type: "footfall_stop_ok" })}>
+          OK
+        </SmallButton>
+      </div>
+    </div>
+  );
+}
+
 /** The one card Rust picked (`hud_card`), or nothing. */
 export function HudCardView({ card, snapshot }: { card: HudCard; snapshot: AppSnapshot }) {
   switch (card) {
+    case "footfall_stop":
+      return <FootfallStopCard snapshot={snapshot} />;
     case "walk_away":
       return <WalkAwayCard snapshot={snapshot} />;
     case "eye_break":

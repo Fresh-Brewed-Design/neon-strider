@@ -221,6 +221,11 @@ pub(crate) fn shortcut_pressed(shortcut: Shortcut) {
         }
         tauri::async_runtime::block_on(async move {
             let mut state = crate::bluetooth::ORCHESTRATOR.lock().await;
+            // A press that drives the belt ends a safety stop the deck is
+            // ignoring (#480); the stop shortcut brings its own stop.
+            if shortcut.deck_action() != Some(crate::engine::DeckAction::Stop) {
+                state.user_took_over();
+            }
             match shortcut.deck_action() {
                 Some(action) => state.trigger_action(action),
                 None => {

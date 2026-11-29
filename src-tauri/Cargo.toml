@@ -1,6 +1,6 @@
 [package]
 name = "neon-strider"
-version = "2.0.1"
+version = "2.6.1"
 description = "Desktop controller for FitShow Bluetooth treadmills"
 authors = ["Fresh Brewed Design"]
 license = "MIT"

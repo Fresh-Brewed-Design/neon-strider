@@ -233,17 +233,30 @@ impl PodMeter {
 
 /// The deck right now as a pod reading (total distance not filled in). A
 /// paused, stopped or still belt reads 0 km/h and 0 steps per minute.
+///
+/// Cadence is the deck's own (`OrchestratorState::deck_cadence_spm`, GAIT_TEMPO)
+/// while its footfall sensor is live, with the stride that speed and those
+/// steps make. Without it, both come from the calibrated stride as before.
 pub fn frame_for(state: &OrchestratorState) -> RscFrame {
     let kmh = state.to_physical_speed(state.hardware_speed);
     if !(state.last_status.is_moving() && kmh > STILL_KMH) {
         return RscFrame::STILL;
     }
     let speed_mps = kmh / 3.6;
-    let stride_cm = state.calculate_stride_length(kmh).max(0.0);
-    let cadence_spm = if stride_cm > 0.0 {
-        speed_mps * 100.0 / stride_cm * 60.0
-    } else {
-        0.0
+    let (cadence_spm, stride_cm) = match state.deck_cadence_spm().filter(|c| *c > 0) {
+        Some(spm) => {
+            let spm = spm as f32;
+            (spm, speed_mps * 100.0 * 60.0 / spm)
+        }
+        None => {
+            let stride_cm = state.calculate_stride_length(kmh).max(0.0);
+            let cadence_spm = if stride_cm > 0.0 {
+                speed_mps * 100.0 / stride_cm * 60.0
+            } else {
+                0.0
+            };
+            (cadence_spm, stride_cm)
+        }
     };
     RscFrame {
         speed_mps,
@@ -506,6 +519,35 @@ mod tests {
         assert!((f.cadence_spm - expected).abs() < 1e-3);
         assert!(!f.running);
         assert!(frame_for(&deck(MachineStatus::Running, 8.0)).running);
+    }
+
+    /// With the deck's footfall sensor live, the watch gets the deck's
+    /// cadence (86 steps a minute from steps 700 ms apart) and the stride that
+    /// speed and cadence make, not the calibrated stride.
+    #[test]
+    fn a_live_counter_sends_the_decks_cadence() {
+        let mut s = deck(MachineStatus::Running, 4.5);
+        let t0 = std::time::Instant::now();
+        for i in 0..=30u16 {
+            s.set_test_now(t0 + std::time::Duration::from_millis(700 * i as u64));
+            s.take_footfalls(&crate::protocol::Telemetry {
+                status: MachineStatus::Running,
+                status_code: 3,
+                status_known: true,
+                speed_kmh: 4.5,
+                incline: 0,
+                time_sec: i,
+                distance_km: 0.0,
+                calories: 0.0,
+                steps: i,
+            });
+        }
+        let f = frame_for(&s);
+        assert_eq!(f.cadence_spm, 86.0);
+        assert!((f.stride_cm - 1.25 * 100.0 * 60.0 / 86.0).abs() < 1e-3);
+        // The same belt with no counter falls back to speed over stride.
+        let plain = frame_for(&deck(MachineStatus::Running, 4.5));
+        assert_ne!(plain.cadence_spm, 86.0);
     }
 
     #[test]

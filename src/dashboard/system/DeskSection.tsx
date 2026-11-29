@@ -8,6 +8,7 @@ import { GhostButton, Hint, Label } from "../ui";
 import { cx } from "../util";
 import { NumberField, Section, Toggle } from "./fields";
 import { DailyQuotaSetting } from "./DailyQuotaSetting";
+import { FootfallSetting } from "./FootfallSetting";
 import { LightsOutSetting } from "./LightsOutSetting";
 import { PresentingSetting } from "./PresentingSetting";
 import { ProgramTonesSetting } from "./ProgramTonesSetting";
@@ -64,6 +65,7 @@ function WalkAwaySettings() {
         <ActionStatus pending={idleAction.pending} error={idleAction.error} className="mt-1" />
       </div>
       {w.idle_enabled && (
+        <>
         <NumberField
           label="Pause after"
           unit="minutes without input"
@@ -74,6 +76,8 @@ function WalkAwaySettings() {
           hint={`${L.walkaway_idle_minutes.min} to ${L.walkaway_idle_minutes.max}. Long enough to watch a video while you walk.`}
           onCommit={(idle_minutes) => save({ idle_minutes: Math.round(idle_minutes) })}
         />
+        <FootfallSetting />
+        </>
       )}
     </>
   );

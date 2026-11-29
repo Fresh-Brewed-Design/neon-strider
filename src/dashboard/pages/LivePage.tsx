@@ -25,7 +25,9 @@ import { cx, TONE_TEXT } from "../util";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
-const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE");
+/** ALTITUDE_GAIN comes last on the Live page and gives way first (`liveStats`). */
+const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE" && w.id !== "ALTITUDE_GAIN");
+const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
 
 /**
  * A tile's codename shrinks with the tile (12 px down to 11 px) so a single long word such as
@@ -38,16 +40,26 @@ export const CODENAME_FIT =
 /** Stat tiles the Live page fits under the controls: three rows of three. */
 const LIVE_STAT_CELLS = 9;
 
+/** The tiles that give way, first to last, when the Live page has more stats than cells. */
+const GIVE_WAY = ["CADENCE", "PC_WALK_SHARE"];
+
 /**
  * The Live page's stats. PULSE_RATE takes two tiles while it has a chart.
- * DESK TIME WALKED joins only when a tile is free, so the page stays three rows
- * high (760x600 with a program card open has no room for a fourth); the HUD
- * page still offers it.
+ * GAIT_TEMPO, then DESK TIME WALKED, join only when a tile is free, so the page
+ * stays three rows high (760x600 with a program card open has no room for a
+ * fourth) and GAIT_TEMPO never pushes out a tile that fitted before it; the
+ * HUD page still offers both. ALTITUDE_GAIN gives way before all of them: it
+ * joins at the end only when a tile is still free after that, so it never
+ * pushes another tile out.
  */
 function liveStats(s: AppSnapshot) {
-  const shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
-  const cells = shown.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
-  return cells > LIVE_STAT_CELLS ? shown.filter((w) => w.id !== "PC_WALK_SHARE") : shown;
+  let shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
+  const cells = () => shown.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
+  for (const id of GIVE_WAY) {
+    if (cells() <= LIVE_STAT_CELLS) break;
+    shown = shown.filter((w) => w.id !== id);
+  }
+  return CLIMB_STAT && cells() < LIVE_STAT_CELLS ? [...shown, CLIMB_STAT] : shown;
 }
 
 /**

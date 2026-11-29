@@ -17,15 +17,11 @@ pause_in_s: number,
  */
 reason: WalkAwayReason | null, 
 /**
- * Labs: the deck's step count counts as presence.
+ * FOOTFALL: the deck's steps count as input (the setting).
  */
-steps_presence: boolean, 
+steps_input: boolean, 
 /**
- * With `steps_presence` and a live count: seconds with no step and no
- * input before the warning (`STEPS_AWAY_MS`).
- */
-steps_away_s: number, 
-/**
- * The deck's step counter as walk-away sees it, for Diagnostics.
+ * The deck's step counter as walk-away sees it, for Diagnostics and
+ * the FOOTFALL setting (`live`: steps count on this connection).
  */
 deck_steps: DeckStepsReading, };

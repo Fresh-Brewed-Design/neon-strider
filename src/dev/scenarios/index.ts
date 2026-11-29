@@ -6,8 +6,11 @@
 // the later one wins, and a later file's command handler replaces an earlier
 // one's. A new feature that touches neither goes at the end.
 import { belt } from "./belt";
+import { cadence } from "./cadence";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
+import { climb } from "./climb";
+import { deadman } from "./deadman";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
 import { easyStart } from "./easystart";
@@ -93,8 +96,13 @@ export const SCENARIOS: Scenario[] = [
   today,
   speedDrift,
   easyStop,
+  // After the scenarios that set the belt's status: the card shows on a stopped belt.
+  deadman,
   fitToTime,
   programTones,
+  // After neural: it turns Neural flow off unless ?neural is given.
+  climb,
+  cadence,
   // After strava and history: it reads the account and today's mock walks.
   stravaToday,
   // After belt: it reads today's km that ?daily sets.

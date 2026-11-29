@@ -35,9 +35,12 @@ export function PollRate() {
       <More
         label={LABEL}
         lines={[
+          "The usual rate keeps up with your treadmill.",
           "A faster rate shows in a TRAFFIC_TAP recording how often your treadmill updates a reading, such as its step count.",
-          `A still belt is asked every ${usual} ms whatever is picked.`,
-          "It only sends more status requests, never a command, and a command never waits for one. If your treadmill drops the link or stops answering, go back to the usual rate.",
+          "A still belt is asked every 600 ms whatever is picked.",
+          "A faster rate only sends more status requests, never a command, and a command never waits for one.",
+          "If your treadmill drops the link or stops answering, go back to the usual rate.",
+          "At 50 ms your treadmill drops a quarter to half of its replies.",
           "A recording at 50 ms reaches its 20 MB limit after about an hour and a half of walking.",
           `Back to ${usual} ms at every launch.`,
         ]}

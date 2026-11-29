@@ -2,5 +2,10 @@
 
 /**
  * Why the belt was paused, or why the warning is up.
+ *
+ * There is no "no steps" reason (#469): the footfall safety stop
+ * (DEADMAN_SWITCH) stops a belt the walker stepped off seconds after the
+ * last step, long before walk-away would. #463's stopped card names only
+ * these two.
  */
-export type WalkAwayReason = "lock" | "idle" | "steps";
+export type WalkAwayReason = "lock" | "idle";

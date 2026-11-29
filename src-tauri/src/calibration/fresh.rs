@@ -191,6 +191,8 @@ mod tests {
             distance_scale: 0.9,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 
