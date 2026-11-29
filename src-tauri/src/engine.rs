@@ -324,6 +324,9 @@ pub struct SessionState {
     /// flush writes the average and maximum without rescanning them. Seeded
     /// from the saved samples when a walk is resumed.
     pub heart_rate: persistence::HeartRateTotals,
+    /// Cadence over the session's samples, kept like `heart_rate` for the
+    /// saved average. Seeded from the saved samples when a walk is resumed.
+    pub cadence: persistence::CadenceTotals,
 }
 
 pub struct OrchestratorState {
@@ -699,6 +702,8 @@ pub struct ConnectRow {
     /// The resumed session's saved heart rate, read here so the half under
     /// the belt lock needs no database (#273); empty for a new row.
     pub heart_rate: persistence::HeartRateTotals,
+    /// The resumed session's saved cadence, read the same way.
+    pub cadence: persistence::CadenceTotals,
 }
 
 /// The database half of the connect decision, run without the belt lock
@@ -720,11 +725,16 @@ pub fn connect_session_row(app: &tauri::AppHandle, deck_time: u16) -> Result<Con
             log::warn!("Session {}: saved heart rate not read: {}", id, e);
             Default::default()
         });
+        let cadence = persistence::db_cadence_totals(app, id).unwrap_or_else(|e| {
+            log::warn!("Session {}: saved cadence not read: {}", id, e);
+            Default::default()
+        });
         return Ok(ConnectRow {
             id,
             latest,
             created: false,
             heart_rate,
+            cadence,
         });
     }
     let id = persistence::db_create_session(app)?;
@@ -738,6 +748,7 @@ pub fn connect_session_row(app: &tauri::AppHandle, deck_time: u16) -> Result<Con
         latest,
         created: true,
         heart_rate: Default::default(),
+        cadence: Default::default(),
     })
 }
 
@@ -1378,6 +1389,18 @@ impl OrchestratorState {
         found
     }
 
+    /// Steps a minute from the deck's footfall sensor, whole: none unless the
+    /// counter is live and the belt is running (`FootfallTracker::cadence_spm`
+    /// has the window and the rest). Never worked out from speed and stride.
+    pub fn deck_cadence_spm(&self) -> Option<u16> {
+        if self.last_status != MachineStatus::Running {
+            return None;
+        }
+        self.footfall
+            .cadence_spm(self.now())
+            .map(|spm| spm.round().clamp(0.0, u16::MAX as f32) as u16)
+    }
+
     /// The open session's totals as a row for `db_update_session`.
     fn session_record(&self, session_id: i64) -> Session {
         let (avg_speed, raw_avg_speed, avg_incline) = self.session_averages();
@@ -1404,6 +1427,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            avg_cadence: self.session.cadence.avg(),
         }
     }
 
@@ -1471,8 +1495,8 @@ impl OrchestratorState {
         // restarting it from whatever is walked after the reconnect.
         let resumed = latest.filter(|s| s.id == Some(sid));
         // The heart rate so far, read once here; every later flush adds on.
-        let heart_rate = if resumed.is_some() {
-            row.heart_rate
+        let (heart_rate, cadence) = if resumed.is_some() {
+            (row.heart_rate, row.cadence)
         } else {
             Default::default()
         };
@@ -1526,6 +1550,7 @@ impl OrchestratorState {
         // A program run before the reconnect stays the walk's.
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
+        s.cadence = cadence;
         s.last_physics_update = Some(now);
         s.last_sample_time = Some(now);
         // Write the synced totals promptly.
@@ -1593,9 +1618,11 @@ impl OrchestratorState {
             heart_rate: crate::heart_rate::current_bpm(),
             // Labs, typing by speed: a minute's count lands on the next sample.
             key_presses: self.typing_minute_done.take(),
+            cadence: self.deck_cadence_spm(),
         };
         // Before the record below, as the sample is written before the flush.
         self.session.heart_rate.add(sample.heart_rate);
+        self.session.cadence.add(sample.cadence);
         let flush = self
             .session
             .last_db_flush
@@ -4219,6 +4246,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -4304,6 +4332,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(row), TOTALS),
@@ -4327,6 +4356,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         let no_counter = ConnectTotals {
             steps: 0.0,
@@ -4347,6 +4377,12 @@ mod tests {
         max: Some(131),
     };
 
+    const CADENCE_SO_FAR: persistence::CadenceTotals = persistence::CadenceTotals {
+        sum: 9_600,
+        count: 100,
+        max: Some(104),
+    };
+
     #[test]
     fn the_connect_decision_resumes_the_saved_walk() {
         let mut state = belt_running();
@@ -4363,6 +4399,7 @@ mod tests {
             latest: Some(prior),
             created: false,
             heart_rate: HR_SO_FAR,
+            cadence: CADENCE_SO_FAR,
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(row), TOTALS),
@@ -4375,6 +4412,11 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        assert_eq!(
+            state.session.cadence, CADENCE_SO_FAR,
+            "the saved cadence carries on"
+        );
+        assert_eq!(state.session_record(5).avg_cadence, Some(96));
         // The steps carry on from the saved walk, never from the deck's
         // running total (700), and the walk stays counted by the deck.
         let s = &state.session;
@@ -4644,6 +4686,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(created), TOTALS),
@@ -4659,6 +4702,7 @@ mod tests {
             latest: None,
             created: false,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         // A saved walk is never deleted.
         assert_eq!(
@@ -4709,6 +4753,43 @@ mod tests {
             now,
             midnight
         ));
+    }
+
+    /// Cadence comes from the deck's steps with the belt running: frames
+    /// 700 ms apart with a step each are 86 steps a minute, whatever the belt
+    /// speed; a paused belt or a counter that isn't live shows none.
+    #[test]
+    fn deck_cadence_comes_from_the_steps_while_the_belt_runs() {
+        let mut state = belt_running();
+        state.hardware_speed = 5.0;
+        let t0 = Instant::now();
+        let counts: Vec<u16> = (0..=30).collect();
+        feed_frames(&mut state, t0, 0, &counts);
+        let spm = state.deck_cadence_spm();
+        assert_eq!(spm, Some(86), "{spm:?}");
+        state.last_status = MachineStatus::Paused;
+        assert_eq!(state.deck_cadence_spm(), None);
+        state.last_status = MachineStatus::Running;
+        state.reset_connection();
+        assert_eq!(state.deck_cadence_spm(), None, "a new link");
+
+        // A deck that counts nothing: none, never speed over stride.
+        let mut flat = belt_running();
+        feed_frames(&mut flat, t0, 0, &[0; 30]);
+        assert_eq!(flat.deck_cadence_spm(), None);
+    }
+
+    /// Each sample's cadence feeds the walk's average.
+    #[test]
+    fn session_record_writes_the_running_cadence() {
+        let mut state = OrchestratorState::default();
+        assert_eq!(state.session_record(1).avg_cadence, None);
+        for spm in [Some(100), None, Some(105)] {
+            state.session.cadence.add(spm);
+        }
+        assert_eq!(state.session_record(1).avg_cadence, Some(103));
+        state.start_session(2);
+        assert_eq!(state.session_record(2).avg_cadence, None);
     }
 
     #[test]

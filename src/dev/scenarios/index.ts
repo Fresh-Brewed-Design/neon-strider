@@ -6,6 +6,7 @@
 // the later one wins, and a later file's command handler replaces an earlier
 // one's. A new feature that touches neither goes at the end.
 import { belt } from "./belt";
+import { cadence } from "./cadence";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
 import { deadman } from "./deadman";
@@ -98,6 +99,7 @@ export const SCENARIOS: Scenario[] = [
   deadman,
   fitToTime,
   programTones,
+  cadence,
   // After strava and history: it reads the account and today's mock walks.
   stravaToday,
   // After belt: it reads today's km that ?daily sets.

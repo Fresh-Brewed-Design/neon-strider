@@ -93,10 +93,32 @@ pub const LIVE_MOVES: u32 = 3;
 /// and the memory comes back once the counter goes live.
 pub const KNOWN_LIVE_FROZEN: Duration = Duration::from_secs(120);
 
-/// How many of the newest real step times are kept for [`FootfallTracker::steps_since`].
-/// 64 steps is over half a minute at 110 steps a minute, room for a cadence
-/// window of 10 to 30 s.
+/// How many of the newest real step times are kept for [`FootfallTracker::steps_since`]
+/// and [`FootfallTracker::cadence_spm`]. 64 steps cover [`CADENCE_WINDOW`] up
+/// to 190 steps a minute, past a run on any walking deck; the recordings
+/// walked at 88 to 106.
 pub const RECENT_STEPS: usize = 64;
+
+/// The window cadence is worked out over. A step's time is only known to
+/// within its frame, and frames arrive bunched by up to about 0.5 s, so a
+/// short window swings with every late frame. Over the traffic recordings of
+/// the Jogwell Ares 11 Elite at a steady 1.9 to 2.5 km/h (88 to 106 steps a
+/// minute, 600 ms poll) the reading spread (one standard deviation) by 4.8
+/// to 8.3 steps a minute over 10 s, 2.9 to 6.4 over 20 s and 1.7 to 5.0 over
+/// 30 s. 20 s takes most of that gain and still follows a speed change
+/// within one look at the HUD.
+pub const CADENCE_WINDOW: Duration = Duration::from_secs(20);
+
+/// The shortest run of steps a cadence is given for: 10 s, half the window,
+/// so the first reading of a walk is already steadier than a few frames.
+pub const CADENCE_MIN_SPAN: Duration = Duration::from_secs(10);
+
+/// A gap between steps longer than this is someone off the deck, not a slow
+/// step: cadence counts only the steps since it, and none shows until there
+/// are [`CADENCE_MIN_SPAN`] of them again. While walking, the recordings'
+/// longest wait between two frames that counted was 2.4 s (one after 2 s,
+/// three over 2 s in 3,532 counting frames); 3 s clears it.
+pub const CADENCE_SILENCE: Duration = Duration::from_secs(3);
 
 /// What one status frame added.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -313,6 +335,40 @@ impl FootfallTracker {
             .rev()
             .take_while(|t| **t >= since)
             .count()
+    }
+
+    /// Steps a minute at `now`, from the real steps of the last
+    /// [`CADENCE_WINDOW`]: the steps between the first and the newest over the
+    /// time between them, so where the window's edges fall changes nothing.
+    /// Only the steps since the last gap over [`CADENCE_SILENCE`] count. None
+    /// while the counter isn't live, with no step for [`CADENCE_SILENCE`], or
+    /// with under [`CADENCE_MIN_SPAN`] of steps to go on.
+    pub fn cadence_spm(&self, now: Instant) -> Option<f32> {
+        if !self.live() {
+            return None;
+        }
+        let newest = *self.recent.back()?;
+        let seen = self.last_step_seen_at()?;
+        if now.saturating_duration_since(seen) > CADENCE_SILENCE {
+            return None;
+        }
+        let since = now.checked_sub(CADENCE_WINDOW);
+        let mut first = newest;
+        let mut gaps = 0u32;
+        for t in self.recent.iter().rev().skip(1) {
+            if since.is_some_and(|s| *t < s)
+                || first.saturating_duration_since(*t) > CADENCE_SILENCE
+            {
+                break;
+            }
+            first = *t;
+            gaps += 1;
+        }
+        let span = newest.saturating_duration_since(first);
+        if span < CADENCE_MIN_SPAN {
+            return None;
+        }
+        Some(gaps as f32 * 60.0 / span.as_secs_f32())
     }
 
     /// What the tracker has counted since it was made.
@@ -568,6 +624,93 @@ mod tests {
         assert_eq!(t.steps_since(t0 + ms(70_000)), 0);
         // Only the newest RECENT_STEPS are kept.
         assert_eq!(t.steps_since(t0), RECENT_STEPS);
+    }
+
+    /// Frames every `gap_ms` with one count each, from `from_ms`.
+    fn walk(
+        t: &mut FootfallTracker,
+        t0: Instant,
+        from_ms: u64,
+        gap_ms: u64,
+        frames: u64,
+        count: u16,
+    ) -> u16 {
+        let mut c = count;
+        for i in 0..frames {
+            c += 1;
+            t.on_frame(t0 + ms(from_ms + i * gap_ms), c, true);
+        }
+        c
+    }
+
+    /// 100 steps a minute: one step every 600 ms.
+    #[test]
+    fn cadence_is_steps_a_minute_over_the_window() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        // 9 s of steps: live, but under CADENCE_MIN_SPAN.
+        walk(&mut t, t0, 600, 600, 16, 0);
+        assert!(t.live());
+        assert_eq!(t.cadence_spm(t0 + ms(9_700)), None);
+        walk(&mut t, t0, 10_200, 600, 50, 16);
+        let spm = t.cadence_spm(t0 + ms(39_700)).unwrap();
+        assert!((spm - 100.0).abs() < 0.5, "{spm}");
+    }
+
+    /// Bunched frames (one late by 0.5 s, then the next on time) barely move
+    /// the reading, as they would over a few frames.
+    #[test]
+    fn cadence_rides_out_bunched_frames() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let mut c = 0;
+        for i in 1..=60u64 {
+            c += 1;
+            let late = if i % 7 == 0 { 500 } else { 0 };
+            t.on_frame(t0 + ms(i * 600 + late), c, true);
+        }
+        let spm = t.cadence_spm(t0 + ms(36_100)).unwrap();
+        assert!((spm - 100.0).abs() < 3.0, "{spm}");
+    }
+
+    /// Stepping off: no cadence after CADENCE_SILENCE, and back on, only the
+    /// new steps count, so the stop never drags the reading down.
+    #[test]
+    fn cadence_ends_when_the_steps_stop_and_restarts_from_the_new_steps() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let c = walk(&mut t, t0, 600, 600, 30, 0);
+        assert!(t.cadence_spm(t0 + ms(18_100)).is_some());
+        // Frames keep coming with the count still.
+        for i in 1..=8u64 {
+            t.on_frame(t0 + ms(18_000 + i * 600), c, true);
+        }
+        assert_eq!(t.cadence_spm(t0 + ms(21_300)), None);
+        // 5 s off the deck, then 6 s of steps at 120 a minute: too few yet.
+        let c = walk(&mut t, t0, 23_300, 500, 12, c);
+        assert_eq!(t.cadence_spm(t0 + ms(28_600)), None);
+        walk(&mut t, t0, 29_300, 500, 12, c);
+        let spm = t.cadence_spm(t0 + ms(34_900)).unwrap();
+        assert!((spm - 120.0).abs() < 0.5, "{spm}");
+    }
+
+    /// A counter that isn't live (a deck that never counts, or a new link)
+    /// gives no cadence.
+    #[test]
+    fn no_cadence_without_a_live_counter() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let c = walk(&mut t, t0, 600, 600, 30, 0);
+        assert!(t.cadence_spm(t0 + ms(18_100)).is_some());
+        t.on_connect();
+        assert_eq!(t.cadence_spm(t0 + ms(18_100)), None);
+        walk(&mut t, t0, 18_600, 600, 3, c);
+        assert!(t.cadence_spm(t0 + ms(19_900)).is_some());
+        assert_eq!(FootfallTracker::default().cadence_spm(t0), None);
     }
 
     /// The wrap at 65535 reads as a fall: a reset, which loses the frame's

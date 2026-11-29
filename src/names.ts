@@ -15,6 +15,7 @@ export const PLAIN = {
   NEURAL_FLUIDITY: "pace while typing",
   LIFETIME_ODOMETER: "all-time distance",
   PULSE_RATE: "heart rate",
+  GAIT_TEMPO: "steps per minute",
   OCULAR_IMPLANT: "eye break",
   DESK_SYNC: "desk days walked",
   WALL_CLOCK: "walks by hour",

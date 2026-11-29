@@ -271,6 +271,11 @@ export function SessionRow({
                 Max heart rate <span className="text-white/80">{s.max_heart_rate} bpm</span>
               </div>
             )}
+            {s.avg_cadence !== null && (
+              <div>
+                Avg cadence <span className="text-white/80">{s.avg_cadence} spm</span>
+              </div>
+            )}
             {rawDelta !== 0 && (
               <div>
                 Deck reported <span className="text-white/80">{km(s.raw_distance_meters)} km</span> ({rawDelta > 0 ? "+" : ""}
