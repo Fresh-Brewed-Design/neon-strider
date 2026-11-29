@@ -396,6 +396,12 @@ impl Run {
         }
     }
 
+    /// The run is on its belt mark, not in the footstep phase: the user may
+    /// stand on the rails to tap (`belt_mark_run`).
+    pub fn times_belt_mark(&self) -> bool {
+        self.steps.is_none()
+    }
+
     /// Still taking taps: of the belt mark, or of footsteps.
     pub fn listening(&self) -> bool {
         self.result.is_none() || self.steps.as_ref().is_some_and(steps::StepRun::listening)
@@ -1063,6 +1069,18 @@ fn with_run<T>(f: impl FnOnce(&mut Option<Run>) -> T) -> T {
 /// speed drift leaves the belt alone.
 pub fn run_open() -> bool {
     RUN.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+/// A GROUND_TRUTH run is open and not in its GAIT_SYNC footstep phase: the
+/// belt mark is being timed (or its result shown), and the user may stand on
+/// the rails to tap. The footfall safety stop stays disarmed meanwhile
+/// (`footfall_stop.rs`); the footstep phase has the user walking, so it arms
+/// again there.
+pub fn belt_mark_run() -> bool {
+    RUN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(Run::times_belt_mark)
 }
 
 /// A run is open and taking taps, so Alt+Space is a tap (read by the input

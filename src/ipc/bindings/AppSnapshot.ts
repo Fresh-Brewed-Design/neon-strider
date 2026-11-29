@@ -11,6 +11,7 @@ import type { EasyStopSnapshot } from "./EasyStopSnapshot";
 import type { EyeBreakSnapshot } from "./EyeBreakSnapshot";
 import type { FitToDeckOffer } from "./FitToDeckOffer";
 import type { FitToTimeOption } from "./FitToTimeOption";
+import type { FootfallStopSnapshot } from "./FootfallStopSnapshot";
 import type { GhostPodSnapshot } from "./GhostPodSnapshot";
 import type { GuidedTaskSnapshot } from "./GuidedTaskSnapshot";
 import type { HeartRateSnapshot } from "./HeartRateSnapshot";
@@ -152,6 +153,11 @@ easy_start: EasyStartSnapshot,
  * and the ramp while the belt eases down.
  */
 easy_stop: EasyStopSnapshot, 
+/**
+ * DEADMAN_SWITCH, the footfall safety stop: its switch, whether the
+ * deck's step counter is live, and the card after it stopped the belt.
+ */
+footfall_stop: FootfallStopSnapshot, 
 /**
  * Auto-update: the running version, any update on offer and its notes.
  */

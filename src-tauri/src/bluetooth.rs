@@ -411,7 +411,14 @@ pub(crate) async fn spawn_protocol_worker(app: tauri::AppHandle, deck: DeckLink)
             } else {
                 None
             };
+            // The footfall stop stays disarmed while the user may stand on
+            // the rails to tap the belt mark.
+            state.set_belt_mark_run(crate::calibration::belt_mark_run());
             let packet = engine.determine_next_packet(&mut state, now);
+            if state.take_footfall_stop_fired() {
+                // As a STOP press: a GROUND_TRUTH run still tapping closes.
+                crate::calibration::on_stop();
+            }
             // A start at the treadmill taken as GO in this engine tick.
             let toasts: Vec<_> = warning
                 .into_iter()

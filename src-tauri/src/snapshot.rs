@@ -264,6 +264,7 @@ fn neural_snapshot(state: &OrchestratorState) -> NeuralSnapshot {
 /// state, so the emitter fills them in.
 pub fn build_snapshot(state: &OrchestratorState, parts: SnapshotParts) -> AppSnapshot {
     let deck = deck_snapshot(state, parts.max_incline_level);
+    let footfall_stop = state.footfall_stop_snapshot(parts.connection.connected);
     AppSnapshot {
         connection: parts.connection,
         session: session_snapshot(state, parts.daily),
@@ -299,6 +300,7 @@ pub fn build_snapshot(state: &OrchestratorState, parts: SnapshotParts) -> AppSna
         presenting: presenting::PresentingSnapshot::default(),
         easy_start: state.easy_start_snapshot(),
         easy_stop: state.easy_stop_snapshot(),
+        footfall_stop,
         calibration: crate::calibration::CalibrationSnapshot::default(),
         ghost_pod: crate::ghost_pod::GhostPodSnapshot::default(),
         typing_speed: crate::typing_speed::TypingSpeedSnapshot::default(),

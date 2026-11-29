@@ -543,6 +543,12 @@ pub struct OrchestratorState {
     /// (`easy_stop.rs`). Loaded at startup (off unless switched on).
     pub easy_stop_enabled: bool,
     pub(crate) easy_stop: crate::easy_stop::EasyStop,
+    /// DEADMAN_SWITCH, the footfall safety stop (`footfall_stop.rs`): the
+    /// belt stops 3 s after the deck's steps stop. Loaded at startup (on
+    /// unless switched off); off here so the engine's own tests and the sim
+    /// scenarios of other features run without it.
+    pub footfall_stop_enabled: bool,
+    pub(crate) footfall_stop: crate::footfall_stop::FootfallStop,
 
     /// Tests only: the simulated instant `now()` reads instead of the real
     /// clock, so ticked time and the engine's own clock reads agree.
@@ -641,6 +647,8 @@ impl Default for OrchestratorState {
             easy_start: Default::default(),
             easy_stop_enabled: false,
             easy_stop: Default::default(),
+            footfall_stop_enabled: false,
+            footfall_stop: Default::default(),
             #[cfg(test)]
             test_now: None,
         }
@@ -1310,6 +1318,8 @@ impl OrchestratorState {
     pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
+        // The footfall safety stop arms on this frame's steps.
+        self.footfall_stop_frame(t, &found);
         let live = self.footfall.live();
         let not_counting =
             !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
@@ -1986,8 +1996,19 @@ impl OrchestratorState {
         log::info!("STOP requested (manual).");
     }
 
-    /// The link went down. A dropout mid-walk keeps the intents and the session
-    /// for the reconnect; anything else starts over.
+    /// The stop a safety rule makes by itself: the footfall stop
+    /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
+    /// The deck's Stop at once, never eased by Easy stop; any program ends as
+    /// END ends it and every intent clears (`do_stop`); the stop repeats while
+    /// in flight (`STOP_REISSUE_INTERVAL`); and nothing starts or resumes the
+    /// belt afterwards until the user asks (`hold_auto_start`). The walk is
+    /// saved by `manage_session_lifecycle` once the deck reports Stopped. It
+    /// never sends anything but the Stop.
+    pub(crate) fn safety_stop(&mut self, now: Instant) {
+        self.stop_now(now);
+        self.hold_auto_start = true;
+    }
+
     /// Take the deck's echo of a target, or a nack. The echo is what the deck
     /// took: when it differs from what was sent, say so (log and note). A nack
     /// shortly after a target is that target refused.
@@ -2302,6 +2323,9 @@ impl OrchestratorState {
     pub fn reset_connection(&mut self) {
         self.awaiting_first_packet = true;
         self.deck_steps = None;
+        // Before the stop in flight is voided below: an armed footfall stop
+        // is checked again on the next connection's first frame.
+        self.footfall_stop_link_lost();
         self.footfall.on_connect();
         self.session_evaluated_on_connect = false;
         // STOP was pressed before the drop: never back up to the walk speed.
@@ -2798,6 +2822,8 @@ impl ProtocolEngine {
         state.release_hold_if_moving();
         state.track_easy_start(now);
         state.track_easy_stop(now);
+        // Before `drive_stop`, so a stop it asks for goes out in this tick.
+        state.track_footfall_stop(now);
         self.drive_stop(state, now);
         self.sync_with_deck(state, now);
         self.notice_deck_changes(state, now);

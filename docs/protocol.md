@@ -49,6 +49,13 @@ From traffic recordings of the Jogwell Ares 11 Elite (2026-11-15 to
   irregularly, not as a steady offset, and show as two counts in one frame
   or in frames next to each other. Delayed frames don't explain them: the
   frame before such a pair arrived on time.
+- **Gaps between steps.** Across the five recordings (about 3,500 steps at
+  0.6 to 2.5 km/h on the deck, polled every 50 to 780 ms), the longest time
+  between two frames that each showed a new step was 2.4 s while walking,
+  2.3 s in the first seconds after a start at 0.7 km/h, and never over 3 s.
+  The footfall safety stop (`footfall_stop::STEP_SILENCE`, 3 s) rests on
+  that: 3 s with no new step on a belt someone stepped onto means nobody is
+  on it.
 
 The app drops a double with a too-close rule (`footfall::DOUBLE_STEP_GAP`,
 0.3 s): a count that cannot have come 0.3 s after the step before it. A
