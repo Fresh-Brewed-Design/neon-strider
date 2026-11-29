@@ -1,0 +1,3 @@
+- GAIT_TEMPO, a new stat for the HUD and the Live page, shows your cadence in steps per minute from the steps the treadmill counts, over the last 20 seconds. It shows `--` on a treadmill without a step sensor and while the belt isn't running.
+- History shows each walk's average cadence, and walks sent to Strava (automatically or as a saved file) carry the cadence on every point.
+- GHOST_POD sends your watch the cadence the treadmill counts. A treadmill without a step sensor still sends the cadence worked out from speed and stride.
