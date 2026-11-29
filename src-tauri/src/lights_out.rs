@@ -53,13 +53,16 @@ pub struct LightsOutSnapshot {
 /// What the deck is doing, as lights out sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Belt {
-    /// Awake: walking, paused, resting, or still with its screen on. A Stop
-    /// goes out.
+    /// Walking or paused: a Stop goes out.
     Awake,
+    /// Still with its screen on: a Stop puts it to sleep.
+    Still,
     /// A start is on its way (requested, or the deck's 3-2-1 countdown, when
     /// it refuses a Stop): wait for it to run, then stop it.
     Starting,
-    /// Nothing to send: in standby, already stopping, or a stop in flight.
+    /// Winding down, or a stop in flight: wait for it to be still.
+    Stopping,
+    /// In standby, screen off: nothing to send.
     Asleep,
     /// A running program holds the belt still (a rest, a wait for GO, a
     /// 0 km/h step): nothing to send, and the program carries on.
@@ -79,10 +82,26 @@ pub struct Input {
 pub enum Effect {
     /// Send the normal Stop (ends the session and any program).
     Stop,
+    /// The deck is still and awake after that: send Stop again so it
+    /// sleeps. No toast.
+    Again,
     /// The display is back on after a Stop: say what happened. Touches
     /// nothing.
     Back,
 }
+
+/// Seconds a still deck stays awake after a Stop before the next one goes
+/// out. A Stop to a still deck put it to sleep within a second (log,
+/// 2026-11-29 05:56); one to a paused belt only stopped it (18:32).
+const AGAIN_AFTER_S: u32 = 10;
+/// Stops sent per display-off period at most: one to stop the belt, one to
+/// put it to sleep, one more in case a write was lost (Bluetooth writes timed
+/// out before a lost Stop, 2026-11-28 20:49).
+const MAX_STOPS: u8 = 3;
+/// How long after the display went off a link that comes up late (the app
+/// restarted for an update, a reconnect) still puts a still deck to sleep.
+/// The update on 2026-11-29 relinked in 3 minutes.
+const LATE_LINK_S: u32 = 10 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Phase {
@@ -91,8 +110,28 @@ enum Phase {
     Watching,
     /// The display went off during a start: stop once it runs.
     Armed,
+    /// The display went off with no link: once it comes up, a still deck is
+    /// put to sleep.
+    Linking { secs: u32 },
+    /// Stops went out (or the belt was already stopping): until the deck
+    /// sleeps. `seen_still` once it was still after them.
+    Sleeping {
+        stops: u8,
+        secs: u32,
+        seen_still: bool,
+    },
     /// Done for this display-off period; `acted` if a Stop went out.
     Spent { acted: bool },
+}
+
+impl Phase {
+    fn acted(self) -> bool {
+        match self {
+            Phase::Spent { acted } => acted,
+            Phase::Sleeping { stops, .. } => stops > 0,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -105,38 +144,123 @@ impl LightsOut {
     /// resumes the belt.
     pub fn tick(&mut self, enabled: bool, input: &Input) -> Option<Effect> {
         if !input.display_off {
-            let acted = matches!(self.phase, Phase::Spent { acted: true });
+            let acted = self.phase.acted();
             self.phase = Phase::Watching;
             return acted.then_some(Effect::Back);
         }
+        if !enabled {
+            self.phase = Phase::Spent {
+                acted: self.phase.acted(),
+            };
+            return None;
+        }
         match self.phase {
             Phase::Spent { .. } => None,
-            Phase::Watching | Phase::Armed if !enabled || !input.connected => {
+            Phase::Watching | Phase::Armed if !input.connected => {
+                self.phase = Phase::Linking { secs: 0 };
+                None
+            }
+            Phase::Watching | Phase::Armed => self.first(input.belt),
+            Phase::Linking { secs } if !input.connected => {
+                self.phase = if secs + 1 >= LATE_LINK_S {
+                    Phase::Spent { acted: false }
+                } else {
+                    Phase::Linking { secs: secs + 1 }
+                };
+                None
+            }
+            // Linked with the display already off: only a still deck is put
+            // to sleep. A moving belt is someone walking at the treadmill.
+            Phase::Linking { .. } if input.belt == Belt::Still => self.stop(1, false, Effect::Stop),
+            Phase::Linking { .. } => {
                 self.phase = Phase::Spent { acted: false };
                 None
             }
-            Phase::Watching | Phase::Armed => match input.belt {
-                Belt::Starting => {
-                    self.phase = Phase::Armed;
+            Phase::Sleeping { .. } if !input.connected => None,
+            Phase::Sleeping {
+                stops,
+                secs,
+                seen_still,
+            } => self.sleeping(stops, secs, seen_still, input.belt),
+        }
+    }
+
+    /// The first second of a display-off period with the link up.
+    fn first(&mut self, belt: Belt) -> Option<Effect> {
+        match belt {
+            Belt::Starting => {
+                self.phase = Phase::Armed;
+                None
+            }
+            Belt::Awake | Belt::Still => self.stop(1, false, Effect::Stop),
+            // Stopped just before: once still, it gets the Stop that sleeps it.
+            Belt::Stopping => {
+                self.phase = Phase::Sleeping {
+                    stops: 0,
+                    secs: 0,
+                    seen_still: false,
+                };
+                None
+            }
+            Belt::Asleep | Belt::Held => {
+                self.phase = Phase::Spent { acted: false };
+                None
+            }
+        }
+    }
+
+    fn stop(&mut self, stops: u8, seen_still: bool, effect: Effect) -> Option<Effect> {
+        self.phase = Phase::Sleeping {
+            stops,
+            secs: 0,
+            seen_still,
+        };
+        Some(effect)
+    }
+
+    /// After a Stop: wait while it lands, send another while the deck stays
+    /// awake, and leave a belt that moves again after it was still alone.
+    fn sleeping(&mut self, stops: u8, secs: u32, seen_still: bool, belt: Belt) -> Option<Effect> {
+        let done = Phase::Spent { acted: stops > 0 };
+        match belt {
+            Belt::Asleep | Belt::Held => {
+                self.phase = done;
+                None
+            }
+            Belt::Stopping => None,
+            // Started again at the treadmill: left alone.
+            Belt::Awake | Belt::Starting if seen_still => {
+                self.phase = done;
+                None
+            }
+            Belt::Still | Belt::Awake | Belt::Starting => {
+                let seen_still = seen_still || belt == Belt::Still;
+                let secs = secs + 1;
+                if secs < AGAIN_AFTER_S {
+                    self.phase = Phase::Sleeping {
+                        stops,
+                        secs,
+                        seen_still,
+                    };
                     None
-                }
-                Belt::Asleep | Belt::Held => {
-                    self.phase = Phase::Spent { acted: false };
+                } else if stops >= MAX_STOPS {
+                    self.phase = done;
                     None
+                } else {
+                    self.stop(stops + 1, seen_still, Effect::Again)
                 }
-                Belt::Awake => {
-                    self.phase = Phase::Spent { acted: true };
-                    Some(Effect::Stop)
-                }
-            },
+            }
         }
     }
 }
 
 /// What the deck is doing on the orchestrator.
 pub fn belt(state: &OrchestratorState) -> Belt {
-    if state.stop_requested || state.deck_standby || state.last_status == MachineStatus::Stopping {
+    if state.deck_standby {
         return Belt::Asleep;
+    }
+    if state.stop_requested || state.last_status == MachineStatus::Stopping {
+        return Belt::Stopping;
     }
     if program_holds_belt_still(state) {
         return Belt::Held;
@@ -145,6 +269,8 @@ pub fn belt(state: &OrchestratorState) -> Belt {
         || (state.last_status == MachineStatus::Stopped && state.start_requested_at.is_some());
     if starting {
         Belt::Starting
+    } else if state.last_status == MachineStatus::Stopped {
+        Belt::Still
     } else {
         Belt::Awake
     }
@@ -166,11 +292,12 @@ fn program_holds_belt_still(state: &OrchestratorState) -> bool {
     still && holds
 }
 
-/// The HUD toast for an effect.
-pub fn toast(effect: Effect) -> &'static str {
+/// The HUD toast for an effect: none for the follow-up Stops.
+pub fn toast(effect: Effect) -> Option<&'static str> {
     match effect {
-        Effect::Stop => TOAST_STOPPED,
-        Effect::Back => TOAST_BACK,
+        Effect::Stop => Some(TOAST_STOPPED),
+        Effect::Again => None,
+        Effect::Back => Some(TOAST_BACK),
     }
 }
 
@@ -196,6 +323,11 @@ pub fn apply(state: &mut OrchestratorState, effect: Effect) {
             // As END: stops the deck, ends any program, clears every intent.
             // At once, never eased (easy stop is for the STOP press only).
             // And no automatic start or resume when the display wakes.
+            let now = state.now();
+            state.safety_stop(now);
+        }
+        Effect::Again => {
+            log::info!("Lights out: the deck is still awake; sending Stop again so it sleeps");
             let now = state.now();
             state.safety_stop(now);
         }

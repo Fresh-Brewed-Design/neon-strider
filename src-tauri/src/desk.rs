@@ -375,11 +375,13 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
     };
     if let Some(effect) = lights_out::with(|rt| rt.machine.tick(rt.enabled, &input)) {
         lights_out::apply(state, effect);
-        if effect == lights_out::Effect::Stop {
+        if effect != lights_out::Effect::Back {
             // A walk-away card on the stopped belt has nothing left to resume.
             walkaway::with(|rt| rt.machine.acknowledge(now));
         }
-        out.toast = Some((lights_out::TOAST_KIND, lights_out::toast(effect)));
+        if let Some(text) = lights_out::toast(effect) {
+            out.toast = Some((lights_out::TOAST_KIND, text));
+        }
     }
     out
 }

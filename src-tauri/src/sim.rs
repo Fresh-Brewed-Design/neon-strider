@@ -558,8 +558,14 @@ impl SimDeck {
                 self.set(Ended, t);
                 true
             }
-            // Assumed: a stop on a still deck is a no-op.
-            (Idle | Ended, Control::Stop) => true,
+            // A stop on a still deck puts it to sleep: byte 6 a second after
+            // Lights out's Stop to a deck at 0 (log, 2026-11-29 05:56).
+            (Idle, Control::Stop) => {
+                self.set(Standby, t);
+                true
+            }
+            // Assumed: a stop while the workout-ended byte shows is a no-op.
+            (Ended, Control::Stop) => true,
             // Assumed: a target or pause with the belt not running is refused.
             _ => false,
         };
