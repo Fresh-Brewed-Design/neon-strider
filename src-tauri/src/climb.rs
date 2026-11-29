@@ -1,7 +1,7 @@
 //! ALTITUDE_GAIN: metres climbed. Each metre walked uphill rises by the
 //! incline (distance x incline / 100); flat and downhill add nothing and never
 //! count back. One rule for every use: the live walk (`engine::integrate`),
-//! the saved walk (`sessions.climb_meters`), History and Strava's `{climb_m}`
+//! the saved walk (`sessions.climb_m`), History and Strava's `{climb_m}`
 //! (`strava_plan`).
 
 /// Metres risen walking `distance_m` metres at `incline_pct` percent.

@@ -1123,12 +1123,9 @@ fn migration_21_session_climb(tx: &Transaction) -> rusqlite::Result<()> {
                     speed: r.get::<_, Option<f32>>(1)?.unwrap_or(0.0),
                     incline: r.get::<_, Option<f32>>(2)?.unwrap_or(0.0),
                     distance: r.get::<_, Option<f32>>(3)?.unwrap_or(0.0),
-                    raw_distance: 0.0,
-                    steps: 0.0,
-                    raw_steps: 0.0,
-                    raw_speed: 0.0,
-                    heart_rate: None,
-                    key_presses: None,
+                    // Frozen at v21: only the columns read above, so a later
+                    // field on `Sample` never changes the migration.
+                    ..Default::default()
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1705,7 +1702,7 @@ pub struct Session {
 }
 
 /// One telemetry reading during a session, as stored in `samples`.
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct Sample {
     pub timestamp: Option<i64>,
     pub speed: f32,
