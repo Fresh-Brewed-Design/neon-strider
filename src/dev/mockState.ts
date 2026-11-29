@@ -374,6 +374,8 @@ export function publish() {
 // waits for GO, and after expand until the belt next moves. Minified, the
 // running strip takes the whole panel's place (a program's first 30 s waiting
 // for GO still gets it). A wait past its 30 s shows the strip even when hidden.
+// A deck that is off (standby) hides the panel in every mode, and a wait for GO
+// gets its 30 s once the deck wakes.
 const STASIS_GRACE_MS = 10_000;
 const GO_HOLD_MS = 30_000;
 let lastMovingAt: number | null = null;
@@ -383,9 +385,14 @@ let goSince: number | null = null;
 export function startGoWait(agoMs: number) {
   goSince = Date.now() - agoMs;
 }
+const isMoving = () => snapshot.deck.status === "Running" || snapshot.deck.status === "Starting";
+/** The linked deck is off (standby) with the belt still (`ViewInput::deck_off`). */
+function deckOff(): boolean {
+  return snapshot.connection.connected && snapshot.deck.standby && !isMoving();
+}
 /** The GO prompt holds the whole panel (`stasis::go_held`). */
 export function goHeld(): boolean {
-  if (!snapshot.active_program?.wait) {
+  if (!snapshot.active_program?.wait || deckOff()) {
     goSince = null;
     return false;
   }
@@ -393,10 +400,14 @@ export function goHeld(): boolean {
   return Date.now() - goSince < GO_HOLD_MS;
 }
 export function hudView(): AppSnapshot["hud_view"] {
-  const moving = snapshot.connection.connected && (snapshot.deck.status === "Running" || snapshot.deck.status === "Starting");
+  const moving = snapshot.connection.connected && isMoving();
   if (moving) {
     lastMovingAt = Date.now();
     hudExpanded = false;
+  }
+  if (deckOff()) {
+    goSince = null;
+    return "hidden";
   }
   const mode = snapshot.hud.idle_mode;
   const a = snapshot.active_program;

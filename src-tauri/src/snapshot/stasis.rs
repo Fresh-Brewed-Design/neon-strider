@@ -1,5 +1,7 @@
 //! The HUD during stasis, and minified: whether the panel shows in full, as
-//! the still-belt strip, as the running strip or not at all. Rust decides
+//! the still-belt strip, as the running strip or not at all. A deck that is
+//! off (standby) hides it whatever the idle mode: nothing on it works until
+//! the deck is woken at the treadmill or remote. Rust decides
 //! (`decide`, pure) and the HUD only renders `snapshot.hud_view`. What it remembers between snapshots (when the belt was
 //! last seen moving, whether the user pressed expand) lives here, in memory.
 
@@ -39,6 +41,9 @@ pub struct ViewInput {
     pub go_wait_for: Option<Duration>,
     /// The user minified the HUD (`HudConfig::minified`).
     pub minified: bool,
+    /// The linked deck is off (standby) with the belt still: it refuses every
+    /// start and the app can't wake it, so the panel hides.
+    pub deck_off: bool,
 }
 
 /// The GO prompt holds the whole panel now (and minify waits).
@@ -46,13 +51,18 @@ pub fn go_held(go_wait_for: Option<Duration>) -> bool {
     go_wait_for.is_some_and(|d| d < GO_HOLD)
 }
 
-/// The view the HUD panel takes now. A program waiting for GO gets the whole
+/// The view the HUD panel takes now. A deck that is off hides the panel, a
+/// GO prompt and minify included (cards and toasts still show). A program
+/// waiting for GO gets the whole
 /// panel for `GO_HOLD`, then the views below, except that Hidden shows the
 /// strip, so GO stays on screen. Minified, the running strip takes the place
 /// of the whole panel, while still too when the idle mode is Full; once the
 /// belt has been still past the grace, a Strip or Hidden idle mode applies as
 /// before.
 pub fn decide(i: ViewInput) -> HudView {
+    if i.deck_off {
+        return HudView::Hidden;
+    }
     if go_held(i.go_wait_for) {
         return HudView::Full;
     }
@@ -73,13 +83,26 @@ pub fn decide(i: ViewInput) -> HudView {
     }
 }
 
+/// What a snapshot says now about the link, the deck and the HUD.
+#[derive(Debug, Clone, Copy)]
+struct Seen {
+    connected: bool,
+    /// The deck's last status is a moving one (Running or Starting).
+    moving: bool,
+    /// The deck reports standby (off or asleep).
+    standby: bool,
+    program_needs_go: bool,
+    minified: bool,
+}
+
 /// What is remembered between snapshots.
 #[derive(Debug, Default)]
 struct Stasis {
     last_moving: Option<Instant>,
     expanded: bool,
     connected: bool,
-    /// When the program's current wait for GO began.
+    /// When the program's current wait for GO began, or the deck woke during
+    /// it: a wait with the deck off has no hold.
     go_since: Option<Instant>,
 }
 
@@ -109,17 +132,19 @@ impl Stasis {
         (still_for, self.expanded)
     }
 
-    fn view(
-        &mut self,
-        mode: HudIdleMode,
-        connected: bool,
-        moving: bool,
-        program_needs_go: bool,
-        minified: bool,
-        now: Instant,
-    ) -> (HudView, bool) {
+    fn view(&mut self, mode: HudIdleMode, seen: Seen, now: Instant) -> (HudView, bool) {
+        let Seen {
+            connected,
+            moving,
+            standby,
+            program_needs_go,
+            minified,
+        } = seen;
         let (still_for, expanded) = self.observe(connected, moving, now);
-        self.go_since = if program_needs_go {
+        let deck_off = connected && standby && !moving;
+        // The GO prompt's hold counts from when it can show: the wait's start,
+        // or the deck waking during it.
+        self.go_since = if program_needs_go && !deck_off {
             Some(self.go_since.unwrap_or(now))
         } else {
             None
@@ -132,6 +157,7 @@ impl Stasis {
             expanded,
             go_wait_for,
             minified,
+            deck_off,
         });
         (view, go_held(go_wait_for))
     }
@@ -161,10 +187,13 @@ pub(super) fn view(snapshot: &AppSnapshot, deck_silent: bool, now: Instant) -> (
     let program_needs_go = go_waiting(snapshot);
     lock().view(
         snapshot.hud.idle_mode,
-        snapshot.connection.connected,
-        snapshot.deck.status.is_moving() && !deck_silent,
-        program_needs_go,
-        snapshot.hud.minified,
+        Seen {
+            connected: snapshot.connection.connected,
+            moving: snapshot.deck.status.is_moving() && !deck_silent,
+            standby: snapshot.deck.standby,
+            program_needs_go,
+            minified: snapshot.hud.minified,
+        },
         now,
     )
 }
@@ -186,6 +215,19 @@ mod tests {
             expanded: false,
             go_wait_for: None,
             minified: false,
+            deck_off: false,
+        }
+    }
+
+    /// What a snapshot says: connected, moving, standby, a program waiting
+    /// for GO, minified.
+    fn seen(connected: bool, moving: bool, standby: bool, go: bool, minified: bool) -> Seen {
+        Seen {
+            connected,
+            moving,
+            standby,
+            program_needs_go: go,
+            minified,
         }
     }
 
@@ -307,14 +349,23 @@ mod tests {
         let mut s = Stasis::new();
         let t0 = Instant::now();
         assert_eq!(
-            s.view(HudIdleMode::Strip, true, false, false, false, t0).0,
+            s.view(
+                HudIdleMode::Strip,
+                seen(true, false, false, false, false),
+                t0
+            )
+            .0,
             HudView::Strip
         );
         // Offline at start: still too.
         let mut s = Stasis::new();
         assert_eq!(
-            s.view(HudIdleMode::Hidden, false, false, false, false, t0)
-                .0,
+            s.view(
+                HudIdleMode::Hidden,
+                seen(false, false, false, false, false),
+                t0
+            )
+            .0,
             HudView::Hidden
         );
     }
@@ -324,23 +375,27 @@ mod tests {
         let mut s = Stasis::new();
         let t0 = Instant::now();
         let mode = HudIdleMode::Strip;
-        assert_eq!(s.view(mode, true, true, false, false, t0).0, HudView::Full);
+        assert_eq!(
+            s.view(mode, seen(true, true, false, false, false), t0).0,
+            HudView::Full
+        );
         let t = |secs: u64| t0 + Duration::from_secs(secs);
         assert_eq!(
-            s.view(mode, true, false, false, false, t(1)).0,
+            s.view(mode, seen(true, false, false, false, false), t(1)).0,
             HudView::Full
         );
         assert_eq!(
-            s.view(mode, true, false, false, false, t(9)).0,
+            s.view(mode, seen(true, false, false, false, false), t(9)).0,
             HudView::Full
         );
         assert_eq!(
-            s.view(mode, true, false, false, false, t(10)).0,
+            s.view(mode, seen(true, false, false, false, false), t(10))
+                .0,
             HudView::Strip
         );
         // Moving again: whole at once.
         assert_eq!(
-            s.view(mode, true, true, false, false, t(12)).0,
+            s.view(mode, seen(true, true, false, false, false), t(12)).0,
             HudView::Full
         );
     }
@@ -350,15 +405,19 @@ mod tests {
         let mut s = Stasis::new();
         let t0 = Instant::now();
         let mode = HudIdleMode::Hidden;
-        assert_eq!(s.view(mode, true, true, false, false, t0).0, HudView::Full);
+        assert_eq!(
+            s.view(mode, seen(true, true, false, false, false), t0).0,
+            HudView::Full
+        );
         // The link drops; a stale Running status doesn't count as moving.
         let t = |secs: u64| t0 + Duration::from_secs(secs);
         assert_eq!(
-            s.view(mode, false, true, false, false, t(5)).0,
+            s.view(mode, seen(false, true, false, false, false), t(5)).0,
             HudView::Full
         );
         assert_eq!(
-            s.view(mode, false, true, false, false, t(20)).0,
+            s.view(mode, seen(false, true, false, false, false), t(20))
+                .0,
             HudView::Hidden
         );
     }
@@ -369,14 +428,18 @@ mod tests {
         let t0 = Instant::now();
         let mode = HudIdleMode::Strip;
         let t = |secs: u64| t0 + Duration::from_secs(secs);
-        assert_eq!(s.view(mode, true, true, false, false, t0).0, HudView::Full);
         assert_eq!(
-            s.view(mode, false, false, false, false, t(2)).0,
+            s.view(mode, seen(true, true, false, false, false), t0).0,
+            HudView::Full
+        );
+        assert_eq!(
+            s.view(mode, seen(false, false, false, false, false), t(2))
+                .0,
             HudView::Full
         );
         // Back within the grace, belt still: collapsed at once.
         assert_eq!(
-            s.view(mode, true, false, false, false, t(4)).0,
+            s.view(mode, seen(true, false, false, false, false), t(4)).0,
             HudView::Strip
         );
     }
@@ -388,25 +451,28 @@ mod tests {
         let mode = HudIdleMode::Strip;
         let t = |secs: u64| t0 + Duration::from_secs(secs);
         assert_eq!(
-            s.view(mode, true, false, false, false, t0).0,
+            s.view(mode, seen(true, false, false, false, false), t0).0,
             HudView::Strip
         );
         s.expanded = true;
         assert_eq!(
-            s.view(mode, true, false, false, false, t(1)).0,
+            s.view(mode, seen(true, false, false, false, false), t(1)).0,
             HudView::Full
         );
         assert_eq!(
-            s.view(mode, true, false, false, false, t(300)).0,
+            s.view(mode, seen(true, false, false, false, false), t(300))
+                .0,
             HudView::Full
         );
         // The belt moves: expand is used up.
         assert_eq!(
-            s.view(mode, true, true, false, false, t(301)).0,
+            s.view(mode, seen(true, true, false, false, false), t(301))
+                .0,
             HudView::Full
         );
         assert_eq!(
-            s.view(mode, true, false, false, false, t(400)).0,
+            s.view(mode, seen(true, false, false, false, false), t(400))
+                .0,
             HudView::Strip
         );
     }
@@ -417,27 +483,30 @@ mod tests {
         let t0 = Instant::now();
         let mode = HudIdleMode::Hidden;
         let t = |secs: u64| t0 + Duration::from_secs(secs);
-        assert_eq!(s.view(mode, true, true, false, false, t0).0, HudView::Full);
+        assert_eq!(
+            s.view(mode, seen(true, true, false, false, false), t0).0,
+            HudView::Full
+        );
         // The wait begins long after the belt stopped: the hold counts from it.
         assert_eq!(
-            s.view(mode, true, false, true, false, t(60)),
+            s.view(mode, seen(true, false, false, true, false), t(60)),
             (HudView::Full, true)
         );
         assert_eq!(
-            s.view(mode, true, false, true, false, t(89)),
+            s.view(mode, seen(true, false, false, true, false), t(89)),
             (HudView::Full, true)
         );
         assert_eq!(
-            s.view(mode, true, false, true, false, t(90)),
+            s.view(mode, seen(true, false, false, true, false), t(90)),
             (HudView::Strip, false)
         );
         // GO, SKIP or END ends the wait; a later wait gets its own hold.
         assert_eq!(
-            s.view(mode, true, false, false, false, t(91)),
+            s.view(mode, seen(true, false, false, false, false), t(91)),
             (HudView::Hidden, false)
         );
         assert_eq!(
-            s.view(mode, true, false, true, false, t(200)),
+            s.view(mode, seen(true, false, false, true, false), t(200)),
             (HudView::Full, true)
         );
     }
@@ -495,26 +564,153 @@ mod tests {
         let mode = HudIdleMode::Strip;
         let t = |secs: u64| t0 + Duration::from_secs(secs);
         assert_eq!(
-            s.view(mode, true, true, false, true, t0).0,
+            s.view(mode, seen(true, true, false, false, true), t0).0,
             HudView::Minified
         );
         // Paused from the running strip: it stays put for the grace.
         assert_eq!(
-            s.view(mode, true, false, false, true, t(5)).0,
+            s.view(mode, seen(true, false, false, false, true), t(5)).0,
             HudView::Minified
         );
         assert_eq!(
-            s.view(mode, true, false, false, true, t(10)).0,
+            s.view(mode, seen(true, false, false, false, true), t(10)).0,
             HudView::Strip
         );
         // Walking again: minified until expanded.
         assert_eq!(
-            s.view(mode, true, true, false, true, t(20)).0,
+            s.view(mode, seen(true, true, false, false, true), t(20)).0,
             HudView::Minified
         );
         assert_eq!(
-            s.view(mode, true, true, false, false, t(21)).0,
+            s.view(mode, seen(true, true, false, false, false), t(21)).0,
             HudView::Full
+        );
+    }
+
+    #[test]
+    fn a_deck_that_is_off_hides_the_panel_in_every_mode() {
+        let off = |mode| ViewInput {
+            deck_off: true,
+            still_for: Some(Duration::from_secs(600)),
+            ..input(mode)
+        };
+        for mode in [HudIdleMode::Full, HudIdleMode::Strip, HudIdleMode::Hidden] {
+            assert_eq!(decide(off(mode)), HudView::Hidden);
+            // Expanded, minified, within the grace or with a GO prompt: hidden too.
+            for i in [
+                ViewInput {
+                    expanded: true,
+                    ..off(mode)
+                },
+                ViewInput {
+                    minified: true,
+                    ..off(mode)
+                },
+                ViewInput {
+                    still_for: Some(Duration::ZERO),
+                    ..off(mode)
+                },
+                ViewInput {
+                    go_wait_for: Some(Duration::ZERO),
+                    ..off(mode)
+                },
+            ] {
+                assert_eq!(decide(i), HudView::Hidden);
+            }
+        }
+    }
+
+    #[test]
+    fn powering_the_deck_off_hides_the_panel_and_waking_it_brings_it_back() {
+        let mut s = Stasis::new();
+        let t0 = Instant::now();
+        let mode = HudIdleMode::Full;
+        let t = |secs: u64| t0 + Duration::from_secs(secs);
+        assert_eq!(
+            s.view(mode, seen(true, true, false, false, false), t0).0,
+            HudView::Full
+        );
+        // Off at the remote while walking: hidden at once, no grace.
+        assert_eq!(
+            s.view(mode, seen(true, false, true, false, false), t(1)).0,
+            HudView::Hidden
+        );
+        assert_eq!(
+            s.view(mode, seen(true, false, true, false, false), t(600))
+                .0,
+            HudView::Hidden
+        );
+        // Woken: the idle mode's view again.
+        assert_eq!(
+            s.view(mode, seen(true, false, false, false, false), t(601))
+                .0,
+            HudView::Full
+        );
+        let mut s = Stasis::new();
+        assert_eq!(
+            s.view(
+                HudIdleMode::Strip,
+                seen(true, false, false, false, false),
+                t0
+            )
+            .0,
+            HudView::Strip
+        );
+        assert_eq!(
+            s.view(
+                HudIdleMode::Strip,
+                seen(true, false, true, false, false),
+                t(1)
+            )
+            .0,
+            HudView::Hidden
+        );
+    }
+
+    #[test]
+    fn standby_only_counts_on_a_live_link_with_the_belt_still() {
+        let mut s = Stasis::new();
+        let t0 = Instant::now();
+        let mode = HudIdleMode::Full;
+        // Offline: a stale standby flag doesn't hide the NO_CARRIER panel.
+        assert_eq!(
+            s.view(mode, seen(false, false, true, false, false), t0).0,
+            HudView::Full
+        );
+        // A moving belt is never hidden.
+        assert_eq!(
+            s.view(mode, seen(true, true, true, false, false), t0).0,
+            HudView::Full
+        );
+    }
+
+    #[test]
+    fn a_go_prompt_gets_its_hold_once_the_deck_wakes() {
+        let mut s = Stasis::new();
+        let t0 = Instant::now();
+        let mode = HudIdleMode::Strip;
+        let t = |secs: u64| t0 + Duration::from_secs(secs);
+        // A program waits for GO with the deck off: hidden, no hold.
+        assert_eq!(
+            s.view(mode, seen(true, false, true, true, false), t0),
+            (HudView::Hidden, false)
+        );
+        assert_eq!(
+            s.view(mode, seen(true, false, true, true, false), t(120)),
+            (HudView::Hidden, false)
+        );
+        // The deck wakes: the whole panel for the hold from now, then the strip.
+        assert_eq!(
+            s.view(mode, seen(true, false, false, true, false), t(121)),
+            (HudView::Full, true)
+        );
+        assert_eq!(
+            s.view(mode, seen(true, false, false, true, false), t(150)),
+            (HudView::Full, true)
+        );
+        assert_eq!(
+            s.view(mode, seen(true, false, false, true, false), t(151)),
+            (HudView::Strip, false)
         );
     }
 }

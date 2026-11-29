@@ -128,7 +128,8 @@ Quiet now (`calls.rs`, #345; the HUD's QUIET in CONTROLS, the tray's QUIET NOW, 
     over its panel; separate small bundle). `HudApp` handles state and events; the panel is
     `HudPanel.tsx`, the cards `HudCards.tsx`, toasts `ToastCard.tsx`, notes `HudNote.tsx`, and
     status text in `status.ts`. While the belt is still, Rust may collapse the panel to a strip
-    (`HudStrip.tsx`) or hide it (`hud.idle_mode`); minified by the user (`hud.minified`, the
+    (`HudStrip.tsx`) or hide it (`hud.idle_mode`); a linked deck that is off (standby) hides it in
+    every mode, a GO prompt and minify included, and a wait for GO gets its 30 s hold once the deck wakes; minified by the user (`hud.minified`, the
     header's minify button or its shortcut, `toggle_minified` in System -> Shortcuts) it shows the running strip instead of the whole panel
     until expanded (PULSE_RATE and its chart join the strip while a heart rate sensor is picked). Both are decided in `snapshot/stasis.rs` as `snapshot.hud_view`; cards and
     toasts always show (unless held while presenting, `presenting.rs`)
@@ -281,7 +282,7 @@ there. URL flags pick scenarios (one per line, sorted by flag name; add a new fl
 - `?speedspark=steady|dips|gap`: VELOCITY's speed trace under VEL on the HUD and in Velocity's title row on the Live page: a steady 3.5 km/h walk, Neural flow easing off and then a call's quiet speed, or a minute with the link down; with the belt paused (`?program=paused`, `?deck=paused`) it ends in 3:20 at 0 km/h
 - `?stasisclock=3909`: with the belt paused (`?program=paused`, or `?deck=paused` with `?stasis=...`), the STASIS clock starts at that many seconds instead of 3:20
 - `?stasis=strip|hidden`: "When the belt is still" set to that, with the belt stopped (with `?program=resting` the strip shows the program's rest)
-- `?status=9|countdown|stopping|standby`: an unknown status byte, the 3-2-1, the belt winding down, or the deck asleep (with `?program=...` the program stays and its GO is refused under GO)
+- `?status=9|countdown|stopping|standby`: an unknown status byte, the 3-2-1, the belt winding down, or the deck asleep (the HUD hides its panel; with `?program=...` the program stays and its GO is refused under GO)
 - `?stepsweep`: the running program moves to its next step 3 s after load and every 6 s after, so the HUD scanline sweeps with the step's name; with `?program=interval` Interval walk's names (WARM_UP, INTERVAL 3/5)
 - `?strava=authorizing|uploading|processing|checking|backoff|error|paused`: each Strava state
 - `?stravatoday=ready|mixed|running|none|fail`: DAILY_UPLINK (System -> Strava, and History's Today heading) with two walks of today to send, one more already on Strava (its note), a walk running, no walk today, or the upload failing; no flag follows the mock History (today already on Strava)
