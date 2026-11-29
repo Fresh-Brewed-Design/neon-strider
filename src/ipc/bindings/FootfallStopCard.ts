@@ -9,4 +9,10 @@ export type FootfallStopCard = { reason: FootfallStopReason,
  * The deck has reported the belt out of Running since the stop. False
  * while the Stop is still on its way (or can't reach a silent deck).
  */
-stopped: boolean, };
+stopped: boolean, 
+/**
+ * The deck still reported the belt running `engine::STOP_TIMEOUT` after
+ * the stop: it is ignoring the Stop, which keeps going out. The user is
+ * asked to stop the belt at the treadmill. Only while not `stopped`.
+ */
+ignored: boolean, };

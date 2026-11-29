@@ -19,6 +19,12 @@
 //!   clears and nothing restarts the belt. The stop repeats like any stop in
 //!   flight (`engine::STOP_REISSUE_INTERVAL`), and the walk is saved by the
 //!   usual session end once the deck reports the belt still.
+//! - **Ignored** (#480): a deck still reporting the belt running
+//!   `engine::STOP_TIMEOUT` after the stop keeps getting the Stop once a
+//!   second for as long as it runs (a safety stop has no time limit), and the
+//!   card turns from STOPPING to say the treadmill has not stopped and to stop
+//!   the belt at the treadmill. The deck reporting the belt still turns it to
+//!   BELT STOPPED as for any stop.
 //! - **Link lost**: the Stop can't reach the deck. If the stop was armed (or
 //!   had fired without the deck confirming) when the link went, the first
 //!   frame of the next connection decides: a belt still running whose counter
@@ -78,6 +84,10 @@ pub struct FootfallStopCard {
     /// The deck has reported the belt out of Running since the stop. False
     /// while the Stop is still on its way (or can't reach a silent deck).
     pub stopped: bool,
+    /// The deck still reported the belt running `engine::STOP_TIMEOUT` after
+    /// the stop: it is ignoring the Stop, which keeps going out. The user is
+    /// asked to stop the belt at the treadmill. Only while not `stopped`.
+    pub ignored: bool,
 }
 
 /// The switch, the sensor and the card as the windows see them.
@@ -193,6 +203,7 @@ impl OrchestratorState {
             stop.unconfirmed = false;
             if let Some(card) = stop.card.as_mut() {
                 card.stopped = true;
+                card.ignored = false;
             }
             return;
         }
@@ -299,9 +310,13 @@ impl OrchestratorState {
         stop.unconfirmed = true;
         stop.just_fired = true;
         if !user_stopping {
+            // A stop fired again on a reconnect after the deck had ignored
+            // it: the card keeps saying so.
+            let ignored = stop.card.is_some_and(|c| !c.stopped && c.ignored);
             stop.card = Some(FootfallStopCard {
                 reason,
                 stopped: false,
+                ignored,
             });
         }
         self.safety_stop(now);
@@ -321,6 +336,29 @@ impl OrchestratorState {
             _ => stop.link_lost,
         };
         stop.armed = false;
+        stop.unconfirmed = false;
+    }
+
+    /// The safety stop in flight passed `engine::STOP_TIMEOUT` with the deck
+    /// still reporting the belt running (`drive_stop`): the card says so. The
+    /// Stop itself keeps going out; nothing else changes.
+    pub(crate) fn footfall_stop_ignored(&mut self) {
+        if let Some(card) = self.footfall_stop.card.as_mut() {
+            if !card.stopped {
+                card.ignored = true;
+            }
+        }
+    }
+
+    /// The user pressed something that drives the belt while the stop was in
+    /// flight (`OrchestratorState::user_took_over`): the walk carries on, so
+    /// the card goes and a link drop doesn't fire the stop again. The next
+    /// step arms DEADMAN_SWITCH as after any start.
+    pub(crate) fn footfall_stop_taken_over(&mut self) {
+        let stop = &mut self.footfall_stop;
+        if stop.card.is_some_and(|c| !c.stopped) {
+            stop.card = None;
+        }
         stop.unconfirmed = false;
     }
 
@@ -489,7 +527,8 @@ mod tests {
             b.card(),
             Some(FootfallStopCard {
                 reason: FootfallStopReason::NoSteps,
-                stopped: false
+                stopped: false,
+                ignored: false,
             })
         );
         assert!(b.state.stop_requested && b.state.hold_auto_start);
@@ -516,6 +555,64 @@ mod tests {
         }
         assert_eq!(b.stops(), stops, "nothing more once the belt is still");
         assert_eq!(b.controls(Control::Start) + b.controls(Control::Ready), 0);
+    }
+
+    /// A deck that ignores the Stop for 30 s, then obeys (#480): the card
+    /// says STOPPING until `STOP_TIMEOUT`, then that the treadmill has not
+    /// stopped; the Stop keeps going out once a second the whole time; the
+    /// deck reporting the belt still turns the card to BELT STOPPED.
+    #[test]
+    fn a_stop_the_deck_ignores_keeps_going_and_the_card_says_so() {
+        let mut b = Bench::new();
+        b.poll(3, 0);
+        b.walk(5.0);
+        b.empty(3.6);
+        assert_eq!(b.stops(), 1);
+        let ignored = |b: &Bench| b.card().map(|c| (c.stopped, c.ignored));
+        b.empty(19.0);
+        assert_eq!(ignored(&b), Some((false, false)), "STOPPING");
+        b.empty(1.5);
+        assert_eq!(ignored(&b), Some((false, true)), "past STOP_TIMEOUT");
+        assert!(b.state.stop_requested, "never given up");
+        // 30 s after the stop, still running: a Stop every second throughout.
+        b.empty(9.0);
+        assert!((29..=32).contains(&b.stops()), "{}", b.stops());
+        assert!(b.state.hold_auto_start);
+        // Steps on the running belt again do not end the stop.
+        b.walk(3.0);
+        assert!(b.state.stop_requested);
+        // The deck obeys.
+        b.poll(4, 0);
+        b.poll(0, 0);
+        assert_eq!(ignored(&b), Some((true, false)), "BELT STOPPED");
+        assert!(!b.state.stop_requested);
+        let stops = b.stops();
+        for _ in 0..100 {
+            b.poll(0, 0);
+        }
+        assert_eq!(b.stops(), stops);
+        assert_eq!(b.controls(Control::Start) + b.controls(Control::Ready), 0);
+    }
+
+    /// The link drops while the deck ignores the Stop; the reconnect finds the
+    /// belt running empty and stops it again, and the card still says the
+    /// treadmill has not stopped.
+    #[test]
+    fn an_ignored_stop_stays_ignored_across_a_reconnect() {
+        let mut b = Bench::new();
+        b.poll(3, 0);
+        b.walk(5.0);
+        b.empty(25.0);
+        assert_eq!(b.card().map(|c| c.ignored), Some(true));
+        b.state.reset_connection();
+        b.engine = ProtocolEngine::new();
+        let before = b.stops();
+        b.poll(3, 0);
+        assert_eq!(b.stops(), before + 1);
+        assert_eq!(
+            b.card().map(|c| (c.stopped, c.ignored)),
+            Some((false, true))
+        );
     }
 
     #[test]

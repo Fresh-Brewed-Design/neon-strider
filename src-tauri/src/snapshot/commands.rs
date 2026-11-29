@@ -87,7 +87,48 @@ fn toggle_widget(widgets: &mut Vec<HudWidget>, widget: HudWidget) {
     }
 }
 
+/// A press that drives the belt: it sends the deck a start, pause, speed,
+/// incline or program step. One ends a safety stop the deck is ignoring
+/// (`OrchestratorState::user_took_over`, #480). Stop, END and DUMP are not on
+/// the list: they bring their own stop.
+pub(crate) fn takes_the_belt(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Start
+            | Command::Pause
+            | Command::ToggleStart
+            | Command::NudgeSpeed { .. }
+            | Command::NudgeIncline { .. }
+            | Command::SetSpeed { .. }
+            | Command::SetInclineLevel { .. }
+            | Command::ProgramRun { .. }
+            | Command::ProgramPause
+            | Command::ProgramResume
+            | Command::ProgramSkip
+            | Command::ProgramPass
+            | Command::SeatedEngage
+            | Command::SeatedStart { .. }
+            | Command::EyeBreakResume
+            | Command::QuietNow
+            | Command::WalkawayResume
+            | Command::CalibrationRunStart { .. }
+            | Command::CalibrationSweepRun
+            | Command::CalibrationGuideRun
+    )
+}
+
+/// Before a command runs: a press that drives the belt ends a safety stop
+/// still in flight (`takes_the_belt`).
+pub(crate) fn note_press(state: &mut OrchestratorState, command: &Command) {
+    if takes_the_belt(command) {
+        state.user_took_over();
+    }
+}
+
 pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> {
+    if takes_the_belt(&command) {
+        note_press(&mut *ORCHESTRATOR.lock().await, &command);
+    }
     // Grouped by feature like the `Command` enum in `types.rs`.
     match command {
         // ---- Belt: start, stop, speed and incline ----
@@ -591,6 +632,33 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// END, DUMP and STOP bring their own stop: they never end a safety
+    /// stop. The belt presses do (#480).
+    #[test]
+    fn belt_presses_take_the_belt_and_stops_do_not() {
+        for c in [
+            Command::Stop,
+            Command::ProgramEnd,
+            Command::WalkawayEnd,
+            Command::FootfallStopOk,
+        ] {
+            assert!(!takes_the_belt(&c), "{c:?}");
+        }
+        for c in [
+            Command::Start,
+            Command::ToggleStart,
+            Command::Pause,
+            Command::SetSpeed { kmh: 3.0 },
+            Command::SetInclineLevel { level: 2 },
+            Command::NudgeSpeed { up: true },
+            Command::ProgramResume,
+            Command::SeatedEngage,
+            Command::WalkawayResume,
+        ] {
+            assert!(takes_the_belt(&c), "{c:?}");
+        }
+    }
 
     #[test]
     fn manual_speed_and_incline_clamping() {
