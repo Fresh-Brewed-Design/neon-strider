@@ -258,7 +258,22 @@ pub struct SessionState {
     /// Mirrors the deck's own workout timer.
     pub duration_seconds: i64,
     pub distance_meters: f64,
+    /// The walk's recorded steps: the deck's count with double steps
+    /// dropped while `deck_counted`, else the distance/stride estimate.
     pub steps: f64,
+    /// The deck's own count: the sum of its counter's increases, doubles
+    /// kept (`footfall`). 0 on a deck that never counts.
+    pub raw_steps: f64,
+    /// Distance over stride from the calibration, whatever the deck counts.
+    pub estimated_steps: f64,
+    /// `steps` follows the deck's counter. Set once the counter is live
+    /// (`FootfallTracker::live`) and kept for the rest of the walk, so a
+    /// reconnect mid-walk never falls back to the estimate.
+    pub deck_counted: bool,
+    /// While not `deck_counted`: the real steps the deck counted, and the
+    /// estimate `steps` took instead. Swapped when the counter goes live.
+    pub uncounted_deck_steps: f64,
+    pub uncounted_estimate: f64,
     pub calories: f32,
     pub last_physics_update: Option<Instant>,
     pub last_db_flush: Option<Instant>,
@@ -310,9 +325,12 @@ pub struct OrchestratorState {
     pub hardware_time: u16,
     /// The step count in the deck's latest status frame, raw (bytes 11 and
     /// 12 of the 0x51 frame; 0 in a short frame). None before the first frame
-    /// on this connection. Only walk-away's Labs steps switch reads it; the
-    /// walk's own steps come from distance and stride.
+    /// on this connection. Walk-away's FOOTFALL reads it; the walk's steps
+    /// come from `footfall`.
     pub deck_steps: Option<u16>,
+    /// The deck's footfall sensor: every status frame's step count turned
+    /// into steps (`footfall.rs`), fed by `take_footfalls`.
+    pub footfall: crate::footfall::FootfallTracker,
 
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
@@ -539,6 +557,7 @@ impl Default for OrchestratorState {
             awaiting_first_packet: true,
             last_frame_at: None,
             deck_steps: None,
+            footfall: Default::default(),
             session_evaluated_on_connect: false,
             session_opening: None,
             session_open_seq: 0,
@@ -1038,6 +1057,9 @@ impl OrchestratorState {
             // Only what the deck counts from here on belongs to this session.
             hardware_time_offset: Some(self.hardware_time),
             last_db_flush: self.session.last_db_flush,
+            // A counter already live on this connection counts from the
+            // walk's first step.
+            deck_counted: self.footfall.live(),
             ..SessionState::default()
         };
         log::info!(
@@ -1228,13 +1250,48 @@ impl OrchestratorState {
         s.raw_distance_meters += (self.hardware_speed as f64 / 3.6) * dt;
         s.moving_seconds += dt;
         s.incline_pct_seconds += grade_pct as f64 * dt;
-        s.steps += steps;
+        s.estimated_steps += steps;
+        if !s.deck_counted {
+            s.steps += steps;
+            s.uncounted_estimate += steps;
+        }
         s.calories += walking_kcal(
             p_speed as f64,
             grade_pct as f64,
             self.body_mass_kg as f64,
             dt,
         ) as f32;
+    }
+
+    /// One status frame's step count: feed the footfall tracker and add what
+    /// it found to the open walk. The walk's deck count is the sum of the
+    /// counter's increases; its recorded steps drop the doubles. Returns the
+    /// frame's footfalls, for whatever reacts to a new step.
+    ///
+    /// Until the counter is live the recorded steps are the estimate. When
+    /// it goes live the estimate added so far in this walk is swapped for
+    /// what the deck counted over the same stretch.
+    pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
+        let running = t.status_known && t.status == MachineStatus::Running;
+        let found = self.footfall.on_frame(self.now(), t.steps, running);
+        let live = self.footfall.live();
+        let s = &mut self.session;
+        if s.active_session_id.is_none() {
+            return found;
+        }
+        s.raw_steps += found.raw as f64;
+        if s.deck_counted {
+            s.steps += found.steps as f64;
+        } else {
+            s.uncounted_deck_steps += found.steps as f64;
+            if live {
+                s.steps = (s.steps - s.uncounted_estimate + s.uncounted_deck_steps).max(0.0);
+                s.uncounted_estimate = 0.0;
+                s.uncounted_deck_steps = 0.0;
+                s.deck_counted = true;
+            }
+        }
+        found
     }
 
     /// The open session's totals as a row for `db_update_session`.
@@ -1250,7 +1307,8 @@ impl OrchestratorState {
             raw_distance_meters: self.session.raw_distance_meters,
             calories: self.session.calories,
             steps: self.session.steps,
-            raw_steps: self.session.steps,
+            raw_steps: self.session.raw_steps,
+            estimated_steps: self.session.estimated_steps,
             avg_speed,
             raw_avg_speed,
             avg_incline,
@@ -1337,11 +1395,41 @@ impl OrchestratorState {
         let prior_secs = resumed
             .as_ref()
             .map_or(0.0, |s| s.duration_seconds.max(0) as f64);
+        // Steps: a resumed walk carries on from its saved counts, never from
+        // the deck's running total, which resets mid-walk and holds the
+        // doubles. A walk first met already running has only the deck's
+        // total to go on (or the estimate, on a deck that counts nothing).
+        let (steps, raw_steps, estimated_steps) = match resumed.as_ref() {
+            Some(r) => (r.steps, r.raw_steps, r.estimated_steps),
+            None => {
+                let stride_cm =
+                    self.calculate_stride_length(self.to_physical_speed(self.hardware_speed));
+                let estimate = if stride_cm > 0.0 {
+                    distance_meters * 100.0 / stride_cm as f64
+                } else {
+                    0.0
+                };
+                let counted = if deck.steps > 0.0 {
+                    deck.steps
+                } else {
+                    estimate
+                };
+                (counted, deck.steps, estimate)
+            }
+        };
+        // A saved deck count means the walk was counted by the deck.
+        let deck_counted =
+            self.footfall.live() || resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
         let s = &mut self.session;
         s.active_session_id = Some(sid);
         s.duration_seconds = deck.time_s as i64;
         s.distance_meters = distance_meters;
-        s.steps = deck.steps;
+        s.steps = steps;
+        s.raw_steps = raw_steps;
+        s.estimated_steps = estimated_steps;
+        s.deck_counted = deck_counted;
+        s.uncounted_deck_steps = 0.0;
+        s.uncounted_estimate = 0.0;
         s.calories = deck.calories;
         s.raw_distance_meters = deck.distance_m;
         s.moving_seconds = prior_secs;
@@ -1409,7 +1497,8 @@ impl OrchestratorState {
             distance: self.session.distance_meters as f32,
             raw_distance: self.session.distance_meters as f32,
             steps: self.session.steps as f32,
-            raw_steps: self.session.steps as f32,
+            raw_steps: self.session.raw_steps as f32,
+            estimated_steps: self.session.estimated_steps as f32,
             raw_speed: self.hardware_speed,
             // Read only: heart rate never feeds back into the belt.
             heart_rate: crate::heart_rate::current_bpm(),
@@ -2150,6 +2239,7 @@ impl OrchestratorState {
     pub fn reset_connection(&mut self) {
         self.awaiting_first_packet = true;
         self.deck_steps = None;
+        self.footfall.on_connect();
         self.session_evaluated_on_connect = false;
         // STOP was pressed before the drop: never back up to the walk speed.
         self.easy_stop_link_lost();
@@ -3859,6 +3949,7 @@ mod tests {
             calories: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 0.0,
             raw_avg_speed: 0.0,
             avg_incline: 0.0,
@@ -3963,7 +4054,29 @@ mod tests {
         assert_eq!(state.session.active_session_id, Some(7));
         assert_eq!(state.session.duration_seconds, 600);
         assert_eq!(state.session.raw_distance_meters, 500.0);
+        // A walk first met already running: the deck's total is all there
+        // is, with the estimate beside it (500 m at the default stride).
         assert_eq!(state.session.steps, 700.0);
+        assert_eq!(state.session.raw_steps, 700.0);
+        let estimate = 500.0 * 100.0 / DEFAULT_STRIDE_CM as f64;
+        assert!((state.session.estimated_steps - estimate).abs() < 0.01);
+
+        // The same on a deck that counts nothing: the estimate is recorded.
+        let mut state = belt_running();
+        let ticket = state.begin_session_on_connect(600).unwrap();
+        let row = ConnectRow {
+            id: 8,
+            latest: None,
+            created: true,
+            heart_rate: Default::default(),
+        };
+        let no_counter = ConnectTotals {
+            steps: 0.0,
+            ..TOTALS
+        };
+        state.finish_session_on_connect(ticket, Ok(row), no_counter);
+        assert!((state.session.steps - estimate).abs() < 0.01);
+        assert_eq!(state.session.raw_steps, 0.0);
 
         let mut kept = belt_running();
         kept.session.active_session_id = Some(3);
@@ -3984,6 +4097,9 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.steps = 410.0;
+        prior.raw_steps = 440.0;
+        prior.estimated_steps = 395.0;
         let row = ConnectRow {
             id: 5,
             latest: Some(prior),
@@ -4001,6 +4117,150 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        // The steps carry on from the saved walk, never from the deck's
+        // running total (700), and the walk stays counted by the deck.
+        let s = &state.session;
+        assert_eq!(
+            (s.steps, s.raw_steps, s.estimated_steps),
+            (410.0, 440.0, 395.0)
+        );
+        assert!(s.deck_counted);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(700));
+        state.set_test_now(t0 + Duration::from_millis(700));
+        state.take_footfalls(&step_frame(701));
+        assert_eq!(
+            (state.session.steps, state.session.raw_steps),
+            (411.0, 441.0)
+        );
+    }
+
+    /// A running status frame whose step counter reads `steps`.
+    fn step_frame(steps: u16) -> protocol::Telemetry {
+        protocol::Telemetry {
+            status: MachineStatus::Running,
+            status_code: 3,
+            status_known: true,
+            speed_kmh: 3.0,
+            incline: 0,
+            time_sec: 60,
+            distance_km: 0.05,
+            calories: 1.0,
+            steps,
+        }
+    }
+
+    /// Frames 700 ms apart from `t0 + start_ms`, the counter reading each of
+    /// `counts` in turn.
+    fn feed_frames(state: &mut OrchestratorState, t0: Instant, start_ms: u64, counts: &[u16]) {
+        for (i, count) in counts.iter().enumerate() {
+            state.set_test_now(t0 + Duration::from_millis(start_ms + 700 * i as u64));
+            state.take_footfalls(&step_frame(*count));
+        }
+    }
+
+    /// The first walk on a connection runs on the estimate until the deck's
+    /// counter has shown it counts; then the estimate so far is swapped for
+    /// the deck's count, and the walk follows the deck from there.
+    #[test]
+    fn a_walk_takes_the_decks_count_once_the_counter_is_live() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(0));
+        state.start_session(1);
+        assert!(!state.session.deck_counted);
+        // 1.4 s of belt with two counts: still the estimate.
+        state.set_test_now(t0 + Duration::from_millis(700));
+        state.update_physics();
+        feed_frames(&mut state, t0, 700, &[1]);
+        state.set_test_now(t0 + Duration::from_millis(1400));
+        state.update_physics();
+        feed_frames(&mut state, t0, 1400, &[2]);
+        let estimate = state.session.estimated_steps;
+        assert!(estimate > 1.0, "{estimate}");
+        assert_eq!(state.session.steps, estimate);
+        assert_eq!(state.session.raw_steps, 2.0);
+        // The third counting frame makes the counter live.
+        feed_frames(&mut state, t0, 2100, &[3]);
+        assert!(state.session.deck_counted);
+        assert_eq!(state.session.steps, 3.0);
+        // From here the estimate runs beside the count, not into it.
+        state.set_test_now(t0 + Duration::from_millis(2800));
+        state.update_physics();
+        assert_eq!(state.session.steps, 3.0);
+        assert!(state.session.estimated_steps > estimate);
+        // A reset (3 to 0) adds nothing; a double adds to the deck's count only.
+        feed_frames(&mut state, t0, 2800, &[0]);
+        for (ms, count) in [(3300, 0), (3500, 1), (3600, 2)] {
+            state.set_test_now(t0 + Duration::from_millis(ms));
+            state.take_footfalls(&step_frame(count));
+        }
+        assert_eq!((state.session.steps, state.session.raw_steps), (4.0, 5.0));
+
+        // The next walk on this connection counts from its first step.
+        state.stop_session();
+        state.start_session(2);
+        assert!(state.session.deck_counted);
+        state.set_test_now(t0 + Duration::from_millis(4600));
+        state.update_physics();
+        assert_eq!(state.session.steps, 0.0, "an empty belt counts nothing");
+        assert!(state.session.estimated_steps > 0.0);
+    }
+
+    /// A deck whose counter never moves keeps the estimate, as before.
+    #[test]
+    fn a_deck_that_counts_nothing_records_the_estimate() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(0));
+        state.start_session(1);
+        for i in 1..=20u64 {
+            state.set_test_now(t0 + Duration::from_millis(700 * i));
+            state.update_physics();
+            state.take_footfalls(&step_frame(0));
+        }
+        let s = &state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 10.0, "{}", s.steps);
+        assert_eq!(s.steps, s.estimated_steps);
+        assert_eq!(s.raw_steps, 0.0);
+        let row = state.session_record(1);
+        assert_eq!(
+            (row.steps, row.raw_steps, row.estimated_steps),
+            (s.steps, 0.0, s.estimated_steps)
+        );
+    }
+
+    /// The link drops mid-walk and comes back: the walk stays counted by the
+    /// deck while the live rule starts over, the steps taken meanwhile count,
+    /// and a deck switched off and on (its counter back at 0) loses nothing.
+    #[test]
+    fn a_reconnect_mid_walk_keeps_the_steps_counted() {
+        let mut state = belt_running();
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(10));
+        state.start_session(1);
+        state.session.last_physics_update = Some(t0);
+        feed_frames(&mut state, t0, 700, &[11, 12, 13, 14]);
+        assert_eq!(state.session.steps, 4.0);
+        state.set_test_now(t0 + Duration::from_secs(4));
+        state.session.last_physics_update = Some(state.now());
+        state.reset_connection();
+        assert_eq!(state.session.active_session_id, Some(1));
+        assert!(!state.footfall.live() && state.session.deck_counted);
+        feed_frames(&mut state, t0, 6000, &[17, 18]);
+        assert_eq!(state.session.steps, 8.0);
+        // Off and on: the counter restarts from 0.
+        state.session.last_physics_update = Some(state.now());
+        state.reset_connection();
+        feed_frames(&mut state, t0, 20_000, &[0, 1, 2]);
+        assert_eq!((state.session.steps, state.session.raw_steps), (10.0, 10.0));
     }
 
     #[test]

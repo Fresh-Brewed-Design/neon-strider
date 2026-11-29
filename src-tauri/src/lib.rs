@@ -26,6 +26,7 @@ pub mod easy_stop;
 pub mod echo;
 pub mod engine;
 pub mod export;
+pub mod footfall;
 pub mod ghost_pod;
 pub mod guided_task;
 pub mod heart_rate;

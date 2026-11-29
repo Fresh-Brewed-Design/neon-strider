@@ -197,6 +197,7 @@ pub struct MergedSession {
     pub calories: f64,
     pub steps: f64,
     pub raw_steps: f64,
+    pub estimated_steps: f64,
     pub avg_speed: f64,
     pub raw_avg_speed: f64,
     pub avg_incline: f64,
@@ -217,6 +218,7 @@ impl MergedSession {
             calories: s.calories as f64,
             steps: s.steps,
             raw_steps: s.raw_steps,
+            estimated_steps: s.estimated_steps,
             avg_speed: s.avg_speed as f64,
             raw_avg_speed: s.raw_avg_speed as f64,
             avg_incline: s.avg_incline as f64,
@@ -243,6 +245,7 @@ impl MergedSession {
         self.calories += s.calories as f64;
         self.steps += s.steps;
         self.raw_steps += s.raw_steps;
+        self.estimated_steps += s.estimated_steps;
         self.neural_heat += s.neural_heat as f64;
         self.neural_ticks += s.neural_ticks;
         if !is_uploaded(&self.strava_id) {
@@ -1050,6 +1053,7 @@ mod tests {
             calories: (duration_min * 4) as f32,
             steps: (duration_min * 90) as f64,
             raw_steps: (duration_min * 95) as f64,
+            estimated_steps: 0.0,
             avg_speed: 6.0,
             raw_avg_speed: 6.6,
             avg_incline: 0.0,
@@ -1577,6 +1581,7 @@ mod tests {
             raw_distance: distance,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             raw_speed: speed,
             heart_rate: None,
             key_presses: None,

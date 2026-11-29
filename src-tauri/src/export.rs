@@ -106,6 +106,7 @@ mod tests {
             calories: 123.456,
             steps: 3456.6,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 4.6789,
             raw_avg_speed: 0.0,
             avg_incline: 1.25,
