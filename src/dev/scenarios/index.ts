@@ -8,6 +8,7 @@
 import { belt } from "./belt";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
+import { climb } from "./climb";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
 import { easyStart } from "./easystart";
@@ -95,6 +96,8 @@ export const SCENARIOS: Scenario[] = [
   easyStop,
   fitToTime,
   programTones,
+  // After neural: it turns Neural flow off unless ?neural is given.
+  climb,
   // After strava and history: it reads the account and today's mock walks.
   stravaToday,
   // After belt: it reads today's km that ?daily sets.
