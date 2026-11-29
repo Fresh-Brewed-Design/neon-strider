@@ -55,12 +55,7 @@ function WalkAwaySettings() {
           checked={w.idle_enabled}
           onChange={(idle_enabled) => void idleAction.run(() => save({ idle_enabled }))}
           description={`After ${w.idle_minutes} minutes without input your belt pauses.`}
-          hint={[
-            "The HUD warns for 30 seconds first.",
-            "Any keyboard or mouse input cancels the pause.",
-            "STAY on the HUD card cancels the pause too.",
-            "A call never starts a pause.",
-          ]}
+          hint={["The HUD warns for 30 seconds first.", "A call never starts a pause."]}
         />
         <ActionStatus pending={idleAction.pending} error={idleAction.error} className="mt-1" />
       </div>
@@ -163,7 +158,6 @@ function EyeBreakSettings() {
               checked={e.pause_belt}
               onChange={(pause_belt) => void pauseAction.run(() => save({ pause_belt }))}
               description="A break waits up to 10 minutes for your walk to end, then pauses your belt."
-              hint="The HUD then offers RE-JACK or STAY STILL."
             />
             <ActionStatus pending={pauseAction.pending} error={pauseAction.error} className="mt-1" />
           </div>
@@ -173,7 +167,6 @@ function EyeBreakSettings() {
               checked={e.fit_rests}
               onChange={(fit_rests) => void restsAction.run(() => save({ fit_rests }))}
               description="A break due near a program rest waits for the rest."
-              hint="Your walk carries on without a pause."
             />
             <ActionStatus pending={restsAction.pending} error={restsAction.error} className="mt-1" />
           </div>

@@ -47,6 +47,12 @@ describe("Toggle More", () => {
     expect(screen.getByText("Second fact.")).toBeTruthy();
   });
 
+  it("shows a single extra fact as it is, with no More", () => {
+    render(<Toggle label="Easy stop" description="One sentence." hint="Only fact." checked={false} onChange={() => {}} />);
+    expect(screen.getByText("Only fact.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+  });
+
   it("has no More without extra facts", () => {
     render(<Toggle label="Easy stop" description="One sentence." checked={false} onChange={() => {}} />);
     expect(screen.queryByRole("button", { name: /More/ })).toBeNull();

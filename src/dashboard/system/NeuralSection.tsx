@@ -84,7 +84,6 @@ export function NeuralSection() {
         hint={[
           "Only key presses are counted, never which keys.",
           "Easing starts after about 10 s of steady typing.",
-          "Typing less brings the speed back within about 20 s.",
           "Full speed returns a minute after typing stops.",
           "A speed you set yourself becomes the new starting point.",
         ]}

@@ -45,7 +45,6 @@ export function LabsSection() {
         <Toggle
           label="GHOST_POD: Be a foot pod for my watch"
           description="Your watch reads belt speed, cadence and distance from your PC."
-          hint="A paused belt reads 0 km/h."
           checked={pod.enabled}
           onChange={(on) => void change.run(() => dispatch({ type: "ghost_pod_set", on }))}
         />
@@ -72,7 +71,7 @@ export function LabsSection() {
             <Toggle
               label="GHOST_POD power: Send running power to my watch"
               description="Your watch reads running power from your PC."
-              hint={["Power rises with the incline.", "A paused belt sends 0 W."]}
+              hint="Power rises with the incline."
               checked={pod.power_enabled}
               onChange={(on) => void power.run(() => dispatch({ type: "ghost_pod_power_set", on }))}
             />
@@ -120,7 +119,7 @@ export function LabsSection() {
         <Toggle
           label="Count key presses by walking speed"
           description="Saves how many keys you press in each minute of a walk."
-          hint={["Only counts are saved, never which keys.", "Switched off, nothing is counted or saved."]}
+          hint="Only counts are saved, never which keys."
           checked={typing.enabled}
           onChange={(on) => void typingChange.run(() => dispatch({ type: "typing_speed_set", on }))}
         />

@@ -1,0 +1,2 @@
+- A switch with a single extra fact shows it under its sentence, with no More to open.
+- Extra facts under switches that only repeated the switch or its HUD card are gone.

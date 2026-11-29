@@ -48,10 +48,20 @@ export function Section({
   );
 }
 
-/** A collapsed "More" under a switch: the facts past its one sentence. */
+/**
+ * A collapsed "More" under a switch: the facts past its one sentence. A
+ * single fact shows as it is: an expander that hides one line saves nothing.
+ */
 export function More({ lines, label }: { lines: string[]; label: string }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
+  if (lines.length === 1) {
+    return (
+      <div className="mt-1">
+        <Hint>{lines[0]}</Hint>
+      </div>
+    );
+  }
   return (
     <div className="mt-1">
       <button
