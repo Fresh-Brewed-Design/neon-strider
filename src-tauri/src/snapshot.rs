@@ -230,6 +230,7 @@ fn session_snapshot(state: &OrchestratorState, daily: DailyBase) -> SessionSnaps
         calories: state.session.calories,
         daily_distance_m: daily.m + live_m,
         daily_time_s: daily.s + live_s,
+        climb_m: state.session.climb_m,
     }
 }
 

@@ -398,6 +398,8 @@ pub struct SessionSnapshot {
     /// (a walk counts toward the day it started).
     #[ts(type = "number")]
     pub daily_time_s: u64,
+    /// ALTITUDE_GAIN: metres climbed on this walk (`climb.rs`).
+    pub climb_m: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
