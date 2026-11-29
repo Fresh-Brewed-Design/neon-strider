@@ -56,7 +56,12 @@ const ENDED_FOR: Duration = Duration::from_millis(3000);
 const STANDBY_AFTER: Duration = Duration::from_secs(14 * 60);
 /// Assumed counters: a 74 cm stride (the engine's default) and about
 /// 0.057 kcal a metre (4 km/h at 75 kg), in the deck's 0.1 kcal units.
+/// The walker on the belt takes one step every `STRIDE_M` of belt.
 const STRIDE_M: f64 = 0.74;
+/// A double step: the footfall sensor counts the same step again this long
+/// after it. Recorded pairs land in the same frame or the next one at the
+/// 150 ms poll (docs/protocol.md, "The step counter"); 100 ms assumed.
+const DOUBLE_AFTER: Duration = Duration::from_millis(100);
 const CALORIES_RAW_PER_M: f64 = 0.57;
 /// The epoch-ms time a rig starts at (any fixed instant: only differences count).
 #[cfg(test)]
@@ -148,6 +153,20 @@ pub(crate) struct SimDeck {
     incline: u8,
     workout_s: f64,
     distance_m: f64,
+    /// The footfall sensor's counter (bytes 11 and 12 of a full frame). It
+    /// counts the walker's steps, not the belt: it stays put while nobody
+    /// walks, and starts at 0 with each new workout.
+    step_count: u16,
+    /// Somebody walks on the belt. Off, the belt runs empty.
+    walker_on: bool,
+    /// Belt metres since the walker's last step.
+    stride_progress_m: f64,
+    /// Steps the walker has really taken since the deck was made.
+    walker_steps: u64,
+    /// Every this-many-th step is counted twice (0: never), the second
+    /// count `DOUBLE_AFTER` later.
+    double_every: u64,
+    double_due: Option<Instant>,
     still_since: Option<Instant>,
     powered: bool,
     linked: bool,
@@ -197,6 +216,12 @@ impl SimDeck {
             incline: 0,
             workout_s: 0.0,
             distance_m: 0.0,
+            step_count: 0,
+            walker_on: true,
+            stride_progress_m: 0.0,
+            walker_steps: 0,
+            double_every: 0,
+            double_due: None,
             still_since: None,
             powered: true,
             linked: false,
@@ -220,6 +245,39 @@ impl SimDeck {
     pub(crate) fn report_status(&mut self, code: Option<u8>, now: Instant) {
         self.advance(now);
         self.status_override = code;
+    }
+
+    /// The walker steps onto the belt (`on`) or off it. Off, the step
+    /// counter stops dead while the belt carries on.
+    #[cfg(test)]
+    pub(crate) fn set_walker(&mut self, on: bool, now: Instant) {
+        self.advance(now);
+        self.walker_on = on;
+    }
+
+    /// The footfall sensor counts every `n`th step twice (0: never).
+    #[cfg(test)]
+    pub(crate) fn double_every(&mut self, n: u64) {
+        self.double_every = n;
+    }
+
+    /// The step counter drops to 0 mid-run, as recorded (438 to 0).
+    #[cfg(test)]
+    pub(crate) fn reset_step_count(&mut self, now: Instant) {
+        self.advance(now);
+        self.step_count = 0;
+    }
+
+    /// The counter as the next frame will report it.
+    #[cfg(test)]
+    pub(crate) fn step_count(&self) -> u16 {
+        self.step_count
+    }
+
+    /// Steps the walker has really taken, doubles not included.
+    #[cfg(test)]
+    pub(crate) fn walker_steps(&self) -> u64 {
+        self.walker_steps
     }
 
     /// A deck that runs only `floor`..=`ceiling` (speed bytes, 0.1 km/h).
@@ -287,6 +345,9 @@ impl SimDeck {
             self.target = START_KMH;
             self.workout_s = 0.0;
             self.distance_m = 0.0;
+            self.step_count = 0;
+            self.stride_progress_m = 0.0;
+            self.double_due = None;
         }
         self.set(Phase::Countdown, t);
     }
@@ -341,7 +402,30 @@ impl SimDeck {
             Phase::Idle if in_phase >= STANDBY_AFTER => self.set(Phase::Standby, t),
             _ => {}
         }
-        self.distance_m += (self.speed / 3.6 * dt) as f64;
+        let moved_m = (self.speed / 3.6 * dt) as f64;
+        self.distance_m += moved_m;
+        self.count_steps(t, moved_m);
+    }
+
+    /// The footfall sensor: one count per step of the walker, and a second
+    /// one for a step it counts twice.
+    fn count_steps(&mut self, t: Instant, moved_m: f64) {
+        if self.double_due.is_some_and(|due| due <= t) {
+            self.double_due = None;
+            self.step_count = self.step_count.wrapping_add(1);
+        }
+        if !self.walker_on {
+            return;
+        }
+        self.stride_progress_m += moved_m;
+        while self.stride_progress_m >= STRIDE_M {
+            self.stride_progress_m -= STRIDE_M;
+            self.step_count = self.step_count.wrapping_add(1);
+            self.walker_steps += 1;
+            if self.double_every > 0 && self.walker_steps.is_multiple_of(self.double_every) {
+                self.double_due = Some(t + DOUBLE_AFTER);
+            }
+        }
     }
 
     /// The frame the deck answers a status poll with now.
@@ -364,7 +448,7 @@ impl SimDeck {
                 self.workout_s as u16,
                 self.distance_m as u16,
                 (self.distance_m * CALORIES_RAW_PER_M) as u16,
-                (self.distance_m / STRIDE_M) as u16,
+                self.step_count,
             ),
         }
     }
@@ -584,6 +668,8 @@ impl SimDeck {
         self.target = 0.0;
         self.workout_s = 0.0;
         self.distance_m = 0.0;
+        self.step_count = 0;
+        self.double_due = None;
     }
 
     /// Switched on again: it boots idle (assumed: counters at zero).
@@ -712,6 +798,7 @@ impl Rig {
             return;
         };
         self.last_frame = Some(self.t);
+        self.state.set_test_now(self.t);
         apply_telemetry(&mut self.state, &t);
         self.state.update_physics();
         self.open_session_if_due();
@@ -5726,5 +5813,119 @@ mod tests {
         );
         r.run(15.0);
         assert!(r.deck.belt_still());
+    }
+
+    /// Fixture: a walk at 3.0 km/h polled every 150 ms (Diagnostics'
+    /// POLL_RATE), the rate the too-close rule for double steps needs.
+    fn footfall_walk(double_every: u64) -> Rig {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.double_every(double_every);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r
+    }
+
+    /// The deck counts every 5th step twice. The walk's recorded steps are
+    /// the walker's real ones; the deck's own count keeps the doubles; the
+    /// estimate runs beside them.
+    #[test]
+    fn a_walk_records_the_decks_steps_with_the_doubles_dropped() {
+        let mut r = footfall_walk(5);
+        r.run(120.0);
+        let real = r.deck.walker_steps() as f64;
+        let s = &r.state.session;
+        assert!(real > 100.0, "{real}");
+        assert!(s.deck_counted);
+        assert!((s.steps - real).abs() <= 1.0, "{} of {real}", s.steps);
+        let doubles = (real / 5.0).floor();
+        assert!(
+            (s.raw_steps - (real + doubles)).abs() <= 2.0,
+            "{} of {}",
+            s.raw_steps,
+            real + doubles
+        );
+        // The sim walks the engine's default stride, so the estimate agrees.
+        assert!(
+            (s.estimated_steps - real).abs() <= 4.0,
+            "{} of {real}",
+            s.estimated_steps
+        );
+        assert_eq!(r.state.footfall.totals().doubles as f64, doubles);
+    }
+
+    /// The counter drops to 0 mid-run, and the link drops for 3 s: the walk
+    /// is the sum of the counter's increases, so neither loses the steps
+    /// already counted, and the steps taken during the drop count too.
+    #[test]
+    fn a_counter_reset_and_a_reconnect_mid_walk_keep_the_steps() {
+        let mut r = footfall_walk(0);
+        r.run(40.0);
+        let before = r.state.session.steps;
+        assert!(r.deck.step_count() > 30);
+        r.deck.reset_step_count(r.t);
+        r.run(30.0);
+        assert!(r.deck.step_count() < 40, "the deck counts from 0 again");
+        let s = &r.state.session;
+        assert!(s.steps > before + 30.0, "{} after {before}", s.steps);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+        assert_eq!(r.state.footfall.totals().resets, 1);
+
+        r.drop_link();
+        r.run(3.0);
+        assert!(r.reconnect());
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(
+            (s.steps - r.deck.walker_steps() as f64).abs() <= 1.0,
+            "{} of {}",
+            s.steps,
+            r.deck.walker_steps()
+        );
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 0));
+        assert_eq!(s.steps, s.raw_steps, "no doubles in this walk");
+    }
+
+    /// Nobody on the belt: the counter stops dead while the belt runs. On a
+    /// counter not yet seen counting the walk runs on the estimate; once the
+    /// walker's first steps show it counts, the walk holds the deck's count,
+    /// and stepping off again adds nothing. Reading steps moves nothing.
+    #[test]
+    fn an_empty_belt_counts_no_steps_once_the_counter_is_live() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 20.0, "the estimate: {}", s.steps);
+        assert_eq!(s.raw_steps, 0.0);
+
+        let mark = r.mark();
+        r.deck.set_walker(true, r.t);
+        r.run(10.0);
+        let walked = r.deck.walker_steps() as f64;
+        assert!(walked >= 10.0, "{walked}");
+        assert!(r.state.session.deck_counted);
+        assert!((r.state.session.steps - walked).abs() <= 1.0);
+
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        let steps = r.state.session.steps;
+        r.run(60.0);
+        assert_eq!(r.state.session.steps, steps);
+        assert!(r.state.session.estimated_steps > steps + 60.0);
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
     }
 }

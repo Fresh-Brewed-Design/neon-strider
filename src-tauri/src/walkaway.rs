@@ -61,11 +61,11 @@ const WARNING_MS: u64 = 30 * SECOND;
 const REISSUE_MS: u64 = 5 * SECOND;
 
 /// The deck's step counter counts as a sensor once it has moved this many
-/// times while the belt walked on this connection. One move can be the count
-/// resetting as a walk starts; three moves while walking is a counter that
-/// counts. A deck that always sends 0 (or one fixed value) never gets there,
-/// so its walk-away stays as it was.
-const STEPS_LIVE_MOVES: u32 = 3;
+/// times while the belt walked on this connection: the live rule the walk's
+/// step count uses too (`footfall::LIVE_MOVES`, where the number is
+/// explained). A deck that always sends 0 (or one fixed value) never gets
+/// there, so its walk-away stays as it was.
+const STEPS_LIVE_MOVES: u32 = crate::footfall::LIVE_MOVES;
 /// With a live counter, no step and no keyboard or mouse input for this long
 /// while the belt walks starts the warning. A slow desk walk (about 1 km/h)
 /// still takes a step every second or two and the deck reports about twice a

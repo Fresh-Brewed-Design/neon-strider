@@ -46,6 +46,8 @@ pub struct Stats {
     pub duration_s: i64,
     pub avg_incline: f64,
     pub calories: f64,
+    /// The recorded steps (`Session::steps`): the deck's count with double
+    /// steps dropped on a deck with a live counter, else the estimate.
     pub steps: f64,
     /// Merged walks in the activity (1 for a single walk).
     pub walks: usize,

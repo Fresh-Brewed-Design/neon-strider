@@ -30,7 +30,7 @@ function mockSessions(): MockSession[] {
       out.push({
         id: id++, start_time: start, end_time: start + dur * 1000, duration_seconds: dur,
         distance_meters: dist, raw_distance_meters: dist, calories: dist * 0.06, steps: dist * 1.4,
-        raw_steps: dist * 1.4, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
+        raw_steps: dist * 1.5, estimated_steps: dist * 1.35, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
         strava_id: d % 4 === 0 ? "123" : null, neural_heat: 0, neural_ticks: 0, last_hardware_time: dur,
         avg_heart_rate: heartWalks && d % 2 === 0 ? 104 + (d % 9) : null,
         max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
@@ -48,7 +48,7 @@ function mockSamples(sessionId: number) {
   return Array.from({ length: 120 }, (_, i) => ({
     id: i, session_id: sessionId, timestamp: Date.now() - (120 - i) * 10000,
     speed: 3 + Math.sin(i / 10), raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
-    distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 13,
+    distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
     heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
   }));
 }

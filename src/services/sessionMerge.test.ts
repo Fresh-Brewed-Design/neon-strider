@@ -15,6 +15,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     calories: durationMin * 4,
     steps: durationMin * 90,
     raw_steps: durationMin * 95,
+    estimated_steps: durationMin * 90,
     avg_speed: 6,
     raw_avg_speed: 6.6,
     avg_incline: 0,
@@ -49,6 +50,7 @@ describe("mergeSessions", () => {
     expect(m.calories).toBe(120);
     expect(m.steps).toBe(2700);
     expect(m.raw_steps).toBe(2850);
+    expect(m.estimated_steps).toBe(2700);
     expect(m.start_time).toBe(0);
     expect(m.end_time).toBe(35 * MIN);
   });

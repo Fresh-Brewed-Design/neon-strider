@@ -17,6 +17,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     calories: 90,
     steps: 0,
     raw_steps: 0,
+    estimated_steps: 0,
     avg_speed: 3.6,
     raw_avg_speed: 3.6,
     avg_incline: 0,
