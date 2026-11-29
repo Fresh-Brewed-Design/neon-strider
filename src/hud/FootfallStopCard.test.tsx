@@ -24,7 +24,7 @@ beforeEach(() => vi.mocked(invoke).mockClear());
 
 describe("FootfallStopCard", () => {
   it("names the stop, its plain meaning and the reason, with one OK", async () => {
-    const { container } = render(<FootfallStopCard snapshot={stoppedBy({ reason: "no_steps", stopped: true })} />);
+    const { container } = render(<FootfallStopCard snapshot={stoppedBy({ reason: "no_steps", stopped: true, ignored: false })} />);
     expect(screen.getByText("DEADMAN_SWITCH // BELT STOPPED")).toBeInTheDocument();
     expect(screen.getByText("empty-belt stop")).toBeInTheDocument();
     expect(screen.getByText(/^No steps on the belt for 3\ss\.$/)).toBeInTheDocument();
@@ -37,19 +37,28 @@ describe("FootfallStopCard", () => {
   });
 
   it("says the stop is not confirmed while the treadmill still reports the belt running", () => {
-    render(<FootfallStopCard snapshot={stoppedBy({ reason: "no_steps", stopped: false })} />);
+    render(<FootfallStopCard snapshot={stoppedBy({ reason: "no_steps", stopped: false, ignored: false })} />);
     expect(screen.getByText("DEADMAN_SWITCH // STOPPING")).toBeInTheDocument();
     expect(screen.getByText("The treadmill has not confirmed the stop yet.")).toBeInTheDocument();
     expect(screen.queryByText("The walk is saved.")).toBeNull();
   });
 
+  it("says the treadmill has not stopped once it ignored the stop, and how to stop it", () => {
+    render(<FootfallStopCard snapshot={stoppedBy({ reason: "no_steps", stopped: false, ignored: true })} />);
+    expect(screen.getByText("DEADMAN_SWITCH // BELT RUNNING")).toBeInTheDocument();
+    expect(screen.getByText("The treadmill has not stopped.")).toBeInTheDocument();
+    expect(screen.getByText("Stop the belt at the treadmill.")).toBeInTheDocument();
+    expect(screen.queryByText("The treadmill has not confirmed the stop yet.")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
   it("gives the dropped link as the reason after a reconnect", () => {
-    render(<FootfallStopCard snapshot={stoppedBy({ reason: "link_lost", stopped: true })} />);
+    render(<FootfallStopCard snapshot={stoppedBy({ reason: "link_lost", stopped: true, ignored: false })} />);
     expect(screen.getByText("The treadmill link dropped and the belt ran on with no steps.")).toBeInTheDocument();
   });
 
   it("shows when Rust picks it and nothing without a card", () => {
-    const { container, rerender } = render(<HudCardView card="footfall_stop" snapshot={stoppedBy({ reason: "no_steps", stopped: true })} />);
+    const { container, rerender } = render(<HudCardView card="footfall_stop" snapshot={stoppedBy({ reason: "no_steps", stopped: true, ignored: false })} />);
     expect(screen.getByRole("alert")).toBeInTheDocument();
     rerender(<HudCardView card="footfall_stop" snapshot={stoppedBy(null)} />);
     expect(container).toBeEmptyDOMElement();
