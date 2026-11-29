@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.2 (2026-11-29)
+
+### Changed
+
+- The DEFERRED eye-break card shows the clock time your belt pauses for your eye break, in one line.
+
 ## 2.7.1 (2026-11-29)
 
 ### Fixed
