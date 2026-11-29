@@ -1,2 +1,0 @@
-- The first walk after connecting counts the treadmill's own steps from the first step, on a treadmill whose step sensor has counted before. STEPS no longer starts on the estimate and then drops to the treadmill's count.
-- A treadmill whose step sensor stops counting goes back to the estimate from distance and stride after 2 minutes of running belt.
