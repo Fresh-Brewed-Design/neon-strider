@@ -291,15 +291,15 @@ export function UpdateCard({ snapshot }: { snapshot: AppSnapshot }) {
 export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
   const w = snapshot.walkaway;
+  // FOOTFALL: the treadmill's steps count as input on this connection.
+  const steps = w.steps_input && w.deck_steps.live;
   if (w.card === "warning") {
     return (
       <div className="hud-toast hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
-            {w.reason === "steps"
-              ? `No steps on the deck and no input for ${w.steps_away_s}\u00a0s: move the mouse or press STAY to keep walking.`
-              : `No input for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
+            {`No ${steps ? "steps or input" : "input"} for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
           </span>
           <HudNote error={error} />
         </div>
@@ -312,9 +312,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const why =
     w.reason === "lock"
       ? `You locked the ${snapshot.platform.computer}.`
-      : w.reason === "steps"
-        ? `No steps on the deck and no keyboard or mouse input for ${w.steps_away_s}\u00a0s.`
-        : `No keyboard or mouse input for ${w.idle_minutes} minutes.`;
+      : `No ${steps ? "steps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">

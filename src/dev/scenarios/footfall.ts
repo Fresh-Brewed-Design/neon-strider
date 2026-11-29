@@ -1,7 +1,9 @@
-// FOOTFALL (Labs, in System -> Diagnostics): the deck's own step count as
-// walk-away presence. ?footfall: switched on with the count moving about once
-// a second; =frozen the count still for 38 s with the belt running; =none the
-// deck sends 0 the whole walk; =off switched off with the count moving.
+// FOOTFALL (System -> Desk, under the idle pause; on by default): the deck's
+// steps count as input for walk-away's idle timer. System -> Diagnostics shows
+// the step counter line. ?footfall: the count moving about once a second;
+// =frozen the count still for 38 s with the belt running; =none the deck
+// sending 0 the whole walk (not live, so steps change nothing); =off the switch
+// off with the count moving. With ?walkaway=warning|idle the card names the steps.
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
 
@@ -10,7 +12,7 @@ export const footfall: Scenario = {
     const flag = params.get("footfall");
     if (flag === null) return;
     const w = snapshot.walkaway;
-    w.steps_presence = flag !== "off";
+    w.steps_input = flag !== "off";
     if (flag === "none") {
       w.deck_steps = { count: 0, moves: 0, live: false, still_s: 212 };
     } else if (flag === "frozen") {
@@ -33,8 +35,8 @@ export const footfall: Scenario = {
     return true;
   },
   commands: {
-    walkaway_steps_set: (c) => {
-      snapshot.walkaway.steps_presence = c.on;
+    walkaway_steps_input_set: (c) => {
+      snapshot.walkaway.steps_input = c.on;
     },
   },
 };

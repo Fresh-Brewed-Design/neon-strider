@@ -1,0 +1,3 @@
+- FOOTFALL is out of Labs and on by default, in System -> Desk under the idle pause. On a treadmill whose step counter counts, your steps count as input for the idle pause, so a hands-free walk (a video, reading) never brings up the walk-away warning, however long it goes on. The idle minutes then count from your last step.
+- Walk-away no longer warns 45 s after the steps stop: DEADMAN_SWITCH stops the belt within seconds of you stepping off.
+- System -> Diagnostics still shows the treadmill's step counter line.
