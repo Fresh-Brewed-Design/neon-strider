@@ -894,7 +894,7 @@ pub enum Command {
     /// Show the folder the traffic recordings are saved in.
     TrafficOpenFolder,
     /// Diagnostics' POLL_RATE: ask the deck for a status frame every `ms`,
-    /// one of `engine::POLL_CHOICES_MS`. Not saved: 600 ms at every start.
+    /// one of `engine::POLL_CHOICES_MS`. Not saved: 150 ms at every start.
     /// Sends only polls, never a command.
     TrafficPollRate {
         ms: u32,

@@ -284,8 +284,8 @@ export const snapshot: AppSnapshot = {
     bytes: 0,
     elapsed_s: 0,
     stop_reason: null,
-    poll_ms: 600,
-    poll_choices_ms: [600, 300, 150, 100, 50],
+    poll_ms: 150,
+    poll_choices_ms: [150, 100, 50, 300, 600],
   },
   // Same limits as src-tauri/src/calibration.rs.
   calibration: {
