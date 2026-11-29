@@ -91,6 +91,8 @@ describe("Live page STEP_MAP", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
+    // Neural flow off (its default), so DESK TIME WALKED has a tile.
+    current!.neural.enabled = false;
     render(<LivePage />);
     const tile = screen.getByText("DAILY_TOTAL").closest("[class*='@container']")!;
     expect(tile).toHaveTextContent("6.20KM");
@@ -99,6 +101,25 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("2h 14m").parentElement).toHaveClass("flex-wrap");
     const walked = screen.getByText("DESK TIME WALKED").closest("[class*='@container']")!;
     expect(walked.querySelector(".flex-wrap")).toBeNull();
+  });
+
+  it("keeps three rows of stats: DESK TIME WALKED gives way first, then GAIT_TEMPO", () => {
+    current!.active_program = null;
+    current!.neural.enabled = false;
+    const { unmount } = render(<LivePage />);
+    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    unmount();
+    current!.neural.enabled = true;
+    const second = render(<LivePage />);
+    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
+    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
+    second.unmount();
+    // PULSE_RATE's chart takes two tiles: GAIT_TEMPO gives way too.
+    current!.heart_rate.history = [100, 101, 102];
+    render(<LivePage />);
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
   });
 
   it("puts each stat's plain line under its codename", () => {

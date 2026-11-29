@@ -21,7 +21,7 @@ function walk(id: number, start: number): Session {
     id, start_time: start, end_time: start + 1_800_000, duration_seconds: 1800,
     distance_meters: 2000, raw_distance_meters: 2000, calories: 100, steps: 0, raw_steps: 0, estimated_steps: 0,
     avg_speed: 4, raw_avg_speed: 4, avg_incline: 0, strava_id: null, neural_heat: 0, neural_ticks: 0,
-    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name: null,
+    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name: null, avg_cadence: null,
   };
 }
 
