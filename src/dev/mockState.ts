@@ -91,7 +91,7 @@ export const snapshot: AppSnapshot = {
       sweep_enabled: false,
     },
   },
-  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740, cadence_spm: null },
+  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740, cadence_spm: null, climb_m: 61.4 },
   // No VELOCITY chart unless ?speedspark asks for one.
   speed_trace: [],
   programs: [

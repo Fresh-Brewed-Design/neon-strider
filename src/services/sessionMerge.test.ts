@@ -27,6 +27,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     max_heart_rate: null,
     program_name: null,
     avg_cadence: null,
+    climb_m: 0,
     ...extra,
   };
 }
@@ -111,6 +112,11 @@ describe("mergeSessions", () => {
     const [m] = mergeSessions([session(1, 0, 0), session(2, 1, 0)], 10);
     expect(m.avg_speed).toBe(0);
     expect(m.avg_incline).toBe(0);
+  });
+
+  it("adds up the metres climbed of joined walks", () => {
+    const [m] = mergeSessions([session(1, 0, 10, { climb_m: 12.5 }), session(2, 11, 30, { climb_m: 30 })], 10);
+    expect(m.climb_m).toBe(42.5);
   });
 
   it("weights heart rate by duration and keeps the highest maximum", () => {

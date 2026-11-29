@@ -325,6 +325,9 @@ pub struct SessionState {
     pub raw_distance_meters: f64,
     pub moving_seconds: f64,
     pub incline_pct_seconds: f64,
+    /// ALTITUDE_GAIN: metres climbed so far (`climb::rise_m` over each
+    /// integrate step). Seeded from the saved walk when one is resumed.
+    pub climb_m: f64,
     /// The programs run during the session (`programs::with_program_name`).
     pub program_name: Option<String>,
     /// Heart rate over the session's samples, kept as they are recorded so a
@@ -1345,6 +1348,7 @@ impl OrchestratorState {
         s.raw_distance_meters += (self.hardware_speed as f64 / 3.6) * dt;
         s.moving_seconds += dt;
         s.incline_pct_seconds += grade_pct as f64 * dt;
+        s.climb_m += crate::climb::rise_m(dist_m, grade_pct as f64);
         s.estimated_steps += steps;
         if !s.deck_counted {
             s.steps += steps;
@@ -1472,6 +1476,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
         }
     }
@@ -1592,6 +1597,8 @@ impl OrchestratorState {
         s.raw_distance_meters = deck.distance_m;
         s.moving_seconds = prior_secs;
         s.incline_pct_seconds = resumed.as_ref().map_or(0.0, |r| r.avg_incline as f64) * prior_secs;
+        // ALTITUDE_GAIN carries on from the saved walk.
+        s.climb_m = resumed.as_ref().map_or(0.0, |r| r.climb_m.max(0.0));
         // A program run before the reconnect stays the walk's.
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
@@ -3446,6 +3453,52 @@ mod tests {
         assert_eq!(paused.session.calories, 0.0);
     }
 
+    /// Ten one-second physics steps at `level` with the deck in `status`.
+    fn walked_ten_seconds(level: u8, status: MachineStatus) -> OrchestratorState {
+        let mut state = OrchestratorState {
+            hardware_speed: 3.6,
+            hardware_incline: level,
+            last_status: status,
+            ..Default::default()
+        };
+        let t0 = Instant::now();
+        state.session.last_physics_update = Some(t0);
+        for i in 1..=10 {
+            state.set_test_now(t0 + Duration::from_secs(i));
+            state.update_physics();
+        }
+        state
+    }
+
+    #[test]
+    fn a_flat_walk_climbs_nothing() {
+        let state = walked_ten_seconds(0, MachineStatus::Running);
+        assert!(state.session.distance_meters > 0.0);
+        assert_eq!(state.incline_pct(0), 0.0);
+        assert_eq!(state.session.climb_m, 0.0);
+    }
+
+    #[test]
+    fn a_walk_on_incline_climbs_its_distance_times_the_grade() {
+        let state = walked_ten_seconds(5, MachineStatus::Running);
+        let grade = state.incline_pct(5) as f64;
+        assert!(grade > 0.0);
+        let want = state.session.distance_meters * grade / 100.0;
+        assert!(want > 0.0);
+        assert!(
+            (state.session.climb_m - want).abs() < 1e-9,
+            "{} vs {want}",
+            state.session.climb_m
+        );
+    }
+
+    #[test]
+    fn a_paused_belt_climbs_nothing() {
+        let state = walked_ten_seconds(5, MachineStatus::Paused);
+        assert_eq!(state.session.distance_meters, 0.0);
+        assert_eq!(state.session.climb_m, 0.0);
+    }
+
     /// A state the engine may drive: the deck has reported.
     fn reported() -> OrchestratorState {
         OrchestratorState {
@@ -4294,6 +4347,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            climb_m: 0.0,
             avg_cadence: None,
         }
     }
@@ -4439,6 +4493,7 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.climb_m = 12.5;
         prior.steps = 410.0;
         prior.raw_steps = 440.0;
         prior.estimated_steps = 395.0;
@@ -4460,6 +4515,7 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        assert_eq!(state.session.climb_m, 12.5, "ALTITUDE_GAIN carries on");
         assert_eq!(
             state.session.cadence, CADENCE_SO_FAR,
             "the saved cadence carries on"

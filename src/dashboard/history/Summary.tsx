@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Change, WeeklySummary, WeekStats } from "../../ipc";
 import { Joined, Label, Panel } from "../ui";
 import { cx } from "../util";
-import { formatDuration } from "../../format";
+import { climbM, formatDuration } from "../../format";
 import { formatChange, formatDeskDays, type ChangeTone } from "./weekly";
 
 const TONE_CLASS: Record<ChangeTone, string> = {
@@ -61,6 +61,8 @@ export interface Totals {
   seconds: number;
   kcal: number;
   sessions: number;
+  /** ALTITUDE_GAIN over the range. */
+  climb_m: number;
 }
 
 /**
@@ -91,6 +93,8 @@ export function TotalsPanel({
       <SummaryStat label="Time" value={t ? formatDuration(t.seconds) : "--"} />
       <SummaryStat label="Sessions" value={t ? String(t.sessions) : "--"} />
       <SummaryStat label="Energy" value={t ? String(Math.round(t.kcal)) : "--"} unit="kcal" />
+      {/* ALTITUDE_GAIN once the range holds a walk that went uphill. */}
+      {t && t.climb_m > 0 && <SummaryStat label="Climbed" value={climbM(t.climb_m)} unit="m" />}
     </Panel>
   );
 }

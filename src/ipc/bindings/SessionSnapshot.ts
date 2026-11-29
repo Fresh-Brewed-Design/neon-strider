@@ -11,6 +11,10 @@ daily_distance_m: number,
  */
 daily_time_s: number, 
 /**
+ * ALTITUDE_GAIN: metres climbed on this walk (`climb.rs`).
+ */
+climb_m: number, 
+/**
  * GAIT_TEMPO (#472): steps a minute from the deck's footfall sensor over
  * the last 20 s (`footfall::CADENCE_WINDOW`). None unless the counter is
  * live and the belt is running; never worked out from speed and stride.

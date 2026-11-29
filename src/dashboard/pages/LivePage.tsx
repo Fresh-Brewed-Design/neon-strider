@@ -25,7 +25,9 @@ import { cx, TONE_TEXT } from "../util";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
-const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE");
+/** ALTITUDE_GAIN comes last on the Live page and gives way first (`liveStats`). */
+const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE" && w.id !== "ALTITUDE_GAIN");
+const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
 
 /**
  * A tile's codename shrinks with the tile (12 px down to 11 px) so a single long word such as
@@ -46,7 +48,9 @@ const GIVE_WAY = ["CADENCE", "PC_WALK_SHARE"];
  * GAIT_TEMPO, then DESK TIME WALKED, join only when a tile is free, so the page
  * stays three rows high (760x600 with a program card open has no room for a
  * fourth) and GAIT_TEMPO never pushes out a tile that fitted before it; the
- * HUD page still offers both.
+ * HUD page still offers both. ALTITUDE_GAIN gives way before all of them: it
+ * joins at the end only when a tile is still free after that, so it never
+ * pushes another tile out.
  */
 function liveStats(s: AppSnapshot) {
   let shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
@@ -55,7 +59,7 @@ function liveStats(s: AppSnapshot) {
     if (cells() <= LIVE_STAT_CELLS) break;
     shown = shown.filter((w) => w.id !== id);
   }
-  return shown;
+  return CLIMB_STAT && cells() < LIVE_STAT_CELLS ? [...shown, CLIMB_STAT] : shown;
 }
 
 /**

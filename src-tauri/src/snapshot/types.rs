@@ -401,6 +401,8 @@ pub struct SessionSnapshot {
     /// (a walk counts toward the day it started).
     #[ts(type = "number")]
     pub daily_time_s: u64,
+    /// ALTITUDE_GAIN: metres climbed on this walk (`climb.rs`).
+    pub climb_m: f64,
     /// GAIT_TEMPO (#472): steps a minute from the deck's footfall sensor over
     /// the last 20 s (`footfall::CADENCE_WINDOW`). None unless the counter is
     /// live and the belt is running; never worked out from speed and stride.
@@ -524,6 +526,7 @@ pub enum HudWidget {
     Odometer,
     HeartRate,
     PcWalkShare,
+    AltitudeGain,
     Cadence,
 }
 
@@ -544,6 +547,7 @@ enum HudWidgetRepr {
     Odometer,
     HeartRate,
     PcWalkShare,
+    AltitudeGain,
     Cadence,
 }
 
@@ -569,6 +573,7 @@ impl From<HudWidgetRepr> for HudWidget {
             HudWidgetRepr::Odometer => Self::Odometer,
             HudWidgetRepr::HeartRate => Self::HeartRate,
             HudWidgetRepr::PcWalkShare => Self::PcWalkShare,
+            HudWidgetRepr::AltitudeGain => Self::AltitudeGain,
             HudWidgetRepr::Cadence => Self::Cadence,
         }
     }

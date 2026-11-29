@@ -31,6 +31,8 @@ export const SessionSchema = z.object({
   program_name: z.string().nullable().default(null),
   /** Steps a minute from the deck's footfall sensor over the walk; null on a deck that counts nothing. */
   avg_cadence: z.number().nullable().default(null),
+  /** ALTITUDE_GAIN: metres climbed on the walk; 0 for a flat one. */
+  climb_m: z.number().default(0),
 });
 
 export const SampleSchema = z.object({

@@ -7,6 +7,7 @@
 export const PLAIN = {
   VELOCITY: "belt speed",
   TILT: "incline",
+  ALTITUDE_GAIN: "metres climbed",
   DECK_CYCLES: "walk time",
   DISPLACEMENT: "walk distance",
   DAILY_TOTAL: "distance today",

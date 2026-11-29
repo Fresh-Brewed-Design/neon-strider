@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, km, lifetimeKm } from "../format";
+import { climbM, formatClock, formatDuration, km, lifetimeKm } from "../format";
 import type { AppSnapshot, DailyQuotaSnapshot, HudWidget, PulseTarget, ZoneBand } from "../ipc";
 import { PLAIN } from "../names";
 import { MIN_SPAN_BPM, MIN_SPAN_KMH, type SparkData } from "./spark";
@@ -57,6 +57,8 @@ const THREE_DIGITS = 100;
 const LONG_DAY_KCAL = 1000;
 const LONG_DAY_STEPS = 10_000;
 const LONGEST_ODOMETER_KM = 999.9;
+/** A long walk on incline reaches four digits of metres climbed (10 km at 10 % is 1000 m). */
+const LONG_CLIMB_M = 1000;
 const HOUR_S = 3600;
 /** A day's walking or PC time reaches two-digit hours. */
 const LONG_DAY_S = 10 * HOUR_S;
@@ -91,6 +93,15 @@ export const STAT_WIDGETS: StatWidget[] = [
     accent: "magenta",
     read: (s) => ({ value: tenths(s.deck.incline_pct), unit: "%" }),
     hold: (s) => tenths(Math.max(s.deck.max_incline_pct, s.deck.incline_pct)),
+  },
+  {
+    id: "ALTITUDE_GAIN",
+    label: "CLIMB",
+    codename: "ALTITUDE_GAIN",
+    plain: PLAIN.ALTITUDE_GAIN,
+    accent: "magenta",
+    read: (s) => ({ value: climbM(s.session.climb_m), unit: "M" }),
+    hold: (s) => climbM(Math.max(LONG_CLIMB_M, s.session.climb_m)),
   },
   {
     id: "TIMER",

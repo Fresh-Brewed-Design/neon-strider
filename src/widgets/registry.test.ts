@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { snapshot } from "../dev/mockBackend";
-import { lifetimeKm } from "../format";
+import { climbM, lifetimeKm } from "../format";
 import { STAT_WIDGETS, statTitle, statWidget, widgetName } from "./registry";
 
 describe("ODOMETER widget", () => {
@@ -38,6 +38,34 @@ describe("HEART_RATE widget", () => {
     expect(w?.read(snapshot)).toEqual({ value: "--", unit: "BPM" });
     const live = { ...snapshot, heart_rate: { ...snapshot.heart_rate, bpm: 112 } };
     expect(w?.read(live)).toEqual({ value: "112", unit: "BPM" });
+  });
+});
+
+describe("ALTITUDE_GAIN widget", () => {
+  const climbing = (climb_m: number) => ({ ...snapshot, session: { ...snapshot.session, climb_m } });
+
+  it("is a stat widget with the CLIMB label beside TILT", () => {
+    const w = statWidget("ALTITUDE_GAIN");
+    expect(w?.label).toBe("CLIMB");
+    expect(widgetName("ALTITUDE_GAIN")).toBe("ALTITUDE_GAIN");
+    expect(w && statTitle(w)).toBe("ALTITUDE_GAIN: metres climbed");
+    const ids = STAT_WIDGETS.map((x) => x.id);
+    expect(ids.indexOf("ALTITUDE_GAIN")).toBe(ids.indexOf("INCLINE") + 1);
+  });
+
+  it("reads one decimal under 10 m, then whole metres", () => {
+    const w = statWidget("ALTITUDE_GAIN");
+    expect(w?.read(climbing(0))).toEqual({ value: "0.0", unit: "M" });
+    expect(w?.read(climbing(4.38))).toEqual({ value: "4.3", unit: "M" });
+    expect(w?.read(climbing(9.99))).toEqual({ value: "9.9", unit: "M" });
+    expect(w?.read(climbing(10))).toEqual({ value: "10", unit: "M" });
+    expect(w?.read(climbing(154.9))).toEqual({ value: "154", unit: "M" });
+  });
+
+  it("keeps room for four digits", () => {
+    expect(statWidget("ALTITUDE_GAIN")?.hold?.(climbing(3))).toBe("1000");
+    expect(statWidget("ALTITUDE_GAIN")?.hold?.(climbing(1234.5))).toBe("1234");
+    expect(climbM(-2)).toBe("0.0");
   });
 });
 
@@ -114,6 +142,7 @@ describe("one name per thing (#392)", () => {
     expect(plain).toEqual({
       VELOCITY: "belt speed",
       TILT: "incline",
+      ALTITUDE_GAIN: "metres climbed",
       DECK_CYCLES: "walk time",
       DISPLACEMENT: "walk distance",
       LOCOMOTION_INC: "step count",
