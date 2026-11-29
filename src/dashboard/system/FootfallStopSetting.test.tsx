@@ -24,7 +24,7 @@ describe("System -> Treadmill DEADMAN_SWITCH", () => {
   it("shows Rust's switch, on by default, with Rust's seconds", () => {
     render(<FootfallStopSetting />);
     expect(screen.getByRole("switch", { name: NAME })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText("The belt stops 3 s after the last step the treadmill counts.")).toBeInTheDocument();
+    expect(screen.getByText("Your belt stops 3 s after the last footstep your treadmill counts.")).toBeInTheDocument();
   });
 
   it("asks Rust to switch it off", async () => {
@@ -43,10 +43,10 @@ describe("System -> Treadmill DEADMAN_SWITCH", () => {
     current!.connection.connected = true;
     current!.footfall_stop.live = false;
     const { rerender } = render(<FootfallStopSetting />);
-    expect(screen.getByText("The treadmill's step counter has not counted since the treadmill connected.")).toBeInTheDocument();
+    expect(screen.getByText("Your treadmill's step counter has counted nothing since connecting.")).toBeInTheDocument();
     current!.footfall_stop.live = true;
     rerender(<FootfallStopSetting />);
-    expect(screen.getByText("The treadmill's step counter is counting.")).toBeInTheDocument();
+    expect(screen.getByText("Your treadmill's step counter is counting.")).toBeInTheDocument();
     current!.connection.connected = false;
     rerender(<FootfallStopSetting />);
     expect(screen.queryByText(/step counter (is|has)/)).toBeNull();

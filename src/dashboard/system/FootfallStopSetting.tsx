@@ -20,18 +20,18 @@ export function FootfallStopSetting() {
   const counter = !s.connection.connected
     ? null
     : f.live
-      ? "The treadmill's step counter is counting."
-      : "The treadmill's step counter has not counted since the treadmill connected.";
+      ? "Your treadmill's step counter is counting."
+      : "Your treadmill's step counter has counted nothing since connecting.";
   return (
     <div>
       <Toggle
         label={systemLabel("DEADMAN_SWITCH")}
         checked={f.enabled}
         onChange={(on) => void action.run(() => dispatch({ type: "footfall_stop_set", on }))}
-        description={`The belt stops ${f.silence_s} s after the last step the treadmill counts.`}
+        description={`Your belt stops ${f.silence_s} s after the last footstep your treadmill counts.`}
         hint={[
-          "The stop arms at the first step after each belt start.",
-          "A treadmill with no step counter never arms the stop.",
+          "DEADMAN_SWITCH arms at your first footstep after each belt start.",
+          "DEADMAN_SWITCH never arms on a treadmill with no step counter.",
         ]}
       />
       {f.enabled && counter && <Hint className="mt-1">{counter}</Hint>}

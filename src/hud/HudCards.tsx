@@ -358,8 +358,8 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
   if (!f.card) return null;
   const why =
     f.card.reason === "link_lost"
-      ? "The treadmill link dropped and the belt ran on with no steps."
-      : `No steps on the belt for ${f.silence_s}\u00a0s.`;
+      ? "Bluetooth link dropped while your belt ran with no footsteps."
+      : `No footsteps for ${f.silence_s}\u00a0s on a running belt.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
@@ -367,19 +367,19 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
         <span className="hud-plain">{PLAIN.DEADMAN_SWITCH}</span>
         <span className="hud-sub">{why}</span>
         {f.card.stopped ? (
-          <span className="hud-sub">The walk is saved.</span>
+          <span className="hud-sub">Walk saved to History.</span>
         ) : f.card.ignored ? (
           <>
-            <span className="hud-sub">The treadmill has not stopped.</span>
-            <span className="hud-sub">Stop the belt at the treadmill.</span>
+            <span className="hud-sub">Your treadmill ignores every stop command.</span>
+            <span className="hud-sub">Press stop on your treadmill's console or remote.</span>
           </>
         ) : (
-          <span className="hud-sub">The treadmill has not confirmed the stop yet.</span>
+          <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
         )}
         <HudNote error={error} />
       </div>
       <div className="hud-walkaway-actions">
-        <SmallButton title="Hide the card." onClick={() => send({ type: "footfall_stop_ok" })}>
+        <SmallButton title="Hide DEADMAN_SWITCH card." onClick={() => send({ type: "footfall_stop_ok" })}>
           OK
         </SmallButton>
       </div>
