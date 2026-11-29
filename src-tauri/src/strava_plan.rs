@@ -627,21 +627,26 @@ fn local_naive(ms: i64) -> chrono::NaiveDateTime {
         .unwrap_or_default()
 }
 
+/// Metres climbed over one session's points (`climb::climb_over`).
+fn points_climb_m(points: &[Point]) -> f64 {
+    crate::climb::climb_over(
+        points
+            .iter()
+            .map(|p| (p.distance_m as f64, p.incline_percent as f64)),
+    )
+}
+
 /// Metres climbed over these laps: each metre walked uphill rises by the
 /// incline, as the TCX altitude does. Downhill never counts back.
 fn climb_m(laps: &[Lap]) -> f64 {
-    let mut climb = 0.0_f64;
-    for lap in laps {
-        let mut last = 0.0_f64;
-        for p in &lap.points {
-            let d = p.distance_m as f64;
-            if d > last && p.incline_percent > 0.0 {
-                climb += (d - last) * (p.incline_percent as f64 / 100.0);
-            }
-            last = d;
-        }
-    }
-    climb
+    laps.iter().map(|lap| points_climb_m(&lap.points)).sum()
+}
+
+/// Metres climbed over one saved session, from its samples read the way an
+/// upload reads them (`build_points`), so History's ALTITUDE_GAIN and the
+/// Strava `{climb_m}` of the same walk agree.
+pub fn session_climb_m(session: &Session, samples: &[Sample]) -> f64 {
+    points_climb_m(&build_points(session, samples))
 }
 
 /// The programs these sessions ran, in order, joined as one walk's are.
@@ -1850,6 +1855,58 @@ mod tests {
         let end = local_naive(90 * MIN).format("%H:%M").to_string();
         // (100 + 140 + 150) / 3 = 130.
         assert_eq!(plan.description, format!("5.2|10.0|9|130|150|38|{end}"));
+    }
+
+    /// The shared `climb` helper gives `{climb_m}` the numbers the Strava
+    /// path worked out before it: the old loop is kept here to pin them.
+    #[test]
+    fn climb_m_is_unchanged_by_the_shared_helper() {
+        fn old_climb_m(laps: &[Lap]) -> f64 {
+            let mut climb = 0.0_f64;
+            for lap in laps {
+                let mut last = 0.0_f64;
+                for p in &lap.points {
+                    let d = p.distance_m as f64;
+                    if d > last && p.incline_percent > 0.0 {
+                        climb += (d - last) * (p.incline_percent as f64 / 100.0);
+                    }
+                    last = d;
+                }
+            }
+            climb
+        }
+        let walk = |id: i64, start: i64, inclines: &[f32]| {
+            let samples: Vec<Sample> = inclines
+                .iter()
+                .enumerate()
+                .map(|(i, &inc)| {
+                    sample(
+                        start * MIN + i as i64 * 1000,
+                        4.0,
+                        inc,
+                        i as f32 * 1.11,
+                    )
+                })
+                .collect();
+            let points = build_points(&session(id, start, 10), &samples);
+            Lap {
+                start_ms: start * MIN,
+                total_time_s: 600,
+                distance_m: 1000.0,
+                calories: 0.0,
+                points,
+            }
+        };
+        let laps = [
+            walk(1, 0, &[0.0, 2.5, 5.0, 7.5, -1.0, 12.0, 3.3]),
+            walk(2, 30, &[10.0, 10.0, 0.5, 0.0, 15.0]),
+            walk(3, 60, &[0.0, 0.0, 0.0]),
+        ];
+        let old = old_climb_m(&laps);
+        assert!((climb_m(&laps) - old).abs() < 1e-9, "{} vs {old}", climb_m(&laps));
+        assert!(old > 0.0);
+        let per_session: f64 = laps.iter().map(|l| points_climb_m(&l.points)).sum();
+        assert!((per_session - old).abs() < 1e-9);
     }
 
     #[test]
