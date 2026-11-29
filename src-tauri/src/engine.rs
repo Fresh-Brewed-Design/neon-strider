@@ -282,10 +282,18 @@ pub struct SessionState {
     pub estimated_steps: f64,
     /// `steps` follows the deck's counter. Set once the counter is live
     /// (`FootfallTracker::live`) and kept for the rest of the walk, so a
-    /// reconnect mid-walk never falls back to the estimate.
+    /// reconnect mid-walk never falls back to the estimate. Set from the
+    /// walk's start on a treadmill whose counter proved live before
+    /// (`OrchestratorState::deck_steps_known_live`), on trust.
     pub deck_counted: bool,
-    /// While not `deck_counted`: the real steps the deck counted, and the
-    /// estimate `steps` took instead. Swapped when the counter goes live.
+    /// `deck_counted` on trust: the counter is not yet live on this
+    /// connection. Cleared when it goes live; if it stays still for
+    /// `footfall::KNOWN_LIVE_FROZEN` of running belt first, the walk falls
+    /// back to the estimate.
+    pub deck_on_trust: bool,
+    /// While not `deck_counted`, or `deck_on_trust`: the real steps the deck
+    /// counted, and the estimate over the same stretch. Swapped when the
+    /// counter goes live, or back when a trusted one turns out not to count.
     pub uncounted_deck_steps: f64,
     pub uncounted_estimate: f64,
     pub calories: f32,
@@ -345,6 +353,10 @@ pub struct OrchestratorState {
     /// The deck's footfall sensor: every status frame's step count turned
     /// into steps (`footfall.rs`), fed by `take_footfalls`.
     pub footfall: crate::footfall::FootfallTracker,
+    /// The treadmill in use has a counter that went live on an earlier
+    /// connection, kept per treadmill (`footfall::known_live_key_for`). Only
+    /// the walk's step count reads it; `footfall.live()` stays per connection.
+    pub deck_steps_known_live: crate::footfall::KnownLive,
 
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
@@ -572,6 +584,7 @@ impl Default for OrchestratorState {
             last_frame_at: None,
             deck_steps: None,
             footfall: Default::default(),
+            deck_steps_known_live: Default::default(),
             session_evaluated_on_connect: false,
             session_opening: None,
             session_open_seq: 0,
@@ -1071,9 +1084,10 @@ impl OrchestratorState {
             // Only what the deck counts from here on belongs to this session.
             hardware_time_offset: Some(self.hardware_time),
             last_db_flush: self.session.last_db_flush,
-            // A counter already live on this connection counts from the
-            // walk's first step.
-            deck_counted: self.footfall.live(),
+            // A counter already live on this connection, or on an earlier
+            // one of this treadmill, counts from the walk's first step.
+            deck_counted: self.footfall.live() || self.deck_steps_known_live.get(),
+            deck_on_trust: !self.footfall.live() && self.deck_steps_known_live.get(),
             ..SessionState::default()
         };
         log::info!(
@@ -1267,6 +1281,8 @@ impl OrchestratorState {
         s.estimated_steps += steps;
         if !s.deck_counted {
             s.steps += steps;
+        }
+        if !s.deck_counted || s.deck_on_trust {
             s.uncounted_estimate += steps;
         }
         s.calories += walking_kcal(
@@ -1285,10 +1301,24 @@ impl OrchestratorState {
     /// Until the counter is live the recorded steps are the estimate. When
     /// it goes live the estimate added so far in this walk is swapped for
     /// what the deck counted over the same stretch.
+    ///
+    /// On a treadmill whose counter proved live before, the walk counts the
+    /// deck's steps from the start, on trust. A trusted counter that stays
+    /// still for `KNOWN_LIVE_FROZEN` of running belt before it goes live is
+    /// forgotten, and the walk swaps back to the estimate and goes on as on
+    /// a deck never seen counting.
     pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
         let live = self.footfall.live();
+        let not_counting =
+            !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
+        if live {
+            self.deck_steps_known_live.set(true);
+        } else if not_counting && self.deck_steps_known_live.get() {
+            log::info!("Step counter still while the belt ran: no longer taken as live");
+            self.deck_steps_known_live.set(false);
+        }
         let s = &mut self.session;
         if s.active_session_id.is_none() {
             return found;
@@ -1296,6 +1326,20 @@ impl OrchestratorState {
         s.raw_steps += found.raw as f64;
         if s.deck_counted {
             s.steps += found.steps as f64;
+            if s.deck_on_trust {
+                s.uncounted_deck_steps += found.steps as f64;
+                if live {
+                    s.deck_on_trust = false;
+                    s.uncounted_estimate = 0.0;
+                    s.uncounted_deck_steps = 0.0;
+                } else if not_counting {
+                    // Back to the estimate; the tallies stay for the swap
+                    // should the counter still go live in this walk.
+                    s.steps = (s.steps - s.uncounted_deck_steps + s.uncounted_estimate).max(0.0);
+                    s.deck_on_trust = false;
+                    s.deck_counted = false;
+                }
+            }
         } else {
             s.uncounted_deck_steps += found.steps as f64;
             if live {
@@ -1431,9 +1475,13 @@ impl OrchestratorState {
                 (counted, deck.steps, estimate)
             }
         };
-        // A saved deck count means the walk was counted by the deck.
-        let deck_counted =
-            self.footfall.live() || resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        // A saved deck count means the walk was counted by the deck. A
+        // treadmill whose counter proved live before is trusted until this
+        // connection proves it.
+        let saved_counted = resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        let known = self.deck_steps_known_live.get();
+        let deck_counted = self.footfall.live() || saved_counted || known;
+        let deck_on_trust = !self.footfall.live() && !saved_counted && known;
         let s = &mut self.session;
         s.active_session_id = Some(sid);
         s.duration_seconds = deck.time_s as i64;
@@ -1442,6 +1490,7 @@ impl OrchestratorState {
         s.raw_steps = raw_steps;
         s.estimated_steps = estimated_steps;
         s.deck_counted = deck_counted;
+        s.deck_on_trust = deck_on_trust;
         s.uncounted_deck_steps = 0.0;
         s.uncounted_estimate = 0.0;
         s.calories = deck.calories;
@@ -4269,6 +4318,119 @@ mod tests {
             (row.steps, row.raw_steps, row.estimated_steps),
             (s.steps, 0.0, s.estimated_steps)
         );
+    }
+
+    /// A treadmill whose counter proved live before: the first walk after a
+    /// connection counts the deck's steps from its first step, with no swap
+    /// when the counter goes live. The safety live rule still waits.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(0));
+        state.start_session(1);
+        assert!(state.session.deck_counted && state.session.deck_on_trust);
+        // 10 s of belt with nobody on it: the estimate climbs, the steps don't.
+        for i in 1..=14u64 {
+            state.set_test_now(t0 + Duration::from_millis(700 * i));
+            state.update_physics();
+            state.take_footfalls(&step_frame(0));
+        }
+        assert!(state.session.estimated_steps > 10.0);
+        assert_eq!(state.session.steps, 0.0);
+        // The first steps count one by one; going live changes nothing.
+        let mut seen = Vec::new();
+        for (i, count) in (1..=5u16).enumerate() {
+            state.set_test_now(t0 + Duration::from_millis(10_500 + 700 * i as u64));
+            state.update_physics();
+            state.take_footfalls(&step_frame(count));
+            seen.push(state.session.steps);
+            assert!(!state.footfall.live() || i >= 2);
+        }
+        assert_eq!(seen, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert!(state.footfall.live());
+        assert!(state.session.deck_counted && !state.session.deck_on_trust);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            None,
+            "already known"
+        );
+    }
+
+    /// A counter that goes live is remembered for the treadmill, once.
+    #[test]
+    fn a_counter_going_live_is_remembered() {
+        let mut state = belt_running();
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), false);
+        let t0 = Instant::now();
+        feed_frames(&mut state, t0, 0, &[0, 1, 2]);
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+        feed_frames(&mut state, t0, 2100, &[3, 4]);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), true))
+        );
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+    }
+
+    /// A remembered counter that stays still for KNOWN_LIVE_FROZEN of running
+    /// belt is forgotten: the walk swaps back to the estimate and goes on as
+    /// on a deck never seen counting, and the counter going live after all
+    /// swaps it to the deck's count again.
+    #[test]
+    fn a_known_live_counter_that_stays_still_falls_back_to_the_estimate() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(7));
+        state.start_session(1);
+        // One count (a quirk, not live), then a still counter.
+        state.set_test_now(t0 + Duration::from_millis(700));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        assert_eq!(state.session.steps, 1.0);
+        let frozen_ms = crate::footfall::KNOWN_LIVE_FROZEN.as_millis() as u64;
+        let mut ms = 700;
+        while ms < 700 + frozen_ms - 700 {
+            ms += 700;
+            state.set_test_now(t0 + Duration::from_millis(ms));
+            state.update_physics();
+            state.take_footfalls(&step_frame(8));
+        }
+        assert!(state.session.deck_counted, "not yet");
+        ms += 700;
+        state.set_test_now(t0 + Duration::from_millis(ms));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        let s = &state.session;
+        assert!(!s.deck_counted && !s.deck_on_trust);
+        assert!(
+            (s.steps - s.estimated_steps).abs() < 0.01,
+            "{} {}",
+            s.steps,
+            s.estimated_steps
+        );
+        assert!(!state.deck_steps_known_live.get());
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), false))
+        );
+        // The counter goes live after all: the walk takes the deck's count.
+        feed_frames(&mut state, t0, ms + 700, &[9, 10, 11]);
+        assert!(state.session.deck_counted);
+        assert_eq!(state.session.steps, 4.0);
+        assert!(state.deck_steps_known_live.get());
     }
 
     /// The link drops mid-walk and comes back: the walk stays counted by the
