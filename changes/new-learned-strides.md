@@ -2,5 +2,4 @@
 - Slow speeds below your slowest calibration point get a stride of their own, so steps and cadence there stop using the slowest point's stride.
 - Only the stride is learned. Distance and belt speed stay as you calibrated them, and a learned stride never changes the belt's speed.
 - A stride you tapped with GAIT_SYNC is kept. A GAIT_SYNC run or deleting the point replaces a learned stride, and each point row says when its stride was learned.
-- Strides learned from the deck's steps need the treadmill polled every 150 ms, so steps counted twice are dropped first.
 - GROUND_TRUTH accepts strides from 15 cm, for the short steps of a very slow walk.
