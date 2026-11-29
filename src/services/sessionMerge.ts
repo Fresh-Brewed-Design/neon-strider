@@ -56,6 +56,7 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
       last.calories += curr.calories;
       last.steps += curr.steps;
       last.raw_steps += curr.raw_steps;
+      last.estimated_steps += curr.estimated_steps;
       last.neural_heat += curr.neural_heat;
       last.neural_ticks += curr.neural_ticks;
       last.strava_id = last.strava_id || curr.strava_id;

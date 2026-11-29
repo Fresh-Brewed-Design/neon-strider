@@ -27,6 +27,8 @@ fn local_iso(ms: i64) -> String {
 
 /// One CSV line (no trailing newline). Distances are km (3 decimals), speed
 /// km/h (2), incline % (1), calories 1 decimal, steps whole numbers, heart rate whole bpm (empty without one).
+/// Steps are the recorded count (`Session::steps`): the deck's own count with
+/// double steps dropped on a deck with a live counter, else the estimate.
 fn csv_row(s: &Session) -> String {
     let fields = [
         s.id.map(|id| id.to_string()).unwrap_or_default(),

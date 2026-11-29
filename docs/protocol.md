@@ -22,6 +22,60 @@ This protocol was derived from hardware testing. The implementation is in `src-t
 | 9,10 | Calories | 0.1 kcal | `((L) | (H << 8)) / 10.0` |
 | 11,12 | Steps | Count | `(L) | (H << 8)` |
 
+### The step counter (bytes 11 and 12)
+From traffic recordings of the Jogwell Ares 11 Elite (2026-11-15 to
+2026-11-28). The app reads it in `src-tauri/src/footfall.rs`.
+
+- **A footfall sensor.** The counter counts feet landing on the deck, not
+  belt travel: it stops dead with nobody on the belt (flat for 26 to 88 s
+  while frames keep arriving) and starts again with the first step.
+- **A running total for the workout.** It starts at 0 with each start and
+  wraps at 65535. A short frame (idle, countdown, standby) carries no
+  counter and decodes as 0.
+- **Step countdown at the deck.** With a step target set on the deck (1000
+  in the test) the counter still climbs from 0, and the deck stops the belt
+  by itself when the counter reaches the target, the same way as a normal
+  stop: status 4 with the speed winding down, then 1, then 0. Nothing over
+  Bluetooth marks the mode or the target, and the app sends nothing. To the
+  app it is a stop at the treadmill.
+- **Resets.** The counter dropped to 0 in the middle of running three times
+  (45 to 0, 23 to 0, 438 to 0). A deck switched off and on during a walk
+  loses its count too. So a walk's count is the sum of the counter's
+  increases, never its last value minus its first. A fall, or a jump of
+  more than 5 between two frames (`footfall::RESET_JUMP`), is a reset: it
+  adds nothing, and counting carries on from the new value. The most seen
+  in one frame was +3, after 2.4 s of silence.
+- **Double steps.** Some heel-toe strikes count twice. They come
+  irregularly, not as a steady offset, and show as two counts in one frame
+  or in frames next to each other. Delayed frames don't explain them: the
+  frame before such a pair arrived on time.
+
+The app drops a double with a too-close rule (`footfall::DOUBLE_STEP_GAP`,
+0.3 s): a count that cannot have come 0.3 s after the step before it. A
+frame only says its counts came since the frame before, so each count is
+placed in the middle of that time, and a frame with several counts keeps as
+many as fit 0.3 s apart. What settled 0.3 s:
+
+| Recording | Counts | Dropped at 0.25 s | 0.3 s | 0.35 s | 0.4 s |
+|---|---|---|---|---|---|
+| 9 min at 1.0 km/h (deck), 150 ms poll | 796 (87.2/min) | 57 | 63 (7.9 %) | 86 | 122 |
+| 3 x 10 min at 1.9 and 2.0 km/h (deck), 600 ms poll | 2,745 | 0 | 0 | 0 | 4 |
+| 33 s at 2.5 km/h (deck), 50 ms poll, frames bunched | 55 (101/min) | 1 | 1 | 4 | 4 |
+
+- At the slow walk the drops level off between 0.25 and 0.3 s (57 and 63),
+  then climb steadily: past 0.3 s the rule takes real steps. With 63 dropped
+  the walk reads 80.3 steps a minute.
+- At 1.9 to 2.5 km/h on the deck the raw count is within 4 % of the cadence
+  from tapped strides (GAIT_SYNC), so nearly every count there is a real
+  step, about 0.6 s apart. 0.3 s leaves them alone; 0.35 s drops 7 % of
+  the fastest walk.
+- Frame arrival times alone are not enough. At the 50 ms poll frames arrive
+  in bunches (a late frame, then the next 0 to 250 ms after it), and judging
+  by arrival drops 4 of the 55 counts at 0.3 s where mid-frame times drop 1.
+- At the 600 ms poll a frame is longer than 0.3 s and often carries two
+  real steps, so no double can be told there. The rule needs the faster
+  poll.
+
 ## Control Subtypes (Byte 2 of 0x53)
 These are the variants of `protocol::Control`.
 - `0x01` (`Ready`): Ready to Start
@@ -170,8 +224,22 @@ It is not saved: every launch starts at 600 ms.
   at 50 ms, so the 20 MB limit ends one after about an hour and a half of
   walking at 50 ms.
 
+What the deck keeps up with, from the recordings:
+
+| Poll setting | Polls actually sent every | Polls answered | Frames/s | Frame gap, median / 90th % |
+|---|---|---|---|---|
+| 600 ms (about 780 ms in older builds) | 780 ms | 96 % | 1.3 | 780 / 850 ms |
+| 150 ms | 185 ms | 95 % | 4.3 | 180 / 420 ms |
+| 50 ms | 61-92 ms | 44-77 % | 3.4-7.3 | 120-190 / up to 660 ms |
+
+At 150 ms over a 10-minute walk every minute answered 93 to 96 % of polls,
+and the longest silence while running was 0.67 s. At 50 ms the deck drops a
+quarter to half of its replies, and the frames that do arrive bunch up. So
+150 ms is the fastest rate the deck keeps up with.
+
 The step count (bytes 11 and 12) is a running total, so the poll rate never
-loses steps; it only sets how closely a recording times them. Record at
+loses steps; it only sets how closely they are timed, which the rule for
+double steps needs ("The step counter"). Record at
 150 ms to see how often the deck itself updates a reading, and whether it
 keeps up with the faster polls (frames that stop, nacks, a dropped link).
 

@@ -1,0 +1,4 @@
+- History, the STEPS stat, the CSV export and Strava's `{steps}` now show the footsteps the treadmill counts, on a treadmill with a working step sensor. Before, steps were worked out from distance and stride.
+- Steps the treadmill counts twice are dropped, so a heel-toe strike is one step.
+- A treadmill's step count that resets mid-walk, or a treadmill switched off and on, keeps the steps already counted.
+- A treadmill without a step sensor keeps the estimate from distance and stride.

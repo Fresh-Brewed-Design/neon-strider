@@ -11,8 +11,12 @@ export const SessionSchema = z.object({
   distance_meters: z.number().default(0),
   raw_distance_meters: z.number().default(0),
   calories: z.number().default(0),
+  /** The recorded steps: the deck's count with double steps dropped, or the estimate. */
   steps: z.number().default(0),
+  /** The deck's own step count, doubles kept; 0 when the deck counted nothing. */
   raw_steps: z.number().default(0),
+  /** Distance over stride from the calibration. */
+  estimated_steps: z.number().default(0),
   avg_speed: z.number().default(0),
   raw_avg_speed: z.number().default(0),
   avg_incline: z.number().default(0),
@@ -38,6 +42,7 @@ export const SampleSchema = z.object({
   raw_distance: z.number().default(0),
   steps: z.number().default(0),
   raw_steps: z.number().default(0),
+  estimated_steps: z.number().default(0),
   /** Beats per minute from HEART_LINK in that second; null without a reading. */
   heart_rate: z.number().nullable().default(null),
 });

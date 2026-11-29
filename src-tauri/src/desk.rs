@@ -58,8 +58,9 @@ fn belt_walking(state: &OrchestratorState) -> bool {
 }
 
 /// The deck's own step count for walk-away: the raw count from the latest
-/// status frame, while frames still arrive. Never the walk's steps, which the
-/// app works out from distance and stride and which move with the belt.
+/// status frame, while frames still arrive. Never the walk's recorded steps,
+/// which are the distance/stride estimate on a deck that counts nothing and
+/// would then move with the belt.
 fn deck_steps(state: &OrchestratorState) -> Option<u16> {
     fresh_deck_steps(state.deck_steps, state.last_frame_at.map(|t| t.elapsed()))
 }
