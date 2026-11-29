@@ -40,13 +40,13 @@ const AUTO_START_MIN_KMH: f32 = 0.1;
 pub(crate) const MANUAL_LOCKOUT: Duration = Duration::from_secs(5);
 /// Least time between the last write and the next command packet.
 /// Several BLE connection intervals (7.5 to 50 ms) between two writes, and a
-/// quarter of the 600 ms poll, so a press still feels immediate.
+/// quarter of the 600 ms still-belt poll, so a press still feels immediate.
 const COMMAND_GAP: Duration = Duration::from_millis(150);
 /// Least time between the deck's Ready (or first Pause) and the Start (or
 /// second Pause) of the handshake.
 /// The same 150 ms as any two writes (`COMMAND_GAP`).
 const HANDSHAKE_PRIME_GAP: Duration = Duration::from_millis(150);
-/// Between the handshake's two packets: under one 600 ms poll, and long enough
+/// Between the handshake's two packets: under one 600 ms still-belt poll, and long enough
 /// for the deck to have handled the first before the second arrives.
 const HANDSHAKE_ACT_GAP: Duration = Duration::from_millis(400);
 /// After a Start goes out, a still deck is not started again for this long:
@@ -54,19 +54,32 @@ const HANDSHAKE_ACT_GAP: Duration = Duration::from_millis(400);
 /// poll, so the frames before it still say stopped or paused.
 const START_ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// A nack or echo this soon after a target packet is the deck's answer to it.
-/// Three polls of 600 ms: the deck answers a target packet in the next frame or
+/// A dozen polls of 150 ms: the deck answers a target packet in the next frame or
 /// two, and a later nack belongs to something else.
 const TARGET_REPLY_WINDOW: Duration = Duration::from_secs(2);
 /// How long the note on an adjusted or refused target stays up.
 /// Long enough to read a one-line note after glancing up from the keyboard.
 const TARGET_NOTE_SHOWN: Duration = Duration::from_secs(8);
-/// How often the deck is asked for a status frame.
-/// The deck answers a poll within a frame or two; 600 ms gives about two speed
-/// readings a second for the HUD and physics while leaving the link room for commands.
-/// A choice, not a limit of the deck or of BLE: Diagnostics' POLL_RATE picks a
-/// faster one for a recording (`POLL_CHOICES_MS`), back to this at every start.
-const POLL_EVERY: Duration = Duration::from_millis(600);
-/// The poll intervals Diagnostics offers, ms, the usual one first, to see in
+/// How often the deck is asked for a status frame while the belt moves.
+/// 150 ms is the fastest rate the Jogwell Ares 11 Elite keeps up with. In
+/// traffic recordings it gave a real gap of about 185 ms between polls and
+/// answered 95 % of them (4.3 frames a second, median frame gap 180 ms, 90th
+/// percentile 420 ms, longest silence 0.67 s over 10 minutes). The old 600 ms
+/// gave 1.3 frames a second at 96 %, too few for step counts that the footfall
+/// rules (a safety stop 3 s after the steps stop, a too-close double step)
+/// read; 50 ms made the deck drop a quarter to half of its replies and the
+/// frames that did arrive bunched up (docs/protocol.md, Poll rate).
+/// Diagnostics' POLL_RATE picks another of `POLL_CHOICES_MS` for a recording,
+/// back to this at every start.
+const POLL_EVERY: Duration = Duration::from_millis(150);
+/// How often a still belt (stopped, paused at rest, idle) is asked for a
+/// status frame.
+/// Nothing on the deck changes quickly with the belt at rest, and a slow poll
+/// leaves the link free for commands; the deck answered 96 % of polls at
+/// this rate in recordings. POLL_RATE never changes it.
+const POLL_STILL: Duration = Duration::from_millis(600);
+/// The poll intervals Diagnostics offers for a moving belt, ms, the usual one
+/// (`POLL_EVERY`) first, then the faster ones, then the slower, to see in
 /// a recording how often the deck itself updates a reading (its step count,
 /// say) and whether it keeps up. They apply only while the belt moves
 /// (`OrchestratorState::poll_interval`). Under `COMMAND_GAP` a poll may follow
@@ -74,10 +87,11 @@ const POLL_EVERY: Duration = Duration::from_millis(600);
 /// command that is due goes before a poll that is due, so polls never hold a
 /// command back. 50 ms is the worker's tick (`bluetooth::WORKER_TICK`), so a
 /// poll every tick; the deck answered a poll about 55 ms after it in the one
-/// recording timed (`sim::REPLY_DELAY`), so 50 ms shows whether it keeps up.
-pub(crate) const POLL_CHOICES_MS: [u32; 5] = [600, 300, 150, 100, 50];
+/// recording timed (`sim::REPLY_DELAY`), yet at 50 ms it answered only 44 to
+/// 77 % of polls, so 50 ms shows how a deck that cannot keep up behaves.
+pub(crate) const POLL_CHOICES_MS: [u32; 5] = [150, 100, 50, 300, 600];
 /// While a stop is in flight it is repeated this often...
-/// Under two polls, so a stop the deck missed goes out again before the walker notices.
+/// About a second, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
 /// ...for at most this long, if the deck never reports the belt at rest.
 /// The deck winds down from top speed in a few seconds (status 4, docs/protocol.md);
@@ -115,7 +129,7 @@ const RESUME_MARGIN_S: u16 = 3;
 /// the walker still on the belt reconnects inside that.
 const DROPOUT_GRACE: Duration = Duration::from_secs(30);
 /// Physics steps longer than this are a stall (sleep, lost link), not walking.
-/// Eight missed polls of 600 ms: longer is no longer a late frame. GHOST_POD's
+/// More than thirty missed polls of 150 ms: longer is no longer a late frame. GHOST_POD's
 /// `PodMeter::advance` uses the same 5 s.
 const MAX_PHYSICS_STEP_S: f64 = 5.0;
 /// Stride used when there is no calibration, cm.
@@ -280,10 +294,18 @@ pub struct SessionState {
     pub estimated_steps: f64,
     /// `steps` follows the deck's counter. Set once the counter is live
     /// (`FootfallTracker::live`) and kept for the rest of the walk, so a
-    /// reconnect mid-walk never falls back to the estimate.
+    /// reconnect mid-walk never falls back to the estimate. Set from the
+    /// walk's start on a treadmill whose counter proved live before
+    /// (`OrchestratorState::deck_steps_known_live`), on trust.
     pub deck_counted: bool,
-    /// While not `deck_counted`: the real steps the deck counted, and the
-    /// estimate `steps` took instead. Swapped when the counter goes live.
+    /// `deck_counted` on trust: the counter is not yet live on this
+    /// connection. Cleared when it goes live; if it stays still for
+    /// `footfall::KNOWN_LIVE_FROZEN` of running belt first, the walk falls
+    /// back to the estimate.
+    pub deck_on_trust: bool,
+    /// While not `deck_counted`, or `deck_on_trust`: the real steps the deck
+    /// counted, and the estimate over the same stretch. Swapped when the
+    /// counter goes live, or back when a trusted one turns out not to count.
     pub uncounted_deck_steps: f64,
     pub uncounted_estimate: f64,
     pub calories: f32,
@@ -343,6 +365,10 @@ pub struct OrchestratorState {
     /// The deck's footfall sensor: every status frame's step count turned
     /// into steps (`footfall.rs`), fed by `take_footfalls`.
     pub footfall: crate::footfall::FootfallTracker,
+    /// The treadmill in use has a counter that went live on an earlier
+    /// connection, kept per treadmill (`footfall::known_live_key_for`). Only
+    /// the walk's step count reads it; `footfall.live()` stays per connection.
+    pub deck_steps_known_live: crate::footfall::KnownLive,
 
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
@@ -390,8 +416,8 @@ pub struct OrchestratorState {
     /// keep `COMMAND_GAP` from each other whatever the poll rate.
     pub(crate) last_command_time: Instant,
     pub last_poll_time: Instant,
-    /// How often the deck is asked for a status frame while the belt moves:
-    /// `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
+    /// How often the deck is asked for a status frame while the belt moves
+    /// (a still belt: `POLL_STILL`): `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
     /// `POLL_CHOICES_MS`. Not saved, and kept across reconnects.
     pub(crate) poll_every: Duration,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
@@ -584,6 +610,7 @@ impl Default for OrchestratorState {
             last_frame_at: None,
             deck_steps: None,
             footfall: Default::default(),
+            deck_steps_known_live: Default::default(),
             session_evaluated_on_connect: false,
             session_opening: None,
             session_open_seq: 0,
@@ -1087,9 +1114,10 @@ impl OrchestratorState {
             // Only what the deck counts from here on belongs to this session.
             hardware_time_offset: Some(self.hardware_time),
             last_db_flush: self.session.last_db_flush,
-            // A counter already live on this connection counts from the
-            // walk's first step.
-            deck_counted: self.footfall.live(),
+            // A counter already live on this connection, or on an earlier
+            // one of this treadmill, counts from the walk's first step.
+            deck_counted: self.footfall.live() || self.deck_steps_known_live.get(),
+            deck_on_trust: !self.footfall.live() && self.deck_steps_known_live.get(),
             ..SessionState::default()
         };
         log::info!(
@@ -1283,6 +1311,8 @@ impl OrchestratorState {
         s.estimated_steps += steps;
         if !s.deck_counted {
             s.steps += steps;
+        }
+        if !s.deck_counted || s.deck_on_trust {
             s.uncounted_estimate += steps;
         }
         s.calories += walking_kcal(
@@ -1301,12 +1331,26 @@ impl OrchestratorState {
     /// Until the counter is live the recorded steps are the estimate. When
     /// it goes live the estimate added so far in this walk is swapped for
     /// what the deck counted over the same stretch.
+    ///
+    /// On a treadmill whose counter proved live before, the walk counts the
+    /// deck's steps from the start, on trust. A trusted counter that stays
+    /// still for `KNOWN_LIVE_FROZEN` of running belt before it goes live is
+    /// forgotten, and the walk swaps back to the estimate and goes on as on
+    /// a deck never seen counting.
     pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
         // The footfall safety stop arms on this frame's steps.
         self.footfall_stop_frame(t, &found);
         let live = self.footfall.live();
+        let not_counting =
+            !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
+        if live {
+            self.deck_steps_known_live.set(true);
+        } else if not_counting && self.deck_steps_known_live.get() {
+            log::info!("Step counter still while the belt ran: no longer taken as live");
+            self.deck_steps_known_live.set(false);
+        }
         let s = &mut self.session;
         if s.active_session_id.is_none() {
             return found;
@@ -1314,6 +1358,20 @@ impl OrchestratorState {
         s.raw_steps += found.raw as f64;
         if s.deck_counted {
             s.steps += found.steps as f64;
+            if s.deck_on_trust {
+                s.uncounted_deck_steps += found.steps as f64;
+                if live {
+                    s.deck_on_trust = false;
+                    s.uncounted_estimate = 0.0;
+                    s.uncounted_deck_steps = 0.0;
+                } else if not_counting {
+                    // Back to the estimate; the tallies stay for the swap
+                    // should the counter still go live in this walk.
+                    s.steps = (s.steps - s.uncounted_deck_steps + s.uncounted_estimate).max(0.0);
+                    s.deck_on_trust = false;
+                    s.deck_counted = false;
+                }
+            }
         } else {
             s.uncounted_deck_steps += found.steps as f64;
             if live {
@@ -1449,9 +1507,13 @@ impl OrchestratorState {
                 (counted, deck.steps, estimate)
             }
         };
-        // A saved deck count means the walk was counted by the deck.
-        let deck_counted =
-            self.footfall.live() || resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        // A saved deck count means the walk was counted by the deck. A
+        // treadmill whose counter proved live before is trusted until this
+        // connection proves it.
+        let saved_counted = resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        let known = self.deck_steps_known_live.get();
+        let deck_counted = self.footfall.live() || saved_counted || known;
+        let deck_on_trust = !self.footfall.live() && !saved_counted && known;
         let s = &mut self.session;
         s.active_session_id = Some(sid);
         s.duration_seconds = deck.time_s as i64;
@@ -1460,6 +1522,7 @@ impl OrchestratorState {
         s.raw_steps = raw_steps;
         s.estimated_steps = estimated_steps;
         s.deck_counted = deck_counted;
+        s.deck_on_trust = deck_on_trust;
         s.uncounted_deck_steps = 0.0;
         s.uncounted_estimate = 0.0;
         s.calories = deck.calories;
@@ -2646,15 +2709,15 @@ impl OrchestratorState {
             && now.duration_since(self.last_cmd_time) >= since_write
     }
 
-    /// The poll interval now: POLL_RATE's while the belt moves (running,
-    /// counting down, or still winding down after a pause or stop), else
-    /// the usual `POLL_EVERY`.
+    /// The poll interval now: POLL_RATE's (`POLL_EVERY` unless picked) while
+    /// the belt moves (running, counting down, or still winding down after a
+    /// pause or stop), else `POLL_STILL`.
     pub(crate) fn poll_interval(&self) -> Duration {
         let moving = self.last_status.is_moving() || self.hardware_speed >= STILL_KMH;
         if moving {
             self.poll_every
         } else {
-            POLL_EVERY
+            POLL_STILL
         }
     }
 
@@ -3434,7 +3497,7 @@ mod tests {
 
         // The target now matches the deck, so nothing is sent.
         assert_eq!(
-            engine.determine_next_packet(&mut state, now + Duration::from_millis(200)),
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(100)),
             None
         );
     }
@@ -3460,7 +3523,7 @@ mod tests {
         state.last_cmd_time = now;
         // Unchanged: not sent again.
         assert_eq!(
-            engine.determine_next_packet(&mut state, now + Duration::from_millis(200)),
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(100)),
             None
         );
         assert!((engine.last_physical_speed - 3.5).abs() < 1e-6);
@@ -3488,7 +3551,7 @@ mod tests {
     }
 
     #[test]
-    fn the_status_poll_runs_every_600_ms() {
+    fn a_still_belt_is_polled_every_600_ms() {
         let mut engine = synced();
         let mut state = reported();
         let now = Instant::now();
@@ -3502,6 +3565,27 @@ mod tests {
             .unwrap();
         assert_eq!(p.kind, PacketKind::PollStatus);
         assert_eq!(p.bytes, protocol::status_request());
+    }
+
+    #[test]
+    fn a_moving_belt_is_polled_every_150_ms_by_default() {
+        let mut engine = synced();
+        let mut state = OrchestratorState {
+            awaiting_first_packet: false,
+            last_status: MachineStatus::Running,
+            hardware_speed: 3.0,
+            ..Default::default()
+        };
+        assert_eq!(state.poll_interval(), POLL_EVERY);
+        assert_eq!(state.poll_interval(), Duration::from_millis(150));
+        let sent = drive(&mut engine, &mut state, Instant::now(), 20, |_, _| {});
+        let polls: Vec<u64> = sent
+            .iter()
+            .filter(|(_, k)| *k == PacketKind::PollStatus)
+            .map(|(ms, _)| *ms)
+            .collect();
+        assert!(polls.len() >= 5, "{polls:?}");
+        assert!(polls.windows(2).all(|w| w[1] - w[0] == 150), "{polls:?}");
     }
 
     /// A running deck, with POLL_RATE at `ms`.
@@ -3553,9 +3637,9 @@ mod tests {
             );
         }
         state.hardware_speed = 0.0;
-        assert_eq!(state.poll_interval(), POLL_EVERY, "paused and still");
+        assert_eq!(state.poll_interval(), POLL_STILL, "paused and still");
         state.last_status = MachineStatus::Stopped;
-        assert_eq!(state.poll_interval(), POLL_EVERY);
+        assert_eq!(state.poll_interval(), POLL_STILL);
         state.last_status = MachineStatus::Starting;
         assert_eq!(
             state.poll_interval(),
@@ -3563,7 +3647,7 @@ mod tests {
             "counting down"
         );
 
-        // A still belt polls at the usual 600 ms whatever was picked.
+        // A still belt polls every 600 ms whatever was picked.
         let mut engine = synced();
         let mut still = polling_at(50);
         still.last_status = MachineStatus::Stopped;
@@ -3623,7 +3707,7 @@ mod tests {
     #[test]
     fn poll_rate_takes_only_the_offered_intervals() {
         let mut state = OrchestratorState::default();
-        assert_eq!(state.poll_every_ms(), 600, "the usual rate at every start");
+        assert_eq!(state.poll_every_ms(), 150, "the usual rate at every start");
         for ms in POLL_CHOICES_MS {
             state.set_poll_every(ms).unwrap();
             assert_eq!(state.poll_every_ms(), ms);
@@ -3631,11 +3715,11 @@ mod tests {
         for bad in [0, 10, 49, 75, 200, 1000] {
             let err = state.set_poll_every(bad).unwrap_err();
             assert!(
-                err.contains("600 ms, 300 ms, 150 ms, 100 ms, 50 ms"),
+                err.contains("150 ms, 100 ms, 50 ms, 300 ms, 600 ms"),
                 "{err}"
             );
         }
-        assert_eq!(state.poll_every_ms(), 50, "a refused rate changes nothing");
+        assert_eq!(state.poll_every_ms(), 600, "a refused rate changes nothing");
         assert_eq!(POLL_CHOICES_MS[0] as u128, POLL_EVERY.as_millis());
     }
 
@@ -4415,6 +4499,119 @@ mod tests {
             (row.steps, row.raw_steps, row.estimated_steps),
             (s.steps, 0.0, s.estimated_steps)
         );
+    }
+
+    /// A treadmill whose counter proved live before: the first walk after a
+    /// connection counts the deck's steps from its first step, with no swap
+    /// when the counter goes live. The safety live rule still waits.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(0));
+        state.start_session(1);
+        assert!(state.session.deck_counted && state.session.deck_on_trust);
+        // 10 s of belt with nobody on it: the estimate climbs, the steps don't.
+        for i in 1..=14u64 {
+            state.set_test_now(t0 + Duration::from_millis(700 * i));
+            state.update_physics();
+            state.take_footfalls(&step_frame(0));
+        }
+        assert!(state.session.estimated_steps > 10.0);
+        assert_eq!(state.session.steps, 0.0);
+        // The first steps count one by one; going live changes nothing.
+        let mut seen = Vec::new();
+        for (i, count) in (1..=5u16).enumerate() {
+            state.set_test_now(t0 + Duration::from_millis(10_500 + 700 * i as u64));
+            state.update_physics();
+            state.take_footfalls(&step_frame(count));
+            seen.push(state.session.steps);
+            assert!(!state.footfall.live() || i >= 2);
+        }
+        assert_eq!(seen, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert!(state.footfall.live());
+        assert!(state.session.deck_counted && !state.session.deck_on_trust);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            None,
+            "already known"
+        );
+    }
+
+    /// A counter that goes live is remembered for the treadmill, once.
+    #[test]
+    fn a_counter_going_live_is_remembered() {
+        let mut state = belt_running();
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), false);
+        let t0 = Instant::now();
+        feed_frames(&mut state, t0, 0, &[0, 1, 2]);
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+        feed_frames(&mut state, t0, 2100, &[3, 4]);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), true))
+        );
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+    }
+
+    /// A remembered counter that stays still for KNOWN_LIVE_FROZEN of running
+    /// belt is forgotten: the walk swaps back to the estimate and goes on as
+    /// on a deck never seen counting, and the counter going live after all
+    /// swaps it to the deck's count again.
+    #[test]
+    fn a_known_live_counter_that_stays_still_falls_back_to_the_estimate() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(7));
+        state.start_session(1);
+        // One count (a quirk, not live), then a still counter.
+        state.set_test_now(t0 + Duration::from_millis(700));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        assert_eq!(state.session.steps, 1.0);
+        let frozen_ms = crate::footfall::KNOWN_LIVE_FROZEN.as_millis() as u64;
+        let mut ms = 700;
+        while ms < 700 + frozen_ms - 700 {
+            ms += 700;
+            state.set_test_now(t0 + Duration::from_millis(ms));
+            state.update_physics();
+            state.take_footfalls(&step_frame(8));
+        }
+        assert!(state.session.deck_counted, "not yet");
+        ms += 700;
+        state.set_test_now(t0 + Duration::from_millis(ms));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        let s = &state.session;
+        assert!(!s.deck_counted && !s.deck_on_trust);
+        assert!(
+            (s.steps - s.estimated_steps).abs() < 0.01,
+            "{} {}",
+            s.steps,
+            s.estimated_steps
+        );
+        assert!(!state.deck_steps_known_live.get());
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), false))
+        );
+        // The counter goes live after all: the walk takes the deck's count.
+        feed_frames(&mut state, t0, ms + 700, &[9, 10, 11]);
+        assert!(state.session.deck_counted);
+        assert_eq!(state.session.steps, 4.0);
+        assert!(state.deck_steps_known_live.get());
     }
 
     /// The link drops mid-walk and comes back: the walk stays counted by the
