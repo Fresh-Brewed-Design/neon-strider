@@ -112,7 +112,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
           className={cx(DUMP_BUTTON, "flex h-12 w-32 flex-col items-center justify-center")}
           disabled={deck.status === "Stopped" || deck.status === "Stopping" || control.pending}
           onClick={() => void control.run(() => dispatch({ type: "stop" }))}
-          title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end the session"}
+          title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}
         >
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />

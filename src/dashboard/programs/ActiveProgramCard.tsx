@@ -183,7 +183,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
           disabled={control.pending}
           onClick={() => void control.run(post({ type: "program_end" }))}
           className="flex items-center gap-1 px-1.5 hover:text-neon-yellow"
-          title="End the program and return your belt to its earlier speed."
+          title="End your program and return your belt to its earlier speed."
         >
           <Square size={14} /> End
         </GhostButton>
