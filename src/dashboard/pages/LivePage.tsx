@@ -25,7 +25,9 @@ import { cx, TONE_TEXT } from "../util";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
-const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE");
+/** ALTITUDE_GAIN comes last on the Live page and gives way first (`liveStats`). */
+const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE" && w.id !== "ALTITUDE_GAIN");
+const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
 
 /**
  * A tile's codename shrinks with the tile (12 px down to 11 px) so a single long word such as
@@ -42,12 +44,14 @@ const LIVE_STAT_CELLS = 9;
  * The Live page's stats. PULSE_RATE takes two tiles while it has a chart.
  * DESK TIME WALKED joins only when a tile is free, so the page stays three rows
  * high (760x600 with a program card open has no room for a fourth); the HUD
- * page still offers it.
+ * page still offers it. ALTITUDE_GAIN gives way before both: it joins at the
+ * end only when a tile is still free, so it never pushes another tile out.
  */
 function liveStats(s: AppSnapshot) {
   const shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
-  const cells = shown.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
-  return cells > LIVE_STAT_CELLS ? shown.filter((w) => w.id !== "PC_WALK_SHARE") : shown;
+  const cellsOf = (list: typeof shown) => list.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
+  const fitted = cellsOf(shown) > LIVE_STAT_CELLS ? shown.filter((w) => w.id !== "PC_WALK_SHARE") : shown;
+  return CLIMB_STAT && cellsOf(fitted) < LIVE_STAT_CELLS ? [...fitted, CLIMB_STAT] : fitted;
 }
 
 /**

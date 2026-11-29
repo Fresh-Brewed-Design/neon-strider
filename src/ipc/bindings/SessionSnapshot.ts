@@ -9,4 +9,8 @@ daily_distance_m: number,
  * Seconds walked today, from the same sessions as `daily_distance_m`
  * (a walk counts toward the day it started).
  */
-daily_time_s: number, };
+daily_time_s: number, 
+/**
+ * ALTITUDE_GAIN: metres climbed on this walk (`climb.rs`).
+ */
+climb_m: number, };

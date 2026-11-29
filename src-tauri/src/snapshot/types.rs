@@ -519,6 +519,7 @@ pub enum HudWidget {
     Odometer,
     HeartRate,
     PcWalkShare,
+    AltitudeGain,
 }
 
 #[derive(Deserialize)]
@@ -538,6 +539,7 @@ enum HudWidgetRepr {
     Odometer,
     HeartRate,
     PcWalkShare,
+    AltitudeGain,
 }
 
 impl<'de> Deserialize<'de> for HudWidget {
@@ -562,6 +564,7 @@ impl From<HudWidgetRepr> for HudWidget {
             HudWidgetRepr::Odometer => Self::Odometer,
             HudWidgetRepr::HeartRate => Self::HeartRate,
             HudWidgetRepr::PcWalkShare => Self::PcWalkShare,
+            HudWidgetRepr::AltitudeGain => Self::AltitudeGain,
         }
     }
 }

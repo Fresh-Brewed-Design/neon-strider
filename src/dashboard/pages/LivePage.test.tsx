@@ -116,6 +116,32 @@ describe("Live page STEP_MAP", () => {
   });
 });
 
+describe("Live page ALTITUDE_GAIN", () => {
+  beforeEach(() => {
+    current!.active_program = null;
+    current!.session.climb_m = 42.7;
+  });
+
+  const tileNames = () => Array.from(document.querySelectorAll(".grid > [class*='@container']")).map((t) => t.textContent ?? "");
+
+  it("never takes a tile from another stat when the tiles are full", () => {
+    current!.neural.enabled = true;
+    render(<LivePage />);
+    expect(screen.queryByText("ALTITUDE_GAIN")).not.toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(screen.getByText("NEURAL_FLUIDITY")).toBeInTheDocument();
+  });
+
+  it("joins last in a free tile, in whole metres", () => {
+    current!.neural.enabled = false;
+    render(<LivePage />);
+    const last = tileNames().pop();
+    expect(last).toContain("ALTITUDE_GAIN");
+    expect(last).toContain("42M");
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+  });
+});
+
 describe("Live page offline", () => {
   it("dims the last readings the treadmill sent, as the HUD does", () => {
     current!.connection.connected = false;
