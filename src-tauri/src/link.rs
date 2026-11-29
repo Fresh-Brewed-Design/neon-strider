@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 /// Connected but no telemetry frame for this long: the deck is out of range or
 /// the subscription went stale, and the protocol worker drops the link so the
 /// watchdog reconnects (`log_frame_flow`).
-/// About 16 missed polls of 600 ms: no BLE hiccup lasts that long on a live link.
+/// About 16 missed polls of a still belt (600 ms), over 60 of a moving one
+/// (150 ms): no BLE hiccup lasts that long on a live link.
 const NO_DATA_AFTER: Duration = Duration::from_secs(10);
 /// The watchdog's fast retry interval.
 /// Three treadmill scans' worth (5 s each) apart, so the radio is free most of
