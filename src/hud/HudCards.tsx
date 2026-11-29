@@ -339,8 +339,11 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   );
 }
 
-/** The card's title while the Stop is on its way, and once the treadmill reports the belt out of Running. */
-const DEADMAN_TITLES = ["DEADMAN_SWITCH // STOPPING", "DEADMAN_SWITCH // BELT STOPPED"];
+/**
+ * The card's title while the Stop is on its way, once the treadmill has ignored it past
+ * Rust's `STOP_TIMEOUT` (Rust keeps sending it), and once the treadmill reports the belt out of Running.
+ */
+const DEADMAN_TITLES = ["DEADMAN_SWITCH // STOPPING", "DEADMAN_SWITCH // BELT RUNNING", "DEADMAN_SWITCH // BELT STOPPED"];
 
 /**
  * DEADMAN_SWITCH, the footfall safety stop (Rust's `footfall_stop.rs`): the
@@ -360,10 +363,19 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
-        <Swap className="hud-toast-message" shown={DEADMAN_TITLES[f.card.stopped ? 1 : 0]} all={DEADMAN_TITLES} glitch align="start" />
+        <Swap className="hud-toast-message" shown={DEADMAN_TITLES[f.card.stopped ? 2 : f.card.ignored ? 1 : 0]} all={DEADMAN_TITLES} glitch align="start" />
         <span className="hud-plain">{PLAIN.DEADMAN_SWITCH}</span>
         <span className="hud-sub">{why}</span>
-        <span className="hud-sub">{f.card.stopped ? "Walk saved to History." : "Waiting for your treadmill to report a still belt."}</span>
+        {f.card.stopped ? (
+          <span className="hud-sub">Walk saved to History.</span>
+        ) : f.card.ignored ? (
+          <>
+            <span className="hud-sub">Your treadmill ignores every stop command.</span>
+            <span className="hud-sub">Press stop on your treadmill's console or remote.</span>
+          </>
+        ) : (
+          <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
+        )}
         <HudNote error={error} />
       </div>
       <div className="hud-walkaway-actions">
