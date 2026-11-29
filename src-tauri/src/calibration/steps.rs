@@ -386,7 +386,9 @@ impl StepRun {
             }
             (StepSource::Deck, false) => {
                 self.switch_to(StepSource::Taps);
-                self.note = Some("Your treadmill's step counter went quiet. Tap each footstep instead.".into());
+                self.note = Some(
+                    "Your treadmill's step counter went quiet. Tap each footstep instead.".into(),
+                );
                 return;
             }
             (StepSource::Taps, _) | (StepSource::Deck, true) => {}

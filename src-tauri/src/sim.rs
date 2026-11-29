@@ -3042,6 +3042,9 @@ mod tests {
         assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
         assert!(tap_until_measured(&mut r, 0.95).is_some(), "the belt saved");
         assert_eq!(r.state.footfall.live(), walker);
+        // POLL_RATE at 600 ms (picked in Diagnostics; 150 is the default since
+        // #473), so the footstep phase's own FOOTSTEP_POLL shows.
+        r.state.set_poll_every(600).unwrap();
         r
     }
 
@@ -3095,12 +3098,15 @@ mod tests {
             "{v:?}"
         );
         assert!(v.saved);
-        // The walker steps every 0.74 m of the deck's belt, which really
-        // runs at 3.0 / 0.95 km/h: 77.9 cm a step at 67.6 steps a minute.
+        // The walker steps every 0.74 m the deck reports, 67.6 steps a minute.
+        // The belt run measured the real speed (3.0 / 0.95 km/h in the sim,
+        // within the tap run's error), and the stride is that speed over the
+        // cadence: 74 cm scaled by the measured real/reported speed.
         let res = v.result.unwrap();
+        let want_cm = 74.0 * res.real_kmh / res.reported_kmh;
         assert!(
-            (res.point.stride_length_cm - 74.0 / 0.95).abs() < 0.8,
-            "{res:?}"
+            (res.point.stride_length_cm - want_cm).abs() < 0.8,
+            "{want_cm} cm, {res:?}"
         );
         assert!((res.cadence_spm.unwrap() - 3.0 / 3.6 / 0.74 * 60.0).abs() < 0.7);
         let p = &r.state.calibration_points[0];
