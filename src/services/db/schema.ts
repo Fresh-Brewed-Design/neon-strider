@@ -25,6 +25,8 @@ export const SessionSchema = z.object({
   max_heart_rate: z.number().nullable().default(null),
   /** The programs the walk ran, joined with " + "; null for a walk without one. */
   program_name: z.string().nullable().default(null),
+  /** ALTITUDE_GAIN: metres climbed on the walk; 0 for a flat one. */
+  climb_m: z.number().default(0),
 });
 
 export const SampleSchema = z.object({

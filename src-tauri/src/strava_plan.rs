@@ -532,6 +532,11 @@ pub struct Point {
 /// covered ground (old data) the distance is rebuilt by integrating the real
 /// speed readings. Nothing is invented: sparse data stays sparse.
 fn build_points(session: &Session, samples: &[Sample]) -> Vec<Point> {
+    points_of(session.distance_meters, samples)
+}
+
+/// `build_points` for a session whose saved distance is `session_distance_m`.
+fn points_of(session_distance_m: f64, samples: &[Sample]) -> Vec<Point> {
     let mut unique: BTreeMap<i64, &Sample> = BTreeMap::new();
     for s in samples {
         if let Some(ts) = s.timestamp.filter(|t| *t > 0) {
@@ -542,7 +547,7 @@ fn build_points(session: &Session, samples: &[Sample]) -> Vec<Point> {
 
     let integrate = ordered
         .last()
-        .is_some_and(|(_, s)| s.distance == 0.0 && session.distance_meters > MIN_WALK_DISTANCE_M);
+        .is_some_and(|(_, s)| s.distance == 0.0 && session_distance_m > MIN_WALK_DISTANCE_M);
 
     let mut points = Vec::with_capacity(ordered.len());
     let mut integrated = 0.0_f64;
@@ -642,11 +647,11 @@ fn climb_m(laps: &[Lap]) -> f64 {
     laps.iter().map(|lap| points_climb_m(&lap.points)).sum()
 }
 
-/// Metres climbed over one saved session, from its samples read the way an
-/// upload reads them (`build_points`), so History's ALTITUDE_GAIN and the
-/// Strava `{climb_m}` of the same walk agree.
-pub fn session_climb_m(session: &Session, samples: &[Sample]) -> f64 {
-    points_climb_m(&build_points(session, samples))
+/// Metres climbed over one saved session (its saved distance and samples),
+/// read the way an upload reads them (`build_points`), so History's
+/// ALTITUDE_GAIN and the Strava `{climb_m}` of the same walk agree.
+pub fn session_climb_m(session_distance_m: f64, samples: &[Sample]) -> f64 {
+    points_climb_m(&points_of(session_distance_m, samples))
 }
 
 /// The programs these sessions ran, in order, joined as one walk's are.
@@ -1066,6 +1071,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            climb_m: 0.0,
         }
     }
 

@@ -1266,6 +1266,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            climb_m: self.session.climb_m,
         }
     }
 
@@ -1350,6 +1351,8 @@ impl OrchestratorState {
         s.raw_distance_meters = deck.distance_m;
         s.moving_seconds = prior_secs;
         s.incline_pct_seconds = resumed.as_ref().map_or(0.0, |r| r.avg_incline as f64) * prior_secs;
+        // ALTITUDE_GAIN carries on from the saved walk.
+        s.climb_m = resumed.as_ref().map_or(0.0, |r| r.climb_m.max(0.0));
         // A program run before the reconnect stays the walk's.
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
@@ -3920,6 +3923,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            climb_m: 0.0,
         }
     }
 
@@ -4034,6 +4038,7 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.climb_m = 12.5;
         let row = ConnectRow {
             id: 5,
             latest: Some(prior),
@@ -4051,6 +4056,7 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        assert_eq!(state.session.climb_m, 12.5, "ALTITUDE_GAIN carries on");
     }
 
     #[test]

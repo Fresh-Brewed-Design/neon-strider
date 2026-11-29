@@ -28,6 +28,8 @@ pub struct HistoryTotals {
     pub seconds: i64,
     pub kcal: f64,
     pub sessions: u32,
+    /// ALTITUDE_GAIN: metres climbed over the range.
+    pub climb_m: f64,
 }
 
 /// Metres walked on one local day (`YYYY-MM-DD`), for the calendar.
@@ -64,7 +66,7 @@ pub struct OlderWalks {
 /// even over years of walks, and the page asks once per refresh.
 const GROUPS_SQL: &str = "
     WITH flagged AS (
-        SELECT id, start_time, distance_meters, duration_seconds, calories,
+        SELECT id, start_time, distance_meters, duration_seconds, calories, climb_m,
                CASE WHEN start_time - LAG(end_time) OVER (ORDER BY start_time, id) < ?1
                     THEN 0 ELSE 1 END AS fresh
         FROM sessions
@@ -73,7 +75,8 @@ const GROUPS_SQL: &str = "
         FROM flagged
     )
     SELECT MIN(start_time) AS start, TOTAL(distance_meters) AS meters,
-           CAST(TOTAL(duration_seconds) AS INTEGER) AS seconds, TOTAL(calories) AS kcal
+           CAST(TOTAL(duration_seconds) AS INTEGER) AS seconds, TOTAL(calories) AS kcal,
+           TOTAL(climb_m) AS climb
     FROM numbered GROUP BY grp";
 
 fn merge_ms(minutes: u32) -> i64 {
@@ -89,7 +92,8 @@ pub fn totals_in(
 ) -> rusqlite::Result<HistoryTotals> {
     conn.query_row(
         &format!(
-            "SELECT COUNT(*), TOTAL(meters), CAST(TOTAL(seconds) AS INTEGER), TOTAL(kcal)
+            "SELECT COUNT(*), TOTAL(meters), CAST(TOTAL(seconds) AS INTEGER), TOTAL(kcal),
+                    TOTAL(climb)
              FROM ({GROUPS_SQL}) WHERE start >= ?2 AND start < ?3"
         ),
         params![
@@ -103,6 +107,7 @@ pub fn totals_in(
                 meters: r.get(1)?,
                 seconds: r.get(2)?,
                 kcal: r.get(3)?,
+                climb_m: r.get(4)?,
             })
         },
     )
@@ -304,6 +309,19 @@ mod tests {
         assert_eq!(all.seconds, 1200 * 30 * 60);
         assert!((all.kcal - 1200.0 * 200.0).abs() < 1e-6);
         assert_eq!(oldest_start(&conn).unwrap(), Some(T0 + 8 * 60 * MIN));
+    }
+
+    #[test]
+    fn totals_add_up_the_metres_climbed() {
+        let conn = persistence::memory_db();
+        add(&conn, T0, 30, 2000.0);
+        add(&conn, T0 + DAY, 30, 2000.0);
+        add(&conn, T0 + 2 * DAY, 30, 2000.0);
+        conn.execute_batch("UPDATE sessions SET climb_m = 40.5 WHERE id = 1; UPDATE sessions SET climb_m = 12.0 WHERE id = 2;")
+            .unwrap();
+        assert!((totals_in(&conn, None, None, 10).unwrap().climb_m - 52.5).abs() < 1e-9);
+        let flat = totals_in(&conn, Some(T0 + 2 * DAY), None, 10).unwrap();
+        assert_eq!(flat.climb_m, 0.0);
     }
 
     #[test]
