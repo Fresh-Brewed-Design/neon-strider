@@ -1,0 +1,4 @@
+- DEADMAN_SWITCH: the belt stops 3 seconds after you step off. The treadmill's step sensor arms the stop at your first step after each start, and 3 seconds with no step stops the belt, ends any program and saves the walk.
+- The HUD shows a DEADMAN_SWITCH card with the reason and OK. Starting again is an ordinary Engage.
+- DEADMAN_SWITCH is on by default, with a switch in System, Treadmill. A treadmill with no working step counter never arms the stop.
+- If the treadmill link drops mid-walk, the app stops the belt on reconnect when no step was counted since the drop.

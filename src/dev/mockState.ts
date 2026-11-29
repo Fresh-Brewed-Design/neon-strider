@@ -260,6 +260,7 @@ export const snapshot: AppSnapshot = {
   lights_out: { enabled: false },
   presenting: { enabled: true, presenting: false, holding: false },
   easy_start: { enabled: true },
+  footfall_stop: { enabled: true, live: false, armed: false, silence_s: 3, card: null },
   easy_stop: { enabled: false, ramp_s: 20, easing: false, stop_in_s: null, to_kmh: null, message: null },
   update: {
     current_version: "1.2.0",
