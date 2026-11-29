@@ -4,6 +4,12 @@ import { useAction } from "../../../components/useAction";
 import { GhostButton, Hint, Label, NeonButton } from "../../ui";
 import { chrono } from "./guided";
 
+/** The line under the deck's count about the counts it made twice, if any. */
+function doubleCounts(doubles: number): string | null {
+  if (doubles <= 0) return null;
+  return doubles === 1 ? "1 double count dropped." : `${doubles} double counts dropped.`;
+}
+
 /** The line under the step counter about taps dropped against the median, if any. */
 function droppedSteps(dropped: number): string | null {
   if (dropped <= 0) return null;
@@ -12,12 +18,24 @@ function droppedSteps(dropped: number): string | null {
 
 /**
  * GAIT_SYNC, the footstep phase after a belt run is measured (Rust:
- * `calibration/steps.rs`). TAP STEPS starts it; TAP, Space and Alt+Space then
- * time footsteps instead of the belt mark, and Rust ends it by itself once the
- * steps agree. Rust saves the stride by itself, the same way as the belt's
- * point, with UNDO; SKIP leaves the stride as it was. Nothing here moves the belt.
+ * `calibration/steps.rs`). TAP STEPS (COUNT STEPS on a deck whose step counter
+ * is live) starts it. On a counting deck the user just walks and Rust counts
+ * the deck's footsteps until the cadence settles; otherwise TAP, Space and
+ * Alt+Space time footsteps instead of the belt mark, until the steps agree. A
+ * tap while the deck counts switches to tapping. Rust saves the stride by
+ * itself, the same way as the belt's point, with UNDO; SKIP leaves the stride
+ * as it was. Nothing here moves the belt.
  */
-export function StepPanel({ run, limits }: { run: CalibrationRunView; limits: CalibrationLimits }) {
+export function StepPanel({
+  run,
+  limits,
+  deckCounts,
+}: {
+  run: CalibrationRunView;
+  limits: CalibrationLimits;
+  /** The deck's step counter is live (`calibration.deck_counts`). */
+  deckCounts: boolean;
+}) {
   const steps = run.steps;
   const start = useAction();
   // The speed the deck ran, which a start at the treadmill can set apart from RUN's.
@@ -30,20 +48,28 @@ export function StepPanel({ run, limits }: { run: CalibrationRunView; limits: Ca
       <Label className="text-neon-yellow">GAIT_SYNC</Label>
       {steps === null ? (
         <>
-          <Hint>Tap each footstep, left and right, to measure your stride at {kmh} km/h.</Hint>
+          <Hint>
+            {deckCounts
+              ? `The deck counts your footsteps to measure your stride at ${kmh} km/h.`
+              : `Tap each footstep, left and right, to measure your stride at ${kmh} km/h.`}
+          </Hint>
           <NeonButton
             className="w-full py-2"
             disabled={start.pending}
             onClick={() => void start.run(() => dispatch({ type: "calibration_steps_start" }))}
           >
-            TAP STEPS
+            {deckCounts ? "COUNT STEPS" : "TAP STEPS"}
           </NeonButton>
           <ActionStatus pending={start.pending} error={start.error} />
         </>
       ) : steps.result === null ? (
-        <StepTapping steps={steps} limits={limits} />
+        steps.source === "deck" ? (
+          <StepCounting steps={steps} limits={limits} />
+        ) : (
+          <StepTapping steps={steps} limits={limits} />
+        )
       ) : (
-        <StepResult steps={steps} kmh={ranKmh} />
+        <StepResult steps={steps} kmh={ranKmh} deckCounts={deckCounts} />
       )}
     </div>
   );
@@ -113,8 +139,74 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
   );
 }
 
-/** The measured stride, saved by Rust, with UNDO and TAP AGAIN. */
-function StepResult({ steps, kmh }: { steps: StepRunView; kmh: number }) {
+/** How far the deck's count has come: the span counted, then how far apart its last two windows are. */
+function countLines(steps: StepRunView, limits: CalibrationLimits): string[] {
+  if (steps.spread_pct === null) {
+    const counted = Math.min(Math.floor(steps.elapsed_s), limits.deck_span_s);
+    return [`${counted} of ${limits.deck_span_s} s counted.`];
+  }
+  return [
+    `Your last two ${limits.deck_span_s / 2} s spans differ by ${steps.spread_pct.toFixed(1)} %.`,
+    `GAIT_SYNC ends at ${limits.deck_agree_pct.toFixed(0)} % or under.`,
+  ];
+}
+
+/** The deck counting footsteps while the user walks: Rust ends it once the cadence settles. */
+function StepCounting({ steps, limits }: { steps: StepRunView; limits: CalibrationLimits }) {
+  const tap = useAction();
+  const skip = useAction();
+  const progress = Math.min(1, steps.elapsed_s / limits.deck_span_s);
+  const doubles = doubleCounts(steps.doubles);
+  return (
+    <div className="space-y-2">
+      <Hint>Walk at an even pace while the deck counts your footsteps.</Hint>
+      <Hint>GAIT_SYNC ends by itself once your cadence settles.</Hint>
+      <div className="flex flex-wrap gap-4">
+        <Readout label="STEPS" value={String(steps.steps)} />
+        <Readout label="CADENCE" value={steps.cadence_spm === null ? "--" : `${steps.cadence_spm.toFixed(0)} /min`} />
+        <Readout label="STRIDE" value={steps.stride_cm === null ? "--" : `${steps.stride_cm.toFixed(1)} cm`} />
+        <Readout label="CHRONO" value={chrono(steps.elapsed_s)} />
+      </div>
+      <div
+        className="h-1.5 overflow-hidden rounded bg-white/10"
+        role="progressbar"
+        aria-label="Seconds of footsteps counted"
+        aria-valuemin={0}
+        aria-valuemax={limits.deck_span_s}
+        aria-valuenow={Math.min(Math.floor(steps.elapsed_s), limits.deck_span_s)}
+      >
+        <div className="h-full bg-neon-cyan transition-all" style={{ width: `${progress * 100}%` }} />
+      </div>
+      {countLines(steps, limits).map((line) => (
+        <div key={line} className="font-mono text-xs text-white/60">
+          {line}
+        </div>
+      ))}
+      {doubles && <Hint>{doubles}</Hint>}
+      {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
+      <Hint>TAP INSTEAD or Space switches to tapping footsteps.</Hint>
+      <div className="flex items-center justify-end gap-2">
+        <GhostButton
+          disabled={tap.pending}
+          onClick={() => void tap.run(() => dispatch({ type: "calibration_tap" }))}
+        >
+          TAP INSTEAD
+        </GhostButton>
+        <GhostButton
+          disabled={skip.pending}
+          onClick={() => void skip.run(() => dispatch({ type: "calibration_steps_skip" }))}
+        >
+          SKIP
+        </GhostButton>
+      </div>
+      <ActionStatus pending={tap.pending} error={tap.error} className="justify-end text-right" />
+      <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
+    </div>
+  );
+}
+
+/** The measured stride, saved by Rust, with UNDO and TAP AGAIN (COUNT AGAIN on a counting deck). */
+function StepResult({ steps, kmh, deckCounts }: { steps: StepRunView; kmh: number; deckCounts: boolean }) {
   const undo = useAction();
   const again = useAction();
   const r = steps.result;
@@ -125,7 +217,7 @@ function StepResult({ steps, kmh }: { steps: StepRunView; kmh: number }) {
       <div className="font-digital text-sm text-white">
         {steps.undone
           ? `UNDO restored the ${speed} km/h point to the belt run's result.`
-          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h; saved.`}
+          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h${steps.source === "deck" ? ", from the deck's count" : ""}; saved.`}
       </div>
       <div className="flex gap-2">
         {steps.saved && (
@@ -141,7 +233,7 @@ function StepResult({ steps, kmh }: { steps: StepRunView; kmh: number }) {
           disabled={again.pending}
           onClick={() => void again.run(() => dispatch({ type: "calibration_steps_start" }))}
         >
-          TAP AGAIN
+          {deckCounts ? "COUNT AGAIN" : "TAP AGAIN"}
         </GhostButton>
       </div>
       <ActionStatus pending={undo.pending} error={undo.error} />

@@ -170,6 +170,7 @@ export function GuidedCalibration() {
             run={run}
             limits={cal.limits}
             rawKmh={snap.deck.raw_speed_kmh}
+            deckCounts={cal.deck_counts}
             walk={walk}
             onClosed={() => {
               setPressed(null);
@@ -455,12 +456,15 @@ function RunPanel({
   run,
   limits,
   rawKmh,
+  deckCounts,
   walk,
   onClosed,
 }: {
   run: CalibrationRunView;
   limits: CalibrationLimits;
   rawKmh: number;
+  /** The deck's step counter is live, so GAIT_SYNC counts the deck's footsteps. */
+  deckCounts: boolean;
   walk: Walk;
   onClosed: () => void;
 }) {
@@ -620,7 +624,7 @@ function RunPanel({
           <ActionStatus pending={closing.pending} error={closing.error} />
           <ActionStatus pending={undo.pending} error={undo.error} />
           <ActionStatus pending={again.pending} error={again.error} />
-          <StepPanel run={run} limits={limits} />
+          <StepPanel run={run} limits={limits} deckCounts={deckCounts} />
         </div>
       )}
     </div>
