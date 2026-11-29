@@ -193,18 +193,34 @@ back (`src-tauri/src/traffic.rs`). Recordings go in
 recording named after the local start time
 (`traffic-2026-11-15_09-30-12.jsonl`). The switch is off at every start, and a
 recording stops by itself after 4 hours or 20 MB (a walk makes about 2 MB an
-hour: the status poll runs every 600 ms).
+hour at the old 600 ms poll, about 5 MB at the 150 ms poll of a moving belt).
 
 ### Poll rate
-The 600 ms poll is the app's choice (`engine::POLL_EVERY`), not a limit of
-the deck or of BLE: it gives about two readings a second for the HUD and
-leaves the link free for commands. **POLL_RATE: Status poll interval**, under
-TRAFFIC_TAP, picks 600, 300, 150, 100 or 50 ms (`engine::POLL_CHOICES_MS`).
-It is not saved: every launch starts at 600 ms.
+The poll interval is the app's choice, not a limit of BLE. While the belt
+moves the app polls every 150 ms (`engine::POLL_EVERY`), the fastest rate the
+deck keeps up with, so step counts arrive often and steadily for the footfall
+rules (a safety stop 3 s after the steps stop, a too-close double step). A
+still belt is polled every 600 ms (`engine::POLL_STILL`). **POLL_RATE: Status
+poll interval**, under TRAFFIC_TAP, picks 150, 100, 50, 300 or 600 ms
+(`engine::POLL_CHOICES_MS`) for a recording. It is not saved: every launch
+starts at 150 ms.
+
+Recordings of the Jogwell Ares 11 Elite (poll settings compared):
+
+| Poll setting | Polls actually sent every | Polls answered | Frames/s | Frame gap, median / 90th % |
+|---|---|---|---|---|
+| 600 ms (about 780 ms in older builds) | 780 ms | 96 % | 1.3 | 780 / 850 ms |
+| 150 ms | 185 ms | 95 % | 4.3 | 180 / 420 ms |
+| 50 ms | 61-92 ms | 44-77 % | 3.4-7.3 | 120-190 / up to 660 ms |
+
+At 150 ms over a 10-minute walk every minute answered 93-96 % of polls and the
+longest silence while running was 0.67 s. At 50 ms the deck drops a quarter to
+half of its replies and the frames that do arrive bunch up.
 
 - The picked rate applies only while the belt moves: running, counting down,
   or still winding down after a pause or stop
-  (`OrchestratorState::poll_interval`). A still belt is polled every 600 ms.
+  (`OrchestratorState::poll_interval`). A still belt is polled every 600 ms
+  whatever is picked.
 - Commands keep `COMMAND_GAP` (150 ms) from each other at every rate. Under
   it, a poll may follow any write by the poll interval, and a command may
   follow a poll by as much; a poll waits the full gap after a command.
@@ -220,8 +236,8 @@ It is not saved: every launch starts at 600 ms.
   press DUMP. Run it with TRAFFIC_TAP on at 50 ms: every target should be
   echoed, and the deck should report the pause, the countdown after GO, and
   the stop. The sim runs the same program (`poll_test_runs_at_the_fastest_poll_rate`).
-- A recording grows about 5 MB an hour of walking at 150 ms and about 14 MB
-  at 50 ms, so the 20 MB limit ends one after about an hour and a half of
+- A recording grows about 5 MB an hour of walking at 150 ms (the default) and
+  about 14 MB at 50 ms, so the 20 MB limit ends one after about an hour and a half of
   walking at 50 ms.
 
 What the deck keeps up with, from the recordings:
@@ -239,9 +255,9 @@ quarter to half of its replies, and the frames that do arrive bunch up. So
 
 The step count (bytes 11 and 12) is a running total, so the poll rate never
 loses steps; it only sets how closely they are timed, which the rule for
-double steps needs ("The step counter"). Record at
-150 ms to see how often the deck itself updates a reading, and whether it
-keeps up with the faster polls (frames that stop, nacks, a dropped link).
+double steps needs ("The step counter"). Record at the default 150 ms to see
+how often the deck itself updates a reading, and at 50 ms to see how a deck
+that cannot keep up behaves (frames that stop, nacks, a dropped link).
 
 The file is JSON Lines (format 2), one object per line, `type` first:
 
