@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from "react";
 import type { AppSnapshot, BlinkStep, HudCard } from "../ipc";
-import { formatDuration, mmss } from "../format";
+import { formatDuration } from "../format";
 import { PLAIN } from "../names";
 import { formatChange, formatDeskDays } from "../dashboard/history/weekly";
-import { describePlan } from "../dashboard/programs/format";
+import { describePlan, finishClock } from "../dashboard/programs/format";
 import { startOf } from "../state/linkStatus";
 import { deckAsleep, RESUME_WORDS, resumeWord, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
@@ -163,7 +163,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
  * cooldown with its countdown and SKIP. A break set for a running program's
  * rest (`at_rest`) waits for it and pauses nothing; one moved earlier to fit
  * the rest (`moved_to_rest`) says so. A break due while the belt walks waits
- * for the walk to end (`waiting`, DEFERRED, with the time left before the belt
+ * for the walk to end (`waiting`, DEFERRED, with the clock time the belt
  * is paused for it); past that wait the belt is paused (with "Pause the belt"
  * on). No tones while the microphone is in use (`silent`). After the break, while that pause holds, the card asks
  * GO or RE-JACK (the word for what the press resumes) or STAY STILL. Nothing here
@@ -171,6 +171,9 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
  * step (`blink`: SHUTTER // CLOSE, SQUEEZE, OPEN). Rust counts the time and owns
  * the pause; the tones are played by the HUD (`useEyeBreakTones`).
  */
+
+/** When a DEFERRED break pauses the walk, on the PC clock and kept whole on one line. */
+const pauseClock = (seconds: number) => finishClock(seconds, new Date()).replace(/ /g, String.fromCharCode(160));
 
 const shutterCue = (step: BlinkStep) => `SHUTTER // ${step.toUpperCase()}`;
 /** The cooldown's line: the blink step's hint, or look away; and whether the belt is paused for it. */
@@ -229,8 +232,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // DEFERRED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">The break starts once the belt stops.</span>
-          <span className="hud-sub">The belt pauses for the break in {mmss(e.remaining_s)}.</span>
+          {/* A clock time, like the program's ENDS, so the two never read as one countdown.
+              Stopping the belt sooner starts the break sooner. */}
+          <span className="hud-sub">{`Pausing the belt for the eye break at ${pauseClock(e.remaining_s)}.`}</span>
         </div>
       ) : (
         <div className="hud-toast-body">

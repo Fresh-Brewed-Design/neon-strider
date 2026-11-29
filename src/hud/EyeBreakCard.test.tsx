@@ -48,13 +48,20 @@ describe("EyeBreakCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a break waiting for the walk to end, with the time before the pause", async () => {
+  it("shows a break waiting for the walk to end, with the clock time of the pause", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 29, 10, 22, 30));
     const s = withEye({ phase: "waiting", remaining_s: 492 });
     s.deck.status = "Running";
     render(<EyeBreakCard snapshot={s} />);
+    vi.useRealTimers();
+    const at = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+      .format(new Date(2026, 10, 29, 10, 30, 42))
+      .replace(/ /g, String.fromCharCode(160));
     expect(screen.getByText("OCULAR_IMPLANT // DEFERRED")).toBeInTheDocument();
-    expect(screen.getByText("The break starts once the belt stops.")).toBeInTheDocument();
-    expect(screen.getByText("The belt pauses for the break in 8:12.")).toBeInTheDocument();
+    // Exact text: the locale's own no-break spaces in the time stay as they are.
+    expect(screen.getByText(`Pausing the belt for the eye break at ${at}.`, { normalizer: (t) => t })).toBeInTheDocument();
+    expect(screen.queryByText(/once the belt stops/)).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP BREAK" })));
     expect(sent()).toEqual([{ command: { type: "eye_break_skip" } }]);
   });

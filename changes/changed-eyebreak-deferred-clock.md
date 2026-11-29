@@ -1,0 +1,1 @@
+- The DEFERRED eye-break card now gives the clock time it will pause the belt, in one line.
