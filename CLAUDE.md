@@ -75,8 +75,10 @@ The installer is per-user NSIS; "launch at login" (`get/set_launch_at_login`, th
 start) `bluetooth.rs` hands it every packet written and every notification received, and it appends
 them as JSON Lines to `logs/traffic/` (format in docs/protocol.md); it never sends anything.
 POLL_RATE beside it (`traffic_poll_rate`, `OrchestratorState::poll_every`, `engine::POLL_CHOICES_MS`:
-600, 300 or 150 ms, not saved, 600 at every start, `snapshot.traffic.poll_ms`) sets how often the
-engine polls the deck, for recordings that time the deck's own updates; each recording notes it.
+600, 300, 150, 100 or 50 ms, not saved, 600 at every start, `snapshot.traffic.poll_ms`) sets how often the
+engine polls the deck while the belt moves (`poll_interval`; a still belt at 600 ms), for recordings
+that time the deck's own updates; each recording notes it. Commands keep `COMMAND_GAP` from each
+other (`last_command_time`) at any rate, and a due command goes before a due poll.
 `sim.rs` (tests and dev builds, never release) is a simulated deck that answers the engine's bytes
 like the real one, and runs scenario tests of the real engine and programs against it; add a
 scenario there for any change to how the app drives the belt. In dev builds (`npm run tauri dev`)
@@ -293,7 +295,7 @@ there. URL flags pick scenarios (one per line, sorted by flag name; add a new fl
 - `?textscale=121`: the Windows text size setting, any whole percent from 100 to 225, as the page zoom WebView2 applies for it (dev previews only; size the HUD preview window to 340 px wide)
 - `?toasts`: the HUD toasts; `=deck` for the deck-start GO toast
 - `?today=early|long`: History's Today timeline for 08:02 to 14:25 with a walk after lunch; `=early` 20 minutes in, `=long` 06:40 to 21:30
-- `?traffic=recording|fast|saved`: the Diagnostics traffic recorder (`=fast` recording with POLL_RATE at 150 ms)
+- `?traffic=recording|fast|saved`: the Diagnostics traffic recorder (`=fast` recording with POLL_RATE at 50 ms)
 - `?typingspeed`: System -> Labs typing by speed on, with a table of five speed bands from 12 walks; `=empty` on with no walks counted yet
 - `?update=available|downloading|failed|tomorrow|whatsnew`: auto-update states (`=tomorrow` on offer after today's automatic install; the HUD's UPDATE READY card needs `?autoinstall=off`)
 - `?walkaway=warning|paused|idle|steps|stepspaused`: the walk-away cards (RE-JACK and DUMP on the paused one); `=steps` and `=stepspaused` the warning and pause after FOOTFALL saw the deck's steps stop

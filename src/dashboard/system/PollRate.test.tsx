@@ -26,12 +26,14 @@ describe("Diagnostics, POLL_RATE", () => {
     expect(screen.getByRole("radio", { name: "600 ms · usual" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "300 ms" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("radio", { name: "150 ms" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: "100 ms" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: "50 ms" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("sends the picked interval in ms", async () => {
     render(<PollRate />);
-    await act(async () => fireEvent.click(screen.getByRole("radio", { name: "150 ms" })));
-    expect(dispatched()).toEqual([{ command: { type: "traffic_poll_rate", ms: 150 } }]);
+    await act(async () => fireEvent.click(screen.getByRole("radio", { name: "50 ms" })));
+    expect(dispatched()).toEqual([{ command: { type: "traffic_poll_rate", ms: 50 } }]);
   });
 
   it("shows the rate Rust reports", () => {

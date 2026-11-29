@@ -1,5 +1,5 @@
 // The Diagnostics traffic recorder. ?traffic=recording: a recording 42 s in
-// (the packet count ticks). ?traffic=fast: the same with POLL_RATE at 150 ms.
+// (the packet count ticks). ?traffic=fast: the same with POLL_RATE at 50 ms.
 // ?traffic=saved: one saved after reaching the 4-hour limit. Switching it on
 // in the preview starts a fresh one; POLL_RATE's choices apply at once.
 import { params, publish, snapshot } from "../mockState";
@@ -35,7 +35,7 @@ function stopTraffic(stop_reason: string | null = null) {
 export const traffic: Scenario = {
   apply() {
     const trafficFlag = params.get("traffic");
-    if (trafficFlag === "fast") snapshot.traffic.poll_ms = 150;
+    if (trafficFlag === "fast") snapshot.traffic.poll_ms = 50;
     if (trafficFlag === "recording" || trafficFlag === "fast") startTraffic(42);
     if (trafficFlag === "saved") {
       startTraffic(4 * 3600);

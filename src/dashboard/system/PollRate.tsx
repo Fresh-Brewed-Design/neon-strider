@@ -27,12 +27,14 @@ export function PollRate() {
   return (
     <div>
       <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">{LABEL}</div>
-      <Hint>How often the app asks the treadmill for its readings.</Hint>
+      <Hint>How often the app asks the treadmill for its readings while the belt moves.</Hint>
       <More
         label={LABEL}
         lines={[
           "A faster rate shows in a TRAFFIC_TAP recording how often the treadmill updates a reading, such as its step count.",
-          "It only sends more status requests, never a command. If the treadmill drops the link, go back to the usual rate.",
+          `A still belt is asked every ${usual} ms whatever is picked.`,
+          "It only sends more status requests, never a command, and a command never waits for one. If the treadmill drops the link or stops answering, go back to the usual rate.",
+          "A recording at 50 ms reaches its 20 MB limit after about an hour and a half of walking.",
           `Back to ${usual} ms at every launch.`,
         ]}
       />

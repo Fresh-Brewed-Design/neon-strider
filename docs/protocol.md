@@ -145,11 +145,23 @@ hour: the status poll runs every 600 ms).
 The 600 ms poll is the app's choice (`engine::POLL_EVERY`), not a limit of
 the deck or of BLE: it gives about two readings a second for the HUD and
 leaves the link free for commands. **POLL_RATE: Status poll interval**, under
-TRAFFIC_TAP, picks 600, 300 or 150 ms (`engine::POLL_CHOICES_MS`; 150 ms is
-`COMMAND_GAP`, the least time between two writes). A command always goes
-before a poll that is due, so a faster poll only fills time the link would
-spend idle. It is not saved: every launch starts at 600 ms. At 150 ms a
-recording grows about 5 MB an hour.
+TRAFFIC_TAP, picks 600, 300, 150, 100 or 50 ms (`engine::POLL_CHOICES_MS`).
+It is not saved: every launch starts at 600 ms.
+
+- The picked rate applies only while the belt moves: running, counting down,
+  or still winding down after a pause or stop
+  (`OrchestratorState::poll_interval`). A still belt is polled every 600 ms.
+- Commands keep `COMMAND_GAP` (150 ms) from each other at every rate. Under
+  it, a poll may follow any write by the poll interval, and a command may
+  follow a poll by as much; a poll waits the full gap after a command.
+  A command that is due goes before a poll that is due, so polls never hold
+  a command back.
+- 50 ms is a poll on every tick of the protocol worker. The one timed
+  recording had the deck answer a poll about 55 ms after it, so 50 ms shows
+  whether its replies keep up (frames that stop, nacks, a dropped link).
+- A recording grows about 5 MB an hour of walking at 150 ms and about 14 MB
+  at 50 ms, so the 20 MB limit ends one after about an hour and a half of
+  walking at 50 ms.
 
 The step count (bytes 11 and 12) is a running total, so the poll rate never
 loses steps; it only sets how closely a recording times them. Record at

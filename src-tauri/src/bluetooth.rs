@@ -333,7 +333,10 @@ async fn write_packet(deck: &DeckLink, packet: &Packet) -> bool {
         log::error!("Write failed: {}", e);
         return !crate::link::write_lost_link(&e);
     }
-    ORCHESTRATOR.lock().await.last_cmd_time = Instant::now();
+    ORCHESTRATOR
+        .lock()
+        .await
+        .note_written(packet.kind, Instant::now());
     crate::traffic::record_tx(packet.kind.label(), &packet.bytes);
     if packet.kind != PacketKind::PollStatus {
         log::debug!("SENT_{}: {:?}", packet.kind.label(), packet.bytes);
