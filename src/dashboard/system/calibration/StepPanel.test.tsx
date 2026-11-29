@@ -35,12 +35,15 @@ const belt: CalibrationResult = {
 function steps(view: Partial<StepRunView> = {}): StepRunView {
   return {
     phase: "settling",
+    source: "taps",
     steps: 0,
     kept: 0,
     dropped: 0,
+    doubles: 0,
     elapsed_s: 0,
     cadence_spm: null,
     stride_cm: null,
+    spread_pct: null,
     note: null,
     result: null,
     saved: false,
@@ -148,5 +151,51 @@ describe("GAIT_SYNC", () => {
     current!.calibration.run = { ...measuredRun(null), saved: false, undone: true };
     render(<GuidedCalibration />);
     expect(screen.queryByText("TAP STEPS")).toBeNull();
+  });
+
+  describe("on a deck whose step counter is live", () => {
+    beforeEach(() => {
+      current!.calibration.deck_counts = true;
+    });
+
+    it("offers COUNT STEPS, which starts the deck's count through Rust", async () => {
+      current!.calibration.run = measuredRun(null);
+      render(<GuidedCalibration />);
+      expect(screen.getByText("Your treadmill counts your footsteps to measure your stride at 3.0 km/h.")).toBeTruthy();
+      expect(screen.queryByText("TAP STEPS")).toBeNull();
+      await act(async () => fireEvent.click(screen.getByText("COUNT STEPS")));
+      expect(types()).toContain("calibration_steps_start");
+    });
+
+    it("shows the count's progress and the doubles dropped, with TAP INSTEAD", async () => {
+      current!.calibration.run = measuredRun(
+        steps({ phase: "tapping", source: "deck", steps: 43, kept: 43, doubles: 3, elapsed_s: 38.4, cadence_spm: 68, stride_cm: 69.1 }),
+      );
+      render(<GuidedCalibration />);
+      expect(screen.getByText("Walk at an even pace while your treadmill counts footsteps.")).toBeTruthy();
+      expect(screen.getByText("Footsteps counted for 38 of 60 s.")).toBeTruthy();
+      expect(screen.getByText("3 double counts dropped.")).toBeTruthy();
+      expect(screen.getByText("69.1 cm")).toBeTruthy();
+      expect(screen.queryByText("TAP")).toBeNull();
+      await act(async () => fireEvent.click(screen.getByText("TAP INSTEAD")));
+      expect(types()).toContain("calibration_tap");
+    });
+
+    it("says how far apart the last two spans are once a minute is counted", () => {
+      current!.calibration.run = measuredRun(
+        steps({ phase: "tapping", source: "deck", steps: 84, kept: 84, elapsed_s: 74, spread_pct: 4.6 }),
+      );
+      render(<GuidedCalibration />);
+      expect(screen.getByText("Your last two 30 s spans differ by 4.6 %.")).toBeTruthy();
+      expect(screen.getByText("GAIT_SYNC ends at 3 % or under.")).toBeTruthy();
+    });
+
+    it("a counted stride says where it came from, with UNDO and COUNT AGAIN", async () => {
+      current!.calibration.run = measuredRun(steps({ phase: "measured", source: "deck", result: stepResult, saved: true }));
+      render(<GuidedCalibration />);
+      expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h, from your treadmill's count; saved.")).toBeTruthy();
+      await act(async () => fireEvent.click(screen.getByText("COUNT AGAIN")));
+      expect(types()).toContain("calibration_steps_start");
+    });
   });
 });

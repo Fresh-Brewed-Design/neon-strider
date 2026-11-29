@@ -46,7 +46,7 @@ pub(crate) use fresh::{keep_new, restore, start_fresh};
 
 pub use guide::{CalibrationGuideView, CheckVerdict};
 pub use learned::{speed_byte, tally_key_for, WalkCadence, WalkTally, FAST_POLL};
-pub use steps::StepRunView;
+pub use steps::{StepRunView, StepSource};
 
 use crate::engine::OrchestratorState;
 use crate::protocol::{CalibrationPoint, MachineStatus};
@@ -118,6 +118,12 @@ pub struct CalibrationLimits {
     pub min_agreeing: u32,
     /// Agreeing times between footsteps a step run needs (`steps::MIN_STEPS`).
     pub min_steps: u32,
+    /// Seconds of the deck's counted steps before the cadence can settle
+    /// (`steps::DECK_SPAN`).
+    pub deck_span_s: u32,
+    /// How closely the two newest windows of the deck's count must agree, %
+    /// (`steps::DECK_AGREE`).
+    pub deck_agree_pct: f32,
 }
 
 impl Default for CalibrationLimits {
@@ -131,6 +137,8 @@ impl Default for CalibrationLimits {
             max_belt_cm: MAX_BELT_CM,
             min_agreeing: tap::MIN_AGREEING as u32,
             min_steps: steps::MIN_STEPS as u32,
+            deck_span_s: steps::DECK_SPAN.as_secs() as u32,
+            deck_agree_pct: steps::DECK_AGREE * 100.0,
         }
     }
 }
@@ -641,8 +649,11 @@ impl Run {
     // ---- The footstep phase ----
 
     /// TAP STEPS (or TAP AGAIN on the steps): a fresh footstep phase on the
-    /// measured belt, taking back a stride the last one saved. Never touches
-    /// the belt. Gives the points to keep when it took one back.
+    /// measured belt, taking back a stride the last one saved. On a deck
+    /// whose step counter is live the deck counts the footsteps; on any
+    /// other the user taps them. Never touches the belt; the status poll
+    /// runs at `engine::FOOTSTEP_POLL` while the phase is open, for the
+    /// double-step rule. Gives the points to keep when it took one back.
     pub fn start_steps(
         &mut self,
         state: &mut OrchestratorState,
@@ -658,7 +669,13 @@ impl Run {
             .clone()
             .ok_or("Time the belt first, then tap each footstep.")?;
         let undone = self.undo_steps(state);
-        self.steps = Some(steps::StepRun::new(belt));
+        let source = if state.footfall.live() {
+            StepSource::Deck
+        } else {
+            StepSource::Taps
+        };
+        self.steps = Some(steps::StepRun::counting(belt, source));
+        state.footstep_poll = true;
         Ok(undone)
     }
 
@@ -683,6 +700,44 @@ impl Run {
         if was_measured {
             return None;
         }
+        self.save_stride(state)
+    }
+
+    /// One status frame's footfalls, if the footstep phase is open: the
+    /// deck's count, while it counts. The frame that settles the cadence
+    /// saves the stride by itself, as a settling tap does: gives the points
+    /// to keep then.
+    pub fn step_frame(
+        &mut self,
+        f: &crate::footfall::Footfalls,
+        state: &mut OrchestratorState,
+    ) -> Option<Vec<CalibrationPoint>> {
+        let target = self.ran_kmh();
+        let s = self.steps.as_mut()?;
+        if s.result().is_some() {
+            return None;
+        }
+        let live = state.footfall.live();
+        s.footfalls(
+            f,
+            live,
+            state.hardware_speed,
+            target,
+            &state.calibration_points,
+        );
+        self.save_stride(state)
+    }
+
+    /// The footstep phase is open and still taking steps.
+    pub fn counting_steps(&self) -> bool {
+        self.steps.as_ref().is_some_and(steps::StepRun::listening)
+    }
+
+    /// Save the footstep phase's new result, the same way a belt run saves
+    /// its point. Gives the points to keep, or none with nothing to save.
+    fn save_stride(&mut self, state: &mut OrchestratorState) -> Option<Vec<CalibrationPoint>> {
+        let target = self.ran_kmh();
+        let s = self.steps.as_mut()?;
         let result = s.result()?.clone();
         let (points, saved) = with_result_saved(&state.calibration_points, &result);
         Self::keep_points(target, state, points.clone());
@@ -782,6 +837,9 @@ pub struct CalibrationSnapshot {
     /// How many points START FRESH set aside for this treadmill; none when no
     /// set is aside. While a set is aside, RESTORE and KEEP NEW are offered.
     pub aside_count: Option<u32>,
+    /// The deck's step counter is live on this connection, so GAIT_SYNC
+    /// counts the deck's footsteps instead of taps.
+    pub deck_counts: bool,
 }
 
 /// One speed in the target list.
@@ -1614,6 +1672,26 @@ pub(crate) fn steps_start(
     Ok(undone)
 }
 
+/// One status frame's footfalls (`bluetooth::apply_telemetry`): the open
+/// footstep phase counts the deck's steps, and the status poll runs at
+/// `engine::FOOTSTEP_POLL` while one is open (a phase closed by a command
+/// lets go of it at the next frame). Gives the points to keep when the
+/// frame settled and saved a stride. Only reads the deck.
+pub(crate) fn on_footfalls(
+    state: &mut OrchestratorState,
+    f: &crate::footfall::Footfalls,
+) -> Option<Vec<CalibrationPoint>> {
+    let (points, counting) = with_run(|r| match r.as_mut() {
+        Some(run) => (run.step_frame(f, state), run.counting_steps()),
+        None => (None, false),
+    });
+    state.footstep_poll = counting;
+    if points.is_some() {
+        points_changed();
+    }
+    points
+}
+
 /// SKIP on the footsteps: the stride stays as it was.
 pub(crate) fn steps_skip() -> Result<(), String> {
     on_run(|run| {
@@ -1667,6 +1745,7 @@ pub fn snapshot(state: &OrchestratorState) -> CalibrationSnapshot {
         sweep: with_sweep(|s| s.as_ref().map(Sweep::view)),
         guide: with_guide(|g| g.as_ref().map(guide::Guide::view)),
         aside_count: fresh::aside_count(),
+        deck_counts: state.footfall.live(),
     }
 }
 

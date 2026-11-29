@@ -294,6 +294,8 @@ export const snapshot: AppSnapshot = {
       min_stride_cm: 15, max_stride_cm: 200, min_scale: 0.2, max_scale: 3, min_belt_cm: 50, max_belt_cm: 1000,
       min_agreeing: 8,
       min_steps: 20,
+      deck_span_s: 60,
+      deck_agree_pct: 3,
     },
     belt_cm: null,
     belt_treadmill: false,
@@ -303,6 +305,7 @@ export const snapshot: AppSnapshot = {
     sweep: null,
     guide: null,
     aside_count: null,
+    deck_counts: false,
   },
   guided_task: { pinned: false, tasks: [], unpin_in_s: null },
   // 2h 10m walked of 5h 40m at the PC today.
