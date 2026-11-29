@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.1 (2026-11-29)
+
+### Changed
+
+- With the deck off (standby), the HUD hides its panel whatever "When the belt is still" says, since nothing on it works until the deck is woken. Cards and toasts still show, and the panel comes back as soon as the deck wakes; a program waiting for GO then gets its 30 s of the whole panel.
+
 ## 2.6.0 (2026-11-29)
 
 ### Changed
