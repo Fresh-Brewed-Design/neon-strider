@@ -5153,7 +5153,9 @@ mod settings_tests {
         let out = cut_session(&conn, 1, 10 * min, 600).unwrap().unwrap();
         // 666.5 m kept at 3 %: about 20 m.
         let climbed: f64 = conn
-            .query_row("SELECT climb_m FROM sessions WHERE id = 1", [], |r| r.get(0))
+            .query_row("SELECT climb_m FROM sessions WHERE id = 1", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert!((climbed - 666.5 * 0.03).abs() < 0.01, "{climbed}");
         assert_eq!(out.duration_s, 600);

@@ -1885,14 +1885,7 @@ mod tests {
             let samples: Vec<Sample> = inclines
                 .iter()
                 .enumerate()
-                .map(|(i, &inc)| {
-                    sample(
-                        start * MIN + i as i64 * 1000,
-                        4.0,
-                        inc,
-                        i as f32 * 1.11,
-                    )
-                })
+                .map(|(i, &inc)| sample(start * MIN + i as i64 * 1000, 4.0, inc, i as f32 * 1.11))
                 .collect();
             let points = build_points(&session(id, start, 10), &samples);
             Lap {
@@ -1909,7 +1902,11 @@ mod tests {
             walk(3, 60, &[0.0, 0.0, 0.0]),
         ];
         let old = old_climb_m(&laps);
-        assert!((climb_m(&laps) - old).abs() < 1e-9, "{} vs {old}", climb_m(&laps));
+        assert!(
+            (climb_m(&laps) - old).abs() < 1e-9,
+            "{} vs {old}",
+            climb_m(&laps)
+        );
         assert!(old > 0.0);
         let per_session: f64 = laps.iter().map(|l| points_climb_m(&l.points)).sum();
         assert!((per_session - old).abs() < 1e-9);
