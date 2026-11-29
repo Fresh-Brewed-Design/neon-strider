@@ -546,6 +546,8 @@ mod tests {
                     distance_scale: 2.0,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 CalibrationPoint {
                     speed: 10.0,
@@ -553,6 +555,8 @@ mod tests {
                     distance_scale: 2.0,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
             ],
             max_speed: 12.0,

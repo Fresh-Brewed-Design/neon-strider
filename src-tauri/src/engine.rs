@@ -290,6 +290,9 @@ pub struct SessionState {
     /// flush writes the average and maximum without rescanning them. Seeded
     /// from the saved samples when a walk is resumed.
     pub heart_rate: persistence::HeartRateTotals,
+    /// The walk's steady stretches at one deck speed with a live counter,
+    /// for DECK_GAIT (`calibration::WalkTally`).
+    pub stride_tally: crate::calibration::WalkTally,
 }
 
 pub struct OrchestratorState {
@@ -487,10 +490,18 @@ pub struct OrchestratorState {
     pub program_toast: Option<crate::programs::ProgramToast>,
     pub program: Option<ProgramRun>,
 
-    /// `calibration_points` sorted by hardware speed.
+    /// `calibration_points` with a factor (not stride-only), sorted by
+    /// hardware speed: the speed curve.
     pub sorted_points: Vec<CalibrationPoint>,
+    /// Every point's stride at the physical speed the speed curve gives its
+    /// hardware speed, sorted by that speed: the stride curve. Stride-only
+    /// points (DECK_GAIT) are on it and not on the speed curve.
+    pub stride_points: Vec<(f32, f32)>,
     /// Physical speed for each hardware speed, indexed by `hw_speed * 10`.
     pub hw_to_physical_lookup: Vec<f32>,
+    /// A walk's steady stretches at one deck speed, handed over when the
+    /// walk ends, for DECK_GAIT to learn from (`calibration::learn_after_walk`).
+    pub stride_walk: Option<Vec<crate::calibration::WalkCadence>>,
 
     /// A Pause or Stop to send as soon as the command gap allows.
     pub pending_control: Option<Control>,
@@ -604,7 +615,9 @@ impl Default for OrchestratorState {
             program_toast: None,
             program: None,
             sorted_points: Vec::new(),
+            stride_points: Vec::new(),
             hw_to_physical_lookup: Vec::new(),
+            stride_walk: None,
             pending_control: None,
             deck_set_speed: None,
             deck_set_incline: None,
@@ -723,10 +736,10 @@ pub(crate) fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg:
 /// Linear interpolation of `y` over calibration points ordered by `x`.
 /// Beyond either end it holds the end point's value. `None` when `at` falls in
 /// no segment (no points, or NaN).
-fn interpolate(
-    points: &[CalibrationPoint],
-    x: impl Fn(&CalibrationPoint) -> f32,
-    y: impl Fn(&CalibrationPoint) -> f32,
+fn interpolate<T>(
+    points: &[T],
+    x: impl Fn(&T) -> f32,
+    y: impl Fn(&T) -> f32,
     at: f32,
 ) -> Option<f32> {
     let (first, last) = (points.first()?, points.last()?);
@@ -746,19 +759,6 @@ fn interpolate(
     })
 }
 
-/// A calibration point's physical speed: its hardware speed over its scale.
-/// The scale is clamped the same way the speed conversions clamp it, so the
-/// points sort on the axis they are applied on.
-fn physical_axis_velocity(p: &CalibrationPoint) -> f32 {
-    let scale = if p.distance_scale > 0.0 {
-        p.distance_scale
-            .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE)
-    } else {
-        1.0
-    };
-    p.speed / scale
-}
-
 /// Tests: a calibration whose scale isn't 1 at the deck's floor. The default
 /// `min_speed` of 0.6 (hardware) runs the belt at 1.2 km/h (scale 0.5 there,
 /// 0.8 at hw 6.0 = 7.5 km/h).
@@ -770,6 +770,8 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
         distance_scale,
         runs: 1,
         stride_runs: 0,
+        stride_only: false,
+        learned_walks: 0,
     };
     persistence::AppConfig {
         calibration_points: vec![point(0.6, 0.5), point(6.0, 0.8)],
@@ -777,10 +779,12 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
     }
 }
 
-/// Calibration points in hardware-speed order, the order both speed lookups
-/// walk the curve in.
+/// The speed curve: the calibration points with a factor in hardware-speed
+/// order, the order both speed lookups walk the curve in. A stride-only
+/// point (DECK_GAIT) has no factor of its own, so it never moves a speed.
 fn sorted_by_hw_speed(points: &[CalibrationPoint]) -> Vec<CalibrationPoint> {
-    let mut sorted = points.to_vec();
+    let mut sorted: Vec<CalibrationPoint> =
+        points.iter().filter(|p| p.has_factor()).cloned().collect();
     sorted.sort_by(|a, b| {
         a.speed
             .partial_cmp(&b.speed)
@@ -799,6 +803,19 @@ fn hw_to_physical(sorted: &[CalibrationPoint], hw_speed: f32) -> f32 {
         .unwrap_or(1.0)
         .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE);
     hw_speed / scale.max(0.1)
+}
+
+/// The stride curve: each point's stride at the physical speed the speed
+/// curve (`sorted`, from `sorted_by_hw_speed`) gives its hardware speed, in
+/// that order. For a point with a factor that is its own hardware speed over
+/// its factor; a stride-only point sits where the belt points put its speed.
+fn stride_curve(points: &[CalibrationPoint], sorted: &[CalibrationPoint]) -> Vec<(f32, f32)> {
+    let mut curve: Vec<(f32, f32)> = points
+        .iter()
+        .map(|p| (hw_to_physical(sorted, p.speed), p.stride_length_cm))
+        .collect();
+    curve.sort_by(|a, b| a.0.total_cmp(&b.0));
+    curve
 }
 
 /// Hardware speed and incline bytes for a physical target, clamped to the
@@ -878,6 +895,7 @@ impl OrchestratorState {
         self.neural_sensitivity = config.neural_sensitivity;
 
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -887,6 +905,7 @@ impl OrchestratorState {
         self.hold_deck_speed_for(&points);
         self.calibration_points = points;
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -955,6 +974,7 @@ impl OrchestratorState {
             "{:?}",
             (
                 (&self.calibration_points, &self.sorted_points),
+                &self.stride_points,
                 &self.hw_to_physical_lookup,
                 (self.min_speed, self.max_speed, self.max_incline),
                 (self.tilt_multiplier, self.incline_offset),
@@ -1001,18 +1021,13 @@ impl OrchestratorState {
 
     /// Stride length (cm) at a physical speed, from the calibration points.
     pub fn calculate_stride_length(&self, physical_speed: f32) -> f32 {
-        if self.sorted_points.is_empty() {
+        if self.stride_points.is_empty() {
             return DEFAULT_STRIDE_CM;
         }
-        interpolate(
-            &self.sorted_points,
-            physical_axis_velocity,
-            |p| p.stride_length_cm,
-            physical_speed,
-        )
-        .map_or(DEFAULT_STRIDE_CM, |cm| {
-            cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
-        })
+        interpolate(&self.stride_points, |p| p.0, |p| p.1, physical_speed)
+            .map_or(DEFAULT_STRIDE_CM, |cm| {
+                cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
+            })
     }
 
     /// Calibrated metres per uncalibrated metre: from the resumed session's own
@@ -1075,6 +1090,12 @@ impl OrchestratorState {
             self.session.active_session_id
         );
         self.session.active_session_id = None;
+        // The walk's steady stretches, for DECK_GAIT to learn from once the
+        // belt is still (`calibration::learn_after_walk`).
+        let walk = self.session.stride_tally.take();
+        if !walk.is_empty() {
+            self.stride_walk = Some(walk);
+        }
         // Without intents the engine has nothing to start the belt again with.
         self.manual_intent = None;
         self.program_intent = None;
@@ -1275,10 +1296,23 @@ impl OrchestratorState {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
         let live = self.footfall.live();
+        // DECK_GAIT counts only steps the too-close rule could judge: at a
+        // slower poll a frame is longer than DOUBLE_STEP_GAP and its doubles
+        // read as steps (`learned::FAST_POLL`).
+        let judged = self.poll_every <= crate::calibration::FAST_POLL;
+        let last_step_seen = self.footfall.last_step_seen_at();
         let s = &mut self.session;
         if s.active_session_id.is_none() {
             return found;
         }
+        s.stride_tally.on_frame(
+            found.at,
+            crate::calibration::speed_byte(t.speed_kmh),
+            t.incline,
+            running && live && judged,
+            last_step_seen,
+            found.steps,
+        );
         s.raw_steps += found.raw as f64;
         if s.deck_counted {
             s.steps += found.steps as f64;
@@ -4392,6 +4426,8 @@ mod tests {
             distance_scale: scale,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 
