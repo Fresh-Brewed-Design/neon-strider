@@ -5946,6 +5946,74 @@ mod tests {
         assert_eq!(r.commands_since(mark), vec![], "only polls");
     }
 
+    /// A treadmill whose counter proved live on an earlier connection
+    /// (#481). The belt runs empty for 30 s, then the walker steps on: STEPS
+    /// stays at 0 and then follows the walker's steps from the first one,
+    /// with no estimate and no jump when the counter goes live.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        // 150 ms is the default once #473 merges.
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(s.deck_counted && s.deck_on_trust);
+        assert_eq!(s.steps, 0.0, "an empty belt");
+        assert!(s.estimated_steps > 20.0, "{}", s.estimated_steps);
+
+        r.deck.set_walker(true, r.t);
+        let mut last = 0.0;
+        for _ in 0..40 {
+            r.run(0.25);
+            let steps = r.state.session.steps;
+            let walked = r.deck.walker_steps() as f64;
+            assert!(steps >= last, "{steps} after {last}");
+            assert!(steps <= walked + 1.0, "{steps} of {walked}");
+            assert!(steps - last <= 2.0, "a jump: {last} to {steps}");
+            last = steps;
+        }
+        assert!(r.state.footfall.live());
+        let s = &r.state.session;
+        assert!(s.deck_counted && !s.deck_on_trust);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+    }
+
+    /// A remembered counter that does not count: the walk records nothing
+    /// for KNOWN_LIVE_FROZEN of running belt, then falls back to the
+    /// estimate, and the treadmill is no longer taken as known live.
+    #[test]
+    fn a_known_live_deck_that_stops_counting_falls_back_to_the_estimate() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(100.0);
+        assert!(r.state.session.deck_counted, "an empty start is no proof");
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 60.0, "the estimate: {}", s.steps);
+        assert!((s.steps - s.estimated_steps).abs() < 1.0);
+        assert!(!r.state.deck_steps_known_live.get());
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
+    }
+
     // ---- DEADMAN_SWITCH, the footfall safety stop (footfall_stop.rs, #468) ----
 
     /// Fixture: the footfall stop on, a walker on the belt at 3.0 km/h (a
