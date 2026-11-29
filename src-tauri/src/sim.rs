@@ -2450,6 +2450,50 @@ mod tests {
         assert_eq!(r.commands_since(mark), vec![]);
     }
 
+    /// Diagnostics' POLL_TEST at POLL_RATE's fastest, as on the hardware:
+    /// its speeds, its 0 km/h step's pause, GO for its last step, the end
+    /// leaving the belt paused, and DUMP.
+    #[test]
+    fn poll_test_runs_at_the_fastest_poll_rate() {
+        let mut r = Rig::new();
+        r.state.set_poll_every(50).unwrap();
+        crate::traffic::add_poll_test(&mut r.state).unwrap();
+        let id = r.state.programs.last().unwrap().id;
+        r.run(1.0);
+        r.run_program(id);
+        r.run(55.0);
+        assert!(r.deck.running_at(2.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "the 0 km/h step pauses"
+        );
+        r.run(20.0);
+        assert!(r.program().wait.is_some(), "the last step waits for GO");
+        assert!(r.deck.belt_still(), "nothing resumes it but GO");
+
+        r.go();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(45.0);
+        assert!(r.state.active_program().is_none(), "the program ended");
+        r.run(10.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "paused, as before it"
+        );
+
+        let mark = r.mark();
+        r.press(DeckAction::Stop);
+        r.run(15.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 0);
+    }
+
     /// The deck forgets the speed when it stops (it starts again at its own
     /// start speed), so the same speed has to be sent again after the next
     /// start on the same connection.

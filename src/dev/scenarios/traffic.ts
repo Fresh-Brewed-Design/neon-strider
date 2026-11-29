@@ -48,5 +48,16 @@ export const traffic: Scenario = {
     traffic_poll_rate: (c) => {
       snapshot.traffic.poll_ms = c.ms;
     },
+    // As Rust's traffic::poll_test_program on a deck that runs 0.6 to 6 km/h.
+    traffic_poll_test_add: () => {
+      const id = Math.max(0, ...snapshot.programs.map((p) => p.id)) + 1;
+      const step = (speed_kmh: number) => ({ duration_minutes: 1, speed_kmh, incline_pct: 0 });
+      snapshot.programs.push({
+        id,
+        name: "POLL_TEST",
+        steps: [2, 3, 4, 0, 3].map(step),
+        repeat_every_minutes: null,
+      });
+    },
   },
 };

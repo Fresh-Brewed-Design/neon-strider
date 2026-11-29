@@ -48,6 +48,20 @@ describe("Diagnostics, POLL_RATE", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("adds POLL_TEST to Programs", async () => {
+    render(<PollRate />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add POLL_TEST" })));
+    expect(dispatched()).toEqual([{ command: { type: "traffic_poll_test_add" } }]);
+    expect(screen.getByText("POLL_TEST is in Programs. It never starts by itself.")).toBeInTheDocument();
+  });
+
+  it("offers POLL_TEST once, whatever case it was saved in", () => {
+    current!.programs = [{ id: 9, name: " poll_test ", steps: [], repeat_every_minutes: null }];
+    render(<PollRate />);
+    expect(screen.getByRole("button", { name: "Add POLL_TEST" })).toBeDisabled();
+    expect(screen.getByText("POLL_TEST is in Programs.")).toBeInTheDocument();
+  });
+
   it("labels only the usual rate", () => {
     expect(pollChoiceLabel(600, 600)).toBe("600 ms · usual");
     expect(pollChoiceLabel(150, 600)).toBe("150 ms");

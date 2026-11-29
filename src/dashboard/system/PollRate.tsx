@@ -2,8 +2,9 @@ import { dispatch } from "../../ipc";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
-import { Hint } from "../ui";
+import { Hint, NeonButton } from "../ui";
 import { ChoiceGroup, More } from "./fields";
+import { hasPollTest, POLL_TEST } from "./pollTest";
 import { pollChoiceLabel } from "./traffic";
 
 const LABEL = "POLL_RATE: Status poll interval";
@@ -15,9 +16,12 @@ const LABEL = "POLL_RATE: Status poll interval";
  * Not saved: Rust starts at the usual rate every launch.
  */
 export function PollRate() {
-  const t = useAppSnapshot()?.traffic;
+  const snapshot = useAppSnapshot();
   const change = useAction();
-  if (!t || t.poll_choices_ms.length === 0) return null;
+  const add = useAction();
+  const t = snapshot?.traffic;
+  if (!snapshot || !t || t.poll_choices_ms.length === 0) return null;
+  const added = hasPollTest(snapshot.programs);
 
   const usual = t.poll_choices_ms[0];
   const options = t.poll_choices_ms.map((ms) => ({ value: String(ms), label: pollChoiceLabel(ms, usual) }));
@@ -46,6 +50,29 @@ export function PollRate() {
         error={change.error && `Could not change the poll rate: ${change.error}`}
         className="mt-1"
       />
+      <div className="mt-3">
+        <NeonButton
+          disabled={added || add.pending}
+          onClick={() =>
+            void add.run(() => dispatch({ type: "traffic_poll_test_add" }), {
+              done: `${POLL_TEST} is in Programs. It never starts by itself.`,
+            })
+          }
+          className="px-3 py-1.5"
+        >
+          Add {POLL_TEST}
+        </NeonButton>
+        <Hint className="mt-1">
+          A five-minute program for a recording: 2, 3 and 4 km/h for a minute each (held to the treadmill and
+          STRIDE_FIT), a minute paused, then 3 km/h once you press GO. Press DUMP when it ends.
+        </Hint>
+        <ActionStatus
+          pending={add.pending}
+          done={add.done ?? (added ? `${POLL_TEST} is in Programs.` : null)}
+          error={add.error && `Could not add ${POLL_TEST}: ${add.error}`}
+          className="mt-1"
+        />
+      </div>
     </div>
   );
 }

@@ -892,6 +892,9 @@ pub enum Command {
     TrafficPollRate {
         ms: u32,
     },
+    /// Diagnostics: save POLL_TEST (`traffic::poll_test_program`) to
+    /// Programs, once. Never starts it; refused when one is there already.
+    TrafficPollTestAdd,
 
     // ---- DECK_PROFILE and DECK_SWEEP ----
     /// Diagnostics: forget the speeds DECK_PROFILE learned from the deck's
@@ -1378,6 +1381,8 @@ mod tests {
         assert_eq!(c, Command::TrafficRecord { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"traffic_poll_rate","ms":150}"#).unwrap();
         assert_eq!(c, Command::TrafficPollRate { ms: 150 });
+        let c: Command = serde_json::from_str(r#"{"type":"traffic_poll_test_add"}"#).unwrap();
+        assert_eq!(c, Command::TrafficPollTestAdd);
         let c: Command = serde_json::from_str(r#"{"type":"ghost_pod_set","on":true}"#).unwrap();
         assert_eq!(c, Command::GhostPodSet { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"typing_speed_set","on":true}"#).unwrap();

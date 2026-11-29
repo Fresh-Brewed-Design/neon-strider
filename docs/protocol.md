@@ -159,6 +159,13 @@ It is not saved: every launch starts at 600 ms.
 - 50 ms is a poll on every tick of the protocol worker. The one timed
   recording had the deck answer a poll about 55 ms after it, so 50 ms shows
   whether its replies keep up (frames that stop, nacks, a dropped link).
+- **ADD POLL_TEST** saves a five-minute program to Programs (once; it never
+  starts by itself): a minute each at 2, 3 and 4 km/h, held to the deck's
+  range and STRIDE_FIT, a minute at 0 km/h (the program pauses the belt),
+  then 3 km/h, which waits for GO. When it ends the belt is paused again;
+  press DUMP. Run it with TRAFFIC_TAP on at 50 ms: every target should be
+  echoed, and the deck should report the pause, the countdown after GO, and
+  the stop. The sim runs the same program (`poll_test_runs_at_the_fastest_poll_rate`).
 - A recording grows about 5 MB an hour of walking at 150 ms and about 14 MB
   at 50 ms, so the 20 MB limit ends one after about an hour and a half of
   walking at 50 ms.

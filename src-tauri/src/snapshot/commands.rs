@@ -349,6 +349,14 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             crate::traffic::record_poll_rate(ms);
             Ok(())
         }
+        Command::TrafficPollTestAdd => {
+            change_programs(&app, crate::traffic::add_poll_test).await?;
+            log::info!(
+                "Diagnostics: {} added to Programs",
+                crate::traffic::POLL_TEST_NAME
+            );
+            Ok(())
+        }
 
         // ---- DECK_PROFILE and DECK_SWEEP ----
         Command::DeckProfileForget => {

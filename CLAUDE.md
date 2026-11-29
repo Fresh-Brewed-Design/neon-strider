@@ -78,7 +78,10 @@ POLL_RATE beside it (`traffic_poll_rate`, `OrchestratorState::poll_every`, `engi
 600, 300, 150, 100 or 50 ms, not saved, 600 at every start, `snapshot.traffic.poll_ms`) sets how often the
 engine polls the deck while the belt moves (`poll_interval`; a still belt at 600 ms), for recordings
 that time the deck's own updates; each recording notes it. Commands keep `COMMAND_GAP` from each
-other (`last_command_time`) at any rate, and a due command goes before a due poll.
+other (`last_command_time`) at any rate, and a due command goes before a due poll. ADD POLL_TEST
+under it (`traffic_poll_test_add`, `traffic::add_poll_test`) saves POLL_TEST to Programs once, never
+started: a minute each at 2, 3 and 4 km/h (held to the deck and STRIDE_FIT), a 0 km/h minute, then
+3 km/h after GO, the hardware run of the sim scenario `poll_test_runs_at_the_fastest_poll_rate`.
 `sim.rs` (tests and dev builds, never release) is a simulated deck that answers the engine's bytes
 like the real one, and runs scenario tests of the real engine and programs against it; add a
 scenario there for any change to how the app drives the belt. In dev builds (`npm run tauri dev`)
