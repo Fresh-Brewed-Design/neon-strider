@@ -12,6 +12,7 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { useAppSnapshot } from "../../../state/useAppState";
 import { useTreadmillStore } from "../../../store/treadmillStore";
+import type { CalibrationPoint } from "../../../store/types";
 import { useGuidedTask } from "../../guided/useGuidedTask";
 import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
@@ -23,6 +24,7 @@ import {
   chrono,
   deckVerdict,
   droppedLine,
+  learnedLines,
   listedTarget,
   runRowFor,
   settingSteps,
@@ -78,9 +80,10 @@ export function GuidedCalibration() {
     const index = row.index;
     const kmh = row.targetKmh.toFixed(1);
     const runs = row.point.runs ?? 1;
+    const what = row.point.stride_only ? "learned stride" : runs === 1 ? "1 run" : `${runs} runs`;
     useTreadmillStore.getState().confirm({
       title: `Delete the ${kmh} km/h point`,
-      message: `The ${kmh} km/h point and its ${runs === 1 ? "1 run" : `${runs} runs`} are deleted for good.`,
+      message: `The ${kmh} km/h point and its ${what} ${row.point.stride_only ? "is" : "are"} deleted for good.`,
       confirmLabel: "Delete",
       tone: "danger",
       onConfirm: () => removePoint(index),
@@ -225,9 +228,9 @@ export function GuidedCalibration() {
                     <Readout label="STRIDE" value={`${row.point.stride_length_cm.toFixed(1)} cm`} className="text-white" />
                     <Readout
                       label="FACTOR"
-                      value={`${row.point.distance_scale.toFixed(3)}x`}
+                      value={row.point.stride_only ? "--" : `${row.point.distance_scale.toFixed(3)}x`}
                       className="text-white"
-                      hint={appliedHint(row.point.distance_scale, cal.limits)}
+                      hint={row.point.stride_only ? undefined : appliedHint(row.point.distance_scale, cal.limits)}
                     />
                     <Readout label="RUNS" value={String(row.point.runs ?? 1)} className="text-white" />
                   </>
@@ -274,6 +277,7 @@ export function GuidedCalibration() {
                 )}
               </div>
             </div>
+            {row.point && <LearnedStride point={row.point} />}
             {walk === null && rowReason && (
               <Hint className="mt-2">
                 <span className="font-bold text-white/80">RUN is off.</span> {rowReason} RUN ALL skips the speed.
@@ -330,6 +334,21 @@ export function GuidedCalibration() {
         </div>
       )}
       </>}
+    </div>
+  );
+}
+
+/** DECK_GAIT on a point row: the stride came from the deck's step count. */
+function LearnedStride({ point }: { point: CalibrationPoint }) {
+  const lines = learnedLines(point);
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-2 space-y-0.5">
+      <div className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-neon-cyan">DECK_GAIT</div>
+      <PlainLine text={PLAIN.DECK_GAIT} />
+      {lines.map((line) => (
+        <PlainLine key={line} text={line} />
+      ))}
     </div>
   );
 }

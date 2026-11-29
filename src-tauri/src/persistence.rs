@@ -5149,6 +5149,8 @@ mod settings_tests {
                 distance_scale: 0.9,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             min_speed: 1.0,
             max_speed: 10.0,

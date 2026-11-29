@@ -23,6 +23,7 @@ export const PLAIN = {
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",
   STRIDE_FIT: "stride limit",
+  DECK_GAIT: "learned stride",
   ATROPHY_WARNING: "sit-too-long reminder",
   DEADMAN_SWITCH: "empty-belt stop",
   FOOTFALL: "steps count as input",

@@ -12,6 +12,10 @@ export interface CalibrationPoint {
   runs?: number;
   /** Footstep runs (GAIT_SYNC) the stride averages; absent or 0 when the stride was never measured. */
   stride_runs?: number;
+  /** DECK_GAIT: a stride-only point, with no belt run behind its factor; absent on every other point. */
+  stride_only?: boolean;
+  /** DECK_GAIT: walks the stride was learned from with the deck's step count; absent or 0 when tapped or borrowed. */
+  learned_walks?: number;
 }
 
 /** What Rust keeps in its config file. Every change is pushed back to Rust as a whole. */

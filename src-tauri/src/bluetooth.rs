@@ -690,6 +690,11 @@ async fn listen_for_status(
             state.update_physics();
             state.manage_session_lifecycle(&app);
         }
+        // A walk that just ended: DECK_GAIT learns from its steady stretches
+        // now the belt is still.
+        if let Some(walk) = state.stride_walk.take() {
+            crate::calibration::learn_after_walk(&app, &mut state, &walk);
+        }
 
         // Speed drift's slow steps go untoasted too: its HUD line shows them.
         // Easy start's and easy stop's steps are quiet the same way: one
@@ -1451,6 +1456,8 @@ mod tests {
                     distance_scale: 0.9,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 1.0,
@@ -1458,6 +1465,8 @@ mod tests {
                     distance_scale: 0.8,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
             ],
             min_speed: 1.0,
