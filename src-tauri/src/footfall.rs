@@ -67,8 +67,8 @@ pub const RESET_JUMP: u16 = 5;
 
 /// The counter is live once this many frames showed it counting while the
 /// belt ran on this connection. One move can be a quirk of a walk starting;
-/// three is a counter that counts. Walk-away's FOOTFALL uses the same number
-/// (`walkaway::StepCounter`).
+/// three is a counter that counts. Walk-away's FOOTFALL and DEADMAN_SWITCH
+/// read this tracker's `live`, so one rule decides for all of them.
 pub const LIVE_MOVES: u32 = 3;
 
 /// How many of the newest real step times are kept for [`FootfallTracker::steps_since`].
@@ -242,6 +242,12 @@ impl FootfallTracker {
     /// ([`LIVE_MOVES`]).
     pub fn live(&self) -> bool {
         self.live_moves >= LIVE_MOVES
+    }
+
+    /// Frames that showed the counter counting while the belt ran, on this
+    /// connection (Diagnostics; [`Self::live`] is the rule).
+    pub fn live_moves(&self) -> u32 {
+        self.live_moves
     }
 
     /// The counter's value in the last frame; none before the first frame.

@@ -10,15 +10,17 @@ export type DeckStepsReading = {
  */
 count: number | null, 
 /**
- * Times the count moved while the belt walked, on this connection.
+ * Frames that showed the count moving while the belt ran, on this
+ * connection.
  */
 moves: number, 
 /**
- * The count has moved enough to count as a sensor (`STEPS_LIVE_MOVES`).
+ * The count is a live footfall sensor on this connection
+ * (`footfall::LIVE_MOVES`).
  */
 live: boolean, 
 /**
- * While the belt walks: whole seconds since the count last moved (or
- * since the belt started, if later).
+ * While the belt walks: whole seconds since the frame that showed the
+ * newest real step (or since the belt started, if later).
  */
 still_s: number | null, };

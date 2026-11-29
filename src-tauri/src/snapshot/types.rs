@@ -840,9 +840,9 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
-    /// Labs: the deck's step count as walk-away presence (`on`), or not
-    /// (off, the default).
-    WalkawayStepsSet {
+    /// FOOTFALL: the deck's steps count as input for walk-away's idle timer
+    /// (`on`, the default), or not.
+    WalkawayStepsInputSet {
         on: bool,
     },
 
