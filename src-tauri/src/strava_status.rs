@@ -193,7 +193,7 @@ fn http_issue(status: u16, retry: Option<u32>, body: &str) -> StravaIssue {
                 .any(|(r, f, c)| r == "Application" && f == "Status" && c == "inactive");
             if inactive {
                 return StravaIssue {
-                    message: "Strava turned off the API app because its owner needs a Strava subscription. Subscribe and reactivate the app at strava.com/settings/api, or use Save for Strava.".to_string(),
+                    message: "Strava turned off your API app because you need a Strava subscription. Subscribe, then reactivate your API app at strava.com/settings/api. Or use Save for Strava.".to_string(),
                     hint: StravaHint::OpenApiSettings,
                     permanent: true,
                     retry_after_s: None,
@@ -327,16 +327,16 @@ pub fn describe(raw: &str) -> StravaIssue {
         let why = one_line(why, 120);
         return StravaIssue::new(
             if why.is_empty() {
-                "Strava rejected the walk.".to_string()
+                "Strava rejected your walk.".to_string()
             } else {
-                format!("Strava rejected the walk: {}", why)
+                format!("Strava rejected your walk: {}", why)
             },
             StravaHint::None,
         );
     }
     if has(&["still processing"]) {
         return StravaIssue::new(
-            "Strava is slow to process the walk. Neon Strider will try again.",
+            "Strava is slow to process your walk. Neon Strider will try again.",
             StravaHint::Wait,
         );
     }
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn inactive_application_is_explained_and_permanent() {
         let i = describe(INACTIVE);
-        assert!(i.message.starts_with("Strava turned off the API app"));
+        assert!(i.message.starts_with("Strava turned off your API app"));
         assert!(i.message.contains("subscription"));
         assert!(i.message.contains("Save for Strava"));
         assert!(i.message.contains("strava.com/settings/api"));
@@ -499,7 +499,7 @@ mod tests {
         let i = describe("Strava rejected the file: There was an error\nprocessing your activity.");
         assert_eq!(
             i.message,
-            "Strava rejected the walk: There was an error processing your activity."
+            "Strava rejected your walk: There was an error processing your activity."
         );
     }
 

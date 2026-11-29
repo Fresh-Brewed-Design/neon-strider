@@ -71,7 +71,7 @@ describe("HUD belt buttons", () => {
   });
 
   it("say the deck must be woken first while it sleeps, on ENGAGE and on GO", () => {
-    const wake = "Wake the deck first at the treadmill or remote.";
+    const wake = "Wake your deck first from your treadmill console or remote.";
     const asleep = panel((s) => (s.deck.standby = true));
     expect(engageSub(asleep)).toBe("wake deck first");
     expect(engageTitle(asleep)).toBe(wake);

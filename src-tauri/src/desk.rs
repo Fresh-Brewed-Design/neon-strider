@@ -523,7 +523,7 @@ pub async fn walkaway_resume() -> Result<(), String> {
     let connected = bluetooth::is_bluetooth_connected().await;
     let mut state = ORCHESTRATOR.lock().await;
     if !treadmill_ready(connected, &state) {
-        return Err("The treadmill is offline".to_string());
+        return Err("Your treadmill is offline".to_string());
     }
     walkaway::with(|rt| rt.machine.acknowledge(now_ms()));
     let program_paused = state
@@ -589,7 +589,7 @@ pub fn snooze() {
 }
 
 /// Shown under the card's buttons for ENGAGE without a usable link.
-const ENGAGE_OFFLINE: &str = "The treadmill is offline";
+const ENGAGE_OFFLINE: &str = "Your treadmill is offline";
 
 /// ENGAGE on the card, the press itself: Engage's own start on a still belt
 /// (`DeckAction::Start`, which is also GO on a paused program). Nothing is

@@ -117,7 +117,7 @@ impl StepRun {
         all.extend_from_slice(&self.samples);
         summarize_samples(&all).map_err(|_| {
             format!(
-                "The belt left the timed {:.1} km/h, so step tapping starts again.",
+                "Your belt left the timed {:.1} km/h, so step tapping starts again.",
                 self.belt.reported_kmh
             )
         })
@@ -137,7 +137,7 @@ impl StepRun {
             return;
         }
         if raw_kmh < STOPPED_BELOW_KMH {
-            self.restart("The belt is not moving, so step tapping starts again.");
+            self.restart("Your belt is not moving, so step tapping starts again.");
             return;
         }
         if let Some(last) = self.taps.last() {

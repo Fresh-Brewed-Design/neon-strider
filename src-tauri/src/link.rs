@@ -220,22 +220,22 @@ pub fn describe(raw: &str) -> LinkError {
     let kind = classify(raw);
     let words = crate::platform::WORDS;
     let message = match kind {
-        LinkErrorKind::NotFound => "Treadmill not found. Is it switched on?".to_string(),
+        LinkErrorKind::NotFound => "Treadmill not found. Is your treadmill switched on?".to_string(),
         LinkErrorKind::NoDevices => format!(
-            "This {pc}'s Bluetooth isn't seeing any devices. Turn Bluetooth off and on, or restart the {pc}.",
+            "Your {pc}'s Bluetooth sees no devices. Turn Bluetooth off and on, or restart your {pc}.",
             pc = words.computer
         ),
         LinkErrorKind::AdapterOff => {
             format!("Bluetooth is off. Turn it on in {}.", words.settings)
         }
         LinkErrorKind::AdapterMissing => {
-            format!("No Bluetooth adapter found on this {}.", words.computer)
+            format!("No Bluetooth adapter found on your {}.", words.computer)
         }
         LinkErrorKind::Permission => words.bluetooth_blocked.to_string(),
         LinkErrorKind::Timeout => {
-            "The treadmill did not answer. Move closer and try again.".to_string()
+            "Your treadmill did not answer. Move closer and try again.".to_string()
         }
-        LinkErrorKind::Generic => "Could not reach the treadmill. Try again.".to_string(),
+        LinkErrorKind::Generic => "Could not reach your treadmill. Try again.".to_string(),
     };
     LinkError { kind, message }
 }
@@ -307,17 +307,17 @@ pub const START_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Shown under Engage (and in the HUD) when the deck never answered.
 const START_NO_RESPONSE: &str =
-    "The treadmill didn't respond. If its screen is off, wake it with its power button or remote, then try again.";
+    "Your treadmill didn't respond. If its screen is off, wake it with its power button or remote, then try again.";
 
 /// Shown under Engage (and in the HUD) for a start asked for while the deck
 /// winds the belt down after a stop: it refuses starts until the belt is still.
-pub const START_SPINNING_DOWN: &str = "Belt is still stopping. Press Engage once it stops.";
+pub const START_SPINNING_DOWN: &str = "Your belt is still stopping. Press Engage once it stops.";
 
 /// Shown under Engage (and in the HUD) for a start asked for while the deck
 /// is in standby: it refuses every start, and the app can't wake it. The same
 /// words the HUD's start buttons give before the press (`WAKE_FIRST` in
 /// `src/hud/status.ts`), and they name no button: the press may have been GO.
-pub const START_STANDBY: &str = "Wake the deck first at the treadmill or remote.";
+pub const START_STANDBY: &str = "Wake your deck first from your treadmill console or remote.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartCheck {
@@ -938,7 +938,7 @@ mod tests {
         assert_eq!(e.kind, LinkErrorKind::Timeout);
         assert_eq!(
             e.message,
-            "The treadmill did not answer. Move closer and try again."
+            "Your treadmill did not answer. Move closer and try again."
         );
         assert_eq!(
             timed_out("Write", Duration::from_millis(2_500)),
@@ -950,10 +950,13 @@ mod tests {
     fn messages_are_short_and_human() {
         let none = describe(NO_DEVICES_SEEN);
         assert_eq!(none.kind, LinkErrorKind::NoDevices);
-        assert!(none.message.contains("isn't seeing any devices"));
+        assert!(none.message.contains("sees no devices"));
         let e = describe("Device not found");
         assert_eq!(e.kind, LinkErrorKind::NotFound);
-        assert_eq!(e.message, "Treadmill not found. Is it switched on?");
+        assert_eq!(
+            e.message,
+            "Treadmill not found. Is your treadmill switched on?"
+        );
         for raw in [
             "",
             "No Bluetooth adapters found",
@@ -1060,7 +1063,7 @@ mod tests {
         assert_eq!(start_check(s(3), Running), StartCheck::Started);
         // Late is still a start, not a failure.
         assert_eq!(start_check(s(20), Running), StartCheck::Started);
-        assert!(START_NO_RESPONSE.starts_with("The treadmill didn't respond."));
+        assert!(START_NO_RESPONSE.starts_with("Your treadmill didn't respond."));
     }
 
     #[test]

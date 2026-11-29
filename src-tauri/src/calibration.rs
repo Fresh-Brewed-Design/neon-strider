@@ -234,7 +234,7 @@ pub fn summarize_samples(samples: &[f32]) -> Result<f32, String> {
         .iter()
         .fold((f32::MAX, f32::MIN), |(lo, hi), &s| (lo.min(s), hi.max(s)));
     if min < STOPPED_BELOW_KMH {
-        return Err("The belt stopped, so tapping starts again.".into());
+        return Err("Your belt stopped, so tapping starts again.".into());
     }
     if max - min > MAX_SPREAD_KMH {
         return Err(format!(
@@ -259,7 +259,7 @@ pub fn point_from_taps(
         return Err("Tap each time the mark passes.".into());
     }
     if !reported_kmh.is_finite() || reported_kmh < STOPPED_BELOW_KMH {
-        return Err("The belt was not moving. Run the speed again.".into());
+        return Err("Your belt was not moving. Run the speed again.".into());
     }
     let real_kmh = (belt_cm as f64 / 100.0 / median_s * 3.6) as f32;
     let scale = reported_kmh / real_kmh;
@@ -440,7 +440,7 @@ impl Run {
             return;
         }
         if raw_kmh < STOPPED_BELOW_KMH {
-            self.restart("The belt is not moving. Press RUN, then tap once it is up to speed.");
+            self.restart("Your belt is not moving. Press RUN, then tap once it is up to speed.");
             return;
         }
         if let Some(last) = self.taps.last() {
@@ -625,14 +625,13 @@ impl Run {
     ) -> Result<Option<Vec<CalibrationPoint>>, String> {
         if self.undone {
             return Err(
-                "UNDO took the point at this speed back. TAP AGAIN times the belt again first."
-                    .into(),
+                "UNDO took the last point back. TAP AGAIN times your belt again first.".into(),
             );
         }
         let belt = self
             .result
             .clone()
-            .ok_or("Time the belt first, then tap each footstep.")?;
+            .ok_or("Time your belt first, then tap each footstep.")?;
         let undone = self.undo_steps(state);
         self.steps = Some(steps::StepRun::new(belt));
         Ok(undone)
@@ -917,7 +916,7 @@ fn check_range(kmh: f32, min_kmh: f32, max_kmh: f32) -> Result<(), String> {
         return Err(format!("Pick a speed of at least {min_kmh:.1} km/h."));
     }
     if kmh > max_kmh {
-        return Err(format!("The treadmill tops out at {max_kmh:.1} km/h."));
+        return Err(format!("Your treadmill tops out at {max_kmh:.1} km/h."));
     }
     Ok(())
 }
@@ -1168,7 +1167,7 @@ pub fn treadmill_id() -> Option<String> {
 /// SKIP on "Calibrate this treadmill": the offer stays off for this
 /// treadmill. Calibration stays in System, Calibration.
 pub fn skip_offer(app: &AppHandle) -> Result<(), String> {
-    let id = with_belt(|b| b.device_id.clone()).ok_or("Connect the treadmill first.")?;
+    let id = with_belt(|b| b.device_id.clone()).ok_or("Connect your treadmill first.")?;
     crate::persistence::write_setting(app, &offer_skip_key_for(&id), "true")?;
     with_belt(|b| b.offer_skipped = true);
     log::info!("Calibration offer skipped for this treadmill");
@@ -1194,7 +1193,7 @@ pub fn set_belt(app: &AppHandle, cm: f32) -> Result<(), String> {
         ));
     }
     let key = with_belt(|b| b.key.clone())
-        .ok_or("Connect the treadmill first, so the belt length is kept for that treadmill.")?;
+        .ok_or("Connect your treadmill first, so your belt length is kept for it.")?;
     crate::persistence::write_setting(app, &key, &format!("{cm}"))?;
     with_belt(|b| b.cm = Some(cm));
     log::info!("Belt loop set to {cm:.0} cm");
@@ -1239,7 +1238,7 @@ fn with_guide<T>(f: impl FnOnce(&mut Option<guide::Guide>) -> T) -> T {
 }
 
 fn open_run(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), String> {
-    let belt_cm = belt_cm().ok_or("Enter the belt loop length first.")?;
+    let belt_cm = belt_cm().ok_or("Enter your belt loop length first.")?;
     begin_run(state, target_hw_kmh)?;
     log::info!("Calibration run at {target_hw_kmh:.1} km/h");
     with_run(|r| *r = Some(Run::new(target_hw_kmh, belt_cm)));
@@ -1333,13 +1332,13 @@ fn skipped_between(state: &OrchestratorState, slow_kmh: f32, top_kmh: f32) -> Ve
 /// slowest speed to `top_kmh`. Plans the speeds only: the belt is not
 /// touched, and the first speed waits for the user's RUN.
 pub(crate) fn guide_start(state: &OrchestratorState, top_kmh: f32) -> Result<(), String> {
-    belt_cm().ok_or("Enter the belt loop length first.")?;
+    belt_cm().ok_or("Enter your belt loop length first.")?;
     if !top_kmh.is_finite() {
         return Err("Enter your top speed in km/h.".into());
     }
     if top_kmh > state.max_speed {
         return Err(format!(
-            "The treadmill tops out at {:.1} km/h.",
+            "Your treadmill tops out at {:.1} km/h.",
             state.max_speed
         ));
     }
@@ -1999,7 +1998,7 @@ mod tests {
         assert!(run_at_3()
             .start_steps(&mut state)
             .unwrap_err()
-            .contains("Time the belt"));
+            .contains("Time your belt"));
         let (_, run) = stepping(vec![]);
         assert!(run.listening(), "Alt+Space and Space tap footsteps now");
         let v = run.view(Instant::now()).steps.unwrap();

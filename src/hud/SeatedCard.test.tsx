@@ -85,7 +85,7 @@ describe("SeatedCard", () => {
   });
 
   it("shows its own refused start (deck asleep) right under the buttons", () => {
-    const message = "Wake the deck first at the treadmill or remote.";
+    const message = "Wake your deck first from your treadmill console or remote.";
     render(
       <SeatedCard
         snapshot={seated((x) => {
@@ -104,7 +104,7 @@ describe("SeatedCard", () => {
   it("says the deck must be woken first on every start button while it sleeps, before any press", async () => {
     const s = seated((x) => (x.deck.standby = true));
     render(<SeatedCard snapshot={s} />);
-    expect(screen.getByText("Wake the deck first at the treadmill or remote.")).toBeInTheDocument();
+    expect(screen.getByText("Wake your deck first from your treadmill console or remote.")).toBeInTheDocument();
     const engage = screen.getByRole("button", { name: "ENGAGE wake deck first" });
     expect(engage).toBeEnabled();
     for (const id of s.seated.program_ids) {

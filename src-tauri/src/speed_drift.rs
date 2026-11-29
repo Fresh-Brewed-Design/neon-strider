@@ -222,7 +222,7 @@ pub enum SpeedDriftState {
     Idle,
     /// The speed set by hand is outside the band.
     Outside,
-    /// The deck runs fewer than two speeds in the band (after DECK_PROFILE
+    /// Your treadmill runs fewer than two speeds in the band (after DECK_PROFILE
     /// and STRIDE_FIT).
     NoRoom,
     /// Counting to the first change: the belt runs steadily inside the band.
@@ -794,13 +794,13 @@ fn message(
     match state {
         SpeedDriftState::Off => "Speed drift is off.".into(),
         SpeedDriftState::Idle => {
-            "Speed drift waits for a manual walk with the belt running.".into()
+            "Speed drift waits for a manual walk with your belt running.".into()
         }
         SpeedDriftState::Outside => {
-            format!("Speed drift starts once the belt runs at a speed you set from {range}.")
+            format!("Speed drift starts once your belt runs at a speed you set from {range}.")
         }
         SpeedDriftState::NoRoom => format!(
-            "The deck runs fewer than two speeds from {:.1} to {:.1} km/h, so speed drift waits.",
+            "Your treadmill runs fewer than two speeds from {:.1} to {:.1} km/h, so speed drift waits.",
             cfg.low_kmh, cfg.high_kmh
         ),
         SpeedDriftState::Waiting => {
@@ -808,11 +808,11 @@ fn message(
             format!("Speed drift makes its first change in {mins} min.")
         }
         SpeedDriftState::Drifting => format!(
-            "Speed drift has the belt at {:.1} km/h, within {range}.",
+            "Speed drift has your belt at {:.1} km/h, within {range}.",
             speed.unwrap_or(0.0)
         ),
         SpeedDriftState::Held => {
-            "Speed drift holds its speed while Neural flow eases the belt off.".into()
+            "Speed drift holds its speed while Neural flow eases your belt off.".into()
         }
         SpeedDriftState::Ended => {
             "A speed set by hand ended speed drift until the next walk.".into()
@@ -1148,7 +1148,7 @@ mod tests {
         let band = Some((3.2, 3.8));
         assert_eq!(
             message(SpeedDriftState::Drifting, &cfg, band, Some(3.5), None),
-            "Speed drift has the belt at 3.5 km/h, within 3.2 to 3.8 km/h."
+            "Speed drift has your belt at 3.5 km/h, within 3.2 to 3.8 km/h."
         );
         assert_eq!(
             message(SpeedDriftState::Waiting, &cfg, band, None, Some(61)),

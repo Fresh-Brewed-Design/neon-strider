@@ -231,7 +231,7 @@ pub struct Release {
 fn section(version: &str, body: &str) -> String {
     let text = notes_text(body);
     let text = if text.is_empty() {
-        "- No notes for this version.".to_string()
+        "- No notes published.".to_string()
     } else {
         text
     };
@@ -530,14 +530,14 @@ pub fn whats_new_on_launch(
     }
 }
 
-pub const OFFLINE: &str = "Can't reach GitHub. Check the internet connection, then try again.";
+pub const OFFLINE: &str = "Can't reach GitHub. Check your internet connection, then try again.";
 pub const RATE_LIMITED: &str =
-    "GitHub is limiting requests from this connection for now. Try again in an hour.";
-pub const SIGNATURE: &str = "The download isn't signed with Neon Strider's key, so the update was not installed. Try again later, and report repeat failures on GitHub.";
+    "GitHub is limiting requests from your connection for now. Try again in an hour.";
+pub const SIGNATURE: &str = "The update isn't signed with Neon Strider's key, so it was not installed. Try again later, and report repeat failures on GitHub.";
 pub const NO_RELEASE: &str =
     "GitHub didn't send the update information (no release yet, or GitHub is busy). Try again later.";
 pub const DOWNLOAD_STOPPED: &str =
-    "The download stopped part way. Check the internet connection, then try again.";
+    "The update download stopped part way. Check your internet connection, then try again.";
 
 /// One plain sentence for an updater failure.
 pub fn describe(e: &tauri_plugin_updater::Error) -> String {
@@ -560,7 +560,7 @@ pub fn describe(e: &tauri_plugin_updater::Error) -> String {
             "The newest release has no {} yet. Try again later.",
             crate::platform::WORDS.release_download
         ),
-        E::Io(err) => format!("The installer couldn't start: {}.", err),
+        E::Io(err) => format!("The update installer couldn't start: {}.", err),
         other => format!("The update failed: {}.", other),
     }
 }
@@ -571,7 +571,7 @@ fn notes_warning_for(status: Option<u16>) -> String {
         Some(403 | 429) => "GitHub's limit for anonymous requests was reached",
         _ => "GitHub's release list didn't load",
     };
-    format!("Showing this version's notes only: {}.", why)
+    format!("Showing release notes for your version only: {}.", why)
 }
 
 // ---------------------------------------------------------------------------
@@ -1266,7 +1266,7 @@ mod tests {
         let notes = notes_since(&releases, "1.2.0", "1.4.0").unwrap();
         assert_eq!(
             notes,
-            "## v1.4.0\n\n### New\n\n- Four\n\n## v1.3.0\n\n- No notes for this version."
+            "## v1.4.0\n\n### New\n\n- Four\n\n## v1.3.0\n\n- No notes published."
         );
         // Just one step: only that version.
         assert_eq!(
@@ -1286,7 +1286,7 @@ mod tests {
         );
         assert_eq!(
             single_version_notes("v1.3.0", None),
-            "## v1.3.0\n\n- No notes for this version."
+            "## v1.3.0\n\n- No notes published."
         );
     }
 
