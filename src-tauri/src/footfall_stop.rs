@@ -350,6 +350,18 @@ impl OrchestratorState {
         }
     }
 
+    /// The user pressed something that drives the belt while the stop was in
+    /// flight (`OrchestratorState::user_took_over`): the walk carries on, so
+    /// the card goes and a link drop doesn't fire the stop again. The next
+    /// step arms DEADMAN_SWITCH as after any start.
+    pub(crate) fn footfall_stop_taken_over(&mut self) {
+        let stop = &mut self.footfall_stop;
+        if stop.card.is_some_and(|c| !c.stopped) {
+            stop.card = None;
+        }
+        stop.unconfirmed = false;
+    }
+
     /// The stop fired since the last call: the worker closes what a STOP
     /// press closes outside the engine (a GROUND_TRUTH run still tapping).
     pub(crate) fn take_footfall_stop_fired(&mut self) -> bool {

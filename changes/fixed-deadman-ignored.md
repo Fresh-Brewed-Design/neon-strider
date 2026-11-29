@@ -1,2 +1,3 @@
 - DEADMAN_SWITCH and Lights out keep sending the stop for as long as the treadmill reports the belt running, instead of giving up after 20 s.
 - The DEADMAN_SWITCH card shows BELT RUNNING when the treadmill has not stopped after 20 s, and asks you to stop the belt at the treadmill. It shows BELT STOPPED once the belt stops.
+- Any press that drives the belt (Engage, GO, a speed or incline) ends that stop, so the belt is not stopped later under you once you carry on walking.

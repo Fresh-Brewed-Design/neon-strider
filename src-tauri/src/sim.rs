@@ -888,8 +888,13 @@ impl Rig {
         }
     }
 
+    /// A press on the HUD or a shortcut: any but stop ends a safety stop in
+    /// flight first, as `Command`s and the Alt shortcuts do.
     pub(crate) fn press(&mut self, action: crate::engine::DeckAction) {
         self.state.set_test_now(self.t);
+        if action != crate::engine::DeckAction::Stop {
+            self.state.user_took_over();
+        }
         self.state.trigger_action(action);
     }
 
@@ -897,6 +902,10 @@ impl Rig {
     /// code as `Command::SetSpeed`.
     pub(crate) fn set_speed(&mut self, kmh: f32) {
         self.state.set_test_now(self.t);
+        crate::snapshot::commands::note_press(
+            &mut self.state,
+            &crate::snapshot::Command::SetSpeed { kmh },
+        );
         crate::snapshot::commands::set_speed(&mut self.state, kmh).unwrap();
     }
 
@@ -6069,6 +6078,51 @@ mod tests {
             "the walk is saved"
         );
         stays_stopped(&mut r, mark);
+    }
+
+    /// The deck ignores the Stop and the walker carries on: setting a speed
+    /// ends the safety stop, so no more Stops go out and the deck obeying
+    /// later stops nothing; the card goes; DEADMAN_SWITCH arms again at the
+    /// next step and catches the walker stepping off later. Engage (or GO)
+    /// does the same.
+    #[test]
+    fn a_press_during_an_ignored_stop_hands_the_belt_back() {
+        for engage in [false, true] {
+            let mut r = deadman_walk();
+            let mark = r.mark();
+            r.deck.ignore_stops_until(r.t + Duration::from_secs(60));
+            r.deck.set_walker(false, r.t);
+            r.run(25.0);
+            assert_eq!(deadman_card(&r).map(|c| c.ignored), Some(true));
+            // Back on the belt, and a press.
+            r.deck.set_walker(true, r.t);
+            if engage {
+                r.press(DeckAction::Start);
+            } else {
+                r.set_speed(3.5);
+            }
+            assert!(!r.state.stop_requested, "the stop ended");
+            assert!(deadman_card(&r).is_none(), "the card went");
+            let stops = r.controls_since(mark, Control::Stop);
+            // Past the time the deck would have obeyed: nothing stops it.
+            r.run(60.0);
+            assert_eq!(
+                r.controls_since(mark, Control::Stop),
+                stops,
+                "no more Stops"
+            );
+            assert!(!r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+            if !engage {
+                assert!(r.deck.running_at(3.5), "{} km/h", r.deck.speed_kmh());
+            }
+            assert!(r.state.footfall_stop_armed(), "armed by the next step");
+            // Stepping off later is caught as usual, on a deck that now obeys.
+            r.deck.set_walker(false, r.t);
+            r.run(4.0);
+            assert_eq!(r.controls_since(mark, Control::Stop), stops + 1);
+            r.run(10.0);
+            assert!(r.deck.belt_still());
+        }
     }
 
     /// The stop ends a running program as END does: no program left, no

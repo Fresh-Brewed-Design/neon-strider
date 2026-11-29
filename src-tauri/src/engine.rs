@@ -1970,6 +1970,31 @@ impl OrchestratorState {
         self.hold_auto_start = true;
     }
 
+    /// A user press that drives the belt (`snapshot::commands::takes_the_belt`,
+    /// and the Alt shortcuts other than stop): a safety stop still in flight
+    /// ends, so a deck that ignored it and obeys later can't stop the belt
+    /// under a walker who chose to carry on (#480). The press itself then does
+    /// what it does, `hold_auto_start` included; nothing here sends anything.
+    /// END and DUMP are not takeovers: they bring their own stop.
+    pub(crate) fn user_took_over(&mut self) {
+        if !(self.stop_requested && self.safety_stop_in_flight) {
+            return;
+        }
+        log::info!(
+            "Safety stop ended by a press{}",
+            if self.stop_ignored {
+                " (the deck had ignored it)"
+            } else {
+                ""
+            }
+        );
+        self.end_stop_in_flight();
+        if self.pending_control == Some(Control::Stop) {
+            self.pending_control = None;
+        }
+        self.footfall_stop_taken_over();
+    }
+
     /// The stop in flight is over (the belt at rest, given up, or the link
     /// gone).
     fn end_stop_in_flight(&mut self) {
@@ -3908,6 +3933,35 @@ mod tests {
         assert_eq!(stops, 0);
         assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
         assert!(state.hold_auto_start);
+    }
+
+    /// A press that drives the belt ends a safety stop the deck is ignoring:
+    /// the queued Stop is dropped and none goes out again. A user's own stop
+    /// is not ended by it (END and DUMP bring their own stop).
+    #[test]
+    fn a_press_ends_a_safety_stop_but_not_a_users_stop() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        run_ticks(&mut engine, &mut state, start, 20 * 25);
+        assert!(state.stop_ignored);
+        state.pending_control = Some(Control::Stop);
+        state.user_took_over();
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
+        assert_eq!(state.pending_control, None);
+        let later = start + Duration::from_secs(25);
+        let (stops, _) = run_ticks(&mut engine, &mut state, later, 20 * 10);
+        assert_eq!(stops, 0, "no Stop after the press");
+
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        state.trigger_action(DeckAction::Stop);
+        state.user_took_over();
+        assert!(state.stop_requested, "a user's stop stays");
     }
 
     /// The link going voids a safety stop like any stop in flight.
