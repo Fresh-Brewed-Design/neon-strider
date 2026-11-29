@@ -3343,17 +3343,14 @@ mod tests {
         };
         assert_eq!(state.poll_interval(), POLL_EVERY);
         assert_eq!(state.poll_interval(), Duration::from_millis(150));
-        let now = Instant::now();
-        state.last_poll_time = now;
-        state.last_cmd_time = now;
-        assert_eq!(
-            engine.determine_next_packet(&mut state, now + Duration::from_millis(149)),
-            None
-        );
-        let p = engine
-            .determine_next_packet(&mut state, now + Duration::from_millis(150))
-            .unwrap();
-        assert_eq!(p.kind, PacketKind::PollStatus);
+        let sent = drive(&mut engine, &mut state, Instant::now(), 20, |_, _| {});
+        let polls: Vec<u64> = sent
+            .iter()
+            .filter(|(_, k)| *k == PacketKind::PollStatus)
+            .map(|(ms, _)| *ms)
+            .collect();
+        assert!(polls.len() >= 5, "{polls:?}");
+        assert!(polls.windows(2).all(|w| w[1] - w[0] == 150), "{polls:?}");
     }
 
     /// A running deck, with POLL_RATE at `ms`.
