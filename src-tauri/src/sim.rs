@@ -2403,7 +2403,7 @@ mod tests {
 
     /// POLL_RATE at its fastest: the belt still starts, changes speed,
     /// pauses, resumes and stops as at the usual rate, polls come every tick
-    /// only while it moves, and a still belt is polled every 600 ms.
+    /// only while it moves, and a still belt is polled every `POLL_STILL` (600 ms).
     #[test]
     fn at_the_fastest_poll_rate_every_press_still_reaches_the_deck() {
         let polls = |r: &Rig, mark: usize| {
