@@ -91,7 +91,7 @@ export const snapshot: AppSnapshot = {
       sweep_enabled: false,
     },
   },
-  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740 },
+  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740, cadence_spm: null },
   // No VELOCITY chart unless ?speedspark asks for one.
   speed_trace: [],
   programs: [
@@ -253,13 +253,13 @@ export const snapshot: AppSnapshot = {
     card: "none",
     pause_in_s: 0,
     reason: null,
-    steps_presence: false,
-    steps_away_s: 45,
+    steps_input: true,
     deck_steps: { count: null, moves: 0, live: false, still_s: null },
   },
   lights_out: { enabled: false },
   presenting: { enabled: true, presenting: false, holding: false },
   easy_start: { enabled: true },
+  footfall_stop: { enabled: true, live: false, armed: false, silence_s: 3, card: null },
   easy_stop: { enabled: false, ramp_s: 20, easing: false, stop_in_s: null, to_kmh: null, message: null },
   update: {
     current_version: "1.2.0",
@@ -291,7 +291,7 @@ export const snapshot: AppSnapshot = {
   calibration: {
     offer: false,
     limits: {
-      min_stride_cm: 20, max_stride_cm: 200, min_scale: 0.2, max_scale: 3, min_belt_cm: 50, max_belt_cm: 1000,
+      min_stride_cm: 15, max_stride_cm: 200, min_scale: 0.2, max_scale: 3, min_belt_cm: 50, max_belt_cm: 1000,
       min_agreeing: 8,
       min_steps: 20,
       deck_span_s: 60,

@@ -49,6 +49,13 @@ From traffic recordings of the Jogwell Ares 11 Elite (2026-11-15 to
   irregularly, not as a steady offset, and show as two counts in one frame
   or in frames next to each other. Delayed frames don't explain them: the
   frame before such a pair arrived on time.
+- **Gaps between steps.** Across the five recordings (about 3,500 steps at
+  0.6 to 2.5 km/h on the deck, polled every 50 to 780 ms), the longest time
+  between two frames that each showed a new step was 2.4 s while walking,
+  2.3 s in the first seconds after a start at 0.7 km/h, and never over 3 s.
+  The footfall safety stop (`footfall_stop::STEP_SILENCE`, 3 s) rests on
+  that: 3 s with no new step on a belt someone stepped onto means nobody is
+  on it.
 
 The app drops a double with a too-close rule (`footfall::DOUBLE_STEP_GAP`,
 0.3 s): a count that cannot have come 0.3 s after the step before it. A
@@ -75,6 +82,26 @@ many as fit 0.3 s apart. What settled 0.3 s:
 - At the 600 ms poll a frame is longer than 0.3 s and often carries two
   real steps, so no double can be told there. The rule needs the faster
   poll.
+
+### Cadence over steady walking (DECK_GAIT)
+
+DECK_GAIT (`src-tauri/src/calibration/learned.rs`, #470) compares the
+deck's cadence, doubles dropped, with the calibration's over steady walking
+at one deck speed. From the same recordings:
+
+- **Settling.** Just after a start the cadence runs high: on a 2.0 km/h
+  deck walk, 30 s windows from 10 s in read 116, 100, 96, then 90 to 92 steps
+  a minute; a 2-minute window from 10 s read 100.5 against 91 later, one
+  from 70 s read 92.5. So a stretch counts from 60 s after the speed was
+  reached (`SETTLE`).
+- **Noise in a walk.** 2-minute windows of one steady walk move by 3 to
+  10 % (76 to 83.5 at 1.0 km/h on the deck, 90 to 95 at 2.0). One walk
+  alone never decides.
+- **Walk to walk.** Whole walks at one deck speed on different days read
+  92.8 and 94.7 steps a minute (2 % apart); two stretches of one walk 88.9
+  and 89.1. Two walks must agree within 5 % (`AGREE_PCT`).
+- **Slow strides.** 1.0 km/h on the deck (0.93 real) reads 79 to 83 steps
+  a minute, strides of 18.7 to 19.6 cm, so the stride floor is 15 cm.
 
 ## Control Subtypes (Byte 2 of 0x53)
 These are the variants of `protocol::Control`.

@@ -121,6 +121,17 @@ export const STAT_WIDGETS: StatWidget[] = [
     hold: (s) => Math.max(LONG_DAY_STEPS, s.session.steps).toString(),
   },
   {
+    id: "CADENCE",
+    label: "CADENCE",
+    codename: "GAIT_TEMPO",
+    plain: PLAIN.GAIT_TEMPO,
+    accent: "cyan",
+    // The deck's own steps over the last 20 s; "--" while its counter isn't
+    // live or the belt isn't running (Rust sends none, never speed over stride).
+    read: (s) => ({ value: s.session.cadence_spm === null ? "--" : s.session.cadence_spm.toString(), unit: "SPM" }),
+    hold: (s) => Math.max(THREE_DIGITS, s.session.cadence_spm ?? 0).toString(),
+  },
+  {
     id: "CALORIES",
     label: "BURN",
     codename: "METABOLIC_BURN",

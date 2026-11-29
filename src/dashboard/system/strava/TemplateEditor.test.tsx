@@ -42,6 +42,7 @@ describe("TemplateEditor help", () => {
       "steps",
       "avg_heart_rate",
       "max_heart_rate",
+      "avg_cadence",
       "program",
       "pc_walked",
       "walks",

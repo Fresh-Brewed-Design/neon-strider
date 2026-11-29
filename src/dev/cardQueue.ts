@@ -42,6 +42,7 @@ export function applyCardQueue(s: AppSnapshot, now = Date.now()) {
   const eye = s.eye_break.phase;
   const eyeDeferred = eye === "upcoming" && ((s.eye_break.at_rest && running) || starting);
   const ranked: [boolean, HudCard][] = [
+    [s.footfall_stop.card !== null, "footfall_stop"],
     [s.walkaway.card !== "none", "walk_away"],
     [eye === "complete" || eye === "break", "eye_break"],
     [s.active_program?.wait != null, "none"],
@@ -54,7 +55,7 @@ export function applyCardQueue(s: AppSnapshot, now = Date.now()) {
   ];
   const top = ranked.find(([due]) => due)?.[1] ?? "none";
   if (shown !== "none" && top !== shown) leftAt = now;
-  const waits = top !== "none" && top !== "walk_away" && (top !== "eye_break" || eye === "upcoming" || eye === "waiting");
+  const waits = top !== "none" && top !== "footfall_stop" && top !== "walk_away" && (top !== "eye_break" || eye === "upcoming" || eye === "waiting");
   const inGrace = within(now, leftAt, GRACE_MS) || within(now, holdEndedAt, GRACE_MS);
   let card: HudCard = top !== shown && waits && inGrace ? "none" : top;
   shown = card;

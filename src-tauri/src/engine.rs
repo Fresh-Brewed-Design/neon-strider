@@ -103,7 +103,19 @@ const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
 /// ...for at most this long, if the deck never reports the belt at rest.
 /// The deck winds down from top speed in a few seconds (status 4, docs/protocol.md);
 /// 20 s is well past that, so only a deck that ignores stops runs it out.
-const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+///
+/// A safety stop (`OrchestratorState::safety_stop`: DEADMAN_SWITCH, Lights
+/// out) has no time limit: past this it keeps going out every
+/// `STOP_REISSUE_INTERVAL` for as long as the deck reports the belt running,
+/// and the stop counts as ignored (`stop_ignored`, the DEADMAN_SWITCH card
+/// says to stop the belt at the treadmill). A belt running with nobody on it
+/// is what those stops are for, and one Stop a second still leaves the polls
+/// their slots (#480). Its only bounds are the deck reporting the belt at
+/// rest and the link going (`reset_connection` voids any stop in flight;
+/// DEADMAN_SWITCH checks the belt again on the next connection's first frame).
+/// A stop the user pressed (END, DUMP) keeps the 20 s: the user is at the
+/// belt, and the treadmill's own buttons rule after that.
+pub(crate) const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 /// Incline levels above this are never sent, whatever the settings say.
 /// The top of the Highest incline level setting (0 to 20, TreadmillSection), so a
 /// corrupted setting can never send a level no FitShow deck has.
@@ -289,10 +301,18 @@ pub struct SessionState {
     pub estimated_steps: f64,
     /// `steps` follows the deck's counter. Set once the counter is live
     /// (`FootfallTracker::live`) and kept for the rest of the walk, so a
-    /// reconnect mid-walk never falls back to the estimate.
+    /// reconnect mid-walk never falls back to the estimate. Set from the
+    /// walk's start on a treadmill whose counter proved live before
+    /// (`OrchestratorState::deck_steps_known_live`), on trust.
     pub deck_counted: bool,
-    /// While not `deck_counted`: the real steps the deck counted, and the
-    /// estimate `steps` took instead. Swapped when the counter goes live.
+    /// `deck_counted` on trust: the counter is not yet live on this
+    /// connection. Cleared when it goes live; if it stays still for
+    /// `footfall::KNOWN_LIVE_FROZEN` of running belt first, the walk falls
+    /// back to the estimate.
+    pub deck_on_trust: bool,
+    /// While not `deck_counted`, or `deck_on_trust`: the real steps the deck
+    /// counted, and the estimate over the same stretch. Swapped when the
+    /// counter goes live, or back when a trusted one turns out not to count.
     pub uncounted_deck_steps: f64,
     pub uncounted_estimate: f64,
     pub calories: f32,
@@ -311,6 +331,12 @@ pub struct SessionState {
     /// flush writes the average and maximum without rescanning them. Seeded
     /// from the saved samples when a walk is resumed.
     pub heart_rate: persistence::HeartRateTotals,
+    /// Cadence over the session's samples, kept like `heart_rate` for the
+    /// saved average. Seeded from the saved samples when a walk is resumed.
+    pub cadence: persistence::CadenceTotals,
+    /// The walk's steady stretches at one deck speed with a live counter,
+    /// for DECK_GAIT (`calibration::WalkTally`).
+    pub stride_tally: crate::calibration::WalkTally,
 }
 
 pub struct OrchestratorState {
@@ -344,14 +370,13 @@ pub struct OrchestratorState {
     pub hardware_speed: f32,
     pub hardware_incline: u8,
     pub hardware_time: u16,
-    /// The step count in the deck's latest status frame, raw (bytes 11 and
-    /// 12 of the 0x51 frame; 0 in a short frame). None before the first frame
-    /// on this connection. Walk-away's FOOTFALL reads it; the walk's steps
-    /// come from `footfall`.
-    pub deck_steps: Option<u16>,
     /// The deck's footfall sensor: every status frame's step count turned
     /// into steps (`footfall.rs`), fed by `take_footfalls`.
     pub footfall: crate::footfall::FootfallTracker,
+    /// The treadmill in use has a counter that went live on an earlier
+    /// connection, kept per treadmill (`footfall::known_live_key_for`). Only
+    /// the walk's step count reads it; `footfall.live()` stays per connection.
+    pub deck_steps_known_live: crate::footfall::KnownLive,
 
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
@@ -436,6 +461,14 @@ pub struct OrchestratorState {
     /// A stop is in flight: the stop is repeated, and the automatic start,
     /// pause and adoption logic held off, until the deck reports the belt at rest.
     pub stop_requested: bool,
+    /// The stop in flight is a safety stop (`safety_stop`): repeated past
+    /// `STOP_TIMEOUT` while the deck reports the belt running. Cleared with
+    /// `stop_requested`.
+    pub(crate) safety_stop_in_flight: bool,
+    /// The safety stop in flight passed `STOP_TIMEOUT` with the deck still
+    /// reporting the belt running: the deck is ignoring it. Cleared with
+    /// `stop_requested`.
+    pub(crate) stop_ignored: bool,
     pub tilt_multiplier: f32,
     pub incline_offset: f32,
     /// Highest incline level the deck supports (`AppConfig::max_incline`).
@@ -511,10 +544,18 @@ pub struct OrchestratorState {
     pub program_toast: Option<crate::programs::ProgramToast>,
     pub program: Option<ProgramRun>,
 
-    /// `calibration_points` sorted by hardware speed.
+    /// `calibration_points` with a factor (not stride-only), sorted by
+    /// hardware speed: the speed curve.
     pub sorted_points: Vec<CalibrationPoint>,
+    /// Every point's stride at the physical speed the speed curve gives its
+    /// hardware speed, sorted by that speed: the stride curve. Stride-only
+    /// points (DECK_GAIT) are on it and not on the speed curve.
+    pub stride_points: Vec<(f32, f32)>,
     /// Physical speed for each hardware speed, indexed by `hw_speed * 10`.
     pub hw_to_physical_lookup: Vec<f32>,
+    /// A walk's steady stretches at one deck speed, handed over when the
+    /// walk ends, for DECK_GAIT to learn from (`calibration::learn_after_walk`).
+    pub stride_walk: Option<Vec<crate::calibration::WalkCadence>>,
 
     /// A Pause or Stop to send as soon as the command gap allows.
     pub pending_control: Option<Control>,
@@ -541,6 +582,12 @@ pub struct OrchestratorState {
     /// (`easy_stop.rs`). Loaded at startup (off unless switched on).
     pub easy_stop_enabled: bool,
     pub(crate) easy_stop: crate::easy_stop::EasyStop,
+    /// DEADMAN_SWITCH, the footfall safety stop (`footfall_stop.rs`): the
+    /// belt stops 3 s after the deck's steps stop. Loaded at startup (on
+    /// unless switched off); off here so the engine's own tests and the sim
+    /// scenarios of other features run without it.
+    pub footfall_stop_enabled: bool,
+    pub(crate) footfall_stop: crate::footfall_stop::FootfallStop,
 
     /// Tests only: the simulated instant `now()` reads instead of the real
     /// clock, so ticked time and the engine's own clock reads agree.
@@ -581,8 +628,8 @@ impl Default for OrchestratorState {
             is_connecting: false,
             awaiting_first_packet: true,
             last_frame_at: None,
-            deck_steps: None,
             footfall: Default::default(),
+            deck_steps_known_live: Default::default(),
             session_evaluated_on_connect: false,
             session_opening: None,
             session_open_seq: 0,
@@ -590,6 +637,8 @@ impl Default for OrchestratorState {
             pause_saved: false,
             session_cut: None,
             stop_requested: false,
+            safety_stop_in_flight: false,
+            stop_ignored: false,
             tilt_multiplier: 1.0,
             incline_offset: 0.0,
             max_incline: 15,
@@ -629,7 +678,9 @@ impl Default for OrchestratorState {
             program_toast: None,
             program: None,
             sorted_points: Vec::new(),
+            stride_points: Vec::new(),
             hw_to_physical_lookup: Vec::new(),
+            stride_walk: None,
             pending_control: None,
             deck_set_speed: None,
             deck_set_incline: None,
@@ -639,6 +690,8 @@ impl Default for OrchestratorState {
             easy_start: Default::default(),
             easy_stop_enabled: false,
             easy_stop: Default::default(),
+            footfall_stop_enabled: false,
+            footfall_stop: Default::default(),
             #[cfg(test)]
             test_now: None,
         }
@@ -673,6 +726,8 @@ pub struct ConnectRow {
     /// The resumed session's saved heart rate, read here so the half under
     /// the belt lock needs no database (#273); empty for a new row.
     pub heart_rate: persistence::HeartRateTotals,
+    /// The resumed session's saved cadence, read the same way.
+    pub cadence: persistence::CadenceTotals,
 }
 
 /// The database half of the connect decision, run without the belt lock
@@ -694,11 +749,16 @@ pub fn connect_session_row(app: &tauri::AppHandle, deck_time: u16) -> Result<Con
             log::warn!("Session {}: saved heart rate not read: {}", id, e);
             Default::default()
         });
+        let cadence = persistence::db_cadence_totals(app, id).unwrap_or_else(|e| {
+            log::warn!("Session {}: saved cadence not read: {}", id, e);
+            Default::default()
+        });
         return Ok(ConnectRow {
             id,
             latest,
             created: false,
             heart_rate,
+            cadence,
         });
     }
     let id = persistence::db_create_session(app)?;
@@ -712,6 +772,7 @@ pub fn connect_session_row(app: &tauri::AppHandle, deck_time: u16) -> Result<Con
         latest,
         created: true,
         heart_rate: Default::default(),
+        cadence: Default::default(),
     })
 }
 
@@ -748,10 +809,10 @@ pub(crate) fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg:
 /// Linear interpolation of `y` over calibration points ordered by `x`.
 /// Beyond either end it holds the end point's value. `None` when `at` falls in
 /// no segment (no points, or NaN).
-fn interpolate(
-    points: &[CalibrationPoint],
-    x: impl Fn(&CalibrationPoint) -> f32,
-    y: impl Fn(&CalibrationPoint) -> f32,
+fn interpolate<T>(
+    points: &[T],
+    x: impl Fn(&T) -> f32,
+    y: impl Fn(&T) -> f32,
     at: f32,
 ) -> Option<f32> {
     let (first, last) = (points.first()?, points.last()?);
@@ -771,19 +832,6 @@ fn interpolate(
     })
 }
 
-/// A calibration point's physical speed: its hardware speed over its scale.
-/// The scale is clamped the same way the speed conversions clamp it, so the
-/// points sort on the axis they are applied on.
-fn physical_axis_velocity(p: &CalibrationPoint) -> f32 {
-    let scale = if p.distance_scale > 0.0 {
-        p.distance_scale
-            .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE)
-    } else {
-        1.0
-    };
-    p.speed / scale
-}
-
 /// Tests: a calibration whose scale isn't 1 at the deck's floor. The default
 /// `min_speed` of 0.6 (hardware) runs the belt at 1.2 km/h (scale 0.5 there,
 /// 0.8 at hw 6.0 = 7.5 km/h).
@@ -795,6 +843,8 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
         distance_scale,
         runs: 1,
         stride_runs: 0,
+        stride_only: false,
+        learned_walks: 0,
     };
     persistence::AppConfig {
         calibration_points: vec![point(0.6, 0.5), point(6.0, 0.8)],
@@ -802,10 +852,12 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
     }
 }
 
-/// Calibration points in hardware-speed order, the order both speed lookups
-/// walk the curve in.
+/// The speed curve: the calibration points with a factor in hardware-speed
+/// order, the order both speed lookups walk the curve in. A stride-only
+/// point (DECK_GAIT) has no factor of its own, so it never moves a speed.
 fn sorted_by_hw_speed(points: &[CalibrationPoint]) -> Vec<CalibrationPoint> {
-    let mut sorted = points.to_vec();
+    let mut sorted: Vec<CalibrationPoint> =
+        points.iter().filter(|p| p.has_factor()).cloned().collect();
     sorted.sort_by(|a, b| {
         a.speed
             .partial_cmp(&b.speed)
@@ -824,6 +876,19 @@ fn hw_to_physical(sorted: &[CalibrationPoint], hw_speed: f32) -> f32 {
         .unwrap_or(1.0)
         .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE);
     hw_speed / scale.max(0.1)
+}
+
+/// The stride curve: each point's stride at the physical speed the speed
+/// curve (`sorted`, from `sorted_by_hw_speed`) gives its hardware speed, in
+/// that order. For a point with a factor that is its own hardware speed over
+/// its factor; a stride-only point sits where the belt points put its speed.
+fn stride_curve(points: &[CalibrationPoint], sorted: &[CalibrationPoint]) -> Vec<(f32, f32)> {
+    let mut curve: Vec<(f32, f32)> = points
+        .iter()
+        .map(|p| (hw_to_physical(sorted, p.speed), p.stride_length_cm))
+        .collect();
+    curve.sort_by(|a, b| a.0.total_cmp(&b.0));
+    curve
 }
 
 /// Hardware speed and incline bytes for a physical target, clamped to the
@@ -903,6 +968,7 @@ impl OrchestratorState {
         self.neural_sensitivity = config.neural_sensitivity;
 
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -912,6 +978,7 @@ impl OrchestratorState {
         self.hold_deck_speed_for(&points);
         self.calibration_points = points;
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -980,6 +1047,7 @@ impl OrchestratorState {
             "{:?}",
             (
                 (&self.calibration_points, &self.sorted_points),
+                &self.stride_points,
                 &self.hw_to_physical_lookup,
                 (self.min_speed, self.max_speed, self.max_incline),
                 (self.tilt_multiplier, self.incline_offset),
@@ -1026,18 +1094,13 @@ impl OrchestratorState {
 
     /// Stride length (cm) at a physical speed, from the calibration points.
     pub fn calculate_stride_length(&self, physical_speed: f32) -> f32 {
-        if self.sorted_points.is_empty() {
+        if self.stride_points.is_empty() {
             return DEFAULT_STRIDE_CM;
         }
-        interpolate(
-            &self.sorted_points,
-            physical_axis_velocity,
-            |p| p.stride_length_cm,
-            physical_speed,
-        )
-        .map_or(DEFAULT_STRIDE_CM, |cm| {
-            cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
-        })
+        interpolate(&self.stride_points, |p| p.0, |p| p.1, physical_speed)
+            .map_or(DEFAULT_STRIDE_CM, |cm| {
+                cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
+            })
     }
 
     /// Calibrated metres per uncalibrated metre: from the resumed session's own
@@ -1082,9 +1145,10 @@ impl OrchestratorState {
             // Only what the deck counts from here on belongs to this session.
             hardware_time_offset: Some(self.hardware_time),
             last_db_flush: self.session.last_db_flush,
-            // A counter already live on this connection counts from the
-            // walk's first step.
-            deck_counted: self.footfall.live(),
+            // A counter already live on this connection, or on an earlier
+            // one of this treadmill, counts from the walk's first step.
+            deck_counted: self.footfall.live() || self.deck_steps_known_live.get(),
+            deck_on_trust: !self.footfall.live() && self.deck_steps_known_live.get(),
             ..SessionState::default()
         };
         log::info!(
@@ -1100,6 +1164,12 @@ impl OrchestratorState {
             self.session.active_session_id
         );
         self.session.active_session_id = None;
+        // The walk's steady stretches, for DECK_GAIT to learn from once the
+        // belt is still (`calibration::learn_after_walk`).
+        let walk = self.session.stride_tally.take();
+        if !walk.is_empty() {
+            self.stride_walk = Some(walk);
+        }
         // Without intents the engine has nothing to start the belt again with.
         self.manual_intent = None;
         self.program_intent = None;
@@ -1278,6 +1348,8 @@ impl OrchestratorState {
         s.estimated_steps += steps;
         if !s.deck_counted {
             s.steps += steps;
+        }
+        if !s.deck_counted || s.deck_on_trust {
             s.uncounted_estimate += steps;
         }
         s.calories += walking_kcal(
@@ -1296,17 +1368,60 @@ impl OrchestratorState {
     /// Until the counter is live the recorded steps are the estimate. When
     /// it goes live the estimate added so far in this walk is swapped for
     /// what the deck counted over the same stretch.
+    ///
+    /// On a treadmill whose counter proved live before, the walk counts the
+    /// deck's steps from the start, on trust. A trusted counter that stays
+    /// still for `KNOWN_LIVE_FROZEN` of running belt before it goes live is
+    /// forgotten, and the walk swaps back to the estimate and goes on as on
+    /// a deck never seen counting.
     pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
+        // The footfall safety stop arms on this frame's steps.
+        self.footfall_stop_frame(t, &found);
         let live = self.footfall.live();
+        let not_counting =
+            !live && self.footfall.frozen_running() >= crate::footfall::KNOWN_LIVE_FROZEN;
+        if live {
+            self.deck_steps_known_live.set(true);
+        } else if not_counting && self.deck_steps_known_live.get() {
+            log::info!("Step counter still while the belt ran: no longer taken as live");
+            self.deck_steps_known_live.set(false);
+        }
+        // DECK_GAIT counts only steps the too-close rule could judge: at a
+        // slower poll a frame is longer than DOUBLE_STEP_GAP and its doubles
+        // read as steps (`learned::FAST_POLL`).
+        let judged = self.poll_every <= crate::calibration::FAST_POLL;
+        let last_step_seen = self.footfall.last_step_seen_at();
         let s = &mut self.session;
         if s.active_session_id.is_none() {
             return found;
         }
+        s.stride_tally.on_frame(
+            found.at,
+            crate::calibration::speed_byte(t.speed_kmh),
+            t.incline,
+            running && live && judged,
+            last_step_seen,
+            found.steps,
+        );
         s.raw_steps += found.raw as f64;
         if s.deck_counted {
             s.steps += found.steps as f64;
+            if s.deck_on_trust {
+                s.uncounted_deck_steps += found.steps as f64;
+                if live {
+                    s.deck_on_trust = false;
+                    s.uncounted_estimate = 0.0;
+                    s.uncounted_deck_steps = 0.0;
+                } else if not_counting {
+                    // Back to the estimate; the tallies stay for the swap
+                    // should the counter still go live in this walk.
+                    s.steps = (s.steps - s.uncounted_deck_steps + s.uncounted_estimate).max(0.0);
+                    s.deck_on_trust = false;
+                    s.deck_counted = false;
+                }
+            }
         } else {
             s.uncounted_deck_steps += found.steps as f64;
             if live {
@@ -1317,6 +1432,18 @@ impl OrchestratorState {
             }
         }
         found
+    }
+
+    /// Steps a minute from the deck's footfall sensor, whole: none unless the
+    /// counter is live and the belt is running (`FootfallTracker::cadence_spm`
+    /// has the window and the rest). Never worked out from speed and stride.
+    pub fn deck_cadence_spm(&self) -> Option<u16> {
+        if self.last_status != MachineStatus::Running {
+            return None;
+        }
+        self.footfall
+            .cadence_spm(self.now())
+            .map(|spm| spm.round().clamp(0.0, u16::MAX as f32) as u16)
     }
 
     /// The open session's totals as a row for `db_update_session`.
@@ -1345,6 +1472,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            avg_cadence: self.session.cadence.avg(),
         }
     }
 
@@ -1412,8 +1540,8 @@ impl OrchestratorState {
         // restarting it from whatever is walked after the reconnect.
         let resumed = latest.filter(|s| s.id == Some(sid));
         // The heart rate so far, read once here; every later flush adds on.
-        let heart_rate = if resumed.is_some() {
-            row.heart_rate
+        let (heart_rate, cadence) = if resumed.is_some() {
+            (row.heart_rate, row.cadence)
         } else {
             Default::default()
         };
@@ -1442,9 +1570,13 @@ impl OrchestratorState {
                 (counted, deck.steps, estimate)
             }
         };
-        // A saved deck count means the walk was counted by the deck.
-        let deck_counted =
-            self.footfall.live() || resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        // A saved deck count means the walk was counted by the deck. A
+        // treadmill whose counter proved live before is trusted until this
+        // connection proves it.
+        let saved_counted = resumed.as_ref().is_some_and(|r| r.raw_steps > 0.0);
+        let known = self.deck_steps_known_live.get();
+        let deck_counted = self.footfall.live() || saved_counted || known;
+        let deck_on_trust = !self.footfall.live() && !saved_counted && known;
         let s = &mut self.session;
         s.active_session_id = Some(sid);
         s.duration_seconds = deck.time_s as i64;
@@ -1453,6 +1585,7 @@ impl OrchestratorState {
         s.raw_steps = raw_steps;
         s.estimated_steps = estimated_steps;
         s.deck_counted = deck_counted;
+        s.deck_on_trust = deck_on_trust;
         s.uncounted_deck_steps = 0.0;
         s.uncounted_estimate = 0.0;
         s.calories = deck.calories;
@@ -1462,6 +1595,7 @@ impl OrchestratorState {
         // A program run before the reconnect stays the walk's.
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
+        s.cadence = cadence;
         s.last_physics_update = Some(now);
         s.last_sample_time = Some(now);
         // Write the synced totals promptly.
@@ -1529,9 +1663,11 @@ impl OrchestratorState {
             heart_rate: crate::heart_rate::current_bpm(),
             // Labs, typing by speed: a minute's count lands on the next sample.
             key_presses: self.typing_minute_done.take(),
+            cadence: self.deck_cadence_spm(),
         };
         // Before the record below, as the sample is written before the flush.
         self.session.heart_rate.add(sample.heart_rate);
+        self.session.cadence.add(sample.cadence);
         let flush = self
             .session
             .last_db_flush
@@ -1948,8 +2084,54 @@ impl OrchestratorState {
         log::info!("STOP requested (manual).");
     }
 
-    /// The link went down. A dropout mid-walk keeps the intents and the session
-    /// for the reconnect; anything else starts over.
+    /// The stop a safety rule makes by itself: the footfall stop
+    /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
+    /// The deck's Stop at once, never eased by Easy stop; any program ends as
+    /// END ends it and every intent clears (`do_stop`); the stop repeats while
+    /// in flight (`STOP_REISSUE_INTERVAL`), past `STOP_TIMEOUT` for as long as
+    /// the deck reports the belt running (`stop_ignored` once it passed); and
+    /// nothing starts or resumes the belt afterwards until the user asks
+    /// (`hold_auto_start`). The walk is saved by `manage_session_lifecycle`
+    /// once the deck reports Stopped. It never sends anything but the Stop.
+    pub(crate) fn safety_stop(&mut self, now: Instant) {
+        self.stop_now(now);
+        self.safety_stop_in_flight = true;
+        self.hold_auto_start = true;
+    }
+
+    /// A user press that drives the belt (`snapshot::commands::takes_the_belt`,
+    /// and the Alt shortcuts other than stop): a safety stop still in flight
+    /// ends, so a deck that ignored it and obeys later can't stop the belt
+    /// under a walker who chose to carry on (#480). The press itself then does
+    /// what it does, `hold_auto_start` included; nothing here sends anything.
+    /// END and DUMP are not takeovers: they bring their own stop.
+    pub(crate) fn user_took_over(&mut self) {
+        if !(self.stop_requested && self.safety_stop_in_flight) {
+            return;
+        }
+        log::info!(
+            "Safety stop ended by a press{}",
+            if self.stop_ignored {
+                " (the deck had ignored it)"
+            } else {
+                ""
+            }
+        );
+        self.end_stop_in_flight();
+        if self.pending_control == Some(Control::Stop) {
+            self.pending_control = None;
+        }
+        self.footfall_stop_taken_over();
+    }
+
+    /// The stop in flight is over (the belt at rest, given up, or the link
+    /// gone).
+    fn end_stop_in_flight(&mut self) {
+        self.stop_requested = false;
+        self.safety_stop_in_flight = false;
+        self.stop_ignored = false;
+    }
+
     /// Take the deck's echo of a target, or a nack. The echo is what the deck
     /// took: when it differs from what was sent, say so (log and note). A nack
     /// shortly after a target is that target refused.
@@ -2263,7 +2445,9 @@ impl OrchestratorState {
 
     pub fn reset_connection(&mut self) {
         self.awaiting_first_packet = true;
-        self.deck_steps = None;
+        // Before the stop in flight is voided below: an armed footfall stop
+        // is checked again on the next connection's first frame.
+        self.footfall_stop_link_lost();
         self.footfall.on_connect();
         self.session_evaluated_on_connect = false;
         // STOP was pressed before the drop: never back up to the walk speed.
@@ -2272,7 +2456,7 @@ impl OrchestratorState {
         // dropped when it lands (`finish_session_open`).
         self.session_opening = None;
         // A stop in flight is void without a link.
-        self.stop_requested = false;
+        self.end_stop_in_flight();
         self.start_requested_at = None;
         self.start_blocked = false;
         self.start_sent_at = None;
@@ -2763,6 +2947,8 @@ impl ProtocolEngine {
         state.release_hold_if_moving();
         state.track_easy_start(now);
         state.track_easy_stop(now);
+        // Before `drive_stop`, so a stop it asks for goes out in this tick.
+        state.track_footfall_stop(now);
         self.drive_stop(state, now);
         self.sync_with_deck(state, now);
         self.notice_deck_changes(state, now);
@@ -2806,7 +2992,9 @@ impl ProtocolEngine {
     /// While a stop is in flight nothing else drives the deck. The stop is
     /// repeated at most once a second (any faster starves the status poll, so
     /// the deck's "at rest" never arrives), until the belt is at rest or
-    /// `STOP_TIMEOUT` passes.
+    /// `STOP_TIMEOUT` passes. A safety stop has no time limit: past
+    /// `STOP_TIMEOUT` it is marked ignored and carries on while the deck
+    /// reports the belt running.
     fn drive_stop(&mut self, state: &mut OrchestratorState, now: Instant) {
         if !state.stop_requested {
             self.stop_started = None;
@@ -2822,11 +3010,22 @@ impl ProtocolEngine {
                 MachineStatus::Stopped | MachineStatus::Paused | MachineStatus::Stopping
             );
         let timed_out = now.duration_since(started) >= STOP_TIMEOUT;
-        if at_rest || timed_out {
+        if timed_out && !at_rest && state.safety_stop_in_flight && !state.stop_ignored {
+            log::warn!(
+                "Safety stop not confirmed by the deck after {} s; still re-issuing while the belt runs.",
+                STOP_TIMEOUT.as_secs()
+            );
+            state.stop_ignored = true;
+            state.footfall_stop_ignored();
+        }
+        if at_rest || (timed_out && !state.safety_stop_in_flight) {
             if timed_out && !at_rest {
                 log::warn!("Stop not confirmed by the deck; giving up re-issuing.");
             }
-            state.stop_requested = false;
+            if at_rest && state.stop_ignored {
+                log::info!("Safety stop confirmed by the deck at last.");
+            }
+            state.end_stop_in_flight();
             self.stop_started = None;
             self.last_stop_issue = None;
         } else if self
@@ -3847,6 +4046,91 @@ mod tests {
         assert!(!state.stop_requested);
     }
 
+    /// A safety stop (DEADMAN_SWITCH, Lights out) never gives up while the
+    /// deck reports the belt running (#480): past `STOP_TIMEOUT` it is marked
+    /// ignored and still goes out once a second, the hold on automatic starts
+    /// stays, and the deck reporting the belt still ends it.
+    #[test]
+    fn a_safety_stop_keeps_going_while_the_deck_reports_the_belt_running() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        // 19 s: an ordinary stop in flight.
+        run_ticks(&mut engine, &mut state, start, 20 * 19);
+        assert!(state.stop_requested && !state.stop_ignored);
+        // 30 s in: ignored, and the Stop still goes out once a second.
+        run_ticks(
+            &mut engine,
+            &mut state,
+            start + Duration::from_secs(19),
+            20 * 11,
+        );
+        assert!(state.stop_requested && state.stop_ignored);
+        let later = start + Duration::from_secs(30);
+        let (stops, polls) = run_ticks(&mut engine, &mut state, later, 20 * 10);
+        assert!((9..=11).contains(&stops), "{stops} stops in 10 s");
+        assert!(polls >= 8, "only {polls} polls in 10 s");
+        assert!(state.hold_auto_start, "nothing may start the belt");
+        assert_eq!(state.handshake_step, HandshakeStep::Idle);
+
+        // The deck obeys at last: released, and nothing more is sent.
+        state.last_status = MachineStatus::Stopped;
+        state.hardware_speed = 0.0;
+        let later = start + Duration::from_secs(40);
+        let (stops, _) = run_ticks(&mut engine, &mut state, later, 40);
+        assert_eq!(stops, 0);
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
+        assert!(state.hold_auto_start);
+    }
+
+    /// A press that drives the belt ends a safety stop the deck is ignoring:
+    /// the queued Stop is dropped and none goes out again. A user's own stop
+    /// is not ended by it (END and DUMP bring their own stop).
+    #[test]
+    fn a_press_ends_a_safety_stop_but_not_a_users_stop() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        run_ticks(&mut engine, &mut state, start, 20 * 25);
+        assert!(state.stop_ignored);
+        state.pending_control = Some(Control::Stop);
+        state.user_took_over();
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
+        assert_eq!(state.pending_control, None);
+        let later = start + Duration::from_secs(25);
+        let (stops, _) = run_ticks(&mut engine, &mut state, later, 20 * 10);
+        assert_eq!(stops, 0, "no Stop after the press");
+
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        state.trigger_action(DeckAction::Stop);
+        state.user_took_over();
+        assert!(state.stop_requested, "a user's stop stays");
+    }
+
+    /// The link going voids a safety stop like any stop in flight.
+    #[test]
+    fn a_dropped_link_ends_a_safety_stop_in_flight() {
+        let mut engine = synced();
+        let mut state = reported();
+        state.last_status = MachineStatus::Running;
+        state.hardware_speed = 3.0;
+        let start = Instant::now() + Duration::from_secs(1);
+        state.safety_stop(start);
+        run_ticks(&mut engine, &mut state, start, 20 * 25);
+        assert!(state.stop_ignored);
+        state.reset_connection();
+        assert!(!state.stop_requested && !state.safety_stop_in_flight && !state.stop_ignored);
+    }
+
     #[test]
     fn toggle_start_pauses_a_moving_belt_and_starts_a_still_one() {
         let mut state = reported();
@@ -4010,6 +4294,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -4095,6 +4380,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(row), TOTALS),
@@ -4118,6 +4404,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         let no_counter = ConnectTotals {
             steps: 0.0,
@@ -4138,6 +4425,12 @@ mod tests {
         max: Some(131),
     };
 
+    const CADENCE_SO_FAR: persistence::CadenceTotals = persistence::CadenceTotals {
+        sum: 9_600,
+        count: 100,
+        max: Some(104),
+    };
+
     #[test]
     fn the_connect_decision_resumes_the_saved_walk() {
         let mut state = belt_running();
@@ -4154,6 +4447,7 @@ mod tests {
             latest: Some(prior),
             created: false,
             heart_rate: HR_SO_FAR,
+            cadence: CADENCE_SO_FAR,
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(row), TOTALS),
@@ -4166,6 +4460,11 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        assert_eq!(
+            state.session.cadence, CADENCE_SO_FAR,
+            "the saved cadence carries on"
+        );
+        assert_eq!(state.session_record(5).avg_cadence, Some(96));
         // The steps carry on from the saved walk, never from the deck's
         // running total (700), and the walk stays counted by the deck.
         let s = &state.session;
@@ -4285,6 +4584,119 @@ mod tests {
         );
     }
 
+    /// A treadmill whose counter proved live before: the first walk after a
+    /// connection counts the deck's steps from its first step, with no swap
+    /// when the counter goes live. The safety live rule still waits.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(0));
+        state.start_session(1);
+        assert!(state.session.deck_counted && state.session.deck_on_trust);
+        // 10 s of belt with nobody on it: the estimate climbs, the steps don't.
+        for i in 1..=14u64 {
+            state.set_test_now(t0 + Duration::from_millis(700 * i));
+            state.update_physics();
+            state.take_footfalls(&step_frame(0));
+        }
+        assert!(state.session.estimated_steps > 10.0);
+        assert_eq!(state.session.steps, 0.0);
+        // The first steps count one by one; going live changes nothing.
+        let mut seen = Vec::new();
+        for (i, count) in (1..=5u16).enumerate() {
+            state.set_test_now(t0 + Duration::from_millis(10_500 + 700 * i as u64));
+            state.update_physics();
+            state.take_footfalls(&step_frame(count));
+            seen.push(state.session.steps);
+            assert!(!state.footfall.live() || i >= 2);
+        }
+        assert_eq!(seen, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert!(state.footfall.live());
+        assert!(state.session.deck_counted && !state.session.deck_on_trust);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            None,
+            "already known"
+        );
+    }
+
+    /// A counter that goes live is remembered for the treadmill, once.
+    #[test]
+    fn a_counter_going_live_is_remembered() {
+        let mut state = belt_running();
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), false);
+        let t0 = Instant::now();
+        feed_frames(&mut state, t0, 0, &[0, 1, 2]);
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+        feed_frames(&mut state, t0, 2100, &[3, 4]);
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), true))
+        );
+        assert_eq!(state.deck_steps_known_live.take_unsaved(), None);
+    }
+
+    /// A remembered counter that stays still for KNOWN_LIVE_FROZEN of running
+    /// belt is forgotten: the walk swaps back to the estimate and goes on as
+    /// on a deck never seen counting, and the counter going live after all
+    /// swaps it to the deck's count again.
+    #[test]
+    fn a_known_live_counter_that_stays_still_falls_back_to_the_estimate() {
+        let mut state = belt_running();
+        state.hardware_speed = 3.0;
+        state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("AABB"), true);
+        let t0 = Instant::now();
+        state.set_test_now(t0);
+        state.take_footfalls(&step_frame(7));
+        state.start_session(1);
+        // One count (a quirk, not live), then a still counter.
+        state.set_test_now(t0 + Duration::from_millis(700));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        assert_eq!(state.session.steps, 1.0);
+        let frozen_ms = crate::footfall::KNOWN_LIVE_FROZEN.as_millis() as u64;
+        let mut ms = 700;
+        while ms < 700 + frozen_ms - 700 {
+            ms += 700;
+            state.set_test_now(t0 + Duration::from_millis(ms));
+            state.update_physics();
+            state.take_footfalls(&step_frame(8));
+        }
+        assert!(state.session.deck_counted, "not yet");
+        ms += 700;
+        state.set_test_now(t0 + Duration::from_millis(ms));
+        state.update_physics();
+        state.take_footfalls(&step_frame(8));
+        let s = &state.session;
+        assert!(!s.deck_counted && !s.deck_on_trust);
+        assert!(
+            (s.steps - s.estimated_steps).abs() < 0.01,
+            "{} {}",
+            s.steps,
+            s.estimated_steps
+        );
+        assert!(!state.deck_steps_known_live.get());
+        assert_eq!(
+            state.deck_steps_known_live.take_unsaved(),
+            Some(("deckStepsLive:AABB".into(), false))
+        );
+        // The counter goes live after all: the walk takes the deck's count.
+        feed_frames(&mut state, t0, ms + 700, &[9, 10, 11]);
+        assert!(state.session.deck_counted);
+        assert_eq!(state.session.steps, 4.0);
+        assert!(state.deck_steps_known_live.get());
+    }
+
     /// The link drops mid-walk and comes back: the walk stays counted by the
     /// deck while the live rule starts over, the steps taken meanwhile count,
     /// and a deck switched off and on (its counter back at 0) loses nothing.
@@ -4322,6 +4734,7 @@ mod tests {
             latest: None,
             created: true,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         assert_eq!(
             state.finish_session_on_connect(ticket, Ok(created), TOTALS),
@@ -4337,6 +4750,7 @@ mod tests {
             latest: None,
             created: false,
             heart_rate: Default::default(),
+            cadence: Default::default(),
         };
         // A saved walk is never deleted.
         assert_eq!(
@@ -4387,6 +4801,43 @@ mod tests {
             now,
             midnight
         ));
+    }
+
+    /// Cadence comes from the deck's steps with the belt running: frames
+    /// 700 ms apart with a step each are 86 steps a minute, whatever the belt
+    /// speed; a paused belt or a counter that isn't live shows none.
+    #[test]
+    fn deck_cadence_comes_from_the_steps_while_the_belt_runs() {
+        let mut state = belt_running();
+        state.hardware_speed = 5.0;
+        let t0 = Instant::now();
+        let counts: Vec<u16> = (0..=30).collect();
+        feed_frames(&mut state, t0, 0, &counts);
+        let spm = state.deck_cadence_spm();
+        assert_eq!(spm, Some(86), "{spm:?}");
+        state.last_status = MachineStatus::Paused;
+        assert_eq!(state.deck_cadence_spm(), None);
+        state.last_status = MachineStatus::Running;
+        state.reset_connection();
+        assert_eq!(state.deck_cadence_spm(), None, "a new link");
+
+        // A deck that counts nothing: none, never speed over stride.
+        let mut flat = belt_running();
+        feed_frames(&mut flat, t0, 0, &[0; 30]);
+        assert_eq!(flat.deck_cadence_spm(), None);
+    }
+
+    /// Each sample's cadence feeds the walk's average.
+    #[test]
+    fn session_record_writes_the_running_cadence() {
+        let mut state = OrchestratorState::default();
+        assert_eq!(state.session_record(1).avg_cadence, None);
+        for spm in [Some(100), None, Some(105)] {
+            state.session.cadence.add(spm);
+        }
+        assert_eq!(state.session_record(1).avg_cadence, Some(103));
+        state.start_session(2);
+        assert_eq!(state.session_record(2).avg_cadence, None);
     }
 
     #[test]
@@ -4441,6 +4892,8 @@ mod tests {
             distance_scale: scale,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 

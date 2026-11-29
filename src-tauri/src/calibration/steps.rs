@@ -475,6 +475,8 @@ impl StepRun {
                 stride_length_cm: stride_cm,
                 runs: 1,
                 stride_runs: 1,
+                stride_only: false,
+                learned_walks: 0,
                 ..self.belt.point.clone()
             },
             real_kmh: self.belt.real_kmh,
@@ -629,6 +631,8 @@ mod tests {
             distance_scale: scale,
             runs,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 
@@ -665,11 +669,11 @@ mod tests {
     fn a_stride_outside_the_limits_is_refused_in_plain_words() {
         // Every other footstep tapped at 6 km/h: 1.4 s apart is 233 cm.
         let e = stride_from(6.0, 1.4).unwrap_err();
-        assert!(e.contains("233 cm, outside 20 to 200 cm"), "{e}");
+        assert!(e.contains("233 cm, outside 15 to 200 cm"), "{e}");
         assert!(e.contains("every footstep"), "{e}");
         // A shuffle at 0.6 km/h, 0.1 s apart, is 1.7 cm.
         assert!(stride_from(0.6, 0.1).is_err());
-        assert!(stride_from(0.6, 1.25).is_ok(), "21 cm, just over the floor");
+        assert!(stride_from(0.6, 1.0).is_ok(), "17 cm, just over the floor");
     }
 
     #[test]
@@ -728,6 +732,8 @@ mod tests {
         // Over a stride measured once, the new one averages in.
         let saved = CalibrationPoint {
             stride_runs: 1,
+            stride_only: false,
+            learned_walks: 0,
             ..saved
         };
         let mut s = StepRun::new(belt());

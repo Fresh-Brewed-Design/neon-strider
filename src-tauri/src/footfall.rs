@@ -13,6 +13,12 @@
 //! - **Live rule.** The counter is a sensor once it has counted in
 //!   [`LIVE_MOVES`] frames while the belt ran on this connection. A deck that
 //!   always sends 0 never gets there.
+//! - **Known live.** A treadmill whose counter went live once is remembered
+//!   ([`KnownLive`], per treadmill), so the first walk of a later connection
+//!   counts the deck's steps from its first step. Only the walk's step count
+//!   reads it: the live rule, and everything that gates on it, still waits
+//!   for [`LIVE_MOVES`] on each connection. A remembered counter that stays
+//!   still for [`KNOWN_LIVE_FROZEN`] of running belt is forgotten.
 //!
 //! # API for the engine and the features built on it
 //!
@@ -25,6 +31,10 @@
 //!   them), `doubles()`, `reset`, and `step_times()`, one estimated instant
 //!   per real step ("new real step at time t").
 //! - [`FootfallTracker::live`]: the live rule, per connection.
+//! - [`FootfallTracker::frozen_running`]: running belt since the counter last
+//!   counted, on this connection.
+//! - [`KnownLive`]: the treadmill's counter proved live on an earlier
+//!   connection (`OrchestratorState::deck_steps_known_live`).
 //! - [`FootfallTracker::last_step_at`] and [`FootfallTracker::last_step_seen_at`]:
 //!   the newest real step, as estimated and as the frame that showed it
 //!   arrived. Silence since `last_step_seen_at` is "no new step".
@@ -67,14 +77,48 @@ pub const RESET_JUMP: u16 = 5;
 
 /// The counter is live once this many frames showed it counting while the
 /// belt ran on this connection. One move can be a quirk of a walk starting;
-/// three is a counter that counts. Walk-away's FOOTFALL uses the same number
-/// (`walkaway::StepCounter`).
+/// three is a counter that counts. Walk-away's FOOTFALL and DEADMAN_SWITCH
+/// read this tracker's `live`, so one rule decides for all of them.
 pub const LIVE_MOVES: u32 = 3;
 
-/// How many of the newest real step times are kept for [`FootfallTracker::steps_since`].
-/// 64 steps is over half a minute at 110 steps a minute, room for a cadence
-/// window of 10 to 30 s.
+/// A remembered counter (`KnownLive`) that has not counted once in this much
+/// running belt on a connection is taken as not counting: the walk falls back
+/// to the estimate and the memory is cleared. The belt can run empty before
+/// the first step, and that must not clear it. In the traffic recordings of
+/// the Jogwell Ares 11 Elite (2026-11-15 to 2026-11-28) the first count came
+/// 0.4 to 3.5 s after the belt started on 9 walks, and 88.9 s on one where
+/// the belt ran empty first; the longest still stretch inside a walk was
+/// 58.2 s (stepping off). 2 minutes is clear of all of them. A wrong clear
+/// only costs one walk the estimate-then-swap of a deck never seen counting,
+/// and the memory comes back once the counter goes live.
+pub const KNOWN_LIVE_FROZEN: Duration = Duration::from_secs(120);
+
+/// How many of the newest real step times are kept for [`FootfallTracker::steps_since`]
+/// and [`FootfallTracker::cadence_spm`]. 64 steps cover [`CADENCE_WINDOW`] up
+/// to 190 steps a minute, past a run on any walking deck; the recordings
+/// walked at 88 to 106.
 pub const RECENT_STEPS: usize = 64;
+
+/// The window cadence is worked out over. A step's time is only known to
+/// within its frame, and frames arrive bunched by up to about 0.5 s, so a
+/// short window swings with every late frame. Over the traffic recordings of
+/// the Jogwell Ares 11 Elite at a steady 1.9 to 2.5 km/h (88 to 106 steps a
+/// minute, 600 ms poll) the reading spread (one standard deviation) by 4.8
+/// to 8.3 steps a minute over 10 s, 2.9 to 6.4 over 20 s and 1.7 to 5.0 over
+/// 30 s. 20 s takes most of that gain and still follows a speed change
+/// within one look at the HUD.
+pub const CADENCE_WINDOW: Duration = Duration::from_secs(20);
+
+/// The shortest run of steps a cadence is given for: 10 s, half the window,
+/// so the first reading of a walk is already steadier than a few frames.
+pub const CADENCE_MIN_SPAN: Duration = Duration::from_secs(10);
+
+/// A gap between steps longer than this is someone off the deck, not a slow
+/// step: cadence counts only the steps since it, and none shows until there
+/// are [`CADENCE_MIN_SPAN`] of them again. While walking, the recordings'
+/// longest wait between two frames that counted was 2.4 s (one after 2 s,
+/// three over 2 s in 3,532 counting frames); 3 s clears it.
+pub const CADENCE_SILENCE: Duration = Duration::from_secs(3);
 
 /// What one status frame added.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -189,6 +233,8 @@ pub struct FootfallTracker {
     live_moves: u32,
     /// The newest real step times, oldest first.
     recent: VecDeque<Instant>,
+    /// Running belt since the counter last counted, on this connection.
+    frozen_running: Duration,
     totals: FootfallTotals,
 }
 
@@ -199,6 +245,7 @@ impl FootfallTracker {
     /// reset.
     pub fn on_connect(&mut self) {
         self.live_moves = 0;
+        self.frozen_running = Duration::ZERO;
     }
 
     /// One status frame: the counter reads `count` at `at`. `running` is the
@@ -209,6 +256,14 @@ impl FootfallTracker {
         let Some((before, from)) = self.last.replace((count, at)) else {
             return out;
         };
+        if count <= before || count - before > RESET_JUMP {
+            // Not counting: time with the belt running adds up.
+            if running {
+                self.frozen_running += at.saturating_duration_since(from);
+            }
+        } else {
+            self.frozen_running = Duration::ZERO;
+        }
         if count == before {
             return out;
         }
@@ -244,6 +299,19 @@ impl FootfallTracker {
         self.live_moves >= LIVE_MOVES
     }
 
+    /// Frames that showed the counter counting while the belt ran, on this
+    /// connection (Diagnostics; [`Self::live`] is the rule).
+    pub fn live_moves(&self) -> u32 {
+        self.live_moves
+    }
+
+    /// Running belt since the counter last counted, on this connection: the
+    /// frames' time while the belt ran and the counter stood still (or
+    /// reset). 0 after any count, and on a new connection.
+    pub fn frozen_running(&self) -> Duration {
+        self.frozen_running
+    }
+
     /// The counter's value in the last frame; none before the first frame.
     pub fn count(&self) -> Option<u16> {
         self.last.map(|(count, _)| count)
@@ -269,9 +337,96 @@ impl FootfallTracker {
             .count()
     }
 
+    /// Steps a minute at `now`, from the real steps of the last
+    /// [`CADENCE_WINDOW`]: the steps between the first and the newest over the
+    /// time between them, so where the window's edges fall changes nothing.
+    /// Only the steps since the last gap over [`CADENCE_SILENCE`] count. None
+    /// while the counter isn't live, with no step for [`CADENCE_SILENCE`], or
+    /// with under [`CADENCE_MIN_SPAN`] of steps to go on.
+    pub fn cadence_spm(&self, now: Instant) -> Option<f32> {
+        if !self.live() {
+            return None;
+        }
+        let newest = *self.recent.back()?;
+        let seen = self.last_step_seen_at()?;
+        if now.saturating_duration_since(seen) > CADENCE_SILENCE {
+            return None;
+        }
+        let since = now.checked_sub(CADENCE_WINDOW);
+        let mut first = newest;
+        let mut gaps = 0u32;
+        for t in self.recent.iter().rev().skip(1) {
+            if since.is_some_and(|s| *t < s)
+                || first.saturating_duration_since(*t) > CADENCE_SILENCE
+            {
+                break;
+            }
+            first = *t;
+            gaps += 1;
+        }
+        let span = newest.saturating_duration_since(first);
+        if span < CADENCE_MIN_SPAN {
+            return None;
+        }
+        Some(gaps as f32 * 60.0 / span.as_secs_f32())
+    }
+
     /// What the tracker has counted since it was made.
     pub fn totals(&self) -> FootfallTotals {
         self.totals
+    }
+}
+
+/// The settings key that remembers the step counter of the treadmill with
+/// this device id (as DECK_PROFILE normalizes it) proved live. Kept beside
+/// `beltLoop:<id>` and `calibrationPoints:<id>`, loaded with them
+/// (`bluetooth::switch_calibration`).
+pub fn known_live_key_for(device_id: &str) -> String {
+    format!("deckStepsLive:{device_id}")
+}
+
+/// The treadmill in use has a step counter that went live on an earlier
+/// connection. Only the walk's step count reads it
+/// (`SessionState::deck_counted`); [`FootfallTracker::live`] stays per
+/// connection, so the features that gate on a live counter still wait for
+/// it on each link.
+#[derive(Debug, Default)]
+pub struct KnownLive {
+    /// The settings key of the treadmill in use; none before one is known.
+    key: Option<String>,
+    live: bool,
+    /// Changed since it was loaded or saved.
+    unsaved: bool,
+}
+
+impl KnownLive {
+    /// The value stored for the treadmill under `key`.
+    pub fn load(&mut self, key: String, live: bool) {
+        self.key = Some(key);
+        self.live = live;
+        self.unsaved = false;
+    }
+
+    /// The counter proved live before.
+    pub fn get(&self) -> bool {
+        self.live
+    }
+
+    /// Remember (`true`) or forget the counter. Does nothing before a
+    /// treadmill is known, as there is nowhere to keep it.
+    pub fn set(&mut self, live: bool) {
+        if self.key.is_some() && self.live != live {
+            self.live = live;
+            self.unsaved = true;
+        }
+    }
+
+    /// The key and the value to save, once per change.
+    pub fn take_unsaved(&mut self) -> Option<(String, bool)> {
+        if !std::mem::take(&mut self.unsaved) {
+            return None;
+        }
+        self.key.clone().map(|k| (k, self.live))
     }
 }
 
@@ -471,6 +626,93 @@ mod tests {
         assert_eq!(t.steps_since(t0), RECENT_STEPS);
     }
 
+    /// Frames every `gap_ms` with one count each, from `from_ms`.
+    fn walk(
+        t: &mut FootfallTracker,
+        t0: Instant,
+        from_ms: u64,
+        gap_ms: u64,
+        frames: u64,
+        count: u16,
+    ) -> u16 {
+        let mut c = count;
+        for i in 0..frames {
+            c += 1;
+            t.on_frame(t0 + ms(from_ms + i * gap_ms), c, true);
+        }
+        c
+    }
+
+    /// 100 steps a minute: one step every 600 ms.
+    #[test]
+    fn cadence_is_steps_a_minute_over_the_window() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        // 9 s of steps: live, but under CADENCE_MIN_SPAN.
+        walk(&mut t, t0, 600, 600, 16, 0);
+        assert!(t.live());
+        assert_eq!(t.cadence_spm(t0 + ms(9_700)), None);
+        walk(&mut t, t0, 10_200, 600, 50, 16);
+        let spm = t.cadence_spm(t0 + ms(39_700)).unwrap();
+        assert!((spm - 100.0).abs() < 0.5, "{spm}");
+    }
+
+    /// Bunched frames (one late by 0.5 s, then the next on time) barely move
+    /// the reading, as they would over a few frames.
+    #[test]
+    fn cadence_rides_out_bunched_frames() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let mut c = 0;
+        for i in 1..=60u64 {
+            c += 1;
+            let late = if i % 7 == 0 { 500 } else { 0 };
+            t.on_frame(t0 + ms(i * 600 + late), c, true);
+        }
+        let spm = t.cadence_spm(t0 + ms(36_100)).unwrap();
+        assert!((spm - 100.0).abs() < 3.0, "{spm}");
+    }
+
+    /// Stepping off: no cadence after CADENCE_SILENCE, and back on, only the
+    /// new steps count, so the stop never drags the reading down.
+    #[test]
+    fn cadence_ends_when_the_steps_stop_and_restarts_from_the_new_steps() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let c = walk(&mut t, t0, 600, 600, 30, 0);
+        assert!(t.cadence_spm(t0 + ms(18_100)).is_some());
+        // Frames keep coming with the count still.
+        for i in 1..=8u64 {
+            t.on_frame(t0 + ms(18_000 + i * 600), c, true);
+        }
+        assert_eq!(t.cadence_spm(t0 + ms(21_300)), None);
+        // 5 s off the deck, then 6 s of steps at 120 a minute: too few yet.
+        let c = walk(&mut t, t0, 23_300, 500, 12, c);
+        assert_eq!(t.cadence_spm(t0 + ms(28_600)), None);
+        walk(&mut t, t0, 29_300, 500, 12, c);
+        let spm = t.cadence_spm(t0 + ms(34_900)).unwrap();
+        assert!((spm - 120.0).abs() < 0.5, "{spm}");
+    }
+
+    /// A counter that isn't live (a deck that never counts, or a new link)
+    /// gives no cadence.
+    #[test]
+    fn no_cadence_without_a_live_counter() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        t.on_frame(t0, 0, true);
+        let c = walk(&mut t, t0, 600, 600, 30, 0);
+        assert!(t.cadence_spm(t0 + ms(18_100)).is_some());
+        t.on_connect();
+        assert_eq!(t.cadence_spm(t0 + ms(18_100)), None);
+        walk(&mut t, t0, 18_600, 600, 3, c);
+        assert!(t.cadence_spm(t0 + ms(19_900)).is_some());
+        assert_eq!(FootfallTracker::default().cadence_spm(t0), None);
+    }
+
     /// The wrap at 65535 reads as a fall: a reset, which loses the frame's
     /// one or two steps and nothing else.
     #[test]
@@ -484,5 +726,42 @@ mod tests {
         );
         assert_eq!(sums(&out), (2, 2));
         assert!(out[2].reset);
+    }
+
+    /// Running belt adds up while the counter stands still or resets; a
+    /// count, or a new connection, starts it over. A stopped belt adds
+    /// nothing.
+    #[test]
+    fn frozen_running_counts_still_running_belt() {
+        let mut t = FootfallTracker::default();
+        let t0 = Instant::now();
+        feed(&mut t, t0, &[(0, 5), (1000, 5), (2000, 5), (3000, 0)]);
+        assert_eq!(t.frozen_running(), ms(3000));
+        t.on_frame(t0 + ms(4000), 0, false);
+        assert_eq!(t.frozen_running(), ms(3000));
+        feed(&mut t, t0, &[(5000, 1)]);
+        assert_eq!(t.frozen_running(), Duration::ZERO);
+        feed(&mut t, t0, &[(6000, 1)]);
+        t.on_connect();
+        assert_eq!(t.frozen_running(), Duration::ZERO);
+    }
+
+    /// Known live is saved once per change, and only for a known treadmill.
+    #[test]
+    fn known_live_saves_each_change_once() {
+        let mut k = KnownLive::default();
+        k.set(true);
+        assert!(!k.get(), "no treadmill yet");
+        assert_eq!(k.take_unsaved(), None);
+        k.load(known_live_key_for("AABB"), false);
+        k.set(true);
+        k.set(true);
+        assert!(k.get());
+        assert_eq!(k.take_unsaved(), Some(("deckStepsLive:AABB".into(), true)));
+        assert_eq!(k.take_unsaved(), None);
+        k.set(false);
+        assert_eq!(k.take_unsaved(), Some(("deckStepsLive:AABB".into(), false)));
+        k.load(known_live_key_for("CCDD"), true);
+        assert_eq!(k.take_unsaved(), None, "a load is not a change");
     }
 }

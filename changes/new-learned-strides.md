@@ -1,0 +1,5 @@
+- DECK_GAIT: on a treadmill with a working step sensor, GROUND_TRUTH learns your stride from your walks. When the treadmill's step count and your calibration disagree by more than 5 % at one speed, over 2 minutes of steady walking on 2 walks that agree, that speed's stride is updated after the walk.
+- Slow speeds below your slowest calibration point get a stride of their own, so steps and cadence there stop using the slowest point's stride.
+- Only the stride is learned. Distance and belt speed stay as you calibrated them, and a learned stride never changes the belt's speed.
+- A stride you tapped with GAIT_SYNC is kept. A GAIT_SYNC run or deleting the point replaces a learned stride, and each point row says when its stride was learned.
+- GROUND_TRUTH accepts strides from 15 cm, for the short steps of a very slow walk.

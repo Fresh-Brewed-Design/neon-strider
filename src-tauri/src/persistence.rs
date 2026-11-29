@@ -27,7 +27,7 @@ pub(crate) const SESSION_COLS: &str =
     "id, start_time, end_time, duration_seconds, distance_meters, \
      raw_distance_meters, calories, steps, raw_steps, avg_speed, raw_avg_speed, avg_incline, \
      strava_id, neural_heat, neural_ticks, last_hardware_time, hardware_time_offset, \
-     avg_heart_rate, max_heart_rate, program_name, estimated_steps";
+     avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence";
 
 /// Settings key: JSON array of the widgets pinned to the HUD.
 pub const KEY_PINNED_ELEMENTS: &str = "pinned_elements";
@@ -1103,6 +1103,22 @@ fn migration_21_deck_steps(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Migration 22: cadence from the deck's footfall sensor (#472). Each sample
+/// keeps the steps a minute in that second (`footfall::FootfallTracker::cadence_spm`)
+/// and each session its average over the samples that have one. Both stay
+/// NULL on a deck that counts nothing and for every walk saved before, so
+/// those read as before.
+fn migration_22_cadence(tx: &Transaction) -> rusqlite::Result<()> {
+    for (table, column) in [("samples", "cadence"), ("sessions", "avg_cadence")] {
+        if !has_column(tx, table, column)? {
+            tx.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN {column} INTEGER DEFAULT NULL"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
 /// Migration 20: the sit-too-long nudge moves from 30 to 20 minutes if it is
 /// still at 30 (the old default; the settings page saves it with every change,
 /// so a stored 30 is treated as never chosen). Any other value is kept
@@ -1142,6 +1158,7 @@ const MIGRATIONS: &[Migration] = &[
     migration_19_workday_every_20,
     migration_20_seated_twenty,
     migration_21_deck_steps,
+    migration_22_cadence,
 ];
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
@@ -1683,6 +1700,11 @@ pub struct Session {
     /// name, so a reconnect without the program never forgets it.
     #[serde(default)]
     pub program_name: Option<String>,
+    /// Average cadence in steps a minute over the samples that have one;
+    /// `None` on a deck that counts nothing. Kept running like the heart
+    /// rate ([`CadenceTotals`]) and written on each save.
+    #[serde(default)]
+    pub avg_cadence: Option<u16>,
 }
 
 /// One telemetry reading during a session, as stored in `samples`.
@@ -1709,6 +1731,11 @@ pub struct Sample {
     /// sample and whenever the Labs switch is off.
     #[serde(default)]
     pub key_presses: Option<u16>,
+    /// Steps a minute from the deck's footfall sensor in that second
+    /// (`footfall::FootfallTracker::cadence_spm`); `None` while the counter
+    /// isn't live or the belt isn't running.
+    #[serde(default)]
+    pub cadence: Option<u16>,
 }
 
 /// Insert an empty session starting now and return its id.
@@ -1770,7 +1797,8 @@ fn update_session(conn: &Connection, id: i64, data: &Session, now: i64) -> rusql
                 avg_heart_rate = ?17,
                 max_heart_rate = ?18,
                 program_name = COALESCE(?16, program_name),
-                estimated_steps = ?19
+                estimated_steps = ?19,
+                avg_cadence = ?20
              WHERE id = ?15",
         params![
             now,
@@ -1791,7 +1819,8 @@ fn update_session(conn: &Connection, id: i64, data: &Session, now: i64) -> rusql
             data.program_name,
             data.avg_heart_rate,
             data.max_heart_rate,
-            data.estimated_steps
+            data.estimated_steps,
+            data.avg_cadence
         ],
     )
     .map(|_| ())
@@ -1835,9 +1864,32 @@ pub fn db_heart_rate_totals(
 
 /// `db_heart_rate_totals` on a connection.
 fn heart_rate_totals(conn: &Connection, session_id: i64) -> rusqlite::Result<HeartRateTotals> {
+    sample_totals(conn, session_id, "heart_rate")
+}
+
+/// Running cadence over a walk's samples, kept the same way as the heart
+/// rate: the sum and count of the readings (steps a minute) for the average.
+/// `max` is kept too but not saved.
+pub type CadenceTotals = HeartRateTotals;
+
+/// The cadence totals of a session's saved samples, read once when a walk is
+/// resumed so the average carries on from them.
+pub fn db_cadence_totals(app: &tauri::AppHandle, session_id: i64) -> Result<CadenceTotals, String> {
+    with_conn(app, |conn| sample_totals(conn, session_id, "cadence"))
+}
+
+/// Sum, count and maximum of one of a session's sample columns, skipping
+/// NULLs. `column` is one of ours, never from outside.
+fn sample_totals(
+    conn: &Connection,
+    session_id: i64,
+    column: &str,
+) -> rusqlite::Result<HeartRateTotals> {
     conn.query_row(
-        "SELECT COALESCE(SUM(heart_rate), 0), COUNT(heart_rate), MAX(heart_rate)
-         FROM samples WHERE session_id = ?1",
+        &format!(
+            "SELECT COALESCE(SUM({column}), 0), COUNT({column}), MAX({column})
+             FROM samples WHERE session_id = ?1"
+        ),
         params![session_id],
         |r| {
             Ok(HeartRateTotals {
@@ -1867,8 +1919,8 @@ fn insert_sample(
     now: i64,
 ) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO samples (session_id, timestamp, speed, raw_speed, incline, distance, raw_distance, steps, raw_steps, heart_rate, key_presses, estimated_steps)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO samples (session_id, timestamp, speed, raw_speed, incline, distance, raw_distance, steps, raw_steps, heart_rate, key_presses, estimated_steps, cadence)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             session_id,
             now,
@@ -1881,7 +1933,8 @@ fn insert_sample(
             sample.raw_steps,
             sample.heart_rate,
             sample.key_presses,
-            sample.estimated_steps
+            sample.estimated_steps,
+            sample.cadence
         ],
     )
     .map(|_| ())
@@ -1910,6 +1963,7 @@ pub(crate) fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session>
         max_heart_rate: row.get(18)?,
         program_name: row.get(19)?,
         estimated_steps: row.get::<_, Option<f64>>(20)?.unwrap_or(0.0),
+        avg_cadence: row.get(21)?,
     })
 }
 
@@ -1982,7 +2036,7 @@ pub fn db_get_samples(app: &tauri::AppHandle, session_id: i64) -> Result<Vec<Sam
 /// `db_get_samples` on a connection.
 fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample>> {
     let mut stmt = conn.prepare(
-        "SELECT timestamp, speed, incline, distance, raw_distance, steps, raw_steps, raw_speed, heart_rate, key_presses, estimated_steps
+        "SELECT timestamp, speed, incline, distance, raw_distance, steps, raw_steps, raw_speed, heart_rate, key_presses, estimated_steps, cadence
          FROM samples WHERE session_id = ?1 ORDER BY timestamp ASC",
     )?;
     let rows = stmt.query_map(params![session_id], |row| {
@@ -1998,6 +2052,7 @@ fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample
             heart_rate: row.get(8)?,
             key_presses: row.get(9)?,
             estimated_steps: row.get::<_, Option<f32>>(10)?.unwrap_or(0.0),
+            cadence: row.get(11)?,
         })
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -2150,11 +2205,18 @@ fn cut_session(
         "DELETE FROM samples WHERE session_id = ?1 AND timestamp > ?2",
         params![id, at_ms],
     )?;
-    let (avg_hr, max_hr) = tx.query_row(
-        "SELECT CAST(ROUND(AVG(heart_rate)) AS INTEGER), MAX(heart_rate)
+    let (avg_hr, max_hr, avg_cadence) = tx.query_row(
+        "SELECT CAST(ROUND(AVG(heart_rate)) AS INTEGER), MAX(heart_rate),
+                CAST(ROUND(AVG(cadence)) AS INTEGER)
          FROM samples WHERE session_id = ?1",
         params![id],
-        |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?)),
+        |r| {
+            Ok((
+                r.get::<_, Option<i64>>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+            ))
+        },
     )?;
     let per_hour = |m: f64| {
         if duration_s > 0 {
@@ -2178,6 +2240,7 @@ fn cut_session(
             raw_avg_speed = ?9,
             avg_heart_rate = ?10,
             max_heart_rate = ?11,
+            avg_cadence = ?16,
             belt_extra_meters = COALESCE(belt_extra_meters, 0) + ?12,
             belt_extra_seconds = COALESCE(belt_extra_seconds, 0) + ?13
          WHERE id = ?1",
@@ -2196,7 +2259,8 @@ fn cut_session(
             distance.max(0.0) - kept_m,
             duration - duration_s,
             kept_raw_steps,
-            kept_estimated_steps
+            kept_estimated_steps,
+            avg_cadence
         ],
     )?;
     Ok(Some(CutTotals {
@@ -2741,6 +2805,7 @@ pub fn backfill_session_averages(app: &AppHandle, tilt_multiplier: f32, incline_
                             raw_speed: 0.0,
                             heart_rate: None,
                             key_presses: None,
+                            cadence: None,
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?;
@@ -3239,6 +3304,7 @@ mod db_tests {
             raw_speed: 3.0,
             heart_rate,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -3265,6 +3331,7 @@ mod db_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -3677,6 +3744,60 @@ mod db_tests {
         assert!(tcx.contains("<HeartRateBpm><Value>117</Value></HeartRateBpm>"));
         assert!(tcx.contains("<AverageHeartRateBpm><Value>106</Value></AverageHeartRateBpm>"));
         assert!(tcx.contains("<MaximumHeartRateBpm><Value>117</Value></MaximumHeartRateBpm>"));
+    }
+
+    /// Cadence round-trips through the samples, its average through the
+    /// session row and the totals a resume reads, and the upload carries it.
+    #[test]
+    fn a_saved_walk_keeps_and_uploads_its_cadence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch("INSERT INTO sessions (id, start_time, end_time) VALUES (1, 0, 10000);")
+            .unwrap();
+        for (i, spm) in [Some(98), None, Some(103)].into_iter().enumerate() {
+            let mut sample = hr_sample(None);
+            sample.distance = i as f32;
+            sample.cadence = spm;
+            insert_sample(&conn, 1, &sample, 1000 * (i as i64 + 1)).unwrap();
+        }
+        let totals = sample_totals(&conn, 1, "cadence").unwrap();
+        assert_eq!(
+            (totals.sum, totals.count, totals.avg()),
+            (201, 2, Some(101))
+        );
+        let mut row = walk_row();
+        row.avg_cadence = totals.avg();
+        update_session(&conn, 1, &row, 10000).unwrap();
+        assert_eq!(saved_session(&conn, 1).avg_cadence, Some(101));
+        let cadences: Vec<Option<u16>> = samples_of(&conn, 1)
+            .unwrap()
+            .iter()
+            .map(|s| s.cadence)
+            .collect();
+        assert_eq!(cadences, [Some(98), None, Some(103)]);
+        let tcx = uploaded_tcx(&conn, 1);
+        assert_eq!(tcx.matches("<RunCadence>").count(), 2);
+        assert!(tcx.contains("<RunCadence>49</RunCadence>"));
+        // Cut after the first sample: the average is the kept samples'.
+        let cut = cut_session(&conn, 1, 1500, 0).unwrap();
+        assert!(cut.is_some());
+        assert_eq!(saved_session(&conn, 1).avg_cadence, Some(98));
+    }
+
+    /// Migration 22 adds the columns empty: older walks have no cadence.
+    #[test]
+    fn migration_22_leaves_older_walks_without_cadence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 21);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time) VALUES (1, 1000, 2000);
+             INSERT INTO samples (session_id, timestamp, speed, incline) VALUES (1, 1500, 3.0, 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), latest());
+        assert_eq!(saved_session(&conn, 1).avg_cadence, None);
+        assert_eq!(samples_of(&conn, 1).unwrap()[0].cadence, None);
     }
 
     #[test]
@@ -4822,6 +4943,7 @@ mod averages_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -4838,6 +4960,7 @@ mod averages_tests {
             raw_speed: 0.0,
             heart_rate: None,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -5026,6 +5149,8 @@ mod settings_tests {
                 distance_scale: 0.9,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             min_speed: 1.0,
             max_speed: 10.0,
@@ -5197,6 +5322,7 @@ mod settings_tests {
                 estimated_steps: (95 * m.min(20)) as f32,
                 raw_speed: 4.0,
                 key_presses: None,
+                cadence: None,
             };
             insert_sample(&conn, 1, &sample, m * min).unwrap();
         }
@@ -5282,6 +5408,7 @@ mod settings_tests {
                 raw_speed: 4.0,
                 heart_rate: None,
                 key_presses: None,
+                cadence: None,
             };
             insert_sample(&conn, 1, &sample, 1000 + m * min).unwrap();
         }

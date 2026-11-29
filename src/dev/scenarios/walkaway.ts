@@ -1,7 +1,7 @@
 // ?walkaway=warning: the idle warning counting down (STAY cancels it, reaching 0
 // pauses). ?walkaway=paused (or =lock): the belt was paused because the PC was
-// locked; ?walkaway=idle: paused after no input. ?walkaway=steps: the warning
-// after the deck's step count stopped (FOOTFALL on); =stepspaused the pause.
+// locked; ?walkaway=idle: paused after no input. With ?footfall the idle
+// cards name the deck's steps too.
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
 
@@ -10,11 +10,8 @@ const endWalkaway = { card: "none", reason: null } as const;
 export const walkaway: Scenario = {
   apply() {
     const walkawayFlag = params.get("walkaway");
-    if (walkawayFlag === "warning" || walkawayFlag === "steps") {
-      Object.assign(snapshot.walkaway, { card: "warning", pause_in_s: 30, reason: walkawayFlag === "steps" ? "steps" : "idle" });
-    } else if (walkawayFlag === "stepspaused") {
-      Object.assign(snapshot.walkaway, { card: "paused", reason: "steps" });
-      snapshot.deck.status = "Paused";
+    if (walkawayFlag === "warning") {
+      Object.assign(snapshot.walkaway, { card: "warning", pause_in_s: 30, reason: "idle" });
     } else if (walkawayFlag === "paused" || walkawayFlag === "lock" || walkawayFlag === "idle") {
       Object.assign(snapshot.walkaway, { card: "paused", reason: walkawayFlag === "idle" ? "idle" : "lock" });
       snapshot.deck.status = "Paused";
