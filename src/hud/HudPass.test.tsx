@@ -46,7 +46,7 @@ describe("HUD PASS (#428)", () => {
     expect(names[0]).toMatch(/^HOLD/);
     const pass = passButton();
     expect(pass).toBeEnabled();
-    expect(pass).toHaveAttribute("title", "Skip one cycle and keep the schedule.");
+    expect(pass).toHaveAttribute("title", "Skip one cycle and keep your schedule.");
     expect(pass).toHaveTextContent("skip cycle");
     fireEvent.click(pass);
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pass" } });

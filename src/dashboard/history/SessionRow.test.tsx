@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EchoProgram } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
@@ -29,6 +29,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     max_heart_rate: null,
     program_name: null,
     avg_cadence: null,
+    climb_m: 0,
     ...extra,
   };
 }
@@ -101,6 +102,22 @@ describe("SessionRow heart rate", () => {
   it("shows no heart rate for a walk without a sensor", () => {
     const { container } = row(walk());
     expect(container.textContent).not.toMatch(/heart rate|bpm/i);
+  });
+});
+
+describe("SessionRow ALTITUDE_GAIN", () => {
+  it("shows the metres climbed for a walk that went uphill", () => {
+    row(walk({ climb_m: 72.6 }));
+    expect(screen.getByText("72")).toBeTruthy();
+    expect(screen.getByText("m climbed")).toBeTruthy();
+    cleanup();
+    row(walk({ climb_m: 4.25 }));
+    expect(screen.getByText("4.2")).toBeTruthy();
+  });
+
+  it("shows no climb for a flat walk", () => {
+    const { container } = row(walk());
+    expect(container.textContent).not.toMatch(/climbed/);
   });
 });
 

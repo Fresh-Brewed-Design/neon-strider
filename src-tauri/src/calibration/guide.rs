@@ -272,18 +272,18 @@ impl Guide {
                 self.slow_kmh = ran;
                 key = ran;
                 self.note = Some(format!(
-                    "The deck ran {ran:.1} km/h when asked for {asked:.1}, so {ran:.1} km/h is the slowest speed."
+                    "Your treadmill ran {ran:.1} km/h when asked for {asked:.1}, so {ran:.1} km/h is the slowest speed."
                 ));
             } else if same(target_kmh, self.top_kmh) && ran > self.slow_kmh + 1e-3 {
                 self.set(target_kmh, None);
                 self.top_kmh = ran;
                 key = ran;
                 self.note = Some(format!(
-                    "The deck ran {ran:.1} km/h when asked for {asked:.1}, so {ran:.1} km/h is the top speed."
+                    "Your treadmill ran {ran:.1} km/h when asked for {asked:.1}, so {ran:.1} km/h is the top speed."
                 ));
             } else {
                 self.note = Some(format!(
-                    "The deck ran {ran:.1} km/h when asked for {asked:.1}, so the check uses {ran:.1} km/h."
+                    "Your treadmill ran {ran:.1} km/h when asked for {asked:.1}, so the check uses {ran:.1} km/h."
                 ));
             }
         }

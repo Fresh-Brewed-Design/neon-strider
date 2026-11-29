@@ -3,7 +3,7 @@
 // (RESUME / STAY STILL). ?eyebreak=still is the cooldown with the belt left alone,
 // ?eyebreak=rest the heads-up for a break set for the program's rest, ?eyebreak=moved
 // one moved earlier to fit the rest the program is in (with ?program=resting), ?eyebreak=waiting a break due
-// mid-walk that waits for the belt to stop (DEFERRED, 8:12 before the pause), and
+// mid-walk that waits for the belt to stop (DEFERRED, the pause 8:12 from now shown as a clock time), and
 // ?eyebreak=silent the cooldown during a call (no tones). During the cooldown,
 // ?blink=squeeze|open picks the guided blink step (CLOSE by default).
 import { params, snapshot } from "../mockState";

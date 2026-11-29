@@ -91,7 +91,7 @@ export const snapshot: AppSnapshot = {
       sweep_enabled: false,
     },
   },
-  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740, cadence_spm: null },
+  session: { active_id: 1, duration_s: 1934, distance_m: 1720, steps: 2412, calories: 103, daily_distance_m: 4310, daily_time_s: 4740, cadence_spm: null, climb_m: 61.4 },
   // No VELOCITY chart unless ?speedspark asks for one.
   speed_trace: [],
   programs: [
@@ -291,9 +291,11 @@ export const snapshot: AppSnapshot = {
   calibration: {
     offer: false,
     limits: {
-      min_stride_cm: 20, max_stride_cm: 200, min_scale: 0.2, max_scale: 3, min_belt_cm: 50, max_belt_cm: 1000,
+      min_stride_cm: 15, max_stride_cm: 200, min_scale: 0.2, max_scale: 3, min_belt_cm: 50, max_belt_cm: 1000,
       min_agreeing: 8,
       min_steps: 20,
+      deck_span_s: 60,
+      deck_agree_pct: 3,
     },
     belt_cm: null,
     belt_treadmill: false,
@@ -303,6 +305,7 @@ export const snapshot: AppSnapshot = {
     sweep: null,
     guide: null,
     aside_count: null,
+    deck_counts: false,
   },
   guided_task: { pinned: false, tasks: [], unpin_in_s: null },
   // 2h 10m walked of 5h 40m at the PC today.
@@ -384,6 +387,8 @@ export function publish() {
 // waits for GO, and after expand until the belt next moves. Minified, the
 // running strip takes the whole panel's place (a program's first 30 s waiting
 // for GO still gets it). A wait past its 30 s shows the strip even when hidden.
+// A deck that is off (standby) hides the panel in every mode, and a wait for GO
+// gets its 30 s once the deck wakes.
 const STASIS_GRACE_MS = 10_000;
 const GO_HOLD_MS = 30_000;
 let lastMovingAt: number | null = null;
@@ -393,9 +398,14 @@ let goSince: number | null = null;
 export function startGoWait(agoMs: number) {
   goSince = Date.now() - agoMs;
 }
+const isMoving = () => snapshot.deck.status === "Running" || snapshot.deck.status === "Starting";
+/** The linked deck is off (standby) with the belt still (`ViewInput::deck_off`). */
+function deckOff(): boolean {
+  return snapshot.connection.connected && snapshot.deck.standby && !isMoving();
+}
 /** The GO prompt holds the whole panel (`stasis::go_held`). */
 export function goHeld(): boolean {
-  if (!snapshot.active_program?.wait) {
+  if (!snapshot.active_program?.wait || deckOff()) {
     goSince = null;
     return false;
   }
@@ -403,10 +413,14 @@ export function goHeld(): boolean {
   return Date.now() - goSince < GO_HOLD_MS;
 }
 export function hudView(): AppSnapshot["hud_view"] {
-  const moving = snapshot.connection.connected && (snapshot.deck.status === "Running" || snapshot.deck.status === "Starting");
+  const moving = snapshot.connection.connected && isMoving();
   if (moving) {
     lastMovingAt = Date.now();
     hudExpanded = false;
+  }
+  if (deckOff()) {
+    goSince = null;
+    return "hidden";
   }
   const mode = snapshot.hud.idle_mode;
   const a = snapshot.active_program;

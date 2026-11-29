@@ -26,7 +26,7 @@ beforeEach(() => {
 describe("the first-connect offer", () => {
   it("stays hidden unless Rust offers it", () => {
     render(<CalibrateOffer onCalibrate={() => {}} />);
-    expect(screen.queryByText("Calibrate this treadmill")).toBeNull();
+    expect(screen.queryByText("Calibrate your treadmill")).toBeNull();
   });
 
   it("opens calibration without touching the belt", () => {
@@ -34,7 +34,7 @@ describe("the first-connect offer", () => {
     const onCalibrate = vi.fn();
     render(<CalibrateOffer onCalibrate={onCalibrate} />);
     expect(screen.getByText("The connected treadmill has no calibration yet.")).toBeTruthy();
-    fireEvent.click(screen.getByText("Calibrate this treadmill"));
+    fireEvent.click(screen.getByText("Calibrate your treadmill"));
     expect(onCalibrate).toHaveBeenCalledOnce();
     expect(types()).toEqual([]);
   });
@@ -48,9 +48,9 @@ describe("the first-connect offer", () => {
 
   it("shows a failed SKIP under the button", async () => {
     current!.calibration.offer = true;
-    vi.mocked(invoke).mockRejectedValueOnce("Connect the treadmill first.");
+    vi.mocked(invoke).mockRejectedValueOnce("Connect your treadmill first.");
     render(<CalibrateOffer onCalibrate={() => {}} />);
     await act(async () => fireEvent.click(screen.getByText("SKIP")));
-    expect(screen.getByText("Connect the treadmill first.")).toBeTruthy();
+    expect(screen.getByText("Connect your treadmill first.")).toBeTruthy();
   });
 });

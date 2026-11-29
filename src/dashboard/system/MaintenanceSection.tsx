@@ -52,7 +52,7 @@ export function MaintenanceSection() {
     <Section
       id="sys-maintenance"
       title="Maintenance"
-      description="Lubricate the deck with 100% silicone oil every 200 km or 3 months, whichever comes first."
+      description="Lubricate your deck with 100% silicone oil every 200 km or 3 months, whichever comes first."
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -124,7 +124,7 @@ export function MaintenanceSection() {
         <ActionStatus pending={basis.pending} error={basis.error} className="mt-1.5" />
         <Hint className="mt-1.5">
           {hoursBasis
-            ? "Hours the belt has run, from the treadmill's own timer."
+            ? "Hours your belt has run, from your treadmill's own timer."
             : "Deck sticker: 200 km (125 miles). Jogwell's manual: 100 miles."}
         </Hint>
       </div>
@@ -192,8 +192,8 @@ export function MaintenanceSection() {
         </Hint>
       </div>
 
-      <Hint>To check, unplug, lift the belt edge and touch the deck.</Hint>
-      <Hint>Slightly oily is fine and a dry deck needs oil.</Hint>
+      <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
+      <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
 
       <div>
         <NeonButton

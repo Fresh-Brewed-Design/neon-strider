@@ -90,6 +90,13 @@ const POLL_STILL: Duration = Duration::from_millis(600);
 /// recording timed (`sim::REPLY_DELAY`), yet at 50 ms it answered only 44 to
 /// 77 % of polls, so 50 ms shows how a deck that cannot keep up behaves.
 pub(crate) const POLL_CHOICES_MS: [u32; 5] = [150, 100, 50, 300, 600];
+/// While GAIT_SYNC counts the deck's footsteps the belt is polled at least
+/// this often. The double-step rule judges a count by frame timing
+/// (`footfall::DOUBLE_STEP_GAP`, 0.3 s), which needs frames about 0.18 s
+/// apart; at 600 ms a frame spans two steps and a double can't be told from
+/// a step. One of `POLL_CHOICES_MS`, and the rate #466 polls a moving belt
+/// at anyway, so the link has room for it; commands keep `COMMAND_GAP`.
+pub(crate) const FOOTSTEP_POLL: Duration = Duration::from_millis(150);
 /// While a stop is in flight it is repeated this often...
 /// About a second, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
@@ -318,6 +325,9 @@ pub struct SessionState {
     pub raw_distance_meters: f64,
     pub moving_seconds: f64,
     pub incline_pct_seconds: f64,
+    /// ALTITUDE_GAIN: metres climbed so far (`climb::rise_m` over each
+    /// integrate step). Seeded from the saved walk when one is resumed.
+    pub climb_m: f64,
     /// The programs run during the session (`programs::with_program_name`).
     pub program_name: Option<String>,
     /// Heart rate over the session's samples, kept as they are recorded so a
@@ -327,6 +337,9 @@ pub struct SessionState {
     /// Cadence over the session's samples, kept like `heart_rate` for the
     /// saved average. Seeded from the saved samples when a walk is resumed.
     pub cadence: persistence::CadenceTotals,
+    /// The walk's steady stretches at one deck speed with a live counter,
+    /// for DECK_GAIT (`calibration::WalkTally`).
+    pub stride_tally: crate::calibration::WalkTally,
 }
 
 pub struct OrchestratorState {
@@ -418,6 +431,9 @@ pub struct OrchestratorState {
     /// (a still belt: `POLL_STILL`): `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
     /// `POLL_CHOICES_MS`. Not saved, and kept across reconnects.
     pub(crate) poll_every: Duration,
+    /// GROUND_TRUTH's footstep phase is open (`calibration::on_footfalls`):
+    /// a moving belt is polled at `FOOTSTEP_POLL` or faster meanwhile.
+    pub(crate) footstep_poll: bool,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
     pub worker_id: u64,
 
@@ -531,10 +547,18 @@ pub struct OrchestratorState {
     pub program_toast: Option<crate::programs::ProgramToast>,
     pub program: Option<ProgramRun>,
 
-    /// `calibration_points` sorted by hardware speed.
+    /// `calibration_points` with a factor (not stride-only), sorted by
+    /// hardware speed: the speed curve.
     pub sorted_points: Vec<CalibrationPoint>,
+    /// Every point's stride at the physical speed the speed curve gives its
+    /// hardware speed, sorted by that speed: the stride curve. Stride-only
+    /// points (DECK_GAIT) are on it and not on the speed curve.
+    pub stride_points: Vec<(f32, f32)>,
     /// Physical speed for each hardware speed, indexed by `hw_speed * 10`.
     pub hw_to_physical_lookup: Vec<f32>,
+    /// A walk's steady stretches at one deck speed, handed over when the
+    /// walk ends, for DECK_GAIT to learn from (`calibration::learn_after_walk`).
+    pub stride_walk: Option<Vec<crate::calibration::WalkCadence>>,
 
     /// A Pause or Stop to send as soon as the command gap allows.
     pub pending_control: Option<Control>,
@@ -599,6 +623,7 @@ impl Default for OrchestratorState {
             last_command_time: before(now, Duration::from_secs(1)),
             last_poll_time: before(now, Duration::from_secs(2)),
             poll_every: POLL_EVERY,
+            footstep_poll: false,
             worker_id: 0,
             calibration_points: Vec::new(),
             min_speed: 0.6,
@@ -656,7 +681,9 @@ impl Default for OrchestratorState {
             program_toast: None,
             program: None,
             sorted_points: Vec::new(),
+            stride_points: Vec::new(),
             hw_to_physical_lookup: Vec::new(),
+            stride_walk: None,
             pending_control: None,
             deck_set_speed: None,
             deck_set_incline: None,
@@ -785,10 +812,10 @@ pub(crate) fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg:
 /// Linear interpolation of `y` over calibration points ordered by `x`.
 /// Beyond either end it holds the end point's value. `None` when `at` falls in
 /// no segment (no points, or NaN).
-fn interpolate(
-    points: &[CalibrationPoint],
-    x: impl Fn(&CalibrationPoint) -> f32,
-    y: impl Fn(&CalibrationPoint) -> f32,
+fn interpolate<T>(
+    points: &[T],
+    x: impl Fn(&T) -> f32,
+    y: impl Fn(&T) -> f32,
     at: f32,
 ) -> Option<f32> {
     let (first, last) = (points.first()?, points.last()?);
@@ -808,19 +835,6 @@ fn interpolate(
     })
 }
 
-/// A calibration point's physical speed: its hardware speed over its scale.
-/// The scale is clamped the same way the speed conversions clamp it, so the
-/// points sort on the axis they are applied on.
-fn physical_axis_velocity(p: &CalibrationPoint) -> f32 {
-    let scale = if p.distance_scale > 0.0 {
-        p.distance_scale
-            .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE)
-    } else {
-        1.0
-    };
-    p.speed / scale
-}
-
 /// Tests: a calibration whose scale isn't 1 at the deck's floor. The default
 /// `min_speed` of 0.6 (hardware) runs the belt at 1.2 km/h (scale 0.5 there,
 /// 0.8 at hw 6.0 = 7.5 km/h).
@@ -832,6 +846,8 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
         distance_scale,
         runs: 1,
         stride_runs: 0,
+        stride_only: false,
+        learned_walks: 0,
     };
     persistence::AppConfig {
         calibration_points: vec![point(0.6, 0.5), point(6.0, 0.8)],
@@ -839,10 +855,12 @@ pub(crate) fn slow_floor_config() -> persistence::AppConfig {
     }
 }
 
-/// Calibration points in hardware-speed order, the order both speed lookups
-/// walk the curve in.
+/// The speed curve: the calibration points with a factor in hardware-speed
+/// order, the order both speed lookups walk the curve in. A stride-only
+/// point (DECK_GAIT) has no factor of its own, so it never moves a speed.
 fn sorted_by_hw_speed(points: &[CalibrationPoint]) -> Vec<CalibrationPoint> {
-    let mut sorted = points.to_vec();
+    let mut sorted: Vec<CalibrationPoint> =
+        points.iter().filter(|p| p.has_factor()).cloned().collect();
     sorted.sort_by(|a, b| {
         a.speed
             .partial_cmp(&b.speed)
@@ -861,6 +879,19 @@ fn hw_to_physical(sorted: &[CalibrationPoint], hw_speed: f32) -> f32 {
         .unwrap_or(1.0)
         .clamp(calibration::MIN_SCALE, calibration::MAX_SCALE);
     hw_speed / scale.max(0.1)
+}
+
+/// The stride curve: each point's stride at the physical speed the speed
+/// curve (`sorted`, from `sorted_by_hw_speed`) gives its hardware speed, in
+/// that order. For a point with a factor that is its own hardware speed over
+/// its factor; a stride-only point sits where the belt points put its speed.
+fn stride_curve(points: &[CalibrationPoint], sorted: &[CalibrationPoint]) -> Vec<(f32, f32)> {
+    let mut curve: Vec<(f32, f32)> = points
+        .iter()
+        .map(|p| (hw_to_physical(sorted, p.speed), p.stride_length_cm))
+        .collect();
+    curve.sort_by(|a, b| a.0.total_cmp(&b.0));
+    curve
 }
 
 /// Hardware speed and incline bytes for a physical target, clamped to the
@@ -940,6 +971,7 @@ impl OrchestratorState {
         self.neural_sensitivity = config.neural_sensitivity;
 
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -949,6 +981,7 @@ impl OrchestratorState {
         self.hold_deck_speed_for(&points);
         self.calibration_points = points;
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
+        self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
     }
 
@@ -1017,6 +1050,7 @@ impl OrchestratorState {
             "{:?}",
             (
                 (&self.calibration_points, &self.sorted_points),
+                &self.stride_points,
                 &self.hw_to_physical_lookup,
                 (self.min_speed, self.max_speed, self.max_incline),
                 (self.tilt_multiplier, self.incline_offset),
@@ -1063,18 +1097,13 @@ impl OrchestratorState {
 
     /// Stride length (cm) at a physical speed, from the calibration points.
     pub fn calculate_stride_length(&self, physical_speed: f32) -> f32 {
-        if self.sorted_points.is_empty() {
+        if self.stride_points.is_empty() {
             return DEFAULT_STRIDE_CM;
         }
-        interpolate(
-            &self.sorted_points,
-            physical_axis_velocity,
-            |p| p.stride_length_cm,
-            physical_speed,
-        )
-        .map_or(DEFAULT_STRIDE_CM, |cm| {
-            cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
-        })
+        interpolate(&self.stride_points, |p| p.0, |p| p.1, physical_speed)
+            .map_or(DEFAULT_STRIDE_CM, |cm| {
+                cm.clamp(calibration::MIN_STRIDE_CM, calibration::MAX_STRIDE_CM)
+            })
     }
 
     /// Calibrated metres per uncalibrated metre: from the resumed session's own
@@ -1138,6 +1167,12 @@ impl OrchestratorState {
             self.session.active_session_id
         );
         self.session.active_session_id = None;
+        // The walk's steady stretches, for DECK_GAIT to learn from once the
+        // belt is still (`calibration::learn_after_walk`).
+        let walk = self.session.stride_tally.take();
+        if !walk.is_empty() {
+            self.stride_walk = Some(walk);
+        }
         // Without intents the engine has nothing to start the belt again with.
         self.manual_intent = None;
         self.program_intent = None;
@@ -1313,6 +1348,7 @@ impl OrchestratorState {
         s.raw_distance_meters += (self.hardware_speed as f64 / 3.6) * dt;
         s.moving_seconds += dt;
         s.incline_pct_seconds += grade_pct as f64 * dt;
+        s.climb_m += crate::climb::rise_m(dist_m, grade_pct as f64);
         s.estimated_steps += steps;
         if !s.deck_counted {
             s.steps += steps;
@@ -1356,10 +1392,23 @@ impl OrchestratorState {
             log::info!("Step counter still while the belt ran: no longer taken as live");
             self.deck_steps_known_live.set(false);
         }
+        // DECK_GAIT counts only steps the too-close rule could judge: at a
+        // slower poll a frame is longer than DOUBLE_STEP_GAP and its doubles
+        // read as steps (`learned::FAST_POLL`).
+        let judged = self.poll_every <= crate::calibration::FAST_POLL;
+        let last_step_seen = self.footfall.last_step_seen_at();
         let s = &mut self.session;
         if s.active_session_id.is_none() {
             return found;
         }
+        s.stride_tally.on_frame(
+            found.at,
+            crate::calibration::speed_byte(t.speed_kmh),
+            t.incline,
+            running && live && judged,
+            last_step_seen,
+            found.steps,
+        );
         s.raw_steps += found.raw as f64;
         if s.deck_counted {
             s.steps += found.steps as f64;
@@ -1427,6 +1476,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
         }
     }
@@ -1547,6 +1597,8 @@ impl OrchestratorState {
         s.raw_distance_meters = deck.distance_m;
         s.moving_seconds = prior_secs;
         s.incline_pct_seconds = resumed.as_ref().map_or(0.0, |r| r.avg_incline as f64) * prior_secs;
+        // ALTITUDE_GAIN carries on from the saved walk.
+        s.climb_m = resumed.as_ref().map_or(0.0, |r| r.climb_m.max(0.0));
         // A program run before the reconnect stays the walk's.
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
@@ -2164,62 +2216,62 @@ impl OrchestratorState {
         match reply {
             protocol::DeckReply::Nack if self.target_speed_changed => {
                 let next = match top_speed.filter(|c| asked_speed > *c) {
-                    Some(c) => format!("The treadmill's top speed is {:.1} km/h.", kmh(c)),
+                    Some(c) => format!("Your treadmill's top speed is {:.1} km/h.", kmh(c)),
                     None => "Pick another speed.".to_string(),
                 };
                 format!(
-                    "The treadmill turned down {:.1} km/h. {next}",
+                    "Your treadmill turned down {:.1} km/h. {next}",
                     kmh(asked_speed)
                 )
             }
             protocol::DeckReply::Nack if self.target_incline_changed => {
                 let next = match top_level.filter(|c| asked_incline > *c) {
-                    Some(c) => format!("The treadmill's top tilt is {:.1} %.", tilt(c)),
+                    Some(c) => format!("Your treadmill's top tilt is {:.1} %.", tilt(c)),
                     None => "Pick another tilt.".to_string(),
                 };
                 format!(
-                    "The treadmill turned down tilt {:.1} %. {next}",
+                    "Your treadmill turned down tilt {:.1} %. {next}",
                     tilt(asked_incline)
                 )
             }
             protocol::DeckReply::Nack => {
-                "The treadmill turned down the new target. Pick another speed or tilt.".to_string()
+                "Your treadmill turned down the new target. Pick another speed or tilt.".to_string()
             }
             protocol::DeckReply::TargetEcho { speed, incline } => {
                 let speed_moved = speed != asked_speed;
                 let incline_moved = incline != asked_incline;
                 let took = if speed_moved && incline_moved {
                     format!(
-                        "The treadmill took {:.1} km/h and tilt {:.1} % in place of the targets sent.",
+                        "Your treadmill took {:.1} km/h and tilt {:.1} % in place of your targets.",
                         kmh(speed),
                         tilt(incline)
                     )
                 } else if speed_moved {
                     format!(
-                        "The treadmill took {:.1} km/h in place of {:.1} km/h.",
+                        "Your treadmill took {:.1} km/h in place of {:.1} km/h.",
                         kmh(speed),
                         kmh(asked_speed)
                     )
                 } else {
                     format!(
-                        "The treadmill took tilt {:.1} % in place of {:.1} %.",
+                        "Your treadmill took tilt {:.1} % in place of {:.1} %.",
                         tilt(incline),
                         tilt(asked_incline)
                     )
                 };
                 let limit = if speed_moved && top_speed == Some(speed) {
                     Some(format!(
-                        "{:.1} km/h is the treadmill's top speed.",
+                        "{:.1} km/h is your treadmill's top speed.",
                         kmh(speed)
                     ))
                 } else if speed_moved && self.deck_profile.floor() == Some(speed) {
                     Some(format!(
-                        "{:.1} km/h is the treadmill's slowest speed.",
+                        "{:.1} km/h is your treadmill's slowest speed.",
                         kmh(speed)
                     ))
                 } else if incline_moved && !speed_moved && top_level == Some(incline) {
                     Some(format!(
-                        "Tilt {:.1} % is the treadmill's top tilt.",
+                        "Tilt {:.1} % is your treadmill's top tilt.",
                         tilt(incline)
                     ))
                 } else {
@@ -2366,10 +2418,7 @@ impl OrchestratorState {
     pub fn set_poll_every(&mut self, ms: u32) -> Result<(), String> {
         if !POLL_CHOICES_MS.contains(&ms) {
             let choices: Vec<String> = POLL_CHOICES_MS.iter().map(|m| format!("{m} ms")).collect();
-            return Err(format!(
-                "The poll rate must be one of {}",
-                choices.join(", ")
-            ));
+            return Err(format!("Poll rate must be one of {}", choices.join(", ")));
         }
         if ms != self.poll_every_ms() {
             log::info!(
@@ -2731,10 +2780,13 @@ impl OrchestratorState {
 
     /// The poll interval now: POLL_RATE's (`POLL_EVERY` unless picked) while
     /// the belt moves (running, counting down, or still winding down after a
-    /// pause or stop), else `POLL_STILL`.
+    /// pause or stop), at most `FOOTSTEP_POLL` while GAIT_SYNC counts
+    /// footsteps, else `POLL_STILL`.
     pub(crate) fn poll_interval(&self) -> Duration {
         let moving = self.last_status.is_moving() || self.hardware_speed >= STILL_KMH;
-        if moving {
+        if moving && self.footstep_poll {
+            self.poll_every.min(FOOTSTEP_POLL)
+        } else if moving {
             self.poll_every
         } else {
             POLL_STILL
@@ -3396,6 +3448,52 @@ mod tests {
         paused.set_test_now(t0 + Duration::from_secs(1));
         paused.update_physics();
         assert_eq!(paused.session.calories, 0.0);
+    }
+
+    /// Ten one-second physics steps at `level` with the deck in `status`.
+    fn walked_ten_seconds(level: u8, status: MachineStatus) -> OrchestratorState {
+        let mut state = OrchestratorState {
+            hardware_speed: 3.6,
+            hardware_incline: level,
+            last_status: status,
+            ..Default::default()
+        };
+        let t0 = Instant::now();
+        state.session.last_physics_update = Some(t0);
+        for i in 1..=10 {
+            state.set_test_now(t0 + Duration::from_secs(i));
+            state.update_physics();
+        }
+        state
+    }
+
+    #[test]
+    fn a_flat_walk_climbs_nothing() {
+        let state = walked_ten_seconds(0, MachineStatus::Running);
+        assert!(state.session.distance_meters > 0.0);
+        assert_eq!(state.incline_pct(0), 0.0);
+        assert_eq!(state.session.climb_m, 0.0);
+    }
+
+    #[test]
+    fn a_walk_on_incline_climbs_its_distance_times_the_grade() {
+        let state = walked_ten_seconds(5, MachineStatus::Running);
+        let grade = state.incline_pct(5) as f64;
+        assert!(grade > 0.0);
+        let want = state.session.distance_meters * grade / 100.0;
+        assert!(want > 0.0);
+        assert!(
+            (state.session.climb_m - want).abs() < 1e-9,
+            "{} vs {want}",
+            state.session.climb_m
+        );
+    }
+
+    #[test]
+    fn a_paused_belt_climbs_nothing() {
+        let state = walked_ten_seconds(5, MachineStatus::Paused);
+        assert_eq!(state.session.distance_meters, 0.0);
+        assert_eq!(state.session.climb_m, 0.0);
     }
 
     /// A state the engine may drive: the deck has reported.
@@ -4246,6 +4344,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            climb_m: 0.0,
             avg_cadence: None,
         }
     }
@@ -4391,6 +4490,7 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.climb_m = 12.5;
         prior.steps = 410.0;
         prior.raw_steps = 440.0;
         prior.estimated_steps = 395.0;
@@ -4412,6 +4512,7 @@ mod tests {
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"
         );
+        assert_eq!(state.session.climb_m, 12.5, "ALTITUDE_GAIN carries on");
         assert_eq!(
             state.session.cadence, CADENCE_SO_FAR,
             "the saved cadence carries on"
@@ -4844,6 +4945,8 @@ mod tests {
             distance_scale: scale,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 

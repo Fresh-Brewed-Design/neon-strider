@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from "react";
 import type { AppSnapshot, BlinkStep, HudCard } from "../ipc";
-import { formatDuration, mmss } from "../format";
+import { formatDuration } from "../format";
 import { PLAIN } from "../names";
 import { formatChange, formatDeskDays } from "../dashboard/history/weekly";
-import { describePlan } from "../dashboard/programs/format";
+import { describePlan, finishClock } from "../dashboard/programs/format";
 import { startOf } from "../state/linkStatus";
 import { deckAsleep, RESUME_WORDS, resumeWord, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
@@ -40,7 +40,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
         <span className="hud-toast-message">
           {usage} · {m.days_since} DAYS SINCE LAST
         </span>
-        <span className="hud-sub">Lubricate the deck with silicone oil.</span>
+        <span className="hud-sub">Lubricate your deck with silicone oil.</span>
         <HudNote error={error} />
       </div>
       <SmallButton
@@ -87,10 +87,10 @@ export function WeeklyCard({ snapshot }: { snapshot: AppSnapshot }) {
 /** The card's one line under its buttons, if the treadmill's state needs one. */
 function seatedLine(snapshot: AppSnapshot, programs: number): string | null {
   const queued = snapshot.programs.find((p) => p.id === snapshot.seated.pending_program_id);
-  if (queued) return `${queued.name} starts when the treadmill is on.`;
+  if (queued) return `${queued.name} starts when your treadmill is on.`;
   // Only an unlinked treadmill queues a program; one linked but asleep refuses every start.
-  if (!snapshot.connection.connected && programs > 0) return "Treadmill off. Turn the treadmill on or queue a program.";
-  if (!snapshot.connection.connected) return "Treadmill off. Turn the treadmill on to engage.";
+  if (!snapshot.connection.connected && programs > 0) return "Treadmill off. Turn on your treadmill or queue a program.";
+  if (!snapshot.connection.connected) return "Treadmill off. Turn on your treadmill to engage.";
   if (snapshot.deck.standby) return WAKE_FIRST;
   return null;
 }
@@ -163,7 +163,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
  * cooldown with its countdown and SKIP. A break set for a running program's
  * rest (`at_rest`) waits for it and pauses nothing; one moved earlier to fit
  * the rest (`moved_to_rest`) says so. A break due while the belt walks waits
- * for the walk to end (`waiting`, DEFERRED, with the time left before the belt
+ * for the walk to end (`waiting`, DEFERRED, with the clock time the belt
  * is paused for it); past that wait the belt is paused (with "Pause the belt"
  * on). No tones while the microphone is in use (`silent`). After the break, while that pause holds, the card asks
  * GO or RE-JACK (the word for what the press resumes) or STAY STILL. Nothing here
@@ -172,10 +172,13 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
  * the pause; the tones are played by the HUD (`useEyeBreakTones`).
  */
 
+/** When a DEFERRED break pauses the walk, on the PC clock and kept whole on one line. */
+const pauseClock = (seconds: number) => finishClock(seconds, new Date()).replace(/ /g, String.fromCharCode(160));
+
 const shutterCue = (step: BlinkStep) => `SHUTTER // ${step.toUpperCase()}`;
 /** The cooldown's line: the blink step's hint, or look away; and whether the belt is paused for it. */
 const breakHint = (blink: BlinkStep | null, holdsBelt: boolean) =>
-  `${blink ? BLINK_HINT[blink] : "Look away from the screen."}${holdsBelt ? " The belt is paused." : ""}`;
+  `${blink ? BLINK_HINT[blink] : "Look away from your screen."}${holdsBelt ? " Your belt is paused." : ""}`;
 
 /** What each guided blink step asks, for when the tones are off. */
 const BLINK_HINT: Record<BlinkStep, string> = {
@@ -193,7 +196,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // RECALIBRATED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">The belt stays paused until you press {resumeWord(snapshot)}.</span>
+          <span className="hud-sub">Your belt stays paused until you press {resumeWord(snapshot)}.</span>
         </div>
         <HudNote error={error} />
         <div className="hud-seated-actions">
@@ -223,14 +226,15 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           />
           {/* END_TONE (eyeBreakTones.ts) plays as the break ends, only while tones are on and the mic is free. */}
           {e.sound && !e.silent && <span className="hud-sub">Two rising tones end the break.</span>}
-          {e.sound && e.silent && <span className="hud-sub">No tones while the microphone is on.</span>}
+          {e.sound && e.silent && <span className="hud-sub">No tones while your microphone is on.</span>}
         </div>
       ) : e.phase === "waiting" ? (
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // DEFERRED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">The break starts once the belt stops.</span>
-          <span className="hud-sub">The belt pauses for the break in {mmss(e.remaining_s)}.</span>
+          {/* A clock time, like the program's ENDS, so the two never read as one countdown.
+              Stopping the belt sooner starts the break sooner. */}
+          <span className="hud-sub">{`Your belt pauses for your eye break at ${pauseClock(e.remaining_s)}.`}</span>
         </div>
       ) : (
         <div className="hud-toast-body">
@@ -240,9 +244,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           <span className="hud-sub">
             Finish what you are typing, then look away.
             {e.moved_to_rest
-              ? " The break moved earlier to fit the program's rest."
+              ? " Your eye break moved earlier to fit your program's rest."
               : e.at_rest
-                ? " The break starts at the program's rest."
+                ? " Your eye break starts at your program's rest."
                 : ""}
           </span>
         </div>
@@ -299,7 +303,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
-            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
+            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
           </span>
           <HudNote error={error} />
         </div>
@@ -317,7 +321,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
         <span className="hud-toast-message">WALK-AWAY // BELT PAUSED</span>
-        <span className="hud-sub">{why} The session is kept. Press {resumeWord(snapshot)} when you are back.</span>
+        <span className="hud-sub">{why} Your session is kept. Press {resumeWord(snapshot)} when you are back.</span>
         <HudNote error={error} />
       </div>
       <div className="hud-walkaway-actions">
@@ -327,7 +331,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         <SmallButton
           className="hud-btn-dump"
           sub="end walk"
-          title="Stop the belt and end the session."
+          title="Stop your belt and end your session."
           onClick={() => send({ type: "walkaway_end" })}
         >
           <DumpName />

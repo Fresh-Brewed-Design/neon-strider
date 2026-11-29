@@ -81,7 +81,7 @@ export function HistoryPage() {
       title: "Delete session",
       confirmLabel: "Delete",
       tone: "danger",
-      message: `Delete ${n > 1 ? `${n} joined records` : "the session"} from the local archive? Deleted sessions can't be restored.`,
+      message: `Delete ${n > 1 ? `${n} joined records` : "your session"} from the local archive? Deleted sessions can't be restored.`,
       onConfirm: async () => {
         try {
           for (const id of session.mergedIds) await SessionRepository.deleteSession(id);

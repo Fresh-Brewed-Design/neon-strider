@@ -3,6 +3,15 @@
 /** Metres as km with two decimals, e.g. "1.72". */
 export const km = (meters: number) => (meters / 1000).toFixed(2);
 
+/**
+ * Metres climbed (ALTITUDE_GAIN): one decimal under 10 m, where a first short
+ * climb still moves the number, then whole metres.
+ */
+export function climbM(meters: number): string {
+  const m = Math.max(0, meters);
+  return m < 10 ? (Math.floor(m * 10) / 10).toFixed(1) : Math.floor(m).toString();
+}
+
 /** Lifetime distance: one decimal, whole km from 1000 up. */
 export function lifetimeKm(distanceKm: number): string {
   return distanceKm >= 1000 ? Math.round(distanceKm).toString() : distanceKm.toFixed(1);

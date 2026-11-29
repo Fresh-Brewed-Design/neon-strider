@@ -63,13 +63,13 @@ describe("SeatedCard", () => {
   it("with the treadmill off, ENGAGE waits and the line says why; programs can still be queued", () => {
     render(<SeatedCard snapshot={seated(offline)} />);
     expect(screen.getByRole("button", { name: "ENGAGE" })).toBeDisabled();
-    expect(screen.getByText("Treadmill off. Turn the treadmill on or queue a program.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill off. Turn on your treadmill or queue a program.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: mock.programs[0].name })).toBeEnabled();
   });
 
   it("with the treadmill off and no programs, says to switch it on", () => {
     render(<SeatedCard snapshot={seated((x) => (offline(x), (x.seated.program_ids = [])))} />);
-    expect(screen.getByText("Treadmill off. Turn the treadmill on to engage.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill off. Turn on your treadmill to engage.")).toBeInTheDocument();
   });
 
   it("says nothing extra while linked", () => {
@@ -81,11 +81,11 @@ describe("SeatedCard", () => {
     const s = seated((x) => (offline(x), (x.seated.pending_program_id = x.programs[1].id)));
     render(<SeatedCard snapshot={s} />);
     expect(screen.getByRole("button", { name: s.programs[1].name })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(`${s.programs[1].name} starts when the treadmill is on.`)).toBeInTheDocument();
+    expect(screen.getByText(`${s.programs[1].name} starts when your treadmill is on.`)).toBeInTheDocument();
   });
 
   it("shows its own refused start (deck asleep) right under the buttons", () => {
-    const message = "Wake the deck first at the treadmill or remote.";
+    const message = "Wake your deck first from your treadmill console or remote.";
     render(
       <SeatedCard
         snapshot={seated((x) => {
@@ -104,7 +104,7 @@ describe("SeatedCard", () => {
   it("says the deck must be woken first on every start button while it sleeps, before any press", async () => {
     const s = seated((x) => (x.deck.standby = true));
     render(<SeatedCard snapshot={s} />);
-    expect(screen.getByText("Wake the deck first at the treadmill or remote.")).toBeInTheDocument();
+    expect(screen.getByText("Wake your deck first from your treadmill console or remote.")).toBeInTheDocument();
     const engage = screen.getByRole("button", { name: "ENGAGE wake deck first" });
     expect(engage).toBeEnabled();
     for (const id of s.seated.program_ids) {

@@ -9,6 +9,7 @@ import { belt } from "./belt";
 import { cadence } from "./cadence";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
+import { climb } from "./climb";
 import { deadman } from "./deadman";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
@@ -99,6 +100,8 @@ export const SCENARIOS: Scenario[] = [
   deadman,
   fitToTime,
   programTones,
+  // After neural: it turns Neural flow off unless ?neural is given.
+  climb,
   cadence,
   // After strava and history: it reads the account and today's mock walks.
   stravaToday,

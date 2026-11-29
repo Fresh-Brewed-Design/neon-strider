@@ -42,10 +42,10 @@ function WalkAwaySettings() {
           onChange={(lock_enabled) => void lockAction.run(() => save({ lock_enabled }))}
           description={
             mac
-              ? "Locking the Mac (⌃⌘Q) pauses the belt and any program."
-              : "Locking Windows (Win+L) pauses the belt and any program."
+              ? "Locking the Mac (⌃⌘Q) pauses your belt and any program."
+              : "Locking Windows (Win+L) pauses your belt and any program."
           }
-          hint={["The session is kept and the belt never restarts by itself.", "The HUD asks for RE-JACK or DUMP."]}
+          hint={["Your session is kept and your belt never restarts by itself.", "The HUD asks for RE-JACK or DUMP."]}
         />
         <ActionStatus pending={lockAction.pending} error={lockAction.error} className="mt-1" />
       </div>
@@ -54,7 +54,7 @@ function WalkAwaySettings() {
           label={`Pause when the ${s.platform.computer} sits idle`}
           checked={w.idle_enabled}
           onChange={(idle_enabled) => void idleAction.run(() => save({ idle_enabled }))}
-          description={`After ${w.idle_minutes} minutes without input the belt pauses.`}
+          description={`After ${w.idle_minutes} minutes without input your belt pauses.`}
           hint={[
             "The HUD warns for 30 seconds first.",
             "Any keyboard or mouse input cancels the pause.",
@@ -159,10 +159,10 @@ function EyeBreakSettings() {
           </div>
           <div>
             <Toggle
-              label="Pause the belt for breaks"
+              label="Pause my belt for breaks"
               checked={e.pause_belt}
               onChange={(pause_belt) => void pauseAction.run(() => save({ pause_belt }))}
-              description="A break waits up to 10 minutes for a walk to end, then pauses the belt."
+              description="A break waits up to 10 minutes for your walk to end, then pauses your belt."
               hint="The HUD then offers RE-JACK or STAY STILL."
             />
             <ActionStatus pending={pauseAction.pending} error={pauseAction.error} className="mt-1" />
@@ -173,7 +173,7 @@ function EyeBreakSettings() {
               checked={e.fit_rests}
               onChange={(fit_rests) => void restsAction.run(() => save({ fit_rests }))}
               description="A break due near a program rest waits for the rest."
-              hint="The walk carries on without a pause."
+              hint="Your walk carries on without a pause."
             />
             <ActionStatus pending={restsAction.pending} error={restsAction.error} className="mt-1" />
           </div>
@@ -221,7 +221,7 @@ export function DeskSection() {
     <Section
       id="sys-desk"
       title="Desk"
-      description="Small nudges that never start the belt."
+      description="Small nudges that never start your belt."
     >
       <div>
         <Toggle
@@ -247,7 +247,7 @@ export function DeskSection() {
           />
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label>Programs on the card</Label>
+              <Label>Programs on the HUD card</Label>
               {seated.custom_programs && (
                 <GhostButton
                   disabled={chipsAction.pending}
@@ -259,10 +259,10 @@ export function DeskSection() {
             </div>
             {programs.length === 0 ? (
               <Hint className="mt-1">
-                Programs saved on the Programs page appear on the card.
+                Programs saved on the Programs page appear on the HUD card.
               </Hint>
             ) : (
-              <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Programs on the card">
+              <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Programs on the HUD card">
                 {programs.map((p) => {
                   const picked = seated.program_ids.includes(p.id);
                   return (
@@ -288,12 +288,12 @@ export function DeskSection() {
               </ul>
             )}
             <ActionStatus pending={chipsAction.pending} error={chipsAction.error} className="mt-1.5" />
-            <Hint className="mt-1.5">A program picked on the card waits until the treadmill connects.</Hint>
+            <Hint className="mt-1.5">A program picked on the HUD card waits until your treadmill connects.</Hint>
             <Hint className="mt-1.5">
               Up to {MAX_PROGRAM_BUTTONS}.{" "}
               {seated.custom_programs
-                ? "Programs you delete drop off the card."
-                : "Until you pick some, the card shows your first three."}
+                ? "Programs you delete drop off the HUD card."
+                : "Until you pick some, the HUD card shows your first three."}
             </Hint>
           </div>
         </>
@@ -337,8 +337,8 @@ export function DeskSection() {
             onChange={(enabled) => void callsAction.run(() => saveCalls({ enabled }))}
             description="A running belt eases to the quiet speed while an app uses the microphone."
             hint={[
-              "The belt stays slow until 10 seconds after the call.",
-              "The belt never speeds up for a call and keeps a speed changed during the call.",
+              "Your belt stays slow until 10 seconds after the call.",
+              "Your belt never speeds up for a call and keeps a speed changed during the call.",
             ]}
           />
           <ActionStatus pending={callsAction.pending} error={callsAction.error} className="mt-1" />
@@ -362,7 +362,7 @@ export function DeskSection() {
       {s.platform.microphone && calls.enabled && (
         <Hint aria-live="polite">
           {calls.quiet_active
-            ? "On a call: the belt is at the quiet speed."
+            ? "On a call: your belt is at the quiet speed."
             : calls.mic_in_use
               ? "Microphone in use."
               : "Microphone is free."}{" "}

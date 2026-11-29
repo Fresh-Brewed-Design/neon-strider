@@ -626,15 +626,20 @@ impl ToastTracker {
     }
 }
 
-/// Take a decoded frame into the orchestrator.
-pub(crate) fn apply_telemetry(state: &mut OrchestratorState, t: &Telemetry) {
+/// Take a decoded frame into the orchestrator. Gives the frame's footfalls,
+/// for what reacts to a new step (GAIT_SYNC's count, `calibration::on_footfalls`).
+pub(crate) fn apply_telemetry(
+    state: &mut OrchestratorState,
+    t: &Telemetry,
+) -> crate::footfall::Footfalls {
     state.take_status(t);
     state.hardware_speed = t.speed_kmh;
     state.hardware_incline = t.incline;
     state.hardware_time = t.time_sec;
-    state.take_footfalls(t);
+    let found = state.take_footfalls(t);
     state.awaiting_first_packet = false;
     state.last_frame_at = Some(std::time::Instant::now());
+    found
 }
 
 /// Handle status frames until the notification stream ends.
@@ -662,7 +667,16 @@ async fn listen_for_status(
         crate::link::note_status_byte(t.status_code, t.status_known.then_some(t.status));
 
         let mut state = ORCHESTRATOR.lock().await;
-        apply_telemetry(&mut state, &t);
+        let found = apply_telemetry(&mut state, &t);
+        // GAIT_SYNC counting the deck's footsteps: the frame that settles
+        // the cadence saved the stride, which goes to the database off the
+        // async runtime, as a tapped one does.
+        if let Some(points) = crate::calibration::on_footfalls(&mut state, &found) {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::calibration::persist_points(&app, &points)
+            });
+        }
         if simulated {
             // In memory only, the way `sim::Rig` runs them.
             state.update_physics();
@@ -689,6 +703,11 @@ async fn listen_for_status(
             }
             state.update_physics();
             state.manage_session_lifecycle(&app);
+        }
+        // A walk that just ended: DECK_GAIT learns from its steady stretches
+        // now the belt is still.
+        if let Some(walk) = state.stride_walk.take() {
+            crate::calibration::learn_after_walk(&app, &mut state, &walk);
         }
 
         // Speed drift's slow steps go untoasted too: its HUD line shows them.
@@ -1451,6 +1470,8 @@ mod tests {
                     distance_scale: 0.9,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 1.0,
@@ -1458,6 +1479,8 @@ mod tests {
                     distance_scale: 0.8,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
             ],
             min_speed: 1.0,

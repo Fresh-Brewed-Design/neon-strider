@@ -7,7 +7,7 @@ import type { ConnectionSnapshot } from "../../ipc";
 import { later, params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
 
-const LAST_ERROR = { message: "Treadmill not found. Is it switched on?", at_ms: Date.now() - 4000 };
+const LAST_ERROR = { message: "Treadmill not found. Is your treadmill switched on?", at_ms: Date.now() - 4000 };
 const LINK_SCENARIOS: Record<string, Partial<ConnectionSnapshot>> = {
   scanning: { link: { state: "scanning" } },
   connecting: { link: { state: "connecting", attempt: 2, of: 3 } },
@@ -15,7 +15,7 @@ const LINK_SCENARIOS: Record<string, Partial<ConnectionSnapshot>> = {
   nodata: { link: { state: "no_data", since_s: 14 } },
   "bt-off": {
     link: { state: "adapter_unavailable" },
-    last_error: { message: "Bluetooth is off. Turn it on in Windows settings.", at_ms: Date.now() },
+    last_error: { message: "Bluetooth is off. Turn on Bluetooth in Windows settings.", at_ms: Date.now() },
   },
   failed: { link: { state: "failed", message: LAST_ERROR.message }, last_error: LAST_ERROR },
 };
@@ -59,12 +59,12 @@ export const link: Scenario = {
   queries: {
     scan_bluetooth_devices: () => {
       if (scanFlag === "error") throw { kind: "generic", message: "Could not reach the treadmill. Try again." };
-      if (scanFlag === "bt-off") throw { kind: "adapter_off", message: "Bluetooth is off. Turn it on in Windows settings." };
+      if (scanFlag === "bt-off") throw { kind: "adapter_off", message: "Bluetooth is off. Turn on Bluetooth in Windows settings." };
       return slow(() => (scanFlag === "empty" ? [] : [{ id: "preview-deck", name: "FS-Preview" }]));
     },
     connect_bluetooth_device: () =>
       slow(() => {
-        if (connectFails) throw { kind: "not_found", message: "Treadmill not found. Is it switched on?" };
+        if (connectFails) throw { kind: "not_found", message: "Treadmill not found. Is your treadmill switched on?" };
         return null;
       }),
   },

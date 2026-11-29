@@ -6,13 +6,19 @@
 // ?calwizard=sweep: RUN ALL with two speeds done and 4.0 km/h up next;
 // ?calwizard=sweeprun: the same sweep tapping at 4.0. ?calwizard=steps: the
 // measured run tapping footsteps (GAIT_SYNC) twelve steps in; =stepsaved the
-// stride measured and saved, with UNDO. ?calwizard=guiderun: the guided walk
+// stride measured and saved, with UNDO. On a deck whose step counter is live:
+// =stepsdeckready the measured run offering COUNT STEPS; =stepsdeck the deck
+// counting footsteps 38 s in (the clock ticks and the count goes on, settling a
+// minute in); =stepsdeckspread 74 s in with its last two spans 4.6 % apart;
+// =stepsdecksaved the counted stride saved, with UNDO. ?calwizard=guiderun: the guided walk
 // from 0.6 to 5.0 km/h tapping at 5.0; =guidecheck both ends saved and the
 // midpoint check up next; =guidesplit the check 3.1 % off and split;
 // =guidedone the walk done with its summary; =guidemoved RUN asked 0.6, the
 // deck ran 1.2 (a start at the treadmill), and the walk's slowest moved there;
 // =guideskip both ends saved on a deck that skips 2.8, so the check moved to 2.7;
 // =guideran the 2.8 check the deck ran at 2.9, split there.
+// ?calwizard=learned: DECK_GAIT strides learned from the deck's steps, one on
+// a stride-only point at 1.0 km/h and one on the 4.5 km/h point.
 // ?calwizard=aside: START FRESH set the two points aside and the walk starts
 // from none (POINTS_ASIDE with RESTORE and KEEP NEW); =asidedone the new walk
 // done with the old set still aside.
@@ -76,6 +82,7 @@ function calRun(target_kmh: number, view: Partial<CalibrationRunView> = {}) {
   }
 }
 function closeCal() {
+  stopDeckCount();
   if (calTimer) clearInterval(calTimer);
   calTimer = null;
   taps = [];
@@ -86,7 +93,7 @@ function measured(target_kmh: number, real: number, reported: number, passes: nu
   const elapsed_s = ((passes - 1) * BELT_CM) / 100 / (real / 3.6);
   const saved = CAL_CONFIG.calibration_points.find((p) => Math.abs(p.speed - target_kmh) <= 0.05);
   const scale = reported / real;
-  const n = Math.max(1, saved?.runs ?? 1);
+  const n = saved?.stride_only ? 0 : Math.max(1, saved?.runs ?? 1);
   const averaged = saved
     ? {
         speed: saved.speed,
@@ -94,9 +101,12 @@ function measured(target_kmh: number, real: number, reported: number, passes: nu
         distance_scale: (saved.distance_scale * n + scale) / (n + 1),
         runs: n + 1,
         stride_runs: saved.stride_runs ?? 0,
+        // As in Rust: a belt run gives a stride-only point its first factor; a learned stride stays.
+        stride_only: false,
+        learned_walks: saved.learned_walks ?? 0,
       }
     : null;
-  const point = { speed: Math.round(reported * 10) / 10, stride_length_cm: 72, distance_scale: scale, runs: 1, stride_runs: 0 };
+  const point = { speed: Math.round(reported * 10) / 10, stride_length_cm: 72, distance_scale: scale, runs: 1, stride_runs: 0, stride_only: false, learned_walks: 0 };
   // Rust saves the point by itself and keeps what it replaced for UNDO. At load the
   // saved list already holds it (CAL_CONFIG), so the preview starts as Rust leaves it.
   before = saved ? { ...saved } : null;
@@ -133,7 +143,15 @@ function measured(target_kmh: number, real: number, reported: number, passes: nu
 }
 /** What the mock's last save replaced, for UNDO. */
 let before: CalPoint | null = null;
-type CalPoint = { speed: number; stride_length_cm: number; distance_scale: number; runs?: number; stride_runs?: number };
+type CalPoint = {
+  speed: number;
+  stride_length_cm: number;
+  distance_scale: number;
+  runs?: number;
+  stride_runs?: number;
+  stride_only?: boolean;
+  learned_walks?: number;
+};
 /** Put the points back as before the run's save; its sweep speed is up again. */
 function undoSave() {
   const r = snapshot.calibration.run;
@@ -162,12 +180,15 @@ function setPoints(points: CalPoint[]) {
 function stepView(view: Partial<StepRunView> = {}): StepRunView {
   return {
     phase: "settling",
+    source: "taps",
     steps: 0,
     kept: 0,
     dropped: 0,
+    doubles: 0,
     elapsed_s: 0,
     cadence_spm: null,
     stride_cm: null,
+    spread_pct: null,
     note: null,
     result: null,
     saved: false,
@@ -181,17 +202,25 @@ let stepBefore: CalPoint | null = null;
  * Steps measured on the open run, `gap` s apart, and saved by themselves: the
  * stride joins the point at the speed, its factor and run count kept.
  */
-function stepsMeasured(gap: number, count: number, atLoad = false) {
+function stepsMeasured(gap: number, count: number, atLoad = false, deck: Partial<StepRunView> = {}) {
+  stopDeckCount();
   const r = snapshot.calibration.run;
   if (!r?.result) return;
   const stride = (r.result.real_kmh / 3.6) * gap * 100;
   const saved = CAL_CONFIG.calibration_points.find((p) => Math.abs(p.speed - r.target_kmh) <= 0.05);
   const n = Math.max(1, saved?.runs ?? 1);
   const m = saved?.stride_runs ?? 0;
-  const point = { ...r.result.point, stride_length_cm: stride, runs: 1, stride_runs: 1 };
-  // As in Rust: a stride never measured is replaced; later ones average with measured strides only.
+  const point = { ...r.result.point, stride_length_cm: stride, runs: 1, stride_runs: 1, stride_only: false, learned_walks: 0 };
+  // As in Rust: a stride never measured (borrowed or learned) is replaced; later ones average with measured strides only.
   const averaged = saved
-    ? { ...saved, runs: n, stride_runs: m + 1, stride_length_cm: (saved.stride_length_cm * m + stride) / (m + 1) }
+    ? {
+        ...saved,
+        runs: n,
+        stride_runs: m + 1,
+        stride_length_cm: (saved.stride_length_cm * m + stride) / (m + 1),
+        stride_only: saved.stride_only ?? false,
+        learned_walks: 0,
+      }
     : null;
   const written = averaged ?? point;
   stepBefore = saved ? { ...saved } : null;
@@ -207,7 +236,48 @@ function stepsMeasured(gap: number, count: number, atLoad = false) {
     stride_cm: stride,
     result: { ...r.result, point, cadence_spm: 60 / gap, stride_measured: true, averaged },
     saved: true,
+    ...deck,
   });
+}
+/** The mock deck's footstep count: 68 steps a minute, every 12th counted twice. */
+const DECK_STEP_S = 60 / 68;
+let deckTimer: ReturnType<typeof setInterval> | null = null;
+function stopDeckCount() {
+  if (deckTimer) clearInterval(deckTimer);
+  deckTimer = null;
+}
+/** The deck counting footsteps on the open run, `elapsed` s in; settles a minute in, as Rust's 30 s windows do. */
+function deckCount(elapsed: number, spread: number | null = null) {
+  stopDeckCount();
+  const r = snapshot.calibration.run;
+  if (!r?.result) return;
+  const real = r.result.real_kmh;
+  const show = (t: number) => {
+    const steps = Math.floor(t / DECK_STEP_S) + 1;
+    r.steps = stepView({
+      phase: "tapping",
+      source: "deck",
+      steps,
+      kept: steps,
+      doubles: Math.floor(steps / 12),
+      elapsed_s: t,
+      cadence_spm: 60 / DECK_STEP_S,
+      stride_cm: (real / 3.6) * DECK_STEP_S * 100,
+      spread_pct: t >= 60 ? (spread ?? Math.max(0.5, 8 - (t - 60))) : null,
+    });
+  };
+  let t = elapsed;
+  show(t);
+  // A fixed spread holds the preview where it is; otherwise the count settles.
+  if (spread !== null) return;
+  deckTimer = setInterval(() => {
+    t += 0.25;
+    if (t >= 66) {
+      const steps = Math.floor(t / DECK_STEP_S) + 1;
+      stepsMeasured(DECK_STEP_S, steps, false, { source: "deck", doubles: Math.floor(steps / 12), kept: steps, elapsed_s: t });
+    } else show(t);
+    publish();
+  }, 250);
 }
 /** Put the point back as the belt run left it. */
 function undoSteps() {
@@ -363,6 +433,16 @@ const SAVED_POINTS: CalPoint[] = [
     : { speed: 3, stride_length_cm: 68.4, distance_scale: 0.912, runs: 2, stride_runs: 1 },
   { speed: 4.5, stride_length_cm: 74.1, distance_scale: calFlag === "oldpoint" ? 0.15 : 0.887 },
 ];
+/**
+ * ?calwizard=learned: DECK_GAIT learned two strides from the deck's steps: a
+ * stride-only point at 1.0 km/h below the slowest belt point, and the 4.5 km/h
+ * point's stride (its factor kept). The 3.0 km/h stride stays tapped.
+ */
+const LEARNED_POINTS: CalPoint[] = [
+  { speed: 1, stride_length_cm: 19.4, distance_scale: 0.912, runs: 0, stride_runs: 0, stride_only: true, learned_walks: 2 },
+  { speed: 3, stride_length_cm: 68.4, distance_scale: 0.912, runs: 2, stride_runs: 1 },
+  { speed: 4.5, stride_length_cm: 71.2, distance_scale: 0.887, runs: 1, stride_runs: 0, learned_walks: 2 },
+];
 /** ?calwizard=asidedone: the points the new walk saved (=guidedone's speeds). */
 const NEW_WALK_POINTS: CalPoint[] = (
   [
@@ -376,7 +456,8 @@ const NEW_WALK_POINTS: CalPoint[] = (
 /** START FRESH's set aside (Rust keeps it per treadmill); null when none is aside. */
 let aside: CalPoint[] | null = calFlag === "aside" || calFlag === "asidedone" ? SAVED_POINTS : null;
 const CAL_CONFIG: { calibration_points: CalPoint[] } = {
-  calibration_points: calFlag === "aside" ? [] : calFlag === "asidedone" ? NEW_WALK_POINTS : SAVED_POINTS,
+  calibration_points:
+    calFlag === "aside" ? [] : calFlag === "asidedone" ? NEW_WALK_POINTS : calFlag === "learned" ? LEARNED_POINTS : SAVED_POINTS,
 };
 /** The preview runs no settings sync, so a points change from Rust is copied into the store here. */
 function pointsToStore() {
@@ -501,6 +582,12 @@ const CAL_COMMANDS: Partial<Record<Command["type"], (c: Command) => void>> = {
   stop: () => {
     Object.assign(snapshot.deck, { status: "Stopped", raw_speed_kmh: 0, speed_kmh: 0 });
     if (snapshot.calibration.run?.phase !== "measured") closeCal();
+    // A footstep phase still counting ends; the belt result stays, as in Rust.
+    const r = snapshot.calibration.run;
+    if (r?.steps && r.steps.result === null) {
+      stopDeckCount();
+      r.steps = null;
+    }
   },
   calibration_belt_set: (c) => {
     if (c.type !== "calibration_belt_set") return;
@@ -514,6 +601,11 @@ const CAL_COMMANDS: Partial<Record<Command["type"], (c: Command) => void>> = {
       if (r.steps.result) {
         r.steps.note = "The stride is measured. TAP AGAIN starts the steps over.";
         return;
+      }
+      // A tap while the deck counts switches to tapping, from that tap.
+      if (r.steps.source === "deck") {
+        stopDeckCount();
+        stepTaps = [];
       }
       const now = Date.now();
       if (stepTaps.length && now - stepTaps[stepTaps.length - 1] < 250) return;
@@ -579,12 +671,14 @@ const CAL_COMMANDS: Partial<Record<Command["type"], (c: Command) => void>> = {
   calibration_steps_start: () => {
     const r = snapshot.calibration.run;
     if (!r?.result) throw "Time the belt first, then tap each footstep.";
-    if (r.undone) throw "UNDO took the point at this speed back. TAP AGAIN times the belt again first.";
+    if (r.undone) throw "UNDO took back the 3.5 km/h point. TAP AGAIN times your belt again first.";
     undoSteps();
     stepTaps = [];
     r.steps = stepView();
+    if (snapshot.calibration.deck_counts) deckCount(0);
   },
   calibration_steps_skip: () => {
+    stopDeckCount();
     const r = snapshot.calibration.run;
     if (r) r.steps = null;
   },
@@ -618,7 +712,9 @@ export const calibration: Scenario = {
     publishAside();
     if (calFlag === "asidedone") guideLoad([[0.6, 0.86], [5, 1.04], [2.8, 0.98], [1.7, 0.925], [3.9, 1.015]]);
     snapshot.calibration.belt_cm = calFlag === "belt" ? null : BELT_CM;
-    const live = ["tapping", "dropped", "measured", "steps", "stepsaved"].includes(calFlag);
+    const deckFlags = ["stepsdeckready", "stepsdeck", "stepsdeckspread", "stepsdecksaved"];
+    const live = ["tapping", "dropped", "measured", "steps", "stepsaved", ...deckFlags].includes(calFlag);
+    snapshot.calibration.deck_counts = deckFlags.includes(calFlag);
     if (live) Object.assign(snapshot.deck, { status: "Running", raw_speed_kmh: 3, speed_kmh: 3.3 });
     if (calFlag === "tapping") tappingRun(3, 5, 3);
     if (calFlag === "dropped") {
@@ -636,6 +732,16 @@ export const calibration: Scenario = {
         run.steps = stepView({ phase: "tapping", steps: 12, kept: 10, dropped: 1, elapsed_s: 6.9, cadence_spm: 104, stride_cm: 45.2 });
       }
       if (calFlag === "stepsaved") stepsMeasured(0.58, 22, true);
+    }
+    if (deckFlags.includes(calFlag)) {
+      measured(3, 2.82, 3, 9, true);
+      before = { speed: 3, stride_length_cm: 68.4, distance_scale: 0.912, runs: 2 };
+      if (calFlag === "stepsdeck") deckCount(38);
+      if (calFlag === "stepsdeckspread") deckCount(74, 4.6);
+      if (calFlag === "stepsdecksaved") {
+        const steps = 71;
+        stepsMeasured(DECK_STEP_S, steps, true, { source: "deck", kept: steps, doubles: 5, elapsed_s: 61.2 });
+      }
     }
     // The guided walk from 0.6 to 5.0 km/h, on a deck whose factor bends after 2.8 km/h.
     if (calFlag === "guiderun") {

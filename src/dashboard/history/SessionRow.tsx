@@ -18,8 +18,8 @@ import { useAction } from "../../components/useAction";
 import type { EchoProgram, SavedFile } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
 import { GhostButton, Panel } from "../ui";
-import { cx } from "../util";
-import { formatDuration, km } from "../../format";
+import { cx, TONE_TEXT } from "../util";
+import { climbM, formatDuration, km } from "../../format";
 import { SessionScope } from "./SessionScope";
 
 
@@ -147,7 +147,7 @@ export function SessionRow({
   const uploadLabel = uploaded
     ? "Uploaded to Strava"
     : live
-      ? "Still recording: upload once the walk has ended."
+      ? "Still recording. Upload once your walk has ended."
       : uploadState === "uploading"
         ? (step ?? "Uploading to Strava…")
         : uploadState === "error"
@@ -156,7 +156,7 @@ export function SessionRow({
   // The words beside the icon, so the state reads without hovering.
   const uploadWord =
     UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
-  const deleteLabel = live ? "Still recording. Delete once the walk has ended." : "Delete session";
+  const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
@@ -187,6 +187,8 @@ export function SessionRow({
             <Stat value={formatDuration(s.duration_seconds)} unit="" />
             <Stat value={Math.round(s.calories)} unit="kcal" />
             <Stat value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+            {/* ALTITUDE_GAIN, only for a walk that went uphill. */}
+            {s.climb_m > 0 && <Stat value={climbM(s.climb_m)} unit="m climbed" tone={TONE_TEXT.magenta} />}
           </span>
           {s.mergedIds.length > 1 && (
             <span
@@ -330,7 +332,7 @@ export function SessionRow({
             </div>
           </div>
           {live && (
-            <p className="mt-1 font-mono text-[11px] text-white/55">Save for Strava and ECHO wait for the walk to end.</p>
+            <p className="mt-1 font-mono text-[11px] text-white/55">Save for Strava and ECHO wait for your walk to end.</p>
           )}
         </div>
       )}

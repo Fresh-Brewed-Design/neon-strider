@@ -22,14 +22,14 @@ export function DeckProfile() {
       title: "Forget DECK_PROFILE",
       confirmLabel: "Forget",
       tone: "danger",
-      message: "The controls offer every speed and incline level again until the treadmill answers new targets.",
+      message: "The controls offer every speed and incline level again until your treadmill answers new targets.",
       onConfirm: () => void forget.run(() => dispatch({ type: "deck_profile_forget" })),
     });
 
   return (
     <div>
       <Label className="mb-1 block">DECK_PROFILE</Label>
-      <Hint>DECK_PROFILE learns the treadmill's speeds and incline levels from its replies while you walk.</Hint>
+      <Hint>DECK_PROFILE learns your treadmill's speeds and incline levels from its replies while you walk.</Hint>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <span className="font-mono text-[11px] text-white/70">{profileSummary(profile)}</span>
         <span className="font-mono text-[11px] text-white/70">{inclineSummary(profile)}</span>
@@ -42,7 +42,7 @@ export function DeckProfile() {
       <ActionStatus pending={forget.pending} error={forget.error && `Could not forget: ${forget.error}`} className="mt-1" />
       <div className="mt-3">
         <Toggle
-          label="DECK_SWEEP: Sweep the deck's speeds and incline levels"
+          label="DECK_SWEEP: Sweep your deck's speeds and incline levels"
           description="A moving belt steps through each speed and incline level not yet learned."
           hint="The sweep goes up to Top speed and Highest incline level, then back."
           checked={profile.sweep_enabled}
@@ -55,7 +55,7 @@ export function DeckProfile() {
         />
         {profile.sweep_enabled && (
           <>
-            <Hint className="mt-1">DECK_SWEEP ends at once when the belt stops or a speed, incline or program changes.</Hint>
+            <Hint className="mt-1">DECK_SWEEP ends at once when your belt stops or a speed, incline or program changes.</Hint>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               {profile.sweep ? (
                 <>
@@ -88,7 +88,7 @@ export function DeckProfile() {
                 </>
               )}
               {!profile.sweep && !running && (
-                <span className="text-xs text-white/60">Start the belt to sweep its speeds or incline levels.</span>
+                <span className="text-xs text-white/60">Start your belt to sweep its speeds or incline levels.</span>
               )}
             </div>
             <ActionStatus pending={sweep.pending} error={sweep.error && `Could not sweep: ${sweep.error}`} className="mt-1" />

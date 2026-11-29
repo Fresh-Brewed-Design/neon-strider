@@ -161,7 +161,7 @@ export function StrideFitLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div
       className="hud-stride accent-yellow"
       data-testid="hud-stride"
-      title={`The belt runs faster than your STRIDE_FIT of ${fit.toFixed(1)} km/h. Slow to ${fit.toFixed(1)} km/h or under.`}
+      title={`Your belt runs faster than your STRIDE_FIT of ${fit.toFixed(1)} km/h. Slow to ${fit.toFixed(1)} km/h or under.`}
     >
       <span className="hud-label">ABOVE STRIDE_FIT</span>
       <span className="hud-stride-speed">
@@ -235,7 +235,7 @@ export function QuietNowLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div
       className="hud-quiet accent-yellow"
       data-testid="hud-quiet"
-      title={hold.by === "call" ? `After a call, the belt goes back to ${back.toFixed(1)} km/h.` : `QUIET puts ${back.toFixed(1)} km/h back.`}
+      title={hold.by === "call" ? `After a call, your belt goes back to ${back.toFixed(1)} km/h.` : `QUIET puts ${back.toFixed(1)} km/h back.`}
     >
       <span className="hud-label">QUIET // DAMPED</span>
       <span className="hud-quiet-speed">
@@ -254,7 +254,7 @@ export function QuietNowLine({ snapshot }: { snapshot: AppSnapshot }) {
 export function SeatedLine({ snapshot }: { snapshot: AppSnapshot }) {
   if (!snapshot.seated.folded) return null;
   return (
-    <div className="hud-seated-line accent-yellow" data-testid="hud-seated-line" title="Minutes at the PC since the last walk of 2 minutes or more.">
+    <div className="hud-seated-line accent-yellow" data-testid="hud-seated-line" title="Minutes at your PC since your last walk of 2 minutes or more.">
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-seated-mins">
         <SeatedMinutes minutes={snapshot.seated.seated_minutes} />
@@ -275,7 +275,7 @@ export function SeatedMinutes({ minutes }: { minutes: number }) {
 }
 
 /** The STASIS clock's tooltip, the same on the panel and both strips. */
-export const STASIS_CLOCK_TITLE = "Time since the belt paused.";
+export const STASIS_CLOCK_TITLE = "Time since your belt paused.";
 
 /** The STASIS clock's reading: the time and its plain word, PAUSED. */
 export function StasisClock({ clock }: { clock: string }) {
@@ -314,7 +314,7 @@ export function PresentingLine({ snapshot }: { snapshot: AppSnapshot }) {
     <div
       className="hud-presenting accent-cyan"
       data-testid="hud-presenting"
-      title="Cards wait until the presentation or full-screen app closes."
+      title="Cards wait until your presentation or full-screen app closes."
     >
       <span className="hud-label">PRESENTING // CARDS HELD</span>
     </div>
@@ -373,10 +373,10 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
   const back = hold?.back.toFixed(1) ?? "";
   const title =
     hold?.by === "press"
-      ? `QUIET holds the belt at ${quiet} km/h. Press again for ${back} km/h.`
+      ? `QUIET holds your belt at ${quiet} km/h. Press again for ${back} km/h.`
       : hold?.by === "call"
-        ? `A call holds the belt at ${quiet} km/h. Press to keep ${quiet} km/h after the call.`
-        : `Ease the belt to ${quiet} km/h.`;
+        ? `A call holds your belt at ${quiet} km/h. Press to keep ${quiet} km/h after the call.`
+        : `Ease your belt to ${quiet} km/h.`;
   const sub = hold?.by === "press" ? quietBack(hold.back) : hold?.by === "call" ? "keep slow" : "slow down";
   const subs = ["slow down", "keep slow", quietBack(Math.max(snapshot.deck.max_speed_kmh, hold?.back ?? 0))];
   return (
@@ -430,7 +430,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           hold={Math.max(deck.max_speed_kmh, deck.target_speed_kmh).toFixed(1)}
           onDown={() => send({ type: "nudge_speed", up: false })}
           onUp={() => send({ type: "nudge_speed", up: true })}
-          wheelHint="Scroll to change the target speed."
+          wheelHint="Scroll to change your target speed."
         />
         <Stepper
           name="TILT"
@@ -441,7 +441,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
           hold={Math.max(deck.max_incline_pct, deck.target_incline_pct).toFixed(1)}
           onDown={() => send({ type: "nudge_incline", up: false })}
           onUp={() => send({ type: "nudge_incline", up: true })}
-          wheelHint="Scroll to change the target incline."
+          wheelHint="Scroll to change your target incline."
         />
       </div>
     </div>
@@ -492,10 +492,10 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
             : paused && asleep
               ? WAKE_FIRST
               : wait
-              ? "Start the belt and carry on with the program."
+              ? "Start your belt and carry on with your program."
               : paused
-                ? "Resume the program."
-                : "Hold the program."
+                ? "Resume your program."
+                : "Hold your program."
         }
         onClick={() => send({ type: paused ? "program_resume" : "program_pause" })}
       >
@@ -504,7 +504,7 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
       <SmallButton
         disabled={offline}
         sub="next step"
-        title={offline ? "Treadmill not connected." : "Go to the next step."}
+        title={offline ? "Treadmill not connected." : "Go to your next step."}
         onClick={() => send({ type: "program_skip" })}
       >
         NEXT
@@ -517,13 +517,13 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
             ? "Treadmill not connected."
             : a?.repeat_every_minutes == null
               ? "Only a program that repeats has a cycle to pass."
-              : "Skip one cycle and keep the schedule."
+              : "Skip one cycle and keep your schedule."
         }
         onClick={() => send({ type: "program_pass" })}
       >
         PASS
       </SmallButton>
-      <SmallButton sub="end program" title="End the program." onClick={() => send({ type: "program_end" })}>
+      <SmallButton sub="end program" title="End your program." onClick={() => send({ type: "program_end" })}>
         END
       </SmallButton>
     </div>

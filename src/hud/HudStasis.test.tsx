@@ -344,7 +344,7 @@ describe("HUD minified", () => {
     );
     const minify = screen.getByRole("button", { name: "Minify the HUD" });
     expect(minify).toBeDisabled();
-    expect(minify).toHaveAttribute("title", "The whole HUD stays up for 30 seconds while a program waits for GO.");
+    expect(minify).toHaveAttribute("title", "The whole HUD stays up for 30 seconds while your program waits for GO.");
   });
 
   it("lets minify work again once an unanswered GO's hold is over", () => {
@@ -368,7 +368,7 @@ describe("HUD minified", () => {
     );
     const go = screen.getByRole("button", { name: "GO start belt" });
     expect(go).toHaveClass("accent-yellow");
-    expect(go).toHaveAttribute("title", "Start the belt and carry on with the program.");
+    expect(go).toHaveAttribute("title", "Start your belt and carry on with your program.");
     // The same one press as before: nothing starts the belt but GO.
     await act(async () => fireEvent.click(go));
     expect(dispatched()).toEqual([{ command: { type: "toggle_start" } }]);
@@ -412,7 +412,7 @@ describe("HUD eye breaks with nothing running", () => {
     current = nothingRunning({ phase: "break", remaining_s: 72 });
     rerender(<HudApp />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();
-    expect(screen.getByText("Look away from the screen.")).toBeInTheDocument();
+    expect(screen.getByText("Look away from your screen.")).toBeInTheDocument();
     expect(container.querySelector(".hud-panel")).toBeNull();
   });
 

@@ -27,6 +27,26 @@ pub struct CalibrationPoint {
     /// so its first measured stride replaces the stored one.
     #[serde(default)]
     pub stride_runs: u32,
+    /// The point carries a stride only (DECK_GAIT, `calibration/learned.rs`):
+    /// no belt run timed it, so its `distance_scale` is the curve's at its
+    /// speed when it was added, kept only for older builds. The speed curve
+    /// leaves it out; the stride curve places it at the speed the belt
+    /// points give it. A belt run there gives it a factor of its own.
+    #[serde(default)]
+    pub stride_only: bool,
+    /// Walks with the deck's step count the stride was learned from
+    /// (DECK_GAIT); 0 for a stride that was tapped or borrowed. A learned
+    /// stride keeps `stride_runs` at 0, so the first GAIT_SYNC run replaces
+    /// it the way it replaces a borrowed one.
+    #[serde(default)]
+    pub learned_walks: u32,
+}
+
+impl CalibrationPoint {
+    /// A belt run timed the point, so its factor belongs on the speed curve.
+    pub fn has_factor(&self) -> bool {
+        !self.stride_only
+    }
 }
 
 fn one_run() -> u32 {

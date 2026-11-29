@@ -17,4 +17,19 @@ runs: number,
  * stored before strides were counted has no such field and reads as 0,
  * so its first measured stride replaces the stored one.
  */
-stride_runs: number, };
+stride_runs: number, 
+/**
+ * The point carries a stride only (DECK_GAIT, `calibration/learned.rs`):
+ * no belt run timed it, so its `distance_scale` is the curve's at its
+ * speed when it was added, kept only for older builds. The speed curve
+ * leaves it out; the stride curve places it at the speed the belt
+ * points give it. A belt run there gives it a factor of its own.
+ */
+stride_only: boolean, 
+/**
+ * Walks with the deck's step count the stride was learned from
+ * (DECK_GAIT); 0 for a stride that was tapped or borrowed. A learned
+ * stride keeps `stride_runs` at 0, so the first GAIT_SYNC run replaces
+ * it the way it replaces a borrowed one.
+ */
+learned_walks: number, };

@@ -11,8 +11,8 @@ import { Section } from "./fields";
 
 /** Each shortcut's name and what it does, in the order Rust lists them. */
 const SHORTCUT_TEXT: Record<Shortcut, { name: string; does: string }> = {
-  speed_up: { name: "Speed up", does: "Raises the belt speed one step." },
-  speed_down: { name: "Speed down", does: "Lowers the belt speed one step." },
+  speed_up: { name: "Speed up", does: "Raises your belt speed one step." },
+  speed_down: { name: "Speed down", does: "Lowers your belt speed one step." },
   incline_up: { name: "Incline up", does: "Raises the incline one level." },
   incline_down: { name: "Incline down", does: "Lowers the incline one level." },
   toggle_start: { name: "Start or pause", does: "Pauses a moving belt, starts a stopped one and sends GO to a paused program." },

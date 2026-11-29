@@ -55,6 +55,7 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
       last.distance_meters += curr.distance_meters;
       last.raw_distance_meters += curr.raw_distance_meters;
       last.calories += curr.calories;
+      last.climb_m += curr.climb_m;
       last.steps += curr.steps;
       last.raw_steps += curr.raw_steps;
       last.estimated_steps += curr.estimated_steps;

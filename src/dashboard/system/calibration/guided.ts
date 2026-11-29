@@ -37,6 +37,20 @@ export function runRowFor(rows: CalibrationRow[], targetKmh: number): Calibratio
   return best;
 }
 
+/**
+ * DECK_GAIT's lines on a point row, in plain words: where the stride came
+ * from and what replaces it. None for a stride that was tapped or borrowed.
+ */
+export function learnedLines(point: CalibrationPoint): string[] {
+  const walks = point.learned_walks ?? 0;
+  if (walks <= 0) return [];
+  const kmh = point.speed.toFixed(1);
+  const lines = [`Stride learned from your treadmill's steps over ${walks === 1 ? "1 walk" : `${walks} walks`}.`];
+  if (point.stride_only) lines.push(`No belt run at ${kmh} km/h yet.`, `Distance at ${kmh} km/h follows your belt points.`);
+  lines.push(`A GAIT_SYNC run at ${kmh} km/h replaces the learned stride.`);
+  return lines;
+}
+
 /** Seconds as m:ss.t for the run's clock. */
 export function chrono(seconds: number): string {
   const tenths = Math.round(Math.max(0, seconds) * 10);
@@ -63,9 +77,9 @@ export function deckVerdict(speedKmh: number, realKmh: number, reportedKmh: numb
   const at = `At ${speedKmh.toFixed(1)} km/h`;
   const end = status ? `; ${status}.` : ".";
   if (!Number.isFinite(pct)) return `${at} the taps gave no speed${end}`;
-  if (Math.abs(pct) < MATCH_PCT) return `${at} the deck matches the belt${end}`;
+  if (Math.abs(pct) < MATCH_PCT) return `${at} your deck matches your belt${end}`;
   const size = Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.abs(pct).toFixed(0);
-  return `${at} the deck runs ${size} % ${pct < 0 ? "slow" : "fast"}${end}`;
+  return `${at} your deck runs ${size} % ${pct < 0 ? "slow" : "fast"}${end}`;
 }
 
 /** The line under a tap run's counter about taps dropped against the median, if any. */
@@ -97,7 +111,7 @@ export function checkLine(c: GuideCheck, tolerancePct: number): string {
       // Rust moved the check off a halfway speed the deck skips (DECK_PROFILE).
       return c.halfway_kmh === null
         ? `${span}: the check at ${at} km/h waits for RUN.`
-        : `${span}: the deck skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
+        : `${span}: your deck skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
     case "agreed":
       return `${span}: ${off} off at ${at} km/h, within ${pct(tolerancePct)}.`;
     case "split":
@@ -118,11 +132,11 @@ export function guideSummary(g: CalibrationGuideView): string[] {
     const within = g.remaining_error_pct <= g.tolerance_pct;
     lines.push(
       within
-        ? `Between the calibrated speeds, distance is within ${pct(g.remaining_error_pct)} of the belt.`
+        ? `Between the calibrated speeds, distance is within ${pct(g.remaining_error_pct)} of your belt.`
         : `Distance is still up to ${pct(g.remaining_error_pct)} off between some calibrated speeds.`,
     );
   } else if (saved.length >= 2 && g.checks.length === 0) {
-    lines.push("The deck has no speed between the two calibrated speeds to check.");
+    lines.push("Your deck has no speed between the two calibrated speeds to check.");
   }
   if (g.checks.some((c) => c.verdict === "skipped")) lines.push("A skipped check leaves the distance error at its midpoint unknown.");
   if (ended.length > 0) lines.push("Each check run measured the error halfway between two calibrated speeds.");
