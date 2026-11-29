@@ -23,9 +23,9 @@ beforeEach(() => {
 describe("Diagnostics, POLL_RATE", () => {
   it("offers Rust's intervals with the usual one marked and picked", () => {
     render(<PollRate />);
-    expect(screen.getByRole("radio", { name: "600 ms · usual" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "150 ms · usual" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "300 ms" })).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByRole("radio", { name: "150 ms" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: "600 ms" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("radio", { name: "100 ms" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("radio", { name: "50 ms" })).toHaveAttribute("aria-checked", "false");
   });
@@ -63,7 +63,7 @@ describe("Diagnostics, POLL_RATE", () => {
   });
 
   it("labels only the usual rate", () => {
-    expect(pollChoiceLabel(600, 600)).toBe("600 ms · usual");
-    expect(pollChoiceLabel(150, 600)).toBe("150 ms");
+    expect(pollChoiceLabel(150, 150)).toBe("150 ms · usual");
+    expect(pollChoiceLabel(600, 150)).toBe("600 ms");
   });
 });

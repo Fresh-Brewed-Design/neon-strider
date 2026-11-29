@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter as _, EventTarget, Manager};
 
 /// How often the snapshot is rebuilt and compared with the last one sent.
-/// A quarter second is quicker than the eye notices a lag after a press, and
-/// under half the 600 ms poll, so a new frame shows almost at once.
+/// A quarter second is quicker than the eye notices a lag after a press, so a
+/// new frame shows almost at once.
 const TICK: Duration = Duration::from_millis(250);
 /// Sent at least this often even when nothing changed.
 /// A window that missed an event catches up within 2 s; countdowns in the
