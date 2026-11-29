@@ -1,5 +1,0 @@
-- GROUND_TRUTH: on a treadmill whose step counter counts, GAIT_SYNC now measures your stride from your treadmill's own footsteps.
-- Press COUNT STEPS and walk at an even pace. GAIT_SYNC ends by itself once your cadence settles, about a minute in, and saves the stride with UNDO as before.
-- Double counts are dropped first.
-- GAIT_SYNC still takes taps on a treadmill that counts no steps, and TAP INSTEAD or Space switches to tapping at any time.
-- If your treadmill stops counting, for example when the link drops, GAIT_SYNC says so and takes taps.
