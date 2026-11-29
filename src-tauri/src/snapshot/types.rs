@@ -886,6 +886,12 @@ pub enum Command {
     },
     /// Show the folder the traffic recordings are saved in.
     TrafficOpenFolder,
+    /// Diagnostics' POLL_RATE: ask the deck for a status frame every `ms`,
+    /// one of `engine::POLL_CHOICES_MS`. Not saved: 600 ms at every start.
+    /// Sends only polls, never a command.
+    TrafficPollRate {
+        ms: u32,
+    },
 
     // ---- DECK_PROFILE and DECK_SWEEP ----
     /// Diagnostics: forget the speeds DECK_PROFILE learned from the deck's
@@ -1370,6 +1376,8 @@ mod tests {
         assert_eq!(c, Command::UpdateAutoInstall { on: false });
         let c: Command = serde_json::from_str(r#"{"type":"traffic_record","on":true}"#).unwrap();
         assert_eq!(c, Command::TrafficRecord { on: true });
+        let c: Command = serde_json::from_str(r#"{"type":"traffic_poll_rate","ms":150}"#).unwrap();
+        assert_eq!(c, Command::TrafficPollRate { ms: 150 });
         let c: Command = serde_json::from_str(r#"{"type":"ghost_pod_set","on":true}"#).unwrap();
         assert_eq!(c, Command::GhostPodSet { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"typing_speed_set","on":true}"#).unwrap();

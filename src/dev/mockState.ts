@@ -276,7 +276,17 @@ export const snapshot: AppSnapshot = {
     auto_install: true,
     auto_installed_today: false,
   },
-  traffic: { recording: false, file_path: null, file_name: null, packets: 0, bytes: 0, elapsed_s: 0, stop_reason: null },
+  traffic: {
+    recording: false,
+    file_path: null,
+    file_name: null,
+    packets: 0,
+    bytes: 0,
+    elapsed_s: 0,
+    stop_reason: null,
+    poll_ms: 600,
+    poll_choices_ms: [600, 300, 150],
+  },
   // Same limits as src-tauri/src/calibration.rs.
   calibration: {
     offer: false,

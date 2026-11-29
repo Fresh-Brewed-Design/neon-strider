@@ -63,7 +63,16 @@ const TARGET_NOTE_SHOWN: Duration = Duration::from_secs(8);
 /// How often the deck is asked for a status frame.
 /// The deck answers a poll within a frame or two; 600 ms gives about two speed
 /// readings a second for the HUD and physics while leaving the link room for commands.
+/// A choice, not a limit of the deck or of BLE: Diagnostics' POLL_RATE picks a
+/// faster one for a recording (`POLL_CHOICES_MS`), back to this at every start.
 const POLL_EVERY: Duration = Duration::from_millis(600);
+/// The poll intervals Diagnostics offers, ms, the usual one first. Every one
+/// at or over `COMMAND_GAP` (150 ms), the least time between two writes: a
+/// command always goes before a poll that is due, so a faster poll only takes
+/// time the link would otherwise spend idle. 150 ms is about 7 frames a
+/// second, to see how often the deck itself updates a reading (its step
+/// count, say) and whether it keeps up.
+pub(crate) const POLL_CHOICES_MS: [u32; 3] = [600, 300, 150];
 /// While a stop is in flight it is repeated this often...
 /// Under two polls, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
@@ -345,6 +354,10 @@ pub struct OrchestratorState {
     /// When the last packet was written.
     pub last_cmd_time: Instant,
     pub last_poll_time: Instant,
+    /// How often the deck is asked for a status frame: `POLL_EVERY` unless
+    /// Diagnostics' POLL_RATE picked another of `POLL_CHOICES_MS`. Not saved,
+    /// and kept across reconnects.
+    pub(crate) poll_every: Duration,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
     pub worker_id: u64,
 
@@ -510,6 +523,7 @@ impl Default for OrchestratorState {
             last_handshake_tx: None,
             last_cmd_time: before(now, Duration::from_secs(1)),
             last_poll_time: before(now, Duration::from_secs(2)),
+            poll_every: POLL_EVERY,
             worker_id: 0,
             calibration_points: Vec::new(),
             min_speed: 0.6,
@@ -2084,6 +2098,31 @@ impl OrchestratorState {
     }
 
     /// Forget everything DECK_PROFILE learned (System -> Diagnostics).
+    /// The poll interval now, ms.
+    pub fn poll_every_ms(&self) -> u32 {
+        self.poll_every.as_millis() as u32
+    }
+
+    /// Diagnostics' POLL_RATE: poll every `ms`, one of `POLL_CHOICES_MS`.
+    /// The next poll follows the new interval from the last one.
+    pub fn set_poll_every(&mut self, ms: u32) -> Result<(), String> {
+        if !POLL_CHOICES_MS.contains(&ms) {
+            let choices: Vec<String> = POLL_CHOICES_MS.iter().map(|m| format!("{m} ms")).collect();
+            return Err(format!(
+                "The poll rate must be one of {}",
+                choices.join(", ")
+            ));
+        }
+        if ms != self.poll_every_ms() {
+            log::info!(
+                "Status poll every {ms} ms (was {} ms)",
+                self.poll_every_ms()
+            );
+        }
+        self.poll_every = Duration::from_millis(ms as u64);
+        Ok(())
+    }
+
     pub fn forget_deck_profile(&mut self) {
         self.deck_profile.clear();
         log::info!("Deck profile forgotten");
@@ -2959,7 +2998,9 @@ impl ProtocolEngine {
     /// A status request when one is due. The session totals are brought up to
     /// date first.
     fn poll_packet(state: &mut OrchestratorState, now: Instant) -> Option<Packet> {
-        if now.duration_since(state.last_poll_time) < POLL_EVERY || !state.command_gap_passed(now) {
+        if now.duration_since(state.last_poll_time) < state.poll_every
+            || !state.command_gap_passed(now)
+        {
             return None;
         }
         state.update_physics();
@@ -3240,6 +3281,53 @@ mod tests {
             .unwrap();
         assert_eq!(p.kind, PacketKind::PollStatus);
         assert_eq!(p.bytes, protocol::status_request());
+    }
+
+    #[test]
+    fn poll_rate_runs_the_poll_faster_and_a_command_still_goes_first() {
+        let mut engine = synced();
+        let mut state = reported();
+        assert_eq!(state.poll_every_ms(), 600, "the usual rate at every start");
+        state.set_poll_every(150).unwrap();
+        let now = Instant::now();
+        state.last_poll_time = now;
+        state.last_cmd_time = now;
+        assert_eq!(
+            engine.determine_next_packet(&mut state, now + Duration::from_millis(149)),
+            None
+        );
+        let p = engine
+            .determine_next_packet(&mut state, now + Duration::from_millis(150))
+            .unwrap();
+        assert_eq!(p.kind, PacketKind::PollStatus);
+
+        // A pause asked for when a poll is due too goes out first.
+        let t = now + Duration::from_millis(150);
+        state.last_cmd_time = t;
+        state.trigger_action(DeckAction::Pause);
+        let p = engine
+            .determine_next_packet(&mut state, t + Duration::from_millis(150))
+            .unwrap();
+        assert_eq!(p.kind, PacketKind::AtomicAction);
+    }
+
+    #[test]
+    fn poll_rate_takes_only_the_offered_intervals() {
+        let mut state = OrchestratorState::default();
+        for ms in POLL_CHOICES_MS {
+            state.set_poll_every(ms).unwrap();
+            assert_eq!(state.poll_every_ms(), ms);
+        }
+        // Under the command gap a poll would hold commands back; 0 would flood the link.
+        for bad in [0, 100, 149, 200, 1000] {
+            let err = state.set_poll_every(bad).unwrap_err();
+            assert!(err.contains("600 ms, 300 ms, 150 ms"), "{err}");
+        }
+        assert_eq!(state.poll_every_ms(), 150, "a refused rate changes nothing");
+        assert!(POLL_CHOICES_MS
+            .iter()
+            .all(|&ms| Duration::from_millis(ms as u64) >= COMMAND_GAP));
+        assert_eq!(POLL_CHOICES_MS[0] as u128, POLL_EVERY.as_millis());
     }
 
     #[test]

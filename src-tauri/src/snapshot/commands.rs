@@ -340,9 +340,15 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
 
         // ---- Diagnostics: traffic recorder ----
         Command::TrafficRecord { on } => {
-            blocking(move || crate::traffic::set_recording(&app, on)).await
+            let poll_ms = ORCHESTRATOR.lock().await.poll_every_ms();
+            blocking(move || crate::traffic::set_recording(&app, on, poll_ms)).await
         }
         Command::TrafficOpenFolder => crate::traffic::open_folder(&app),
+        Command::TrafficPollRate { ms } => {
+            ORCHESTRATOR.lock().await.set_poll_every(ms)?;
+            crate::traffic::record_poll_rate(ms);
+            Ok(())
+        }
 
         // ---- DECK_PROFILE and DECK_SWEEP ----
         Command::DeckProfileForget => {

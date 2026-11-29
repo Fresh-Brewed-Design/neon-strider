@@ -11,6 +11,7 @@ import { CommandCycler } from "./CommandCycler";
 import { DeckProfile } from "./DeckProfile";
 import { Section, Toggle } from "./fields";
 import { FootfallSetting } from "./FootfallSetting";
+import { PollRate } from "./PollRate";
 import { TrafficRecorder } from "./TrafficRecorder";
 
 const DEV_TOOLS_KEY = "system.devTools";
@@ -88,6 +89,7 @@ export function DiagnosticsSection() {
       {open && (
         <>
           <TrafficRecorder />
+          <PollRate />
           <Toggle
             label="Developer tools"
             description="Show tools that send raw commands to the treadmill."

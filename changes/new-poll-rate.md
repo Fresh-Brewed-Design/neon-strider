@@ -1,0 +1,1 @@
+- System, Diagnostics: POLL_RATE sets how often the app asks the treadmill for its readings: 600 ms as usual, or 300 or 150 ms for a TRAFFIC_TAP recording that shows how often the deck updates them, such as its step count. Each recording notes the rate. Every launch starts at 600 ms.

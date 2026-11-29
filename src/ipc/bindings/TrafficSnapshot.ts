@@ -20,4 +20,13 @@ elapsed_s: number,
  * Why the last recording stopped by itself or failed; None when it is
  * running or the user stopped it.
  */
-stop_reason: string | null, };
+stop_reason: string | null, 
+/**
+ * POLL_RATE: how often the app asks the deck for a status frame now, ms
+ * (filled from the engine by the emitter). 600 at every start.
+ */
+poll_ms: number, 
+/**
+ * The intervals POLL_RATE offers, ms, the usual one first.
+ */
+poll_choices_ms: Array<number>, };

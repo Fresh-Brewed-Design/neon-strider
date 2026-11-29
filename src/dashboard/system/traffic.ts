@@ -21,3 +21,8 @@ export function trafficSummary(t: Pick<TrafficSnapshot, "packets" | "elapsed_s" 
   const packets = `${t.packets.toLocaleString("en-US")} ${t.packets === 1 ? "packet" : "packets"}`;
   return `${packets} · ${clock(t.elapsed_s)} · ${fileSize(t.bytes)}`;
 }
+
+/** POLL_RATE's choice: "150 ms", or "600 ms · usual" for the usual one. */
+export function pollChoiceLabel(ms: number, usual: number): string {
+  return ms === usual ? `${ms} ms · usual` : `${ms} ms`;
+}
