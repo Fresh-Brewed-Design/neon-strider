@@ -123,6 +123,7 @@ mod tests {
             calories: 0.0,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 0.0,
             raw_avg_speed: 0.0,
             avg_incline: 0.0,
@@ -134,6 +135,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 

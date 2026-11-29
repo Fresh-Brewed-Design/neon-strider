@@ -10,7 +10,8 @@ import { Label, NeonButton } from "../ui";
 import { CommandCycler } from "./CommandCycler";
 import { DeckProfile } from "./DeckProfile";
 import { Section, Toggle } from "./fields";
-import { FootfallSetting } from "./FootfallSetting";
+import { DeckStepsLine } from "./FootfallSetting";
+import { PollRate } from "./PollRate";
 import { TrafficRecorder } from "./TrafficRecorder";
 
 const DEV_TOOLS_KEY = "system.devTools";
@@ -75,7 +76,7 @@ export function DiagnosticsSection() {
         <ActionStatus error={logs.error && `Could not open the log folder: ${logs.error}`} className="mt-1" />
       </div>
       <DeckProfile />
-      <FootfallSetting />
+      <DeckStepsLine />
       <button
         type="button"
         aria-expanded={open}
@@ -88,6 +89,7 @@ export function DiagnosticsSection() {
       {open && (
         <>
           <TrafficRecorder />
+          <PollRate />
           <Toggle
             label="Developer tools"
             description="Show tools that send raw commands to the treadmill."

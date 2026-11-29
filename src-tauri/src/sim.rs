@@ -56,7 +56,18 @@ const ENDED_FOR: Duration = Duration::from_millis(3000);
 const STANDBY_AFTER: Duration = Duration::from_secs(14 * 60);
 /// Assumed counters: a 74 cm stride (the engine's default) and about
 /// 0.057 kcal a metre (4 km/h at 75 kg), in the deck's 0.1 kcal units.
+/// The walker on the belt takes one step every `STRIDE_M` of belt.
 const STRIDE_M: f64 = 0.74;
+/// On a slow belt the walker shortens the stride instead: a step at least
+/// this often while the belt moves. The recordings' longest gap between
+/// steps was 2.4 s, and at 1.0 km/h the deck counted 80 steps a minute
+/// (`footfall_stop::STEP_SILENCE`, `footfall::DOUBLE_STEP_GAP`); 1.5 s is a
+/// slow shuffle, and it only shows below 1.8 km/h.
+const SLOWEST_STEP: Duration = Duration::from_millis(1500);
+/// A double step: the footfall sensor counts the same step again this long
+/// after it. Recorded pairs land in the same frame or the next one at the
+/// 150 ms poll (docs/protocol.md, "The step counter"); 100 ms assumed.
+const DOUBLE_AFTER: Duration = Duration::from_millis(100);
 const CALORIES_RAW_PER_M: f64 = 0.57;
 /// The epoch-ms time a rig starts at (any fixed instant: only differences count).
 #[cfg(test)]
@@ -148,6 +159,22 @@ pub(crate) struct SimDeck {
     incline: u8,
     workout_s: f64,
     distance_m: f64,
+    /// The footfall sensor's counter (bytes 11 and 12 of a full frame). It
+    /// counts the walker's steps, not the belt: it stays put while nobody
+    /// walks, and starts at 0 with each new workout.
+    step_count: u16,
+    /// Somebody walks on the belt. Off, the belt runs empty.
+    walker_on: bool,
+    /// Belt metres since the walker's last step.
+    stride_progress_m: f64,
+    /// When the walker last stepped on the moving belt (`SLOWEST_STEP`).
+    last_step: Option<Instant>,
+    /// Steps the walker has really taken since the deck was made.
+    walker_steps: u64,
+    /// Every this-many-th step is counted twice (0: never), the second
+    /// count `DOUBLE_AFTER` later.
+    double_every: u64,
+    double_due: Option<Instant>,
     still_since: Option<Instant>,
     powered: bool,
     linked: bool,
@@ -174,6 +201,9 @@ pub(crate) struct SimDeck {
     /// sleeping): the link still reads as up and the deck still answers, but
     /// no frame reaches the app. A new connection subscribes again.
     muted: bool,
+    /// A running belt ignores every Stop until then: the deck echoes it and
+    /// carries on (#480).
+    ignore_stops_until: Option<Instant>,
     /// Windows closed the app's GATT session: the link still reads as up,
     /// but every write fails with RO_E_CLOSED and no frame arrives. A new
     /// connection opens a new session.
@@ -197,6 +227,13 @@ impl SimDeck {
             incline: 0,
             workout_s: 0.0,
             distance_m: 0.0,
+            step_count: 0,
+            walker_on: true,
+            stride_progress_m: 0.0,
+            last_step: None,
+            walker_steps: 0,
+            double_every: 0,
+            double_due: None,
             still_since: None,
             powered: true,
             linked: false,
@@ -210,8 +247,16 @@ impl SimDeck {
             incline_skips: vec![],
             status_override: None,
             muted: false,
+            ignore_stops_until: None,
             closed: false,
         }
+    }
+
+    /// A running belt ignores the Stop until `until`, echoing it and carrying
+    /// on, then obeys again.
+    #[cfg(test)]
+    pub(crate) fn ignore_stops_until(&mut self, until: Instant) {
+        self.ignore_stops_until = Some(until);
     }
 
     /// Frames report status byte `code` (None: the phase's own again); the
@@ -220,6 +265,39 @@ impl SimDeck {
     pub(crate) fn report_status(&mut self, code: Option<u8>, now: Instant) {
         self.advance(now);
         self.status_override = code;
+    }
+
+    /// The walker steps onto the belt (`on`) or off it. Off, the step
+    /// counter stops dead while the belt carries on.
+    #[cfg(test)]
+    pub(crate) fn set_walker(&mut self, on: bool, now: Instant) {
+        self.advance(now);
+        self.walker_on = on;
+    }
+
+    /// The footfall sensor counts every `n`th step twice (0: never).
+    #[cfg(test)]
+    pub(crate) fn double_every(&mut self, n: u64) {
+        self.double_every = n;
+    }
+
+    /// The step counter drops to 0 mid-run, as recorded (438 to 0).
+    #[cfg(test)]
+    pub(crate) fn reset_step_count(&mut self, now: Instant) {
+        self.advance(now);
+        self.step_count = 0;
+    }
+
+    /// The counter as the next frame will report it.
+    #[cfg(test)]
+    pub(crate) fn step_count(&self) -> u16 {
+        self.step_count
+    }
+
+    /// Steps the walker has really taken, doubles not included.
+    #[cfg(test)]
+    pub(crate) fn walker_steps(&self) -> u64 {
+        self.walker_steps
     }
 
     /// A deck that runs only `floor`..=`ceiling` (speed bytes, 0.1 km/h).
@@ -287,6 +365,9 @@ impl SimDeck {
             self.target = START_KMH;
             self.workout_s = 0.0;
             self.distance_m = 0.0;
+            self.step_count = 0;
+            self.stride_progress_m = 0.0;
+            self.double_due = None;
         }
         self.set(Phase::Countdown, t);
     }
@@ -341,7 +422,38 @@ impl SimDeck {
             Phase::Idle if in_phase >= STANDBY_AFTER => self.set(Phase::Standby, t),
             _ => {}
         }
-        self.distance_m += (self.speed / 3.6 * dt) as f64;
+        let moved_m = (self.speed / 3.6 * dt) as f64;
+        self.distance_m += moved_m;
+        self.count_steps(t, moved_m);
+    }
+
+    /// The footfall sensor: one count per step of the walker, and a second
+    /// one for a step it counts twice.
+    fn count_steps(&mut self, t: Instant, moved_m: f64) {
+        if self.double_due.is_some_and(|due| due <= t) {
+            self.double_due = None;
+            self.step_count = self.step_count.wrapping_add(1);
+        }
+        if !self.walker_on || moved_m <= 0.0 {
+            self.last_step = None;
+            return;
+        }
+        self.stride_progress_m += moved_m;
+        // A short step on a slow belt (`SLOWEST_STEP`), counted from the
+        // moment the walker is on the moving belt.
+        let last = *self.last_step.get_or_insert(t);
+        if self.stride_progress_m < STRIDE_M && t.duration_since(last) >= SLOWEST_STEP {
+            self.stride_progress_m = STRIDE_M;
+        }
+        while self.stride_progress_m >= STRIDE_M {
+            self.stride_progress_m -= STRIDE_M;
+            self.last_step = Some(t);
+            self.step_count = self.step_count.wrapping_add(1);
+            self.walker_steps += 1;
+            if self.double_every > 0 && self.walker_steps.is_multiple_of(self.double_every) {
+                self.double_due = Some(t + DOUBLE_AFTER);
+            }
+        }
     }
 
     /// The frame the deck answers a status poll with now.
@@ -364,7 +476,7 @@ impl SimDeck {
                 self.workout_s as u16,
                 self.distance_m as u16,
                 (self.distance_m * CALORIES_RAW_PER_M) as u16,
-                (self.distance_m / STRIDE_M) as u16,
+                self.step_count,
             ),
         }
     }
@@ -435,6 +547,7 @@ impl SimDeck {
             }
             // Assumed: the handshake's second Pause is a no-op.
             (Paused, Control::Pause) => true,
+            (Running, Control::Stop) if self.ignore_stops_until.is_some_and(|u| t < u) => true,
             (Running, Control::Stop) => {
                 self.still_since = None;
                 self.set(Stopping, t);
@@ -477,6 +590,17 @@ impl SimDeck {
             return vec![];
         }
         due.into_iter().map(|(_, b)| b).collect()
+    }
+
+    /// Every reply still on its way, as if it had arrived now. For a test that
+    /// acts at the treadmill at a moment a poll's reply is in flight: BLE
+    /// delivers in order, so those frames reach the app before any later one.
+    #[cfg(test)]
+    pub(crate) fn drain_in_flight(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.outbox)
+            .into_iter()
+            .map(|(_, b)| b)
+            .collect()
     }
 
     /// The subscription goes stale: frames stop reaching the app while the
@@ -573,6 +697,8 @@ impl SimDeck {
         self.target = 0.0;
         self.workout_s = 0.0;
         self.distance_m = 0.0;
+        self.step_count = 0;
+        self.double_due = None;
     }
 
     /// Switched on again: it boots idle (assumed: counters at zero).
@@ -633,6 +759,8 @@ pub(crate) struct Rig {
     pub(crate) closed_drops: u32,
     /// Writes that failed.
     pub(crate) failed_writes: u32,
+    /// Frames feed GROUND_TRUTH's footstep phase (`calibration::on_footfalls`).
+    pub(crate) gait_sync: bool,
 }
 
 #[cfg(test)]
@@ -663,6 +791,7 @@ impl Rig {
             silent_drops: 0,
             closed_drops: 0,
             failed_writes: 0,
+            gait_sync: false,
         };
         assert!(rig.reconnect());
         rig
@@ -701,12 +830,26 @@ impl Rig {
             return;
         };
         self.last_frame = Some(self.t);
-        apply_telemetry(&mut self.state, &t);
+        self.state.set_test_now(self.t);
+        let found = apply_telemetry(&mut self.state, &t);
+        if self.gait_sync {
+            // As `bluetooth::listen_for_status`; only rigs that open a
+            // GROUND_TRUTH run, so other tests' frames never reach it.
+            crate::calibration::on_footfalls(&mut self.state, &found);
+        }
         self.state.update_physics();
         self.open_session_if_due();
         if self.state.should_stop_session() {
             self.finalised.push(self.state.session.duration_seconds);
             self.state.stop_session();
+        }
+    }
+
+    /// The poll replies on their way reach the app first, as BLE delivers in
+    /// order (at 150 ms a poll's reply is nearly always in flight).
+    fn settle_in_flight(&mut self) {
+        for frame in self.deck.drain_in_flight() {
+            self.rx(&frame);
         }
     }
 
@@ -755,7 +898,7 @@ impl Rig {
                 }
                 return;
             }
-            self.state.last_cmd_time = now;
+            self.state.note_written(packet.kind, now);
             self.sent.push(packet);
         }
         self.toasts.extend(self.state.take_program_toast());
@@ -772,8 +915,13 @@ impl Rig {
         }
     }
 
+    /// A press on the HUD or a shortcut: any but stop ends a safety stop in
+    /// flight first, as `Command`s and the Alt shortcuts do.
     pub(crate) fn press(&mut self, action: crate::engine::DeckAction) {
         self.state.set_test_now(self.t);
+        if action != crate::engine::DeckAction::Stop {
+            self.state.user_took_over();
+        }
         self.state.trigger_action(action);
     }
 
@@ -781,6 +929,10 @@ impl Rig {
     /// code as `Command::SetSpeed`.
     pub(crate) fn set_speed(&mut self, kmh: f32) {
         self.state.set_test_now(self.t);
+        crate::snapshot::commands::note_press(
+            &mut self.state,
+            &crate::snapshot::Command::SetSpeed { kmh },
+        );
         crate::snapshot::commands::set_speed(&mut self.state, kmh).unwrap();
     }
 
@@ -2401,6 +2553,99 @@ mod tests {
         assert_eq!(r.sessions_started, 1);
     }
 
+    /// POLL_RATE at its fastest: the belt still starts, changes speed,
+    /// pauses, resumes and stops as at the usual rate, polls come every tick
+    /// only while it moves, and a still belt is polled every `POLL_STILL` (600 ms).
+    #[test]
+    fn at_the_fastest_poll_rate_every_press_still_reaches_the_deck() {
+        let polls = |r: &Rig, mark: usize| {
+            r.sent[mark..]
+                .iter()
+                .filter(|p| p.kind == PacketKind::PollStatus)
+                .count()
+        };
+        let mut r = Rig::new();
+        r.state.set_poll_every(50).unwrap();
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+
+        let mark = r.mark();
+        r.run(5.0);
+        assert!(polls(&r, mark) >= 95, "{} polls in 5 s", polls(&r, mark));
+
+        let mark = r.mark();
+        r.press(DeckAction::Pause);
+        r.run(10.0);
+        assert_eq!(r.controls_since(mark, Control::Pause), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 10);
+        // Paused and still: the usual rate.
+        let mark = r.mark();
+        r.run(6.0);
+        assert!(polls(&r, mark) <= 11, "{} polls in 6 s", polls(&r, mark));
+
+        r.press(DeckAction::Start);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+
+        let mark = r.mark();
+        r.press(DeckAction::Stop);
+        r.run(15.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 0);
+        let mark = r.mark();
+        r.run(12.0);
+        assert!(polls(&r, mark) <= 21, "{} polls in 12 s", polls(&r, mark));
+        assert_eq!(r.commands_since(mark), vec![]);
+    }
+
+    /// Diagnostics' POLL_TEST at POLL_RATE's fastest, as on the hardware:
+    /// its speeds, its 0 km/h step's pause, GO for its last step, the end
+    /// leaving the belt paused, and DUMP.
+    #[test]
+    fn poll_test_runs_at_the_fastest_poll_rate() {
+        let mut r = Rig::new();
+        r.state.set_poll_every(50).unwrap();
+        crate::traffic::add_poll_test(&mut r.state).unwrap();
+        let id = r.state.programs.last().unwrap().id;
+        r.run(1.0);
+        r.run_program(id);
+        r.run(55.0);
+        assert!(r.deck.running_at(2.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        r.run(60.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "the 0 km/h step pauses"
+        );
+        r.run(20.0);
+        assert!(r.program().wait.is_some(), "the last step waits for GO");
+        assert!(r.deck.belt_still(), "nothing resumes it but GO");
+
+        r.go();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(45.0);
+        assert!(r.state.active_program().is_none(), "the program ended");
+        r.run(10.0);
+        assert!(
+            r.deck.belt_still() && r.deck.status_code() == 10,
+            "paused, as before it"
+        );
+
+        let mark = r.mark();
+        r.press(DeckAction::Stop);
+        r.run(15.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(r.deck.belt_still() && r.deck.status_code() == 0);
+    }
+
     /// The deck forgets the speed when it stops (it starts again at its own
     /// start speed), so the same speed has to be sent again after the next
     /// start on the same connection.
@@ -2449,6 +2694,8 @@ mod tests {
                     distance_scale: 0.6 / 1.46,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 1.5,
@@ -2456,6 +2703,8 @@ mod tests {
                     distance_scale: 1.5 / 4.84,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
                 protocol::CalibrationPoint {
                     speed: 2.0,
@@ -2463,6 +2712,8 @@ mod tests {
                     distance_scale: 2.0 / 2.97,
                     runs: 1,
                     stride_runs: 0,
+                    stride_only: false,
+                    learned_walks: 0,
                 },
             ],
             max_speed: 5.0,
@@ -2537,6 +2788,8 @@ mod tests {
                 distance_scale: 0.8,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             ..Default::default()
         });
@@ -2767,6 +3020,180 @@ mod tests {
             r.run(3.0 / real_ms as f64);
         }
         saved
+    }
+
+    /// A GROUND_TRUTH run at 3.0 km/h measured and saved over a deck that
+    /// really runs at the deck's speed over 0.95, its frames feeding the
+    /// footstep phase. `walker` is somebody walking on the belt meanwhile
+    /// (off: the user stood on the rails, so the counter never counted).
+    /// The poll is left at its 600 ms start rate: the phase raises it.
+    fn gait_sync_rig(walker: bool, double_every: u64) -> Rig {
+        crate::calibration::close_all();
+        crate::calibration::set_belt_for_test(Some(300.0));
+        let mut r = Rig::new();
+        r.gait_sync = true;
+        r.state.easy_start_enabled = false;
+        r.deck.double_every(double_every);
+        r.deck.set_walker(walker, r.t);
+        r.run(5.0);
+        r.state.set_test_now(r.t);
+        crate::calibration::run_start(&mut r.state, 3.0).unwrap();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(tap_until_measured(&mut r, 0.95).is_some(), "the belt saved");
+        assert_eq!(r.state.footfall.live(), walker);
+        // POLL_RATE at 600 ms (picked in Diagnostics; 150 is the default since
+        // #473), so the footstep phase's own FOOTSTEP_POLL shows.
+        r.state.set_poll_every(600).unwrap();
+        r
+    }
+
+    /// The open run's footstep phase as the windows see it.
+    fn gait_sync_view(r: &Rig) -> crate::calibration::StepRunView {
+        crate::calibration::snapshot(&r.state)
+            .run
+            .and_then(|v| v.steps)
+            .expect("the footstep phase is open")
+    }
+
+    /// GAIT_SYNC on a deck whose counter is live: TAP STEPS, then the user
+    /// only walks. The deck's steps are counted with its doubles dropped
+    /// (the phase polls at 150 ms for the rule), a counter reset mid-count
+    /// loses nothing, and about a minute in the cadence settles and the
+    /// stride saves by itself, through the same save and UNDO as a tapped
+    /// one. Not one packet that could move the belt; the poll goes back to
+    /// 600 ms once the stride is saved.
+    #[test]
+    fn gait_sync_counts_the_decks_steps_and_saves_the_stride() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut r = gait_sync_rig(true, 5);
+        let belt_point = r.state.calibration_points.clone();
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        let mark = r.mark();
+        r.state.set_test_now(r.t);
+        assert_eq!(crate::calibration::steps_start(&mut r.state), Ok(None));
+        assert_eq!(
+            r.state.poll_interval(),
+            crate::engine::FOOTSTEP_POLL,
+            "the double-step rule needs the fast poll"
+        );
+        r.run(20.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.source, crate::calibration::StepSource::Deck);
+        assert_eq!(v.phase, crate::calibration::CalibrationPhase::Tapping);
+        assert!(v.steps > 15 && v.doubles > 2, "{v:?}");
+        // The counter drops to 0 mid-count.
+        r.deck.reset_step_count(r.t);
+        r.run(30.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(v.result, None, "{v:?}");
+        assert_eq!(v.note, None, "a reset says nothing");
+        r.run(25.0);
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            v.phase,
+            crate::calibration::CalibrationPhase::Measured,
+            "{v:?}"
+        );
+        assert!(v.saved);
+        // The walker steps every 0.74 m the deck reports, 67.6 steps a minute.
+        // The belt run measured the real speed (3.0 / 0.95 km/h in the sim,
+        // within the tap run's error), and the stride is that speed over the
+        // cadence: 74 cm scaled by the measured real/reported speed.
+        let res = v.result.unwrap();
+        let want_cm = 74.0 * res.real_kmh / res.reported_kmh;
+        assert!(
+            (res.point.stride_length_cm - want_cm).abs() < 0.8,
+            "{want_cm} cm, {res:?}"
+        );
+        assert!((res.cadence_spm.unwrap() - 3.0 / 3.6 / 0.74 * 60.0).abs() < 0.7);
+        let p = &r.state.calibration_points[0];
+        assert_eq!(p.stride_runs, 1, "counted like a tapped stride");
+        assert_eq!(p.distance_scale, belt_point[0].distance_scale);
+        assert_eq!(p.runs, belt_point[0].runs);
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+
+        // UNDO puts the belt's point back, as for a tapped stride.
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_undo(&mut r.state).unwrap();
+        assert_eq!(r.state.calibration_points, belt_point);
+        crate::calibration::close_all();
+    }
+
+    /// GAIT_SYNC on a deck whose counter never counted: the user taps, as
+    /// before, and the poll stays fast only while the phase is open. Once
+    /// the link drops mid-count on a live deck, the phase falls back to
+    /// tapping and says so, then counts again when the counter is live
+    /// again with no tap taken.
+    #[test]
+    fn gait_sync_taps_without_a_live_counter_and_after_a_link_drop() {
+        let _globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // The walker stays on the rails: the counter never counts.
+        let mut r = gait_sync_rig(false, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Taps
+        );
+        let mut saved = None;
+        for _ in 0..22 {
+            saved = saved.or(crate::calibration::tap(&mut r.state, r.t).unwrap());
+            r.run(0.6);
+        }
+        assert!(saved.is_some(), "tapped strides save as before");
+        assert!(gait_sync_view(&r).result.is_some());
+        r.run(1.0);
+        assert_eq!(r.state.poll_interval(), Duration::from_millis(600));
+        crate::calibration::close_all();
+
+        // A live deck, the link dropping 20 s into the count.
+        let mut r = gait_sync_rig(true, 0);
+        r.state.set_test_now(r.t);
+        crate::calibration::steps_start(&mut r.state).unwrap();
+        r.run(20.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.drop_link();
+        r.run(3.0);
+        assert!(r.reconnect());
+        r.run(0.7);
+        // From here on (the reconnect itself sends the belt's target again).
+        let mark = r.mark();
+        let v = gait_sync_view(&r);
+        assert_eq!(
+            (v.source, v.steps),
+            (crate::calibration::StepSource::Taps, 0)
+        );
+        assert!(v.note.unwrap().contains("Tap each footstep"));
+        // Walking on: the counter is live again within a few frames.
+        r.run(5.0);
+        assert_eq!(
+            gait_sync_view(&r).source,
+            crate::calibration::StepSource::Deck
+        );
+        r.run(70.0);
+        assert!(gait_sync_view(&r).saved, "{:?}", gait_sync_view(&r));
+        assert!(
+            !moves_belt(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
+        crate::calibration::close_all();
     }
 
     /// The whole guided walk: "What's the fastest you'll walk?" plans the
@@ -3410,6 +3837,7 @@ mod tests {
     #[test]
     fn stop_sweep_on_a_paused_belt_never_resumes_it() {
         let mut r = sweeping_rig();
+        r.settle_in_flight();
         let mark = r.mark();
         r.deck.press_pause(r.t);
         let frame = r.deck.current_frame();
@@ -4208,6 +4636,8 @@ mod tests {
             distance_scale: hw / real,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         };
         crate::persistence::AppConfig {
             calibration_points: vec![point(1.2, 1.86), point(2.3, 3.62), point(4.0, 6.20)],
@@ -4349,6 +4779,8 @@ mod tests {
                 distance_scale: 0.8,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             ..Default::default()
         }
@@ -5159,6 +5591,7 @@ mod tests {
     /// before the engine sends anything for the walk at the old speed.
     fn paused_at_the_treadmill_after(raise: impl FnOnce(&mut Rig)) -> (Rig, usize) {
         let mut r = walking_at_three();
+        r.settle_in_flight();
         let mark = r.mark();
         let t = r.t;
         r.deck.press_pause(t);
@@ -5612,5 +6045,903 @@ mod tests {
         );
         r.run(15.0);
         assert!(r.deck.belt_still());
+    }
+
+    /// Fixture: a walk at 3.0 km/h polled every 150 ms (Diagnostics'
+    /// POLL_RATE), the rate the too-close rule for double steps needs.
+    fn footfall_walk(double_every: u64) -> Rig {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.double_every(double_every);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        r
+    }
+
+    /// The deck counts every 5th step twice. The walk's recorded steps are
+    /// the walker's real ones; the deck's own count keeps the doubles; the
+    /// estimate runs beside them.
+    #[test]
+    fn a_walk_records_the_decks_steps_with_the_doubles_dropped() {
+        let mut r = footfall_walk(5);
+        r.run(120.0);
+        let real = r.deck.walker_steps() as f64;
+        let s = &r.state.session;
+        assert!(real > 100.0, "{real}");
+        assert!(s.deck_counted);
+        assert!((s.steps - real).abs() <= 1.0, "{} of {real}", s.steps);
+        let doubles = (real / 5.0).floor();
+        assert!(
+            (s.raw_steps - (real + doubles)).abs() <= 2.0,
+            "{} of {}",
+            s.raw_steps,
+            real + doubles
+        );
+        // The sim walks the engine's default stride, so the estimate agrees.
+        assert!(
+            (s.estimated_steps - real).abs() <= 4.0,
+            "{} of {real}",
+            s.estimated_steps
+        );
+        assert_eq!(r.state.footfall.totals().doubles as f64, doubles);
+    }
+
+    /// The counter drops to 0 mid-run, and the link drops for 3 s: the walk
+    /// is the sum of the counter's increases, so neither loses the steps
+    /// already counted, and the steps taken during the drop count too.
+    #[test]
+    fn a_counter_reset_and_a_reconnect_mid_walk_keep_the_steps() {
+        let mut r = footfall_walk(0);
+        r.run(40.0);
+        let before = r.state.session.steps;
+        assert!(r.deck.step_count() > 30);
+        r.deck.reset_step_count(r.t);
+        r.run(30.0);
+        assert!(r.deck.step_count() < 40, "the deck counts from 0 again");
+        let s = &r.state.session;
+        assert!(s.steps > before + 30.0, "{} after {before}", s.steps);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+        assert_eq!(r.state.footfall.totals().resets, 1);
+
+        r.drop_link();
+        r.run(3.0);
+        assert!(r.reconnect());
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(
+            (s.steps - r.deck.walker_steps() as f64).abs() <= 1.0,
+            "{} of {}",
+            s.steps,
+            r.deck.walker_steps()
+        );
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 0));
+        assert_eq!(s.steps, s.raw_steps, "no doubles in this walk");
+    }
+
+    /// Nobody on the belt: the counter stops dead while the belt runs. On a
+    /// counter not yet seen counting the walk runs on the estimate; once the
+    /// walker's first steps show it counts, the walk holds the deck's count,
+    /// and stepping off again adds nothing. Reading steps moves nothing.
+    #[test]
+    fn an_empty_belt_counts_no_steps_once_the_counter_is_live() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 20.0, "the estimate: {}", s.steps);
+        assert_eq!(s.raw_steps, 0.0);
+
+        let mark = r.mark();
+        r.deck.set_walker(true, r.t);
+        r.run(10.0);
+        let walked = r.deck.walker_steps() as f64;
+        assert!(walked >= 10.0, "{walked}");
+        assert!(r.state.session.deck_counted);
+        assert!((r.state.session.steps - walked).abs() <= 1.0);
+
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        let steps = r.state.session.steps;
+        r.run(60.0);
+        assert_eq!(r.state.session.steps, steps);
+        assert!(r.state.session.estimated_steps > steps + 60.0);
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
+    }
+
+    // ---- DECK_GAIT: strides learned from the deck's steps (#470) ----
+
+    /// A belt point (a factor of 1, so the sim's real speed is the deck's)
+    /// with this stride.
+    fn gait_point(speed: f32, stride_cm: f32) -> protocol::CalibrationPoint {
+        protocol::CalibrationPoint {
+            speed,
+            stride_length_cm: stride_cm,
+            distance_scale: 1.0,
+            runs: 1,
+            stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
+        }
+    }
+
+    /// The sim walker's stride (`STRIDE_M`), cm.
+    const WALKER_CM: f32 = (STRIDE_M * 100.0) as f32;
+
+    /// Points from 2.0 to 4.0 km/h: right at 3 and 4 km/h, and 40 % long at
+    /// 2.0, so every walk below 2.0 (held flat there) is far off.
+    fn gait_points() -> Vec<protocol::CalibrationPoint> {
+        vec![
+            gait_point(2.0, WALKER_CM * 1.4),
+            gait_point(3.0, WALKER_CM),
+            gait_point(4.0, WALKER_CM),
+        ]
+    }
+
+    /// A rig polled every 150 ms (Diagnostics' POLL_RATE; #466 makes it the
+    /// default while the belt moves) with `points`.
+    fn gait_rig(points: Vec<protocol::CalibrationPoint>) -> Rig {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state.set_calibration_points(points);
+        r.run(1.0);
+        r
+    }
+
+    /// One walk of `secs` at `kmh`, stopped at the end: what DECK_GAIT is
+    /// handed when it ends.
+    fn gait_walk(r: &mut Rig, kmh: f32, secs: f64) -> Vec<crate::calibration::WalkCadence> {
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(kmh);
+        r.run(secs);
+        assert!(r.deck.running_at(kmh), "{} km/h", r.deck.speed_kmh());
+        r.press(DeckAction::Stop);
+        r.run(20.0);
+        assert!(r.deck.belt_still());
+        r.state
+            .stride_walk
+            .take()
+            .expect("the walk was handed over")
+    }
+
+    /// The byte each tenth from 0.5 to 4.0 km/h is sent as.
+    fn gait_bytes(r: &Rig) -> Vec<u8> {
+        (5..=40)
+            .map(|b| {
+                crate::engine::calculate_hardware_bytes(
+                    b as f32 / 10.0,
+                    0,
+                    &r.state.calibration_points,
+                    12.0,
+                )
+                .0
+            })
+            .collect()
+    }
+
+    /// A slow walk at 1.9 km/h, below the slowest point, where the stride is
+    /// held flat at 2.0's: the first walk only counts, the second adds a
+    /// stride-only point with the walker's own stride. Speeds stay as they
+    /// were. 1.9 km/h, not slower: under about 1.8 km/h the sim walker's
+    /// stride takes longer than `SLOWEST_STEP` and it takes short steps.
+    #[test]
+    fn two_slow_walks_below_the_slowest_point_add_a_stride_only_point() {
+        let mut r = gait_rig(gait_points());
+        let bytes_before = gait_bytes(&r);
+        let mut kept = Vec::new();
+        let walk = gait_walk(&mut r, 1.9, 240.0);
+        assert_eq!(walk.len(), 1);
+        assert_eq!(walk[0].byte, 19);
+        assert!(walk[0].secs > 150.0, "{}", walk[0].secs);
+        let walker_spm = 1900.0 / 60.0 / (WALKER_CM / 100.0);
+        assert!(
+            (walk[0].spm() - walker_spm).abs() < 1.5,
+            "{} vs {walker_spm}",
+            walk[0].spm()
+        );
+        assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        assert_eq!(r.state.calibration_points, gait_points());
+
+        let walk = gait_walk(&mut r, 1.9, 240.0);
+        let points = crate::calibration::learn_into(&mut r.state, &mut kept, &walk).unwrap();
+        assert_eq!(points.len(), 4);
+        let p = &points[0];
+        assert_eq!(p.speed, 1.9);
+        assert!(p.stride_only && p.learned_walks == 2 && p.stride_runs == 0);
+        assert!(
+            (p.stride_length_cm - WALKER_CM).abs() < 1.5,
+            "{}",
+            p.stride_length_cm
+        );
+        assert_eq!(r.state.calibration_points, points);
+        assert!((r.state.calculate_stride_length(1.9) - p.stride_length_cm).abs() < 1e-3);
+        // The stride-only point is on the stride curve only.
+        assert_eq!(bytes_before, gait_bytes(&r));
+
+        // The next walks agree with the learned stride: nothing more changes.
+        for _ in 0..2 {
+            let walk = gait_walk(&mut r, 1.9, 240.0);
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+    }
+
+    /// From 3 to 4 km/h the calibration matches the walker: walks there
+    /// change nothing.
+    #[test]
+    fn walks_where_the_calibration_agrees_change_nothing() {
+        let mut r = gait_rig(gait_points());
+        let mut kept = Vec::new();
+        for kmh in [3.0, 3.5, 4.0, 3.0] {
+            let walk = gait_walk(&mut r, kmh, 200.0);
+            assert_eq!(walk.len(), 1, "{kmh}");
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+        assert_eq!(r.state.calibration_points, gait_points());
+    }
+
+    /// The deck counts every 3rd step twice at 1.9 km/h with points that
+    /// already fit the walker. The raw count is a third over the curve, so
+    /// learned from it the stride would shrink by a quarter; with the
+    /// doubles dropped the walks agree and nothing is learned.
+    #[test]
+    fn doubles_left_in_would_not_be_learned() {
+        let points = vec![gait_point(2.0, WALKER_CM), gait_point(4.0, WALKER_CM)];
+        let mut r = gait_rig(points.clone());
+        r.deck.double_every(3);
+        let mut kept = Vec::new();
+        for _ in 0..3 {
+            let walk = gait_walk(&mut r, 1.9, 240.0);
+            let s = &r.state.session;
+            assert!(
+                s.raw_steps > s.steps * 1.25,
+                "{} raw, {} steps",
+                s.raw_steps,
+                s.steps
+            );
+            assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &walk).is_none());
+        }
+        assert_eq!(r.state.calibration_points, points);
+    }
+
+    /// At the 600 ms poll the doubles can't be told, so a walk counts nothing.
+    #[test]
+    fn a_slow_poll_counts_nothing() {
+        let mut r = gait_rig(gait_points());
+        r.state.set_poll_every(600).unwrap();
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(1.0);
+        r.run(240.0);
+        r.press(DeckAction::Stop);
+        r.run(20.0);
+        assert_eq!(r.state.stride_walk, None);
+    }
+
+    /// A learned stride saved while the belt runs (at the walk's own speed)
+    /// keeps the deck at its byte: only polls go out, and the next speed set
+    /// by hand runs as before.
+    #[test]
+    fn saving_a_learned_stride_never_moves_a_running_belt() {
+        let mut points = gait_points();
+        points[1].stride_length_cm = WALKER_CM * 1.3;
+        let mut r = gait_rig(points);
+        let mut kept = Vec::new();
+        let first = gait_walk(&mut r, 3.0, 200.0);
+        assert!(crate::calibration::learn_into(&mut r.state, &mut kept, &first).is_none());
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(200.0);
+        assert!(r.deck.running_at(3.0));
+        let kmh = r.deck.speed_kmh();
+        let mark = r.mark();
+        let walk = r.state.session.stride_tally.take();
+        let points = crate::calibration::learn_into(&mut r.state, &mut kept, &walk).unwrap();
+        let p = points.iter().find(|p| p.speed == 3.0).unwrap();
+        assert!(
+            (p.stride_length_cm - WALKER_CM).abs() < 1.5,
+            "{}",
+            p.stride_length_cm
+        );
+        r.run(30.0);
+        assert_eq!(r.deck.speed_kmh(), kmh);
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
+        r.set_speed(3.5);
+        r.run(10.0);
+        assert!(r.deck.running_at(3.5));
+    }
+
+    /// A treadmill whose counter proved live on an earlier connection
+    /// (#481). The belt runs empty for 30 s, then the walker steps on: STEPS
+    /// stays at 0 and then follows the walker's steps from the first one,
+    /// with no estimate and no jump when the counter goes live.
+    #[test]
+    fn a_known_live_deck_counts_the_first_walk_from_the_first_step() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        // 150 ms is the default once #473 merges.
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(s.deck_counted && s.deck_on_trust);
+        assert_eq!(s.steps, 0.0, "an empty belt");
+        assert!(s.estimated_steps > 20.0, "{}", s.estimated_steps);
+
+        r.deck.set_walker(true, r.t);
+        let mut last = 0.0;
+        for _ in 0..40 {
+            r.run(0.25);
+            let steps = r.state.session.steps;
+            let walked = r.deck.walker_steps() as f64;
+            assert!(steps >= last, "{steps} after {last}");
+            assert!(steps <= walked + 1.0, "{steps} of {walked}");
+            assert!(steps - last <= 2.0, "a jump: {last} to {steps}");
+            last = steps;
+        }
+        assert!(r.state.footfall.live());
+        let s = &r.state.session;
+        assert!(s.deck_counted && !s.deck_on_trust);
+        assert!((s.steps - r.deck.walker_steps() as f64).abs() <= 1.0);
+    }
+
+    /// A remembered counter that does not count: the walk records nothing
+    /// for KNOWN_LIVE_FROZEN of running belt, then falls back to the
+    /// estimate, and the treadmill is no longer taken as known live.
+    #[test]
+    fn a_known_live_deck_that_stops_counting_falls_back_to_the_estimate() {
+        let mut r = Rig::new();
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.state
+            .deck_steps_known_live
+            .load(crate::footfall::known_live_key_for("SIMDECK"), true);
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(100.0);
+        assert!(r.state.session.deck_counted, "an empty start is no proof");
+        r.run(30.0);
+        let s = &r.state.session;
+        assert!(!s.deck_counted);
+        assert!(s.steps > 60.0, "the estimate: {}", s.steps);
+        assert!((s.steps - s.estimated_steps).abs() < 1.0);
+        assert!(!r.state.deck_steps_known_live.get());
+        assert!(r.deck.running_at(3.0), "the belt is left alone");
+    }
+
+    // ---- DEADMAN_SWITCH, the footfall safety stop (footfall_stop.rs, #468) ----
+
+    /// Fixture: the footfall stop on, a walker on the belt at 3.0 km/h (a
+    /// step every 0.9 s), the counter live and the stop armed. Polled every
+    /// 150 ms, which becomes the default while the belt moves with #466.
+    fn deadman_walk() -> Rig {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall.live());
+        assert!(r.state.footfall_stop_armed());
+        r
+    }
+
+    fn deadman_card(r: &Rig) -> Option<crate::footfall_stop::FootfallStopCard> {
+        r.state.footfall_stop_snapshot(true).card
+    }
+
+    /// After the stop: the belt stays still for ten minutes whatever the
+    /// walker does, and the app sent nothing but Stops since `mark`.
+    fn stays_stopped(r: &mut Rig, mark: usize) {
+        r.run(15.0);
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        r.deck.set_walker(true, r.t);
+        r.run(600.0);
+        assert!(r.deck.belt_still(), "nothing starts the belt again");
+        let sent = r.commands_since(mark);
+        assert!(!sent.is_empty());
+        assert!(
+            sent.iter().all(|k| *k == PacketKind::AtomicAction),
+            "{sent:?}"
+        );
+        assert_eq!(r.controls_since(mark, Control::Stop), sent.len());
+        assert!(r.state.hold_auto_start);
+        assert!(r.state.manual_intent.is_none() && r.state.program.is_none());
+    }
+
+    /// Stepping off: 3 s after the last step the deck gets a Stop, the walk
+    /// is saved once the belt is still, the card says why, and nothing ever
+    /// starts the belt again.
+    #[test]
+    fn stepping_off_stops_the_belt_three_seconds_after_the_last_step() {
+        let mut r = deadman_walk();
+        r.run(60.0);
+        assert_eq!(
+            r.controls_since(0, Control::Stop),
+            0,
+            "walking is left alone"
+        );
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        // The last step came up to 0.9 s before stepping off.
+        r.run(2.0);
+        assert_eq!(r.commands_since(mark), vec![], "under 3 s without a step");
+        assert!(deadman_card(&r).is_none());
+        r.run(1.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            deadman_card(&r).map(|c| c.reason),
+            Some(crate::footfall_stop::FootfallStopReason::NoSteps)
+        );
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(true));
+        assert_eq!(
+            (r.sessions_started, r.finalised.len()),
+            (1, 1),
+            "the walk is saved, ending at the stop"
+        );
+        stays_stopped(&mut r, mark);
+
+        // OK hides the card; Engage afterwards is an ordinary new start.
+        r.state.footfall_stop_ok();
+        assert!(deadman_card(&r).is_none());
+        r.press(DeckAction::Start);
+        r.run(10.0);
+        assert!(!r.deck.belt_still(), "Engage starts a new walk");
+        assert_eq!(r.sessions_started, 2);
+    }
+
+    /// A deck that ignores the Stop for 30 s, then obeys (#480). The Stop
+    /// goes out once a second all along, past `STOP_TIMEOUT`; the card turns
+    /// from STOPPING to saying the treadmill has not stopped; nothing starts
+    /// the belt or changes its speed; and once the deck takes a Stop the
+    /// belt winds down, the walk is saved and the card says BELT STOPPED.
+    #[test]
+    fn a_stop_the_deck_ignores_for_30_s_keeps_going_until_it_obeys() {
+        let mut r = deadman_walk();
+        let mark = r.mark();
+        // The stop fires 3 s after the last step, up to 3.9 s from here.
+        r.deck.ignore_stops_until(r.t + Duration::from_secs(33));
+        r.deck.set_walker(false, r.t);
+        r.run(3.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        let card = |r: &Rig| deadman_card(r).map(|c| (c.stopped, c.ignored));
+        r.run(19.0);
+        assert!(r.deck.running_at(3.0));
+        assert_eq!(card(&r), Some((false, false)), "STOPPING");
+        r.run(2.0);
+        assert!(r.deck.running_at(3.0), "the deck ignores it");
+        assert_eq!(
+            card(&r),
+            Some((false, true)),
+            "not stopped, past STOP_TIMEOUT"
+        );
+        assert!(r.state.stop_requested, "the Stop never gives up");
+        r.run(8.5);
+        let stops = r.controls_since(mark, Control::Stop);
+        assert!((29..=32).contains(&stops), "{stops} Stops in 30 s");
+        assert_eq!(
+            r.commands_since(mark).len(),
+            stops,
+            "nothing but Stops: no start, no target"
+        );
+        assert!(r.deck.running_at(3.0));
+        // 30 s in, the deck takes the next Stop.
+        r.run(15.0);
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(card(&r), Some((true, false)), "BELT STOPPED");
+        assert_eq!(
+            (r.sessions_started, r.finalised.len()),
+            (1, 1),
+            "the walk is saved"
+        );
+        stays_stopped(&mut r, mark);
+    }
+
+    /// The deck ignores the Stop and the walker carries on: setting a speed
+    /// ends the safety stop, so no more Stops go out and the deck obeying
+    /// later stops nothing; the card goes; DEADMAN_SWITCH arms again at the
+    /// next step and catches the walker stepping off later. Engage (or GO)
+    /// does the same.
+    #[test]
+    fn a_press_during_an_ignored_stop_hands_the_belt_back() {
+        for engage in [false, true] {
+            let mut r = deadman_walk();
+            let mark = r.mark();
+            r.deck.ignore_stops_until(r.t + Duration::from_secs(60));
+            r.deck.set_walker(false, r.t);
+            r.run(25.0);
+            assert_eq!(deadman_card(&r).map(|c| c.ignored), Some(true));
+            // Back on the belt, and a press.
+            r.deck.set_walker(true, r.t);
+            if engage {
+                r.press(DeckAction::Start);
+            } else {
+                r.set_speed(3.5);
+            }
+            assert!(!r.state.stop_requested, "the stop ended");
+            assert!(deadman_card(&r).is_none(), "the card went");
+            let stops = r.controls_since(mark, Control::Stop);
+            // Past the time the deck would have obeyed: nothing stops it.
+            r.run(60.0);
+            assert_eq!(
+                r.controls_since(mark, Control::Stop),
+                stops,
+                "no more Stops"
+            );
+            assert!(!r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+            if !engage {
+                assert!(r.deck.running_at(3.5), "{} km/h", r.deck.speed_kmh());
+            }
+            assert!(r.state.footfall_stop_armed(), "armed by the next step");
+            // Stepping off later is caught as usual, on a deck that now obeys.
+            r.deck.set_walker(false, r.t);
+            r.run(4.0);
+            assert_eq!(r.controls_since(mark, Control::Stop), stops + 1);
+            r.run(10.0);
+            assert!(r.deck.belt_still());
+        }
+    }
+
+    /// The stop ends a running program as END does: no program left, no
+    /// wait for GO, and the belt stays still.
+    #[test]
+    fn stepping_off_mid_program_ends_the_program() {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.run(1.0);
+        r.run_program(POST_MEAL);
+        r.run(20.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            r.controls_since(mark, Control::Pause),
+            0,
+            "a stop, not a pause"
+        );
+        assert!(r.state.active_program().is_none());
+        stays_stopped(&mut r, mark);
+    }
+
+    /// Easy stop never eases this stop: the belt gets the Stop itself, at
+    /// once, with no slower targets first.
+    #[test]
+    fn the_footfall_stop_is_never_eased_by_easy_stop() {
+        let mut r = deadman_walk();
+        r.state.easy_stop_enabled = true;
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(3.5);
+        assert_eq!(r.commands_since(mark), vec![PacketKind::AtomicAction]);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(!r.state.easing_down());
+        stays_stopped(&mut r, mark);
+    }
+
+    /// DUMP with Easy stop on, then stepping off mid-ramp: the Stop comes
+    /// 3 s after the last step instead of at the ramp's end, and with no
+    /// card, since the user asked for the stop.
+    #[test]
+    fn stepping_off_during_an_easy_stop_cuts_the_ramp_short() {
+        let mut r = deadman_walk();
+        r.state.easy_stop_enabled = true;
+        r.press(DeckAction::Stop);
+        r.run(2.0);
+        assert!(r.state.easing_down());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert!(!r.state.easing_down());
+        assert!(deadman_card(&r).is_none());
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+    }
+
+    /// Silence: the frames stop arriving while the link reads as up. 3 s
+    /// with no frame showing a step fires the stop the same way, well before
+    /// the silent link is dropped, and the Stop is repeated once a second.
+    #[test]
+    fn frames_going_silent_stop_the_belt_too() {
+        let mut r = deadman_walk();
+        let mark = r.mark();
+        r.deck.mute();
+        r.run(2.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        r.run(1.5);
+        let stops = r.controls_since(mark, Control::Stop);
+        assert!((1..=2).contains(&stops), "{stops}");
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(false));
+        assert_eq!(r.silent_drops, 0, "long before the link is dropped");
+        // No frame says the belt is still, so the Stop goes out again.
+        r.run(3.0);
+        assert!(r.controls_since(mark, Control::Stop) >= 3);
+        assert!(r.deck.belt_still() || r.deck.status_code() == 4);
+        // The link is dropped as silent; the reconnect finds the belt still.
+        r.run(15.0);
+        assert_eq!(r.silent_drops, 1);
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(600.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(
+            r.commands_since(mark),
+            vec![],
+            "only polls after the reconnect"
+        );
+        assert_eq!(deadman_card(&r).map(|c| c.stopped), Some(true));
+    }
+
+    /// The link drops and the walker steps off. The Stop can't reach the
+    /// deck, so the belt runs on; the reconnect's first frame shows it
+    /// running with the counter where the drop left it, and it is stopped at
+    /// once.
+    #[test]
+    fn a_reconnect_stops_a_belt_left_running_empty_during_the_drop() {
+        let mut r = deadman_walk();
+        // Off the belt just before the drop, so the last frame has every step.
+        r.deck.set_walker(false, r.t);
+        r.run(0.4);
+        r.drop_link();
+        r.run(20.0);
+        assert!(r.deck.running_at(3.0), "the belt ran on, unreachable");
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(1.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            deadman_card(&r).map(|c| c.reason),
+            Some(crate::footfall_stop::FootfallStopReason::LinkLost)
+        );
+        stays_stopped(&mut r, mark);
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 1));
+    }
+
+    /// The walker took a few more steps after the link dropped, then left:
+    /// the counter moved, so the first frame stops nothing, and 3 s later
+    /// with no new step the belt is stopped.
+    #[test]
+    fn a_reconnect_catches_a_walker_who_left_during_the_drop() {
+        let mut r = deadman_walk();
+        r.drop_link();
+        r.run(4.0);
+        r.deck.set_walker(false, r.t);
+        r.run(16.0);
+        assert!(r.deck.running_at(3.0));
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(2.5);
+        assert_eq!(r.commands_since(mark), vec![]);
+        r.run(1.5);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+    }
+
+    /// The link drops and the walker keeps walking: the counter moved, so
+    /// the reconnect stops nothing, sends nothing, and the walk carries on.
+    /// Stepping off afterwards stops the belt as usual.
+    #[test]
+    fn a_reconnect_leaves_a_walker_who_kept_walking_alone() {
+        let mut r = deadman_walk();
+        r.drop_link();
+        r.run(20.0);
+        assert!(r.reconnect());
+        let mark = r.mark();
+        r.run(30.0);
+        assert_eq!(r.commands_since(mark), vec![], "only polls");
+        assert!(r.deck.running_at(3.0));
+        assert!(deadman_card(&r).is_none());
+        assert_eq!((r.sessions_started, r.finalised.len()), (1, 0));
+        assert!(r.state.footfall_stop_armed(), "armed again on this link");
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+    }
+
+    /// A belt nobody ever steps onto is never armed: it runs on (walk-away's
+    /// idle timer covers it), on a fresh link and after a pause and RE-JACK
+    /// of a walk whose counter is live.
+    #[test]
+    fn a_belt_nobody_steps_onto_is_left_running() {
+        let mut r = Rig::new();
+        r.state.footfall_stop_enabled = true;
+        r.state.easy_start_enabled = false;
+        r.state.set_poll_every(150).unwrap();
+        r.deck.set_walker(false, r.t);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(300.0);
+        assert!(r.deck.running_at(3.0));
+        assert!(!r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+
+        let mut r = deadman_walk();
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        assert!(r.deck.belt_still());
+        assert!(!r.state.footfall_stop_armed(), "a pause disarms");
+        r.deck.set_walker(false, r.t);
+        r.press(DeckAction::Start);
+        r.run(300.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(!r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+    }
+
+    /// A resume arms again at the walker's first step: pause, RE-JACK, walk
+    /// on, and stepping off stops the belt.
+    #[test]
+    fn a_resume_arms_again_at_the_first_step() {
+        let mut r = deadman_walk();
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        assert!(!r.state.footfall_stop_armed());
+        r.press(DeckAction::Start);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+
+        // A start at the treadmill's own buttons arms it the same way.
+        let mut r = deadman_walk();
+        r.deck.press_pause(r.t);
+        r.run(8.0);
+        r.deck.press_start(r.t);
+        r.run(15.0);
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+    }
+
+    /// Easy start's slow first seconds never fire it: the walker's steps on
+    /// the slow belt come closer together than 3 s.
+    #[test]
+    fn an_easy_start_ramp_never_fires_the_footfall_stop() {
+        let mut r = deadman_walk();
+        r.state.easy_start_enabled = true;
+        r.press(DeckAction::Pause);
+        r.run(8.0);
+        r.press(DeckAction::Start);
+        r.run(60.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        assert!(r.state.footfall_stop_armed());
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+    }
+
+    /// GROUND_TRUTH: while the belt mark is timed the user stands on the
+    /// rails, so the stop is disarmed for the whole belt-mark run. The
+    /// GAIT_SYNC footstep phase has the user walking: its first step arms the
+    /// stop again, and stepping off then stops the belt.
+    #[test]
+    fn a_belt_mark_run_is_disarmed_and_the_footstep_phase_arms_again() {
+        let mut r = deadman_walk();
+        r.state.set_test_now(r.t);
+        crate::calibration::begin_run(&mut r.state, 3.0).unwrap();
+        let mut run = crate::calibration::Run::new(3.0, 300.0);
+        // As the worker does before each tick (`calibration::belt_mark_run`).
+        r.state.set_belt_mark_run(run.times_belt_mark());
+        r.deck.set_walker(false, r.t);
+        r.run(20.0);
+        for _ in 0..9 {
+            run.tap(r.t, r.state.hardware_speed, |_| 70.0);
+            r.run(3.6);
+            run.sample(r.state.hardware_speed);
+        }
+        assert_eq!(
+            run.view(r.t).phase,
+            crate::calibration::CalibrationPhase::Measured
+        );
+        assert!(r.deck.running_at(3.0), "the belt ran on with nobody on it");
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        assert!(!r.state.footfall_stop_armed());
+
+        run.autosave(&mut r.state).unwrap();
+        run.start_steps(&mut r.state).unwrap();
+        r.state.set_belt_mark_run(run.times_belt_mark());
+        r.run(10.0);
+        assert_eq!(
+            r.controls_since(0, Control::Stop),
+            0,
+            "still on the rails: only a new step arms it"
+        );
+        r.deck.set_walker(true, r.t);
+        r.run(5.0);
+        assert!(r.state.footfall_stop_armed());
+        let mark = r.mark();
+        r.deck.set_walker(false, r.t);
+        r.run(4.0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        stays_stopped(&mut r, mark);
+    }
+
+    /// LABS // DECK_SWEEP: the user stands on the rails while the deck is
+    /// asked every speed (or incline level), so the stop is disarmed for the
+    /// sweep, and after it only a new step arms it.
+    #[test]
+    fn a_deck_sweep_is_disarmed() {
+        for incline in [false, true] {
+            let mut r = deadman_walk();
+            r.state.max_speed = 3.5;
+            r.state.max_incline = 15;
+            r.state.profile_sweep_enabled = true;
+            if incline {
+                r.state.profile_sweep_incline_start().unwrap();
+            } else {
+                r.state.profile_sweep_start().unwrap();
+            }
+            r.deck.set_walker(false, r.t);
+            r.run(10.0);
+            assert!(r.state.profile_sweep.is_some());
+            assert!(!r.state.footfall_stop_armed());
+            r.run(240.0);
+            assert!(r.state.profile_sweep.is_none(), "the sweep finished");
+            r.run(30.0);
+            assert_eq!(r.controls_since(0, Control::Stop), 0, "incline {incline}");
+            assert!(!r.deck.belt_still());
+
+            r.deck.set_walker(true, r.t);
+            r.run(5.0);
+            assert!(r.state.footfall_stop_armed());
+            let mark = r.mark();
+            r.deck.set_walker(false, r.t);
+            r.run(4.0);
+            assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        }
+    }
+
+    /// Switched off in System, an empty belt is left running, as before.
+    #[test]
+    fn switched_off_an_empty_belt_runs_on() {
+        let mut r = deadman_walk();
+        r.state.footfall_stop_enabled = false;
+        r.deck.set_walker(false, r.t);
+        r.run(120.0);
+        assert!(r.deck.running_at(3.0));
+        assert_eq!(r.controls_since(0, Control::Stop), 0);
+        assert!(deadman_card(&r).is_none());
     }
 }

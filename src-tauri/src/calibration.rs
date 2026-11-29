@@ -36,6 +36,7 @@
 
 mod fresh;
 mod guide;
+mod learned;
 mod steps;
 pub mod stride_fit;
 mod tap;
@@ -44,7 +45,8 @@ pub use fresh::{aside_key_for, persist as persist_fresh, FreshSave};
 pub(crate) use fresh::{keep_new, restore, start_fresh};
 
 pub use guide::{CalibrationGuideView, CheckVerdict};
-pub use steps::StepRunView;
+pub use learned::{speed_byte, tally_key_for, WalkCadence, WalkTally, FAST_POLL};
+pub use steps::{StepRunView, StepSource};
 
 use crate::engine::OrchestratorState;
 use crate::protocol::{CalibrationPoint, MachineStatus};
@@ -55,8 +57,10 @@ use std::time::Instant;
 use tauri::AppHandle;
 
 /// Stride a point may have, cm. Wider than a walking stride on purpose: short
-/// shuffles at a desk and long strides both happen.
-pub const MIN_STRIDE_CM: f32 = 20.0;
+/// shuffles at a desk and long strides both happen. The deck's step count
+/// at 0.93 km/h real (1.0 on the deck) reads 79 to 83 steps a minute, strides
+/// of 18.7 to 19.6 cm (#470), so the floor sits under that with room.
+pub const MIN_STRIDE_CM: f32 = 15.0;
 /// Twice a tall walker's stride (about 80 cm), so only a typo lands outside.
 pub const MAX_STRIDE_CM: f32 = 200.0;
 /// Distance scale a point may have (reported over real distance).
@@ -114,6 +118,12 @@ pub struct CalibrationLimits {
     pub min_agreeing: u32,
     /// Agreeing times between footsteps a step run needs (`steps::MIN_STEPS`).
     pub min_steps: u32,
+    /// Seconds of the deck's counted steps before the cadence can settle
+    /// (`steps::DECK_SPAN`).
+    pub deck_span_s: u32,
+    /// How closely the two newest windows of the deck's count must agree, %
+    /// (`steps::DECK_AGREE`).
+    pub deck_agree_pct: f32,
 }
 
 impl Default for CalibrationLimits {
@@ -127,6 +137,8 @@ impl Default for CalibrationLimits {
             max_belt_cm: MAX_BELT_CM,
             min_agreeing: tap::MIN_AGREEING as u32,
             min_steps: steps::MIN_STEPS as u32,
+            deck_span_s: steps::DECK_SPAN.as_secs() as u32,
+            deck_agree_pct: steps::DECK_AGREE * 100.0,
         }
     }
 }
@@ -137,7 +149,7 @@ impl Default for CalibrationLimits {
 pub struct CalibrationResult {
     // `CalibrationPoint` has serde aliases, which ts-rs can't parse.
     #[ts(
-        type = "{ speed: number, stride_length_cm: number, distance_scale: number, runs: number, stride_runs: number }"
+        type = "{ speed: number, stride_length_cm: number, distance_scale: number, runs: number, stride_runs: number, stride_only: boolean, learned_walks: number }"
     )]
     pub point: CalibrationPoint,
     /// The speed the belt really ran, km/h.
@@ -155,7 +167,7 @@ pub struct CalibrationResult {
     /// The saved point at the run's speed with this run averaged in (ADD
     /// RUN); none when the speed has no saved point yet.
     #[ts(
-        type = "{ speed: number, stride_length_cm: number, distance_scale: number, runs: number, stride_runs: number } | null"
+        type = "{ speed: number, stride_length_cm: number, distance_scale: number, runs: number, stride_runs: number, stride_only: boolean, learned_walks: number } | null"
     )]
     pub averaged: Option<CalibrationPoint>,
 }
@@ -171,22 +183,32 @@ const SAME_SPEED_KMH: f32 = 0.05;
 /// whose factor was borrowed (`factor_counted` false) keeps the saved factor.
 ///
 /// Strides are counted apart from belt runs (`stride_runs`): a measured stride
-/// replaces a stride no footstep run ever measured (a count of 0), and after
-/// that it averages only with measured strides.
+/// replaces a stride no footstep run ever measured (a count of 0, borrowed or
+/// learned from the deck's steps), and after that it averages only with
+/// measured strides.
+///
+/// A stride-only point (DECK_GAIT) has no belt run behind its factor: the
+/// first belt run there gives it the run's factor and a count of one, and
+/// its stride stays.
 pub fn averaged_point(
     saved: &CalibrationPoint,
     run: &CalibrationResult,
     factor_counted: bool,
 ) -> CalibrationPoint {
-    let n = saved.runs.max(1);
+    let first_factor = saved.stride_only && factor_counted;
+    let n = if first_factor { 0 } else { saved.runs.max(1) };
     let mean = |old: f32, new: f32| (old * n as f32 + new) / (n + 1) as f32;
-    let (stride_length_cm, stride_runs) = if run.stride_measured {
+    let (stride_length_cm, stride_runs, learned_walks) = if run.stride_measured {
         let m = saved.stride_runs;
         let stride =
             (saved.stride_length_cm * m as f32 + run.point.stride_length_cm) / (m + 1) as f32;
-        (stride, m + 1)
+        (stride, m + 1, 0)
     } else {
-        (saved.stride_length_cm, saved.stride_runs)
+        (
+            saved.stride_length_cm,
+            saved.stride_runs,
+            saved.learned_walks,
+        )
     };
     CalibrationPoint {
         speed: saved.speed,
@@ -198,6 +220,8 @@ pub fn averaged_point(
         },
         runs: n + 1,
         stride_runs,
+        stride_only: saved.stride_only && !factor_counted,
+        learned_walks,
     }
 }
 
@@ -276,6 +300,8 @@ pub fn point_from_taps(
             distance_scale: scale,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         },
         real_kmh,
         reported_kmh,
@@ -394,6 +420,12 @@ impl Run {
             (false, true) => CalibrationPhase::Settling,
             (false, false) => CalibrationPhase::Tapping,
         }
+    }
+
+    /// The run is on its belt mark, not in the footstep phase: the user may
+    /// stand on the rails to tap (`belt_mark_run`).
+    pub fn times_belt_mark(&self) -> bool {
+        self.steps.is_none()
     }
 
     /// Still taking taps: of the belt mark, or of footsteps.
@@ -617,8 +649,11 @@ impl Run {
     // ---- The footstep phase ----
 
     /// TAP STEPS (or TAP AGAIN on the steps): a fresh footstep phase on the
-    /// measured belt, taking back a stride the last one saved. Never touches
-    /// the belt. Gives the points to keep when it took one back.
+    /// measured belt, taking back a stride the last one saved. On a deck
+    /// whose step counter is live the deck counts the footsteps; on any
+    /// other the user taps them. Never touches the belt; the status poll
+    /// runs at `engine::FOOTSTEP_POLL` while the phase is open, for the
+    /// double-step rule. Gives the points to keep when it took one back.
     pub fn start_steps(
         &mut self,
         state: &mut OrchestratorState,
@@ -634,7 +669,13 @@ impl Run {
             .clone()
             .ok_or("Time the belt first, then tap each footstep.")?;
         let undone = self.undo_steps(state);
-        self.steps = Some(steps::StepRun::new(belt));
+        let source = if state.footfall.live() {
+            StepSource::Deck
+        } else {
+            StepSource::Taps
+        };
+        self.steps = Some(steps::StepRun::counting(belt, source));
+        state.footstep_poll = true;
         Ok(undone)
     }
 
@@ -659,6 +700,44 @@ impl Run {
         if was_measured {
             return None;
         }
+        self.save_stride(state)
+    }
+
+    /// One status frame's footfalls, if the footstep phase is open: the
+    /// deck's count, while it counts. The frame that settles the cadence
+    /// saves the stride by itself, as a settling tap does: gives the points
+    /// to keep then.
+    pub fn step_frame(
+        &mut self,
+        f: &crate::footfall::Footfalls,
+        state: &mut OrchestratorState,
+    ) -> Option<Vec<CalibrationPoint>> {
+        let target = self.ran_kmh();
+        let s = self.steps.as_mut()?;
+        if s.result().is_some() {
+            return None;
+        }
+        let live = state.footfall.live();
+        s.footfalls(
+            f,
+            live,
+            state.hardware_speed,
+            target,
+            &state.calibration_points,
+        );
+        self.save_stride(state)
+    }
+
+    /// The footstep phase is open and still taking steps.
+    pub fn counting_steps(&self) -> bool {
+        self.steps.as_ref().is_some_and(steps::StepRun::listening)
+    }
+
+    /// Save the footstep phase's new result, the same way a belt run saves
+    /// its point. Gives the points to keep, or none with nothing to save.
+    fn save_stride(&mut self, state: &mut OrchestratorState) -> Option<Vec<CalibrationPoint>> {
+        let target = self.ran_kmh();
+        let s = self.steps.as_mut()?;
         let result = s.result()?.clone();
         let (points, saved) = with_result_saved(&state.calibration_points, &result);
         Self::keep_points(target, state, points.clone());
@@ -758,6 +837,9 @@ pub struct CalibrationSnapshot {
     /// How many points START FRESH set aside for this treadmill; none when no
     /// set is aside. While a set is aside, RESTORE and KEEP NEW are offered.
     pub aside_count: Option<u32>,
+    /// The deck's step counter is live on this connection, so GAIT_SYNC
+    /// counts the deck's footsteps instead of taps.
+    pub deck_counts: bool,
 }
 
 /// One speed in the target list.
@@ -1065,6 +1147,18 @@ pub fn run_open() -> bool {
     RUN.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
+/// A GROUND_TRUTH run is open and not in its GAIT_SYNC footstep phase: the
+/// belt mark is being timed (or its result shown), and the user may stand on
+/// the rails to tap. The footfall safety stop stays disarmed meanwhile
+/// (`footfall_stop.rs`); the footstep phase has the user walking, so it arms
+/// again there.
+pub fn belt_mark_run() -> bool {
+    RUN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(Run::times_belt_mark)
+}
+
 /// A run is open and taking taps, so Alt+Space is a tap (read by the input
 /// hook on every key press, so an atomic and no lock).
 pub fn tap_listening() -> bool {
@@ -1144,6 +1238,12 @@ pub fn switch_belt(
     let points = changed.then(|| fresh::points_for(store, device_id));
     let aside = fresh::aside_for(store, device_id);
     stride_fit::switch(store, device_id);
+    let tally_key = tally_key_for(device_id);
+    let walks = learned::decode(store.get(&tally_key).as_deref());
+    with_tally(|t| {
+        t.key = Some(tally_key);
+        t.walks = walks;
+    });
     with_belt(|b| {
         b.key = Some(key);
         b.cm = cm;
@@ -1468,6 +1568,84 @@ pub(crate) fn retap(
     }))
 }
 
+/// DECK_GAIT: fold a walk that ended into `kept` (the treadmill's earlier
+/// walks) and save the strides it settles into `state`'s points, through the
+/// same path as any save (`set_calibration_points`, `CurveHold`). Gives the
+/// points to keep, or none when nothing was learned. Call with the belt
+/// still, once the walk has ended.
+pub(crate) fn learn_into(
+    state: &mut OrchestratorState,
+    kept: &mut Vec<WalkCadence>,
+    walk: &[WalkCadence],
+) -> Option<Vec<CalibrationPoint>> {
+    let (points, learned) = learned::learn(
+        kept,
+        walk,
+        &state.calibration_points,
+        |kmh| state.to_physical_speed(kmh),
+        |kmh| state.calculate_stride_length(kmh),
+    );
+    if learned.is_empty() {
+        return None;
+    }
+    for l in &learned {
+        log::info!(
+            "DECK_GAIT: stride at {:.1} km/h learned from the deck's steps, {:.1} cm (was {:.1}){}",
+            l.kmh,
+            l.stride_cm,
+            l.was_cm,
+            if l.added { ", a stride-only point" } else { "" }
+        );
+    }
+    state.set_calibration_points(points.clone());
+    Some(points)
+}
+
+/// The DECK_GAIT walks of the treadmill in use, and their settings key.
+struct Tally {
+    key: Option<String>,
+    walks: Vec<WalkCadence>,
+}
+
+static TALLY: Mutex<Tally> = Mutex::new(Tally {
+    key: None,
+    walks: Vec::new(),
+});
+
+fn with_tally<T>(f: impl FnOnce(&mut Tally) -> T) -> T {
+    f(&mut TALLY.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// A walk ended: learn from it (`learn_into`) with the treadmill's stored
+/// walks, then save the walks and any new points off the async runtime.
+/// Waits while START FRESH keeps a set aside, so the new set holds only the
+/// walk's runs.
+pub fn learn_after_walk(app: &AppHandle, state: &mut OrchestratorState, walk: &[WalkCadence]) {
+    if with_belt(|b| b.aside.is_some()) {
+        return;
+    }
+    let Some((key, points)) = with_tally(|t| {
+        let key = t.key.clone()?;
+        let points = learn_into(state, &mut t.walks, walk);
+        Some((key, points))
+    }) else {
+        return;
+    };
+    if points.is_some() {
+        points_changed();
+    }
+    let walks = with_tally(|t| learned::encode(&t.walks));
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(e) = crate::persistence::write_setting(&app, &key, &walks) {
+            log::warn!("could not save the DECK_GAIT walks: {e}");
+        }
+        if let Some(points) = points {
+            persist_points(&app, &points);
+        }
+    });
+}
+
 pub(crate) fn points_changed() {
     POINTS_REV.fetch_add(1, Ordering::Relaxed);
 }
@@ -1492,6 +1670,26 @@ pub(crate) fn steps_start(
         points_changed();
     }
     Ok(undone)
+}
+
+/// One status frame's footfalls (`bluetooth::apply_telemetry`): the open
+/// footstep phase counts the deck's steps, and the status poll runs at
+/// `engine::FOOTSTEP_POLL` while one is open (a phase closed by a command
+/// lets go of it at the next frame). Gives the points to keep when the
+/// frame settled and saved a stride. Only reads the deck.
+pub(crate) fn on_footfalls(
+    state: &mut OrchestratorState,
+    f: &crate::footfall::Footfalls,
+) -> Option<Vec<CalibrationPoint>> {
+    let (points, counting) = with_run(|r| match r.as_mut() {
+        Some(run) => (run.step_frame(f, state), run.counting_steps()),
+        None => (None, false),
+    });
+    state.footstep_poll = counting;
+    if points.is_some() {
+        points_changed();
+    }
+    points
 }
 
 /// SKIP on the footsteps: the stride stays as it was.
@@ -1547,6 +1745,7 @@ pub fn snapshot(state: &OrchestratorState) -> CalibrationSnapshot {
         sweep: with_sweep(|s| s.as_ref().map(Sweep::view)),
         guide: with_guide(|g| g.as_ref().map(guide::Guide::view)),
         aside_count: fresh::aside_count(),
+        deck_counts: state.footfall.live(),
     }
 }
 
@@ -1562,6 +1761,8 @@ mod tests {
             distance_scale: scale,
             runs: 1,
             stride_runs: 0,
+            stride_only: false,
+            learned_walks: 0,
         }
     }
 
@@ -1871,6 +2072,8 @@ mod tests {
                 distance_scale: 0.8,
                 runs: 1,
                 stride_runs: 0,
+                stride_only: false,
+                learned_walks: 0,
             }],
             ..Default::default()
         });
@@ -1887,6 +2090,8 @@ mod tests {
         let saved = CalibrationPoint {
             runs: 2,
             stride_runs: 2,
+            stride_only: false,
+            learned_walks: 0,
             ..pt(3.0, 0.9)
         };
         let mut r = point_from_taps(300.0, 4.0, 36.0, 3.0, NO_STRIDE).unwrap();
@@ -1943,6 +2148,74 @@ mod tests {
         assert_eq!(p.stride_runs, 2);
     }
 
+    /// DECK_GAIT's strides: a belt run on a stride-only point gives it the
+    /// run's factor and keeps the learned stride; GAIT_SYNC's first tapped
+    /// stride replaces a learned one, as it replaces a borrowed one.
+    #[test]
+    fn a_learned_stride_keeps_through_a_belt_run_and_gives_way_to_a_tapped_one() {
+        let learned = CalibrationPoint {
+            runs: 0,
+            stride_length_cm: 19.0,
+            stride_only: true,
+            learned_walks: 2,
+            ..pt(1.0, 1.08)
+        };
+        let mut r = point_from_taps(300.0, 4.0, 36.0, 1.0, NO_STRIDE).unwrap();
+        r.point.distance_scale = 1.2;
+        let p = averaged_point(&learned, &r, true);
+        assert_eq!((p.runs, p.distance_scale), (1, 1.2), "the run's own factor");
+        assert!(!p.stride_only);
+        assert_eq!(
+            (p.stride_length_cm, p.learned_walks, p.stride_runs),
+            (19.0, 2, 0)
+        );
+
+        r.point.stride_length_cm = 21.0;
+        r.stride_measured = true;
+        let p = averaged_point(&p, &r, false);
+        assert_eq!(
+            (p.stride_length_cm, p.stride_runs, p.learned_walks),
+            (21.0, 1, 0)
+        );
+        // GAIT_SYNC on a stride-only point keeps it stride-only.
+        let p = averaged_point(&learned, &r, false);
+        assert!(p.stride_only);
+        assert_eq!((p.stride_length_cm, p.learned_walks), (21.0, 0));
+    }
+
+    /// A stride-only point is on the stride curve only: speeds and bytes
+    /// stay the belt points', and the stride at its speed is its own.
+    #[test]
+    fn a_stride_only_point_moves_no_speed() {
+        let belt = vec![pt(2.0, 1.0), pt(4.0, 0.8)];
+        let mut with = belt.clone();
+        with.insert(
+            0,
+            CalibrationPoint {
+                runs: 0,
+                stride_length_cm: 19.0,
+                stride_only: true,
+                learned_walks: 2,
+                ..pt(1.0, 3.0)
+            },
+        );
+        let mut a = OrchestratorState::default();
+        a.set_calibration_points(belt.clone());
+        let mut b = OrchestratorState::default();
+        b.set_calibration_points(with.clone());
+        for byte in 0..=60u8 {
+            let hw = byte as f32 / 10.0;
+            assert_eq!(a.to_physical_speed(hw), b.to_physical_speed(hw), "{hw}");
+            let phys = hw * 1.1;
+            assert_eq!(
+                crate::engine::calculate_hardware_bytes(phys, 0, &belt, 12.0),
+                crate::engine::calculate_hardware_bytes(phys, 0, &with, 12.0),
+            );
+        }
+        assert_eq!(b.calculate_stride_length(1.0), 19.0);
+        assert_eq!(a.calculate_stride_length(1.0), 70.0, "held flat without it");
+    }
+
     #[test]
     fn a_stored_point_without_a_stride_count_reads_as_never_measured() {
         let p: CalibrationPoint = serde_json::from_str(
@@ -1957,6 +2230,8 @@ mod tests {
         // And it round-trips with the count.
         let back = serde_json::to_string(&CalibrationPoint {
             stride_runs: 2,
+            stride_only: false,
+            learned_walks: 0,
             ..p
         })
         .unwrap();

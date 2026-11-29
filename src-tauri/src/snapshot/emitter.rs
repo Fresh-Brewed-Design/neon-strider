@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter as _, EventTarget, Manager};
 
 /// How often the snapshot is rebuilt and compared with the last one sent.
-/// A quarter second is quicker than the eye notices a lag after a press, and
-/// under half the 600 ms poll, so a new frame shows almost at once.
+/// A quarter second is quicker than the eye notices a lag after a press, so a
+/// new frame shows almost at once.
 const TICK: Duration = Duration::from_millis(250);
 /// Sent at least this often even when nothing changed.
 /// A window that missed an event catches up within 2 s; countdowns in the
@@ -71,7 +71,7 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
     let speed_trace = super::speed_trace::snapshot();
     let walkaway = walkaway::snapshot(now_ms);
     let update = crate::update::snapshot(now_ms);
-    let traffic = crate::traffic::snapshot();
+    let mut traffic = crate::traffic::snapshot();
     let lights_out = lights_out::snapshot();
     let ghost_pod = crate::ghost_pod::snapshot();
     let typing_speed = crate::typing_speed::snapshot();
@@ -134,6 +134,8 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
         );
         snapshot.speed_drift = state.speed_drift_snapshot(&speed_drift_config, now_ms);
         snapshot.calibration = crate::calibration::snapshot(&state);
+        traffic.poll_ms = state.poll_every_ms();
+        traffic.poll_choices_ms = crate::engine::POLL_CHOICES_MS.to_vec();
         // The zone shows on PULSE_RATE only with a sensor picked: without one
         // there is no reading to place in it and the zone trims nothing.
         heart_rate.zone = match heart_rate.sensor {

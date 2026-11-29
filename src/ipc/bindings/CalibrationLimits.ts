@@ -11,4 +11,14 @@ min_agreeing: number,
 /**
  * Agreeing times between footsteps a step run needs (`steps::MIN_STEPS`).
  */
-min_steps: number, };
+min_steps: number, 
+/**
+ * Seconds of the deck's counted steps before the cadence can settle
+ * (`steps::DECK_SPAN`).
+ */
+deck_span_s: number, 
+/**
+ * How closely the two newest windows of the deck's count must agree, %
+ * (`steps::DECK_AGREE`).
+ */
+deck_agree_pct: number, };

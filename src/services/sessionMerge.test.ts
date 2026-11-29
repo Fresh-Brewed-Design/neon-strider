@@ -15,6 +15,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     calories: durationMin * 4,
     steps: durationMin * 90,
     raw_steps: durationMin * 95,
+    estimated_steps: durationMin * 90,
     avg_speed: 6,
     raw_avg_speed: 6.6,
     avg_incline: 0,
@@ -25,6 +26,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    avg_cadence: null,
     ...extra,
   };
 }
@@ -49,6 +51,7 @@ describe("mergeSessions", () => {
     expect(m.calories).toBe(120);
     expect(m.steps).toBe(2700);
     expect(m.raw_steps).toBe(2850);
+    expect(m.estimated_steps).toBe(2700);
     expect(m.start_time).toBe(0);
     expect(m.end_time).toBe(35 * MIN);
   });
@@ -120,6 +123,13 @@ describe("mergeSessions", () => {
     );
     expect(m.avg_heart_rate).toBe(115);
     expect(m.max_heart_rate).toBe(140);
+  });
+
+  it("weights cadence by duration and keeps one walk's when the other has none", () => {
+    const [m] = mergeSessions([session(1, 0, 10, { avg_cadence: 90 }), session(2, 11, 30, { avg_cadence: 110 })], 10);
+    expect(m.avg_cadence).toBe(105);
+    const [one] = mergeSessions([session(1, 0, 10), session(2, 11, 30, { avg_cadence: 98 })], 10);
+    expect(one.avg_cadence).toBe(98);
   });
 
   it("keeps one walk's heart rate when the joined walk has none", () => {

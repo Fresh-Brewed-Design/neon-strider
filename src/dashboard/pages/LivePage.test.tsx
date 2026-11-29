@@ -101,6 +101,34 @@ describe("Live page STEP_MAP", () => {
     expect(walked.querySelector(".flex-wrap")).toBeNull();
   });
 
+  it("keeps three rows of stats: GAIT_TEMPO gives way first, then DESK TIME WALKED", () => {
+    current!.active_program = null;
+    current!.neural.enabled = false;
+    const first = render(<LivePage />);
+    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    first.unmount();
+    // Neural flow on: one tile too many, and GAIT_TEMPO is the one that goes.
+    current!.neural.enabled = true;
+    const second = render(<LivePage />);
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    second.unmount();
+    // A heart rate sensor's chart (two tiles) with Neural flow off: DESK TIME WALKED keeps its tile.
+    current!.neural.enabled = false;
+    current!.heart_rate.history = [100, 101, 102];
+    const third = render(<LivePage />);
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
+    third.unmount();
+    // Chart and Neural flow both: DESK TIME WALKED gives way too, as before GAIT_TEMPO.
+    current!.neural.enabled = true;
+    render(<LivePage />);
+    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
+    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
+  });
+
   it("puts each stat's plain line under its codename", () => {
     current!.active_program = null;
     render(<LivePage />);

@@ -3,4 +3,4 @@
 /**
  * The one card the HUD shows.
  */
-export type HudCard = "none" | "walk_away" | "eye_break" | "seated" | "weekly" | "maintenance" | "update";
+export type HudCard = "none" | "footfall_stop" | "walk_away" | "eye_break" | "seated" | "weekly" | "maintenance" | "update";

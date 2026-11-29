@@ -49,7 +49,7 @@ export function Section({
 }
 
 /** A collapsed "More" under a switch: the facts past its one sentence. */
-function More({ lines, label }: { lines: string[]; label: string }) {
+export function More({ lines, label }: { lines: string[]; label: string }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   return (

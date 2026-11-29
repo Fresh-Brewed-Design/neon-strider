@@ -197,6 +197,7 @@ pub struct MergedSession {
     pub calories: f64,
     pub steps: f64,
     pub raw_steps: f64,
+    pub estimated_steps: f64,
     pub avg_speed: f64,
     pub raw_avg_speed: f64,
     pub avg_incline: f64,
@@ -217,6 +218,7 @@ impl MergedSession {
             calories: s.calories as f64,
             steps: s.steps,
             raw_steps: s.raw_steps,
+            estimated_steps: s.estimated_steps,
             avg_speed: s.avg_speed as f64,
             raw_avg_speed: s.raw_avg_speed as f64,
             avg_incline: s.avg_incline as f64,
@@ -243,6 +245,7 @@ impl MergedSession {
         self.calories += s.calories as f64;
         self.steps += s.steps;
         self.raw_steps += s.raw_steps;
+        self.estimated_steps += s.estimated_steps;
         self.neural_heat += s.neural_heat as f64;
         self.neural_ticks += s.neural_ticks;
         if !is_uploaded(&self.strava_id) {
@@ -525,6 +528,8 @@ pub struct Point {
     pub distance_m: f32,
     /// Beats per minute, when HEART_LINK had a reading.
     pub heart_rate: Option<u16>,
+    /// Steps a minute from the deck's footfall sensor, when it had one.
+    pub cadence: Option<u16>,
 }
 
 /// One session's telemetry. Samples are deduplicated by timestamp (the last one
@@ -570,6 +575,7 @@ fn build_points(session: &Session, samples: &[Sample]) -> Vec<Point> {
                 0.0
             },
             heart_rate: s.heart_rate.filter(|b| *b > 0),
+            cadence: s.cadence.filter(|c| *c > 0),
         });
     }
     points
@@ -582,6 +588,12 @@ fn heart_rate_summary(points: &[Point]) -> Option<(u16, u16)> {
     let sum: u32 = rates.iter().map(|&b| u32::from(b)).sum();
     let avg = (sum as f64 / rates.len() as f64).round() as u16;
     Some((avg, max))
+}
+
+/// The rounded average of some readings, `None` without any.
+fn average(values: impl Iterator<Item = u16>) -> Option<u16> {
+    let (sum, n) = values.fold((0u64, 0u64), |(s, n), v| (s + v as u64, n + 1));
+    (n > 0).then(|| (sum as f64 / n as f64).round() as u16)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -731,6 +743,7 @@ pub fn plan_activity(
         program: programs_of(&ordered),
         avg_heart_rate: heart_rate.map(|(avg, _)| avg),
         max_heart_rate: heart_rate.map(|(_, max)| max),
+        avg_cadence: average(all_points.iter().filter_map(|p| p.cadence)),
         max_speed: peak(|p| p.speed_kmh),
         max_incline: peak(|p| p.incline_percent),
         climb_m: (!all_points.is_empty()).then(|| climb_m(&laps)),
@@ -776,6 +789,22 @@ fn iso(ms: i64) -> String {
         .earliest()
         .unwrap_or_default()
         .to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+/// A trackpoint's `RunCadence` from steps a minute.
+///
+/// `RunCadence` sits in the trackpoint's `TPX` of Garmin's ActivityExtension
+/// v2 (https://www8.garmin.com/xmlschemas/ActivityExtensionv2.xsd), after
+/// `Speed`, as an unsigned byte up to 254; the schema notes that bike cadence
+/// goes in the trackpoint's own `Cadence` instead, so that one is for bikes.
+/// The schema gives no unit. Garmin's files hold running cadence per foot,
+/// half of steps a minute, and Strava and Garmin Connect double it to show
+/// steps a minute (a 180 spm run stored as 90; see
+/// https://wahoox.forum.wahoofitness.com/t/running-cadence/30581 and
+/// https://forum.intervals.icu/t/running-cadence/47779). So the file carries
+/// half the deck's steps a minute.
+fn run_cadence(spm: u16) -> u8 {
+    (spm as f64 / 2.0).round().min(254.0) as u8
 }
 
 /// One `<Lap>` per session, with distance continuing across laps.
@@ -830,7 +859,7 @@ fn generate_tcx(laps: &[Lap], start_ms: i64, description: &str) -> String {
             <DistanceMeters>{:.2}</DistanceMeters>{}
             <Extensions>
               <TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
-                <Speed>{:.2}</Speed>
+                <Speed>{:.2}</Speed>{}
               </TPX>
             </Extensions>
           </Trackpoint>"#,
@@ -842,7 +871,12 @@ fn generate_tcx(laps: &[Lap], start_ms: i64, description: &str) -> String {
             <HeartRateBpm><Value>{}</Value></HeartRateBpm>",
                     b
                 )),
-                p.speed_kmh / 3.6
+                p.speed_kmh / 3.6,
+                p.cadence.map_or(String::new(), |spm| format!(
+                    "
+                <RunCadence>{}</RunCadence>",
+                    run_cadence(spm)
+                ))
             ));
         }
         offset += last_distance;
@@ -1050,6 +1084,7 @@ mod tests {
             calories: (duration_min * 4) as f32,
             steps: (duration_min * 90) as f64,
             raw_steps: (duration_min * 95) as f64,
+            estimated_steps: 0.0,
             avg_speed: 6.0,
             raw_avg_speed: 6.6,
             avg_incline: 0.0,
@@ -1061,6 +1096,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -1577,9 +1613,11 @@ mod tests {
             raw_distance: distance,
             steps: 0.0,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             raw_speed: speed,
             heart_rate: None,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -1727,6 +1765,68 @@ mod tests {
         assert!(!tcx.contains("HeartRate"));
     }
 
+    /// Cadence goes in each trackpoint that has one, as `RunCadence` per foot
+    /// (half of steps a minute) after `Speed`.
+    #[test]
+    fn cadence_goes_in_the_trackpoints_as_run_cadence() {
+        let s = session(1, 0, 10);
+        let mut a = sample(1000, 3.6, 2.0, 0.0);
+        a.cadence = Some(101);
+        let b = sample(2000, 3.6, 2.0, 1.0); // no cadence
+        let mut c = sample(3000, 3.6, 2.0, 2.0);
+        c.cadence = Some(96);
+        let plan = plan_activity(
+            &[(s, vec![a, b, c])],
+            Naming::Walk,
+            &Templates::default(),
+            None,
+        );
+        let Payload::Tcx(tcx) = plan.payload else {
+            panic!("expected a TCX")
+        };
+        assert_eq!(tcx.matches("<RunCadence>").count(), 2);
+        assert!(tcx.contains(
+            "<Speed>1.00</Speed>
+                <RunCadence>51</RunCadence>
+              </TPX>"
+        ));
+        assert!(tcx.contains("<RunCadence>48</RunCadence>"));
+        assert!(!tcx.contains("<Cadence>"), "Cadence is the bike one");
+        assert_eq!(run_cadence(600), 254);
+    }
+
+    /// A walk without cadence builds the trackpoints exactly as before #472.
+    #[test]
+    fn without_cadence_the_tcx_is_as_before() {
+        let s = session(1, 0, 10);
+        let plan = plan_activity(
+            &[(
+                s,
+                vec![sample(1000, 3.6, 2.0, 0.0), sample(2000, 3.6, 2.0, 1.0)],
+            )],
+            Naming::Walk,
+            &Templates::default(),
+            None,
+        );
+        let Payload::Tcx(tcx) = plan.payload else {
+            panic!("expected a TCX")
+        };
+        assert!(!tcx.contains("Cadence"));
+        assert!(tcx.contains(
+            r#"
+          <Trackpoint>
+            <Time>1970-01-01T00:00:02.000Z</Time>
+            <AltitudeMeters>0.02</AltitudeMeters>
+            <DistanceMeters>1.00</DistanceMeters>
+            <Extensions>
+              <TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+                <Speed>1.00</Speed>
+              </TPX>
+            </Extensions>
+          </Trackpoint>"#
+        ));
+    }
+
     #[test]
     fn rollup_makes_one_lap_per_session_with_continuing_distance() {
         let a = session(1, 0, 10);
@@ -1850,6 +1950,31 @@ mod tests {
         let end = local_naive(90 * MIN).format("%H:%M").to_string();
         // (100 + 140 + 150) / 3 = 130.
         assert_eq!(plan.description, format!("5.2|10.0|9|130|150|38|{end}"));
+    }
+
+    /// `{avg_cadence}` is the average over the samples with a cadence; a
+    /// walk without one leaves it out with its label, like heart rate.
+    #[test]
+    fn average_cadence_reaches_the_template() {
+        let t = Templates {
+            description: "UPLINK {duration} \u{b7} GAIT_TEMPO {avg_cadence} spm".to_string(),
+            ..Templates::default()
+        };
+        let mut a = sample(1000, 3.6, 0.0, 0.0);
+        a.cadence = Some(100);
+        let b = sample(2000, 3.6, 0.0, 1.0);
+        let mut c = sample(3000, 3.6, 0.0, 2.0);
+        c.cadence = Some(105);
+        let plan = plan_activity(
+            &[(session(1, 0, 10), vec![a, b, c])],
+            Naming::Walk,
+            &t,
+            None,
+        );
+        assert_eq!(plan.description, "UPLINK 10:00 \u{b7} GAIT_TEMPO 103 spm");
+        let bare = vec![sample(1000, 3.6, 0.0, 0.0), sample(2000, 3.6, 0.0, 1.0)];
+        let plan = plan_activity(&[(session(1, 0, 10), bare)], Naming::Walk, &t, None);
+        assert_eq!(plan.description, "UPLINK 10:00");
     }
 
     #[test]
