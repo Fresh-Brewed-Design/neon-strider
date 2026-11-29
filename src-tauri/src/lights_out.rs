@@ -6,21 +6,25 @@
 //! walking or paused by hand (it ends, as END does), or a belt that is already
 //! still. A program that holds the belt still by itself (its rest, a wait for
 //! GO, a 0 km/h step) gets nothing: the belt is already still, and a Stop
-//! would only end the program (#426). The session is saved once, and the
-//! deck then goes to its own sleep, screen off (status byte 6, about 14
-//! minutes after a stop; docs/protocol.md). The deck has no known command for
-//! standby or power-off, so Stop is all it gets. A deck that is already still
-//! may refuse it (a nack); that is fine, and it is sent only once.
+//! would only end the program (#426). The session is saved once.
 //!
-//! Nothing is sent to a deck in standby or already stopping, or while a stop
-//! is in flight. During a start (the 3-2-1 countdown, when the deck refuses a
-//! Stop) it waits for the belt to run, then stops it.
+//! The deck has no known command for standby or power-off, but a Stop to a
+//! still deck puts it to sleep, screen off (status byte 6), within a second
+//! (docs/protocol.md). A Stop to a moving or paused belt only stops it, so
+//! while the deck stays still and awake another Stop goes out every 10 s, at
+//! most three in all (one more covers a write that was lost). A belt that
+//! moves again after it was still (a walk started at the treadmill) is left
+//! alone, as is one already stopping until it is still.
 //!
-//! It acts once per display-off period, on the first second the display is
-//! off: a walk started while the display is already off (at the treadmill)
-//! is left alone. The display coming back on never starts anything: the Stop
-//! cleared every intent and ended any program, and `hold_auto_start` is set.
-//! Off by default.
+//! Nothing is sent to a deck in standby. During a start (the 3-2-1 countdown,
+//! when the deck refuses a Stop) it waits for the belt to run, then stops it.
+//!
+//! The display going off with no link (the app restarting for an update, a
+//! reconnect) waits up to 10 minutes for one: a still deck then gets the Stop
+//! that sleeps it, and a moving belt is left alone. Otherwise a walk started
+//! while the display is already off is left alone. The display coming back
+//! on never starts anything: the Stop cleared every intent and ended any
+//! program, and `hold_auto_start` is set. Off by default.
 //!
 //! `LightsOut` is the pure decision; `belt` and `apply` read and act on the
 //! orchestrator for `desk.rs`, which runs it once a second.
@@ -157,7 +161,7 @@ impl LightsOut {
         match self.phase {
             Phase::Spent { .. } => None,
             Phase::Watching | Phase::Armed if !input.connected => {
-                self.phase = Phase::Linking { secs: 0 };
+                self.phase = Phase::Linking { secs: 1 };
                 None
             }
             Phase::Watching | Phase::Armed => self.first(input.belt),
@@ -436,17 +440,98 @@ mod tests {
         assert_eq!(m.tick(true, &offline), None);
     }
 
+    /// Ticks with the display off and the belt as `belt`; the effects, by
+    /// the second they came on.
+    fn run(m: &mut LightsOut, secs: u32, belt: Belt) -> Vec<(u32, Effect)> {
+        (0..secs)
+            .filter_map(|s| m.tick(true, &input(true, belt)).map(|e| (s, e)))
+            .collect()
+    }
+
     #[test]
-    fn one_stop_per_display_off_period() {
+    fn a_stopped_walk_gets_the_stop_that_sleeps_it() {
         let mut m = LightsOut::default();
         assert_eq!(m.tick(true, &input(true, Belt::Awake)), Some(Effect::Stop));
-        // A still deck that refused it, or a walk started again at the
-        // treadmill with the display still off: nothing is sent again.
-        for belt in [Belt::Awake, Belt::Asleep, Belt::Starting, Belt::Awake] {
-            for _ in 0..60 {
-                assert_eq!(m.tick(true, &input(true, belt)), None, "{belt:?}");
-            }
+        assert_eq!(run(&mut m, 3, Belt::Stopping), vec![]);
+        // Still and awake: the Stop that puts it to sleep, 10 s on.
+        assert_eq!(run(&mut m, 10, Belt::Still), vec![(9, Effect::Again)]);
+        assert_eq!(run(&mut m, 1, Belt::Stopping), vec![]);
+        assert_eq!(run(&mut m, 600, Belt::Asleep), vec![]);
+    }
+
+    #[test]
+    fn at_most_three_stops_per_display_off_period() {
+        let mut m = LightsOut::default();
+        assert_eq!(m.tick(true, &input(true, Belt::Still)), Some(Effect::Stop));
+        // A deck that stays awake (a lost write, a refusal): two more, then
+        // nothing.
+        assert_eq!(
+            run(&mut m, 600, Belt::Still),
+            vec![(9, Effect::Again), (19, Effect::Again)]
+        );
+        assert_eq!(m.tick(true, &input(false, Belt::Still)), Some(Effect::Back));
+    }
+
+    #[test]
+    fn a_stop_that_never_landed_goes_out_again() {
+        let mut m = LightsOut::default();
+        assert_eq!(m.tick(true, &input(true, Belt::Awake)), Some(Effect::Stop));
+        assert_eq!(run(&mut m, 10, Belt::Awake), vec![(9, Effect::Again)]);
+    }
+
+    #[test]
+    fn a_walk_started_at_the_treadmill_after_the_stop_is_left_alone() {
+        let mut m = LightsOut::default();
+        assert_eq!(m.tick(true, &input(true, Belt::Awake)), Some(Effect::Stop));
+        assert_eq!(run(&mut m, 4, Belt::Still), vec![]);
+        for belt in [Belt::Starting, Belt::Awake, Belt::Still, Belt::Awake] {
+            assert_eq!(run(&mut m, 60, belt), vec![], "{belt:?}");
         }
+    }
+
+    #[test]
+    fn a_belt_stopping_as_the_display_goes_off_is_put_to_sleep() {
+        let mut m = LightsOut::default();
+        assert_eq!(run(&mut m, 5, Belt::Stopping), vec![]);
+        assert_eq!(run(&mut m, 10, Belt::Still), vec![(9, Effect::Again)]);
+        assert_eq!(run(&mut m, 5, Belt::Asleep), vec![]);
+        assert_eq!(
+            m.tick(true, &input(false, Belt::Asleep)),
+            Some(Effect::Back)
+        );
+    }
+
+    /// The display goes off with no link (the app restarting for an update,
+    /// a reconnect), then the link comes up `after` seconds later.
+    fn late_link(after: u32, belt: Belt) -> Vec<(u32, Effect)> {
+        let mut m = LightsOut::default();
+        let offline = Input {
+            connected: false,
+            ..input(true, belt)
+        };
+        for _ in 0..after {
+            assert_eq!(m.tick(true, &offline), None);
+        }
+        // Under 10 s: the follow-up Stops are tested above.
+        run(&mut m, 5, belt)
+    }
+
+    #[test]
+    fn a_late_link_puts_a_still_deck_to_sleep() {
+        assert_eq!(late_link(170, Belt::Still), vec![(0, Effect::Stop)]);
+        assert_eq!(late_link(1, Belt::Still), vec![(0, Effect::Stop)]);
+    }
+
+    #[test]
+    fn a_late_link_leaves_a_moving_or_sleeping_deck_alone() {
+        for belt in [Belt::Awake, Belt::Starting, Belt::Asleep, Belt::Held] {
+            assert_eq!(late_link(170, belt), vec![], "{belt:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_ten_minutes_late_gets_nothing() {
+        assert_eq!(late_link(LATE_LINK_S, Belt::Still), vec![]);
     }
 
     #[test]
@@ -506,25 +591,22 @@ mod tests {
 
     #[test]
     fn belt_reads_the_orchestrator() {
-        for status in [
-            MachineStatus::Running,
-            MachineStatus::Paused,
-            MachineStatus::Stopped,
-        ] {
+        for status in [MachineStatus::Running, MachineStatus::Paused] {
             assert_eq!(belt(&deck(status)), Belt::Awake, "{status:?}");
         }
+        assert_eq!(belt(&deck(MachineStatus::Stopped)), Belt::Still);
         assert_eq!(belt(&deck(MachineStatus::Starting)), Belt::Starting);
         let s = OrchestratorState {
             start_requested_at: Some(std::time::Instant::now()),
             ..deck(MachineStatus::Stopped)
         };
         assert_eq!(belt(&s), Belt::Starting, "a start requested");
-        assert_eq!(belt(&deck(MachineStatus::Stopping)), Belt::Asleep);
+        assert_eq!(belt(&deck(MachineStatus::Stopping)), Belt::Stopping);
         let s = OrchestratorState {
             stop_requested: true,
             ..deck(MachineStatus::Running)
         };
-        assert_eq!(belt(&s), Belt::Asleep, "a stop in flight");
+        assert_eq!(belt(&s), Belt::Stopping, "a stop in flight");
         let s = OrchestratorState {
             deck_standby: true,
             ..deck(MachineStatus::Stopped)
