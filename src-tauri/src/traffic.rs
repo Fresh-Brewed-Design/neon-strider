@@ -24,12 +24,12 @@ use std::time::{Duration, Instant};
 pub const FORMAT_VERSION: u32 = 2;
 /// The folder inside the app log dir.
 pub const FOLDER: &str = "traffic";
-/// A recording stops by itself after this long. The status poll runs every
-/// 600 ms, so a walk makes about 2 sent and 2 received lines a second, about
-/// 2 MB an hour: 4 hours is a long walk plus the deck going to sleep after it.
-/// POLL_RATE runs faster only while the belt moves: at 150 ms about 5 MB an
-/// hour of walking, at 50 ms about 14, so `MAX_BYTES` ends a recording at
-/// that rate after about an hour and a half of walking.
+/// A recording stops by itself after this long: 4 hours is a long walk plus the
+/// deck going to sleep after it. The status poll runs every 150 ms while the
+/// belt moves, about 5 MB an hour of walking, and every 600 ms while still,
+/// about 2 MB an hour. POLL_RATE at 50 ms makes about 14 MB an hour of
+/// walking, so `MAX_BYTES` ends such a recording after about an hour and a
+/// half.
 pub const MAX_DURATION: Duration = Duration::from_secs(4 * 3600);
 /// ...or at this size, in case a deck sends far more than expected.
 pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
