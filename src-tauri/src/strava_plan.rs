@@ -528,6 +528,8 @@ pub struct Point {
     pub distance_m: f32,
     /// Beats per minute, when HEART_LINK had a reading.
     pub heart_rate: Option<u16>,
+    /// Steps a minute from the deck's footfall sensor, when it had one.
+    pub cadence: Option<u16>,
 }
 
 /// One session's telemetry. Samples are deduplicated by timestamp (the last one
@@ -573,6 +575,7 @@ fn build_points(session: &Session, samples: &[Sample]) -> Vec<Point> {
                 0.0
             },
             heart_rate: s.heart_rate.filter(|b| *b > 0),
+            cadence: s.cadence.filter(|c| *c > 0),
         });
     }
     points
@@ -781,6 +784,22 @@ fn iso(ms: i64) -> String {
         .to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// A trackpoint's `RunCadence` from steps a minute.
+///
+/// `RunCadence` sits in the trackpoint's `TPX` of Garmin's ActivityExtension
+/// v2 (https://www8.garmin.com/xmlschemas/ActivityExtensionv2.xsd), after
+/// `Speed`, as an unsigned byte up to 254; the schema notes that bike cadence
+/// goes in the trackpoint's own `Cadence` instead, so that one is for bikes.
+/// The schema gives no unit. Garmin's files hold running cadence per foot,
+/// half of steps a minute, and Strava and Garmin Connect double it to show
+/// steps a minute (a 180 spm run stored as 90; see
+/// https://wahoox.forum.wahoofitness.com/t/running-cadence/30581 and
+/// https://forum.intervals.icu/t/running-cadence/47779). So the file carries
+/// half the deck's steps a minute.
+fn run_cadence(spm: u16) -> u8 {
+    (spm as f64 / 2.0).round().min(254.0) as u8
+}
+
 /// One `<Lap>` per session, with distance continuing across laps.
 fn generate_tcx(laps: &[Lap], start_ms: i64, description: &str) -> String {
     let id = iso(start_ms);
@@ -833,7 +852,7 @@ fn generate_tcx(laps: &[Lap], start_ms: i64, description: &str) -> String {
             <DistanceMeters>{:.2}</DistanceMeters>{}
             <Extensions>
               <TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
-                <Speed>{:.2}</Speed>
+                <Speed>{:.2}</Speed>{}
               </TPX>
             </Extensions>
           </Trackpoint>"#,
@@ -845,7 +864,12 @@ fn generate_tcx(laps: &[Lap], start_ms: i64, description: &str) -> String {
             <HeartRateBpm><Value>{}</Value></HeartRateBpm>",
                     b
                 )),
-                p.speed_kmh / 3.6
+                p.speed_kmh / 3.6,
+                p.cadence.map_or(String::new(), |spm| format!(
+                    "
+                <RunCadence>{}</RunCadence>",
+                    run_cadence(spm)
+                ))
             ));
         }
         offset += last_distance;
@@ -1065,6 +1089,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            avg_cadence: None,
         }
     }
 
@@ -1585,6 +1610,7 @@ mod tests {
             raw_speed: speed,
             heart_rate: None,
             key_presses: None,
+            cadence: None,
         }
     }
 
@@ -1730,6 +1756,68 @@ mod tests {
             panic!("expected a TCX")
         };
         assert!(!tcx.contains("HeartRate"));
+    }
+
+    /// Cadence goes in each trackpoint that has one, as `RunCadence` per foot
+    /// (half of steps a minute) after `Speed`.
+    #[test]
+    fn cadence_goes_in_the_trackpoints_as_run_cadence() {
+        let s = session(1, 0, 10);
+        let mut a = sample(1000, 3.6, 2.0, 0.0);
+        a.cadence = Some(101);
+        let b = sample(2000, 3.6, 2.0, 1.0); // no cadence
+        let mut c = sample(3000, 3.6, 2.0, 2.0);
+        c.cadence = Some(96);
+        let plan = plan_activity(
+            &[(s, vec![a, b, c])],
+            Naming::Walk,
+            &Templates::default(),
+            None,
+        );
+        let Payload::Tcx(tcx) = plan.payload else {
+            panic!("expected a TCX")
+        };
+        assert_eq!(tcx.matches("<RunCadence>").count(), 2);
+        assert!(tcx.contains(
+            "<Speed>1.00</Speed>
+                <RunCadence>51</RunCadence>
+              </TPX>"
+        ));
+        assert!(tcx.contains("<RunCadence>48</RunCadence>"));
+        assert!(!tcx.contains("<Cadence>"), "Cadence is the bike one");
+        assert_eq!(run_cadence(600), 254);
+    }
+
+    /// A walk without cadence builds the trackpoints exactly as before #472.
+    #[test]
+    fn without_cadence_the_tcx_is_as_before() {
+        let s = session(1, 0, 10);
+        let plan = plan_activity(
+            &[(
+                s,
+                vec![sample(1000, 3.6, 2.0, 0.0), sample(2000, 3.6, 2.0, 1.0)],
+            )],
+            Naming::Walk,
+            &Templates::default(),
+            None,
+        );
+        let Payload::Tcx(tcx) = plan.payload else {
+            panic!("expected a TCX")
+        };
+        assert!(!tcx.contains("Cadence"));
+        assert!(tcx.contains(
+            r#"
+          <Trackpoint>
+            <Time>1970-01-01T00:00:02.000Z</Time>
+            <AltitudeMeters>0.02</AltitudeMeters>
+            <DistanceMeters>1.00</DistanceMeters>
+            <Extensions>
+              <TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+                <Speed>1.00</Speed>
+              </TPX>
+            </Extensions>
+          </Trackpoint>"#
+        ));
     }
 
     #[test]

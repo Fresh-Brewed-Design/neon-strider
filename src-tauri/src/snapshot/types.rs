@@ -398,6 +398,10 @@ pub struct SessionSnapshot {
     /// (a walk counts toward the day it started).
     #[ts(type = "number")]
     pub daily_time_s: u64,
+    /// GAIT_TEMPO (#472): steps a minute from the deck's footfall sensor over
+    /// the last 20 s (`footfall::CADENCE_WINDOW`). None unless the counter is
+    /// live and the belt is running; never worked out from speed and stride.
+    pub cadence_spm: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -517,6 +521,7 @@ pub enum HudWidget {
     Odometer,
     HeartRate,
     PcWalkShare,
+    Cadence,
 }
 
 #[derive(Deserialize)]
@@ -536,6 +541,7 @@ enum HudWidgetRepr {
     Odometer,
     HeartRate,
     PcWalkShare,
+    Cadence,
 }
 
 impl<'de> Deserialize<'de> for HudWidget {
@@ -560,6 +566,7 @@ impl From<HudWidgetRepr> for HudWidget {
             HudWidgetRepr::Odometer => Self::Odometer,
             HudWidgetRepr::HeartRate => Self::HeartRate,
             HudWidgetRepr::PcWalkShare => Self::PcWalkShare,
+            HudWidgetRepr::Cadence => Self::Cadence,
         }
     }
 }
