@@ -56,7 +56,7 @@ function runView(view: Partial<CalibrationRunView>): CalibrationRunView {
 
 function result(r: Partial<CalibrationResult> = {}): CalibrationResult {
   return {
-    point: { speed: 3, stride_length_cm: 68, distance_scale: 3 / 2.82, runs: 1, stride_runs: 0 },
+    point: { speed: 3, stride_length_cm: 68, distance_scale: 3 / 2.82, runs: 1, stride_runs: 0, stride_only: false, learned_walks: 0 },
     real_kmh: 2.82,
     reported_kmh: 3,
     real_m: 25,
@@ -282,6 +282,29 @@ describe("GuidedCalibration", () => {
     });
     act(() => ask?.onConfirm());
     expect(useTreadmillStore.getState().calibrationPoints).toEqual([]);
+  });
+
+  it("a DECK_GAIT stride says it was learned, and a stride-only point shows no factor", () => {
+    useTreadmillStore.setState({
+      calibrationPoints: [
+        { speed: 1, stride_length_cm: 19.4, distance_scale: 0.9, runs: 0, stride_only: true, learned_walks: 2 },
+        saved,
+        { speed: 4.5, stride_length_cm: 71.2, distance_scale: 0.887, runs: 1, learned_walks: 3 },
+      ],
+      pendingConfirmation: null,
+    });
+    renderOpen();
+    expect(screen.getAllByText("DECK_GAIT")).toHaveLength(2);
+    expect(screen.getByText("Stride learned from the deck's steps over 2 walks.")).toBeTruthy();
+    expect(screen.getByText("Stride learned from the deck's steps over 3 walks.")).toBeTruthy();
+    expect(screen.getByText("No belt run at 1.0 km/h yet.")).toBeTruthy();
+    expect(screen.queryByText("No belt run at 4.5 km/h yet.")).toBeNull();
+    expect(screen.getByText("--")).toBeTruthy();
+    expect(screen.getByText("0.887x")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete the 1.0 km/h point" }));
+    expect(useTreadmillStore.getState().pendingConfirmation).toMatchObject({
+      message: "The 1.0 km/h point and its learned stride is deleted for good.",
+    });
   });
 
   it("ADD sends the speed to Rust and shows the list Rust keeps", async () => {
