@@ -226,7 +226,7 @@ pub fn describe(raw: &str) -> LinkError {
             pc = words.computer
         ),
         LinkErrorKind::AdapterOff => {
-            format!("Bluetooth is off. Turn it on in {}.", words.settings)
+            format!("Bluetooth is off. Turn on Bluetooth in {}.", words.settings)
         }
         LinkErrorKind::AdapterMissing => {
             format!("No Bluetooth adapter found on your {}.", words.computer)

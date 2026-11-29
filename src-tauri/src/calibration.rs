@@ -624,9 +624,10 @@ impl Run {
         state: &mut OrchestratorState,
     ) -> Result<Option<Vec<CalibrationPoint>>, String> {
         if self.undone {
-            return Err(
-                "UNDO took the last point back. TAP AGAIN times your belt again first.".into(),
-            );
+            return Err(format!(
+                "UNDO took back the {:.1} km/h point. TAP AGAIN times your belt again first.",
+                self.ran_kmh()
+            ));
         }
         let belt = self
             .result

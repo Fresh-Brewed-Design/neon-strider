@@ -1,0 +1,2 @@
+- Hints, notes, cards and error messages across the HUD, the dashboard and the tray now name what they mean: "your belt", "your treadmill", or the feature's codename. Every line reads true on its own.
+- Messages that ask you to act say what to press and where, such as "Wake your deck first from your treadmill console or remote."

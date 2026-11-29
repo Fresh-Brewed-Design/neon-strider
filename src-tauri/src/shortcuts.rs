@@ -167,7 +167,7 @@ pub fn check(os: Os, bindings: &Bindings, changed: Option<Shortcut>) -> Result<(
         if let Some((b, _)) = all[i + 1..].iter().find(|(_, other)| other == combo) {
             let label = keys::label(os, combo);
             if a == b {
-                return Err(format!("{label} is already one of this shortcut's keys."));
+                return Err(format!("{label} is already one of {}'s keys.", a.name()));
             }
             let other = if Some(*a) == changed { b } else { a };
             return Err(format!("{label} already {}.", other.what_it_does()));
@@ -316,7 +316,7 @@ mod tests {
         );
         assert!(check(Os::Windows, &b, Some(Shortcut::SpeedUp))
             .unwrap_err()
-            .contains("already one of this shortcut's keys"));
+            .contains("is already one of"));
     }
 
     #[test]

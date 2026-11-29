@@ -27,7 +27,7 @@ describe("heartRatePill", () => {
   });
 
   it("follows the state, so a fault clears once the watch links", () => {
-    const fault = heart({ status: "error", label: "FAULT", message: "Bluetooth is off. Turn it on in Windows settings." });
+    const fault = heart({ status: "error", label: "FAULT", message: "Bluetooth is off. Turn on Bluetooth in Windows settings." });
     expect(heartRatePill(fault)).toBe("HEART_LINK // FAULT");
     const linked = { ...fault, status: "connected" as const, label: "LINKED", message: "Reading heart rate from the sensor." };
     expect(heartRatePill(linked)).toBe("HEART_LINK // LINKED");

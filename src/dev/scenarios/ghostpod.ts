@@ -8,9 +8,9 @@ import type { Scenario } from "./types";
 const GHOST_POD: Record<"off" | "starting" | "advertising" | "connected" | "error", [string, string]> = {
   off: ["NO_CARRIER", "Switch GHOST_POD on to let a watch read the belt as a foot pod."],
   starting: ["BOOTING", "Starting the pod."],
-  advertising: ["BROADCASTING", "Waiting for a watch. Add a foot pod sensor on it; the pod shows under this PC's Bluetooth name."],
+  advertising: ["BROADCASTING", "Waiting for a watch. Add a foot pod sensor on the watch; GHOST_POD shows under your PC's Bluetooth name."],
   connected: ["LINKED", "A watch is connected and gets the belt speed every second."],
-  error: ["FAULT", "This PC's Bluetooth adapter can't act as a sensor (no peripheral role)."],
+  error: ["FAULT", "Your PC's Bluetooth adapter can't act as a sensor (no peripheral role)."],
 };
 let ghostPodTimer: ReturnType<typeof setTimeout> | null = null;
 function setGhostPod(status: keyof typeof GHOST_POD) {

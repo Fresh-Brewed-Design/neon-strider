@@ -486,7 +486,7 @@ mod tests {
             let words = crate::platform::WORDS;
             assert_eq!(
                 off.message,
-                format!("Bluetooth is off. Turn it on in {}.", words.settings)
+                format!("Bluetooth is off. Turn on Bluetooth in {}.", words.settings)
             );
             let none = describe_failure(step, "No Bluetooth adapters found");
             assert!(!none.waiting);

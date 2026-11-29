@@ -25,7 +25,7 @@ describe("linkView", () => {
       [{ state: "connecting", attempt: 2, of: 3 }, "LINKING 2/3", "LINKING 2/3"],
       [{ state: "reconnecting", attempt: 1, next_retry_s: 12 }, "RELINK 12S", "RELINK 12S"],
       [{ state: "adapter_unavailable" }, "BT OFF", "BT OFF"],
-      [{ state: "failed", message: "Treadmill not found. Is it switched on?" }, "NO_CARRIER", "NO_CARRIER"],
+      [{ state: "failed", message: "Treadmill not found. Is your treadmill switched on?" }, "NO_CARRIER", "NO_CARRIER"],
       [{ state: "no_data", since_s: 14 }, "NO SIGNAL", "NO SIGNAL"],
       [{ state: "connected" }, "LINKED", "LINKED"],
     ];
@@ -51,7 +51,7 @@ describe("linkView", () => {
 
   it("puts the last error in the tooltip", () => {
     const c = conn({ state: "reconnecting", attempt: 2, next_retry_s: 9 });
-    c.last_error = { message: "Treadmill not found. Is it switched on?", at_ms: 1 };
+    c.last_error = { message: "Treadmill not found. Is your treadmill switched on?", at_ms: 1 };
     expect(linkView(c).title).toContain("Treadmill not found");
   });
 });
