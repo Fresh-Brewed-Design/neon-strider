@@ -195,10 +195,9 @@ pub fn apply(state: &mut OrchestratorState, effect: Effect) {
             }
             // As END: stops the deck, ends any program, clears every intent.
             // At once, never eased (easy stop is for the STOP press only).
-            let now = state.now();
-            state.stop_now(now);
             // And no automatic start or resume when the display wakes.
-            state.hold_auto_start = true;
+            let now = state.now();
+            state.safety_stop(now);
         }
         Effect::Back => log::info!("Lights out: the display is back on; the belt stays still"),
     }

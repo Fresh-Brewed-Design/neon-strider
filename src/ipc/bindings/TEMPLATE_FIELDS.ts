@@ -58,6 +58,11 @@ export const TEMPLATE_FIELDS: TemplateField[] = [
     "sample": "134"
   },
   {
+    "name": "avg_cadence",
+    "about": "Average cadence in steps per minute.",
+    "sample": "104"
+  },
+  {
     "name": "program",
     "about": "Name of the program walked.",
     "sample": "Brisk"

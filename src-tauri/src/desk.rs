@@ -57,18 +57,33 @@ fn belt_walking(state: &OrchestratorState) -> bool {
             .is_none_or(|r| r.phase == ProgramPhase::Walking && !r.paused)
 }
 
-/// The deck's own step count for walk-away: the raw count from the latest
-/// status frame, while frames still arrive. Never the walk's steps, which the
-/// app works out from distance and stride and which move with the belt.
-fn deck_steps(state: &OrchestratorState) -> Option<u16> {
-    fresh_deck_steps(state.deck_steps, state.last_frame_at.map(|t| t.elapsed()))
+/// The deck's footfall sensor for walk-away, from the one tracker
+/// (`OrchestratorState::footfall`), so walk-away, the walk's steps and
+/// DEADMAN_SWITCH share one live rule. Never the walk's recorded steps,
+/// which are the distance/stride estimate on a deck that counts nothing and
+/// would then move with the belt. `now_ms` is the epoch time the newest
+/// step's frame is placed against.
+fn deck_footfall(state: &OrchestratorState, now_ms: u64) -> walkaway::DeckSteps {
+    let f = &state.footfall;
+    let fresh =
+        !state.awaiting_first_packet && fresh_frame(state.last_frame_at.map(|t| t.elapsed()));
+    let at = state.now();
+    walkaway::DeckSteps {
+        count: f.count().filter(|_| fresh),
+        moves: f.live_moves(),
+        live: f.live(),
+        last_step_ms: f.last_step_seen_at().map(|seen| {
+            now_ms.saturating_sub(at.saturating_duration_since(seen).as_millis() as u64)
+        }),
+    }
 }
 
-/// `count` while the last frame is younger than the HUD's silence
-/// (`stasis::SILENCE`, 4 s): the deck reports about twice a second, so an
-/// older count is a stalled link, not a frozen counter.
-fn fresh_deck_steps(count: Option<u16>, frame_age: Option<Duration>) -> Option<u16> {
-    count.filter(|_| frame_age.is_some_and(|age| age < super::stasis::SILENCE))
+/// The last frame is younger than the HUD's silence (`stasis::SILENCE`,
+/// 4 s): the deck reports about twice a second, so an older count is a
+/// stalled link, not a frozen counter. Only the Diagnostics count uses it:
+/// a stalled link brings no new steps, so the idle timer runs on its own.
+fn fresh_frame(frame_age: Option<Duration>) -> bool {
+    frame_age.is_some_and(|age| age < super::stasis::SILENCE)
 }
 
 /// Pause the belt for walk-away: the program's pause while one is walking (so
@@ -77,8 +92,7 @@ fn fresh_deck_steps(count: Option<u16>, frame_age: Option<Duration>) -> Option<u
 fn walkaway_pause(state: &mut OrchestratorState, reason: walkaway::WalkAwayReason) {
     let why = match reason {
         walkaway::WalkAwayReason::Lock => "the PC was locked",
-        walkaway::WalkAwayReason::Idle => "no keyboard or mouse input",
-        walkaway::WalkAwayReason::Steps => "no steps on the deck and no keyboard or mouse input",
+        walkaway::WalkAwayReason::Idle => "no keyboard or mouse input or counted steps",
     };
     if state.program_walking() {
         log::info!("Walk-away: pausing the program ({})", why);
@@ -346,7 +360,7 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
         locked,
         idle_ms,
         call_active: input.mic_in_use,
-        deck_steps: deck_steps(state),
+        deck: deck_footfall(state, now),
     };
     let effect = walkaway::with(|rt| rt.machine.tick(&rt.cfg, now, &input));
     if let Some(walkaway::Effect::Pause(reason)) = effect {
@@ -669,28 +683,112 @@ mod tests {
     #[test]
     fn walk_away_reads_the_deck_count_never_the_walks_own_steps() {
         let mut state = OrchestratorState::default();
-        assert_eq!(deck_steps(&state), None, "no frame yet");
+        assert_eq!(deck_footfall(&state, T0).count, None, "no frame yet");
         // The walk's own steps (distance over stride) climb with the belt;
         // the deck sends a short frame with no counters.
         state.session.steps = 5000.0;
         let short = crate::protocol::raw_packet(&[0x51, 3]).unwrap();
         let t = crate::protocol::parse_status(&short).unwrap();
         bluetooth::apply_telemetry(&mut state, &t);
-        assert_eq!(deck_steps(&state), Some(0));
+        assert_eq!(deck_footfall(&state, T0).count, Some(0));
         state.session.steps = 6000.0;
         bluetooth::apply_telemetry(&mut state, &t);
-        assert_eq!(deck_steps(&state), Some(0), "still the deck's 0");
+        let d = deck_footfall(&state, T0);
+        assert_eq!(d.count, Some(0), "still the deck's 0");
+        assert!(!d.live);
+        assert_eq!(d.last_step_ms, None);
         state.reset_connection();
-        assert_eq!(deck_steps(&state), None, "a new link starts with none");
+        assert_eq!(
+            deck_footfall(&state, T0).count,
+            None,
+            "a new link starts with none"
+        );
     }
 
     #[test]
     fn a_count_from_a_silent_link_is_not_fresh() {
         let s = Duration::from_secs;
-        assert_eq!(fresh_deck_steps(Some(7), Some(s(1))), Some(7));
-        assert_eq!(fresh_deck_steps(Some(7), Some(s(4))), None);
-        assert_eq!(fresh_deck_steps(Some(7), None), None);
-        assert_eq!(fresh_deck_steps(None, Some(s(1))), None);
+        assert!(fresh_frame(Some(s(1))));
+        assert!(!fresh_frame(Some(s(4))));
+        assert!(!fresh_frame(None));
+    }
+
+    /// A running 0x51 frame from the deck with `steps` in bytes 11 and 12.
+    fn running_frame(steps: u16) -> crate::protocol::Telemetry {
+        let mut body = vec![0x51, 3, 30, 0];
+        for v in [600u16, 500, 300, steps] {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        body.extend_from_slice(&[0, 0]);
+        let raw = crate::protocol::raw_packet(&body).unwrap();
+        crate::protocol::parse_status(&raw).unwrap()
+    }
+
+    /// Walk-away fed from real frames through `apply_telemetry` and the
+    /// footfall tracker: a frame every 600 ms for `minutes`, the counter
+    /// moving by one each frame until `steps_until_ms` after the start, no
+    /// keyboard or mouse input since the start. Returns the machine's card.
+    fn walk_from_frames(
+        minutes: u64,
+        steps_until_ms: u64,
+        steps_input: bool,
+    ) -> walkaway::WalkAwayCard {
+        let mut state = OrchestratorState::default();
+        let t0 = std::time::Instant::now();
+        let cfg = walkaway::Config {
+            steps_input,
+            ..walkaway::Config::default()
+        };
+        let mut m = walkaway::WalkAway::default();
+        let mut count = 100u16;
+        let end = minutes * MIN;
+        let mut ms = 0;
+        while ms <= end {
+            state.set_test_now(t0 + Duration::from_millis(ms));
+            if ms % 600 == 0 {
+                if ms <= steps_until_ms {
+                    count += 1;
+                }
+                bluetooth::apply_telemetry(&mut state, &running_frame(count));
+            }
+            if ms % 1000 == 0 {
+                let input = walkaway::Input {
+                    connected: true,
+                    walking: true,
+                    locked: false,
+                    idle_ms: Some(ms),
+                    call_active: false,
+                    deck: deck_footfall(&state, T0 + ms),
+                };
+                m.tick(&cfg, T0 + ms, &input);
+            }
+            // Frames every 600 ms (the still poll), ticks every second.
+            ms += 200;
+        }
+        m.card()
+    }
+
+    #[test]
+    fn a_hands_free_walk_never_warns_while_the_deck_counts_steps() {
+        // 25 minutes, no input, a step in every frame: no warning.
+        assert_eq!(
+            walk_from_frames(25, u64::MAX, true),
+            walkaway::WalkAwayCard::None
+        );
+        // The same walk with FOOTFALL off warns at the idle minutes.
+        assert_ne!(
+            walk_from_frames(25, u64::MAX, false),
+            walkaway::WalkAwayCard::None
+        );
+        // Steps stop at 5 minutes: the warning 10 minutes after the last step.
+        assert_eq!(
+            walk_from_frames(14, 5 * MIN, true),
+            walkaway::WalkAwayCard::None
+        );
+        assert_eq!(
+            walk_from_frames(15, 5 * MIN, true),
+            walkaway::WalkAwayCard::Warning
+        );
     }
 
     /// A machine with the card up: 16 minutes of typing, belt off, at 15 minutes.

@@ -17,6 +17,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     calories: 90,
     steps: 0,
     raw_steps: 0,
+    estimated_steps: 0,
     avg_speed: 3.6,
     raw_avg_speed: 3.6,
     avg_incline: 0,
@@ -27,6 +28,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    avg_cadence: null,
     climb_m: 0,
     ...extra,
   };
@@ -116,6 +118,19 @@ describe("SessionRow ALTITUDE_GAIN", () => {
   it("shows no climb for a flat walk", () => {
     const { container } = row(walk());
     expect(container.textContent).not.toMatch(/climbed/);
+  });
+});
+
+describe("SessionRow cadence", () => {
+  it("shows the average cadence for a walk the deck counted", () => {
+    row(walk({ avg_cadence: 101 }));
+    expect(screen.getByText("Avg cadence")).toBeTruthy();
+    expect(screen.getByText("101 spm")).toBeTruthy();
+  });
+
+  it("shows no cadence for a walk on a deck that counts nothing", () => {
+    const { container } = row(walk());
+    expect(container.textContent).not.toMatch(/cadence|spm/i);
   });
 });
 

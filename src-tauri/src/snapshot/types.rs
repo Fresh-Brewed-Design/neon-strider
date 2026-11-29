@@ -109,6 +109,9 @@ pub struct AppSnapshot {
     /// STOP on a manual walk eases the belt down first (off by default),
     /// and the ramp while the belt eases down.
     pub easy_stop: crate::easy_stop::EasyStopSnapshot,
+    /// DEADMAN_SWITCH, the footfall safety stop: its switch, whether the
+    /// deck's step counter is live, and the card after it stopped the belt.
+    pub footfall_stop: crate::footfall_stop::FootfallStopSnapshot,
 
     // ---- Auto-update ----
     /// Auto-update: the running version, any update on offer and its notes.
@@ -400,6 +403,10 @@ pub struct SessionSnapshot {
     pub daily_time_s: u64,
     /// ALTITUDE_GAIN: metres climbed on this walk (`climb.rs`).
     pub climb_m: f64,
+    /// GAIT_TEMPO (#472): steps a minute from the deck's footfall sensor over
+    /// the last 20 s (`footfall::CADENCE_WINDOW`). None unless the counter is
+    /// live and the belt is running; never worked out from speed and stride.
+    pub cadence_spm: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -520,6 +527,7 @@ pub enum HudWidget {
     HeartRate,
     PcWalkShare,
     AltitudeGain,
+    Cadence,
 }
 
 #[derive(Deserialize)]
@@ -540,6 +548,7 @@ enum HudWidgetRepr {
     HeartRate,
     PcWalkShare,
     AltitudeGain,
+    Cadence,
 }
 
 impl<'de> Deserialize<'de> for HudWidget {
@@ -565,6 +574,7 @@ impl From<HudWidgetRepr> for HudWidget {
             HudWidgetRepr::HeartRate => Self::HeartRate,
             HudWidgetRepr::PcWalkShare => Self::PcWalkShare,
             HudWidgetRepr::AltitudeGain => Self::AltitudeGain,
+            HudWidgetRepr::Cadence => Self::Cadence,
         }
     }
 }
@@ -842,9 +852,9 @@ pub enum Command {
     WalkawayResume,
     /// END on the walk-away paused card: stop and end the session.
     WalkawayEnd,
-    /// Labs: the deck's step count as walk-away presence (`on`), or not
-    /// (off, the default).
-    WalkawayStepsSet {
+    /// FOOTFALL: the deck's steps count as input for walk-away's idle timer
+    /// (`on`, the default), or not.
+    WalkawayStepsInputSet {
         on: bool,
     },
 
@@ -892,7 +902,7 @@ pub enum Command {
     /// Show the folder the traffic recordings are saved in.
     TrafficOpenFolder,
     /// Diagnostics' POLL_RATE: ask the deck for a status frame every `ms`,
-    /// one of `engine::POLL_CHOICES_MS`. Not saved: 600 ms at every start.
+    /// one of `engine::POLL_CHOICES_MS`. Not saved: 150 ms at every start.
     /// Sends only polls, never a command.
     TrafficPollRate {
         ms: u32,
@@ -932,6 +942,13 @@ pub enum Command {
     EasyStopSet {
         on: bool,
     },
+    /// System -> Treadmill: the footfall safety stop stops the belt 3 s
+    /// after the deck's steps stop (`on`, the default) or never. Persisted.
+    FootfallStopSet {
+        on: bool,
+    },
+    /// OK on the footfall safety stop's card. It only hides the card.
+    FootfallStopOk,
 
     // ---- Guided calibration (GROUND_TRUTH) ----
     /// RUN (or REPEAT) on a target speed: set the belt to `target_kmh` (deck

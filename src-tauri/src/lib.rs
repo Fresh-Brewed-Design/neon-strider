@@ -27,6 +27,8 @@ pub mod easy_stop;
 pub mod echo;
 pub mod engine;
 pub mod export;
+pub mod footfall;
+pub mod footfall_stop;
 pub mod ghost_pod;
 pub mod guided_task;
 pub mod heart_rate;
@@ -290,6 +292,7 @@ async fn start_backend(app: tauri::AppHandle) {
     profile_sweep::init(&app).await;
     easy_start::init(&app).await;
     easy_stop::init(&app).await;
+    footfall_stop::init(&app).await;
 
     // Once per database: earlier builds saved bad session averages.
     let (app_c, tilt, offset) = (app.clone(), config.tilt_multiplier, config.incline_offset);

@@ -115,8 +115,8 @@ pub(crate) const PULSE_END_MAX_PCT: f32 = 76.0;
 pub(crate) const PULSE_END_DEFAULT_PCT: f32 = 60.0;
 /// A start at the treadmill counts once the deck has reported the belt moving
 /// (Starting or Running) for this long without a break, after reporting it
-/// still. The deck answers a status poll every 600 ms, so this spans at least
-/// two frames in a row: one stray frame can't pass for a press. It is well
+/// still. The deck answers a status poll every 150 ms while the belt moves (600 ms
+/// while still), so this spans several frames in a row: one stray frame can't pass for a press. It is well
 /// inside the deck's own start countdown (about 3 s of Starting), so the
 /// program's speed is set by the time the belt turns.
 pub(crate) const DECK_GO_DEBOUNCE: Duration = Duration::from_millis(1000);

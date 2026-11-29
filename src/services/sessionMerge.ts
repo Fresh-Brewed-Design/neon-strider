@@ -13,15 +13,15 @@ function maxOf(a: number | null, b: number | null): number | null {
 }
 
 /**
- * Average heart rate of two joined walks, weighted by duration. A walk without
- * heart rate doesn't count, so joining one keeps the other's average.
+ * An average of two joined walks (heart rate, cadence), weighted by duration.
+ * A walk without one doesn't count, so joining it keeps the other's average.
  */
-function mergedAvgHeartRate(a: Session, b: Session): number | null {
-  const parts = [a, b].filter((s) => s.avg_heart_rate !== null);
+function mergedAvg(a: Session, b: Session, key: "avg_heart_rate" | "avg_cadence"): number | null {
+  const parts = [a, b].filter((s) => s[key] !== null);
   if (parts.length === 0) return null;
   const seconds = parts.reduce((sum, s) => sum + s.duration_seconds, 0);
-  if (seconds <= 0) return parts[0].avg_heart_rate;
-  return Math.round(parts.reduce((sum, s) => sum + (s.avg_heart_rate ?? 0) * s.duration_seconds, 0) / seconds);
+  if (seconds <= 0) return parts[0][key];
+  return Math.round(parts.reduce((sum, s) => sum + (s[key] ?? 0) * s.duration_seconds, 0) / seconds);
 }
 
 /**
@@ -41,7 +41,8 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
     const last = merged[merged.length - 1];
 
     if (last && curr.start_time - last.end_time < thresholdMs) {
-      last.avg_heart_rate = mergedAvgHeartRate(last, curr);
+      last.avg_heart_rate = mergedAvg(last, curr, "avg_heart_rate");
+      last.avg_cadence = mergedAvg(last, curr, "avg_cadence");
       last.max_heart_rate = maxOf(last.max_heart_rate, curr.max_heart_rate);
       const totalSeconds = last.duration_seconds + curr.duration_seconds;
       const hours = totalSeconds / 3600;
@@ -57,6 +58,7 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
       last.climb_m += curr.climb_m;
       last.steps += curr.steps;
       last.raw_steps += curr.raw_steps;
+      last.estimated_steps += curr.estimated_steps;
       last.neural_heat += curr.neural_heat;
       last.neural_ticks += curr.neural_ticks;
       last.strava_id = last.strava_id || curr.strava_id;

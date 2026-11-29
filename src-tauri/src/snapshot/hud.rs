@@ -367,6 +367,7 @@ mod tests {
             "HEART_RATE",
             "PC_WALK_SHARE",
             "ALTITUDE_GAIN",
+            "CADENCE",
         ];
         for name in legacy {
             let w: HudWidget = serde_json::from_str(&format!("\"{}\"", name)).unwrap();
@@ -374,7 +375,7 @@ mod tests {
         }
 
         let all = parse_widgets(&format!("[\"{}\"]", legacy.join("\",\"")));
-        assert_eq!(all.len(), 14);
+        assert_eq!(all.len(), 15);
         assert_eq!(
             widgets_to_json(&all),
             format!("[\"{}\"]", legacy.join("\",\""))

@@ -173,6 +173,7 @@ function IdleModePicker({ mode }: { mode: HudIdleMode }) {
       <ActionStatus pending={set.pending} error={set.error} />
       <Hint>Cards that need an answer still show.</Hint>
       <Hint>A hidden HUD comes back when the belt moves.</Hint>
+      <Hint>With the deck off, the HUD hides whatever this says, and comes back when the deck is woken.</Hint>
     </div>
   );
 }

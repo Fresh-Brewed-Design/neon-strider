@@ -114,6 +114,23 @@ describe("PC_WALK_SHARE widget", () => {
   });
 });
 
+describe("CADENCE widget (GAIT_TEMPO)", () => {
+  const withCadence = (cadence_spm: number | null) => ({ ...snapshot, session: { ...snapshot.session, cadence_spm } });
+
+  it("shows Rust's steps a minute from the deck, or dashes without a live counter", () => {
+    const w = statWidget("CADENCE");
+    expect([w?.codename, w?.label]).toEqual(["GAIT_TEMPO", "CADENCE"]);
+    expect(w?.read(withCadence(104))).toEqual({ value: "104", unit: "SPM" });
+    expect(w?.read(withCadence(null))).toEqual({ value: "--", unit: "SPM" });
+    // Room for three digits from the start, so the unit never moves.
+    expect(w?.hold?.(withCadence(null))).toBe("100");
+  });
+
+  it("is not on the HUD until picked", () => {
+    expect(snapshot.hud.widgets).not.toContain("CADENCE");
+  });
+});
+
 describe("one name per thing (#392)", () => {
   it("names speed VELOCITY and incline TILT, with the HUD's short labels kept", () => {
     expect([statWidget("VELOCITY")?.codename, statWidget("VELOCITY")?.label]).toEqual(["VELOCITY", "VEL"]);
@@ -135,6 +152,7 @@ describe("one name per thing (#392)", () => {
       LIFETIME_ODOMETER: "all-time distance",
       "DESK TIME WALKED": null,
       PULSE_RATE: "heart rate",
+      GAIT_TEMPO: "steps per minute",
     });
     expect(statTitle(statWidget("TIMER")!)).toBe("DECK_CYCLES: walk time");
   });

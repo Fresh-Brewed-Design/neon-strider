@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 const CSV_HEADER: &str =
-    "id,start_local,end_local,duration_s,distance_km,avg_speed_kmh,avg_incline_pct,calories,steps,strava_id,avg_heart_rate_bpm,max_heart_rate_bpm";
+    "id,start_local,end_local,duration_s,distance_km,avg_speed_kmh,avg_incline_pct,calories,steps,strava_id,avg_heart_rate_bpm,max_heart_rate_bpm,avg_cadence_spm";
 
 /// Quote a field when it holds a comma, quote, or line break (RFC 4180).
 fn csv_field(value: &str) -> String {
@@ -26,7 +26,9 @@ fn local_iso(ms: i64) -> String {
 }
 
 /// One CSV line (no trailing newline). Distances are km (3 decimals), speed
-/// km/h (2), incline % (1), calories 1 decimal, steps whole numbers, heart rate whole bpm (empty without one).
+/// km/h (2), incline % (1), calories 1 decimal, steps whole numbers, heart rate whole bpm and cadence whole steps a minute (each empty without one).
+/// Steps are the recorded count (`Session::steps`): the deck's own count with
+/// double steps dropped on a deck with a live counter, else the estimate.
 fn csv_row(s: &Session) -> String {
     let fields = [
         s.id.map(|id| id.to_string()).unwrap_or_default(),
@@ -41,6 +43,7 @@ fn csv_row(s: &Session) -> String {
         s.strava_id.clone().unwrap_or_default(),
         s.avg_heart_rate.map(|b| b.to_string()).unwrap_or_default(),
         s.max_heart_rate.map(|b| b.to_string()).unwrap_or_default(),
+        s.avg_cadence.map(|c| c.to_string()).unwrap_or_default(),
     ];
     fields
         .iter()
@@ -106,6 +109,7 @@ mod tests {
             calories: 123.456,
             steps: 3456.6,
             raw_steps: 0.0,
+            estimated_steps: 0.0,
             avg_speed: 4.6789,
             raw_avg_speed: 0.0,
             avg_incline: 1.25,
@@ -118,6 +122,7 @@ mod tests {
             max_heart_rate: None,
             program_name: None,
             climb_m: 0.0,
+            avg_cadence: None,
         }
     }
 
@@ -134,7 +139,7 @@ mod tests {
     fn row_uses_the_documented_precision() {
         let row = csv_row(&session());
         let cols: Vec<&str> = row.split(',').collect();
-        assert_eq!(cols.len(), 12);
+        assert_eq!(cols.len(), 13);
         assert_eq!(cols[0], "7");
         assert_eq!(cols[3], "1805");
         assert_eq!(cols[4], "2.346"); // km, 3 decimals
@@ -145,21 +150,33 @@ mod tests {
         assert_eq!(cols[9], "12345");
         assert_eq!(cols[10], ""); // no heart rate saved
         assert_eq!(cols[11], "");
-        // Local ISO time shape, whatever the machine's zone.
+        assert_eq!(cols[12], ""); // no cadence saved
+                                  // Local ISO time shape, whatever the machine's zone.
         assert_eq!(cols[1].len(), 19);
         assert_eq!(&cols[1][10..11], "T");
     }
 
     #[test]
-    fn heart_rate_columns_come_last_as_whole_bpm() {
-        assert!(CSV_HEADER.ends_with(",strava_id,avg_heart_rate_bpm,max_heart_rate_bpm"));
+    fn heart_rate_columns_come_after_the_strava_id_as_whole_bpm() {
+        assert!(CSV_HEADER
+            .ends_with(",strava_id,avg_heart_rate_bpm,max_heart_rate_bpm,avg_cadence_spm"));
         let mut s = session();
         s.avg_heart_rate = Some(112);
         s.max_heart_rate = Some(131);
         let row = csv_row(&s);
-        assert!(row.ends_with(",12345,112,131"));
+        assert!(row.ends_with(",12345,112,131,"));
         s.strava_id = None;
-        assert!(csv_row(&s).ends_with(",,112,131"));
+        assert!(csv_row(&s).ends_with(",,112,131,"));
+    }
+
+    /// Cadence comes last, whole steps a minute, empty on a walk without one.
+    #[test]
+    fn cadence_column_comes_last_as_whole_steps_a_minute() {
+        let mut s = session();
+        s.avg_cadence = Some(101);
+        assert!(csv_row(&s).ends_with(",12345,,,101"));
+        s.avg_cadence = None;
+        assert!(csv_row(&s).ends_with(",12345,,,"));
     }
 
     #[test]
@@ -169,9 +186,9 @@ mod tests {
         s.strava_id = Some("a,\"b\"".into());
         let row = csv_row(&s);
         assert!(row.starts_with(','));
-        assert!(row.ends_with(",\"a,\"\"b\"\"\",,"));
+        assert!(row.ends_with(",\"a,\"\"b\"\"\",,,"));
         s.strava_id = None;
-        assert!(csv_row(&s).ends_with(",,,"));
+        assert!(csv_row(&s).ends_with(",,,,"));
     }
 
     #[test]

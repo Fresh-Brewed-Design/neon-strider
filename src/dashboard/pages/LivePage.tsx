@@ -40,18 +40,26 @@ export const CODENAME_FIT =
 /** Stat tiles the Live page fits under the controls: three rows of three. */
 const LIVE_STAT_CELLS = 9;
 
+/** The tiles that give way, first to last, when the Live page has more stats than cells. */
+const GIVE_WAY = ["CADENCE", "PC_WALK_SHARE"];
+
 /**
  * The Live page's stats. PULSE_RATE takes two tiles while it has a chart.
- * DESK TIME WALKED joins only when a tile is free, so the page stays three rows
- * high (760x600 with a program card open has no room for a fourth); the HUD
- * page still offers it. ALTITUDE_GAIN gives way before both: it joins at the
- * end only when a tile is still free, so it never pushes another tile out.
+ * GAIT_TEMPO, then DESK TIME WALKED, join only when a tile is free, so the page
+ * stays three rows high (760x600 with a program card open has no room for a
+ * fourth) and GAIT_TEMPO never pushes out a tile that fitted before it; the
+ * HUD page still offers both. ALTITUDE_GAIN gives way before all of them: it
+ * joins at the end only when a tile is still free after that, so it never
+ * pushes another tile out.
  */
 function liveStats(s: AppSnapshot) {
-  const shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
-  const cellsOf = (list: typeof shown) => list.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
-  const fitted = cellsOf(shown) > LIVE_STAT_CELLS ? shown.filter((w) => w.id !== "PC_WALK_SHARE") : shown;
-  return CLIMB_STAT && cellsOf(fitted) < LIVE_STAT_CELLS ? [...fitted, CLIMB_STAT] : fitted;
+  let shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
+  const cells = () => shown.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
+  for (const id of GIVE_WAY) {
+    if (cells() <= LIVE_STAT_CELLS) break;
+    shown = shown.filter((w) => w.id !== id);
+  }
+  return CLIMB_STAT && cells() < LIVE_STAT_CELLS ? [...shown, CLIMB_STAT] : shown;
 }
 
 /**
