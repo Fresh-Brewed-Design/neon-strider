@@ -109,7 +109,7 @@ export function HudApp() {
         ? {
             kind: "minify",
             disabled: snapshot.hud_go_hold,
-            title: snapshot.hud_go_hold ? "The whole HUD stays up for 30 seconds while a program waits for GO." : hotkeyTitle("Shrink the HUD to a strip", snapshot.shortcuts),
+            title: snapshot.hud_go_hold ? "The whole HUD stays up for 30 seconds while your program waits for GO." : hotkeyTitle("Shrink the HUD to a strip", snapshot.shortcuts),
             onClick: () => void minify.send({ type: "hud_set_minified", minified: true }),
           }
         : minified
@@ -121,7 +121,7 @@ export function HudApp() {
           : view === "strip"
             ? {
                 kind: "expand",
-                title: "Show the whole HUD until the belt moves again",
+                title: "Show the whole HUD until your belt moves again",
                 onClick: () => void minify.send({ type: "hud_expand" }),
               }
             : undefined;

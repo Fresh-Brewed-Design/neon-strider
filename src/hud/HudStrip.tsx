@@ -118,7 +118,7 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
   const s = snapshot.seated;
   if (!s.folded) return null;
   return (
-    <div className="hud-strip-total hud-seated-readout accent-yellow" data-testid="hud-seated-readout" title="Minutes at the PC since the last walk of 2 minutes or more.">
+    <div className="hud-strip-total hud-seated-readout accent-yellow" data-testid="hud-seated-readout" title="Minutes at your PC since your last walk of 2 minutes or more.">
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-value hud-value-sm">
         <SeatedMinutes minutes={s.seated_minutes} />

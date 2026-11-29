@@ -40,7 +40,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
         <span className="hud-toast-message">
           {usage} · {m.days_since} DAYS SINCE LAST
         </span>
-        <span className="hud-sub">Lubricate the deck with silicone oil.</span>
+        <span className="hud-sub">Lubricate your deck with silicone oil.</span>
         <HudNote error={error} />
       </div>
       <SmallButton
@@ -87,10 +87,10 @@ export function WeeklyCard({ snapshot }: { snapshot: AppSnapshot }) {
 /** The card's one line under its buttons, if the treadmill's state needs one. */
 function seatedLine(snapshot: AppSnapshot, programs: number): string | null {
   const queued = snapshot.programs.find((p) => p.id === snapshot.seated.pending_program_id);
-  if (queued) return `${queued.name} starts when the treadmill is on.`;
+  if (queued) return `${queued.name} starts when your treadmill is on.`;
   // Only an unlinked treadmill queues a program; one linked but asleep refuses every start.
-  if (!snapshot.connection.connected && programs > 0) return "Treadmill off. Turn the treadmill on or queue a program.";
-  if (!snapshot.connection.connected) return "Treadmill off. Turn the treadmill on to engage.";
+  if (!snapshot.connection.connected && programs > 0) return "Treadmill off. Turn on your treadmill or queue a program.";
+  if (!snapshot.connection.connected) return "Treadmill off. Turn on your treadmill to engage.";
   if (snapshot.deck.standby) return WAKE_FIRST;
   return null;
 }
@@ -175,7 +175,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
 const shutterCue = (step: BlinkStep) => `SHUTTER // ${step.toUpperCase()}`;
 /** The cooldown's line: the blink step's hint, or look away; and whether the belt is paused for it. */
 const breakHint = (blink: BlinkStep | null, holdsBelt: boolean) =>
-  `${blink ? BLINK_HINT[blink] : "Look away from the screen."}${holdsBelt ? " The belt is paused." : ""}`;
+  `${blink ? BLINK_HINT[blink] : "Look away from your screen."}${holdsBelt ? " Your belt is paused." : ""}`;
 
 /** What each guided blink step asks, for when the tones are off. */
 const BLINK_HINT: Record<BlinkStep, string> = {
@@ -193,7 +193,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // RECALIBRATED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">The belt stays paused until you press {resumeWord(snapshot)}.</span>
+          <span className="hud-sub">Your belt stays paused until you press {resumeWord(snapshot)}.</span>
         </div>
         <HudNote error={error} />
         <div className="hud-seated-actions">
@@ -223,14 +223,14 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           />
           {/* END_TONE (eyeBreakTones.ts) plays as the break ends, only while tones are on and the mic is free. */}
           {e.sound && !e.silent && <span className="hud-sub">Two rising tones end the break.</span>}
-          {e.sound && e.silent && <span className="hud-sub">No tones while the microphone is on.</span>}
+          {e.sound && e.silent && <span className="hud-sub">No tones while your microphone is on.</span>}
         </div>
       ) : e.phase === "waiting" ? (
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // DEFERRED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">The break starts once the belt stops.</span>
-          <span className="hud-sub">The belt pauses for the break in {mmss(e.remaining_s)}.</span>
+          <span className="hud-sub">Your eye break starts once your belt stops.</span>
+          <span className="hud-sub">Your belt pauses for your eye break in {mmss(e.remaining_s)}.</span>
         </div>
       ) : (
         <div className="hud-toast-body">
@@ -240,9 +240,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           <span className="hud-sub">
             Finish what you are typing, then look away.
             {e.moved_to_rest
-              ? " The break moved earlier to fit the program's rest."
+              ? " Your eye break moved earlier to fit your program's rest."
               : e.at_rest
-                ? " The break starts at the program's rest."
+                ? " Your eye break starts at your program's rest."
                 : ""}
           </span>
         </div>
@@ -298,8 +298,8 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
           <span className="hud-sub">
             {w.reason === "steps"
-              ? `No steps on the deck and no input for ${w.steps_away_s}\u00a0s: move the mouse or press STAY to keep walking.`
-              : `No input for ${w.idle_minutes} minutes: move the mouse or press STAY to keep walking.`}
+              ? `No steps on your deck and no input for ${w.steps_away_s}\u00a0s. Move your mouse or press STAY to keep walking.`
+              : `No input for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
           </span>
           <HudNote error={error} />
         </div>
@@ -313,13 +313,13 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     w.reason === "lock"
       ? `You locked the ${snapshot.platform.computer}.`
       : w.reason === "steps"
-        ? `No steps on the deck and no keyboard or mouse input for ${w.steps_away_s}\u00a0s.`
+        ? `No steps on your deck and no keyboard or mouse input for ${w.steps_away_s}\u00a0s.`
         : `No keyboard or mouse input for ${w.idle_minutes} minutes.`;
   return (
     <div className="hud-toast hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
         <span className="hud-toast-message">WALK-AWAY // BELT PAUSED</span>
-        <span className="hud-sub">{why} The session is kept. Press {resumeWord(snapshot)} when you are back.</span>
+        <span className="hud-sub">{why} Your session is kept. Press {resumeWord(snapshot)} when you are back.</span>
         <HudNote error={error} />
       </div>
       <div className="hud-walkaway-actions">
@@ -329,7 +329,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         <SmallButton
           className="hud-btn-dump"
           sub="end walk"
-          title="Stop the belt and end the session."
+          title="Stop your belt and end your session."
           onClick={() => send({ type: "walkaway_end" })}
         >
           <DumpName />

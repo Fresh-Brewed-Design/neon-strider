@@ -63,13 +63,13 @@ describe("SeatedCard", () => {
   it("with the treadmill off, ENGAGE waits and the line says why; programs can still be queued", () => {
     render(<SeatedCard snapshot={seated(offline)} />);
     expect(screen.getByRole("button", { name: "ENGAGE" })).toBeDisabled();
-    expect(screen.getByText("Treadmill off. Turn the treadmill on or queue a program.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill off. Turn on your treadmill or queue a program.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: mock.programs[0].name })).toBeEnabled();
   });
 
   it("with the treadmill off and no programs, says to switch it on", () => {
     render(<SeatedCard snapshot={seated((x) => (offline(x), (x.seated.program_ids = [])))} />);
-    expect(screen.getByText("Treadmill off. Turn the treadmill on to engage.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill off. Turn on your treadmill to engage.")).toBeInTheDocument();
   });
 
   it("says nothing extra while linked", () => {
@@ -81,7 +81,7 @@ describe("SeatedCard", () => {
     const s = seated((x) => (offline(x), (x.seated.pending_program_id = x.programs[1].id)));
     render(<SeatedCard snapshot={s} />);
     expect(screen.getByRole("button", { name: s.programs[1].name })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(`${s.programs[1].name} starts when the treadmill is on.`)).toBeInTheDocument();
+    expect(screen.getByText(`${s.programs[1].name} starts when your treadmill is on.`)).toBeInTheDocument();
   });
 
   it("shows its own refused start (deck asleep) right under the buttons", () => {
