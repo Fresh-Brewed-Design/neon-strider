@@ -3,14 +3,14 @@ import { useAction, useBackendAction } from "../../../components/useAction";
 import { dispatch } from "../../../ipc";
 import { useAppSnapshot } from "../../../state/useAppState";
 import { useTreadmillStore } from "../../../store/treadmillStore";
-import { GhostButton, Hint, Label, NeonButton } from "../../ui";
+import { Hint, Label, NeonButton, SecondaryButton } from "../../ui";
+import { dayTimeText } from "../dates";
 import { Section, Toggle } from "../fields";
 import { Markdown } from "./Markdown";
 import { autoInstallTag, formatPublished, installConfirmText, installProgress, updateBusy } from "./updates";
 
 function formatChecked(ms: number | null): string {
-  if (ms === null) return "not yet";
-  return new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return ms === null ? "not yet" : dayTimeText(ms);
 }
 
 /**
@@ -56,11 +56,7 @@ export function UpdatesSection() {
       description="Neon Strider checks GitHub for a signed new version at start and every hour."
       status={
         <span className="shrink-0 font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/60">
-          {offer && u.status.state !== "up_to_date" ? (
-            <span className="text-neon-cyan">UPDATE READY // v{offer.version}</span>
-          ) : (
-            <>BUILD // v{u.current_version}</>
-          )}
+          BUILD // <span className="normal-case">v{u.current_version}</span>
         </span>
       }
     >
@@ -73,9 +69,7 @@ export function UpdatesSection() {
           >
             Check now
           </NeonButton>
-          <Hint>
-            Installed v{u.current_version} · last checked {formatChecked(u.last_checked_ms)}
-          </Hint>
+          <Hint>Last checked {formatChecked(u.last_checked_ms)}</Hint>
         </div>
         <ActionStatus pending={check.pending && "Checking GitHub…"} error={check.error} done={check.done} />
         {backgroundFailure && <ActionStatus ambient error={`Last automatic check: ${backgroundFailure}`} />}
@@ -84,7 +78,8 @@ export function UpdatesSection() {
       <div>
         <Toggle
           label="Install automatically"
-          description={`At most once a day, never on a call or while presenting, after your belt is still for 10 minutes and the ${s?.platform.computer ?? "PC"} idle for 5.`}
+          description={`Installs once your belt is still for 10 min and your ${s.platform.computer} idle for 5 min.`}
+          hint={["At most once a day.", "Never on a call or while presenting."]}
           checked={u.auto_install}
           onChange={(on) => void autoToggle.run(() => dispatch({ type: "update_auto_install", on }))}
         />
@@ -95,31 +90,32 @@ export function UpdatesSection() {
         <div className="flex flex-col gap-2 rounded border border-neon-cyan/30 bg-neon-cyan/5 p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="font-digital text-xs font-bold tracking-[0.15em] text-neon-cyan">
-              v{offer.version} // AVAILABLE
+              UPDATE READY // v{offer.version}
             </span>
             {published && <Label className="tracking-[0.12em]">Released {published}</Label>}
           </div>
           {u.notes_warning && <Hint>{u.notes_warning}</Hint>}
-          <div className="max-h-56 overflow-y-auto pr-1" aria-label={`Release notes for v${offer.version}`}>
-            <Markdown text={offer.notes} />
+          <div aria-label={`Release notes for v${offer.version}`}>
+            <Markdown text={offer.notes} shownVersion={offer.version} />
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <NeonButton className="px-4 py-2" disabled={busy} onClick={startInstall}>
+          {/* One action row, right-aligned (style rule 7): its notes, then NOT NOW, then INSTALL. */}
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            {u.dismissed && <Hint>Update put off for a day.</Hint>}
+            {autoTag && <Hint role="status">{autoTag}</Hint>}
+            {!u.dismissed && (
+              <SecondaryButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
+                Not now
+              </SecondaryButton>
+            )}
+            <NeonButton className="px-3 py-1.5" disabled={busy} onClick={startInstall}>
               Install
             </NeonButton>
-            {!u.dismissed && (
-              <GhostButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
-                Not now
-              </GhostButton>
-            )}
-            {u.dismissed && <Hint>Update put off for a day.</Hint>}
-            {autoTag && (
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-neon-cyan/80">
-                {autoTag}
-              </span>
-            )}
           </div>
-          <ActionStatus pending={progress ?? (install.pending && "Starting…")} error={install.error ?? notNow.error} />
+          <ActionStatus
+            pending={progress ?? (install.pending && "Starting…")}
+            error={install.error ?? notNow.error}
+            className="justify-end text-right"
+          />
         </div>
       )}
     </Section>

@@ -34,8 +34,9 @@ export function StylizedSlider({
   const markPct = mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 ? trackPct(mark.value, min, max) : null;
 
   return (
-    // With a mark, its 11 px label row sits under the track, 1 px below it.
-    <div className="flex w-full flex-col gap-px group">
+    // A mark is only its tick on the track; its label is the caption's (Axis), so the slider is one
+    // height with a mark or without.
+    <div className="flex w-full flex-col group">
       <div className="relative h-5 flex items-center">
         <div className="absolute inset-0 h-1 bg-white/5 top-1/2 -translate-y-1/2 rounded-full overflow-hidden">
           <div
@@ -74,23 +75,6 @@ export function StylizedSlider({
           }}
         />
       </div>
-
-      {markPct !== null && mark && (
-        // Near either end the mark's label lines up with that end instead of
-        // centring, so it never pokes past the track.
-        <div className="relative h-[11px]">
-          <span
-            title={mark.title}
-            className="absolute top-0 whitespace-nowrap font-mono text-[11px] leading-none text-neon-yellow"
-            style={{
-              left: thumbCentre(markPct),
-              transform: `translateX(${markPct < 15 ? "-8px" : markPct > 85 ? "calc(-100% + 8px)" : "-50%"})`,
-            }}
-          >
-            {mark.label}
-          </span>
-        </div>
-      )}
     </div>
   );
 }

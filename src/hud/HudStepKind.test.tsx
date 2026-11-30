@@ -57,6 +57,7 @@ describe("HUD step kind", () => {
     current = intervalRound("full", false);
     const { container } = render(<HudApp />);
     const lines = [...container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-run-status")].map((e) => e.textContent);
-    expect(lines).toEqual(["Walk 6/11 · 02:08 left"]);
+    // One case for every step: the step's code in capitals, the plain words in lower case.
+    expect(lines).toEqual(["STEP\u00a06/11 · 02:08 left"]);
   });
 });

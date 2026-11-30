@@ -186,7 +186,10 @@ async fn run_pass(app: &AppHandle, manual: Option<Pending>) {
                 } else {
                     toast(
                         app,
-                        &format!("STRAVA UPLOADED \u{b7} {:.2} KM", done.distance_m / 1000.0),
+                        &format!(
+                            "STRAVA UPLOADED \u{b7} {:.2}\u{a0}km",
+                            done.distance_m / 1000.0
+                        ),
                         false,
                     );
                 }

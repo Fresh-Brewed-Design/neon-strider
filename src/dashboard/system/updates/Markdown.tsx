@@ -1,4 +1,4 @@
-import { parseBlocks, parseInline, type HeadingLevel } from "./parse";
+import { noteBlocks, parseInline, type HeadingLevel } from "./parse";
 
 function InlineText({ text }: { text: string }) {
   return (
@@ -27,13 +27,25 @@ const HEADING: Record<HeadingLevel, string> = {
   4: "font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/70",
 };
 
-/** Release notes rendered as headings, bullets and paragraphs (see `parse.ts`). */
-export function Markdown({ text, className = "" }: { text: string; className?: string }) {
+/**
+ * Release notes rendered as headings, bullets and paragraphs (see `parse.ts`).
+ * An empty heading never prints; `shownVersion` drops a leading heading for
+ * the version the surrounding title already names.
+ */
+export function Markdown({
+  text,
+  shownVersion,
+  className = "",
+}: {
+  text: string;
+  shownVersion?: string;
+  className?: string;
+}) {
   return (
     <div
       className={`flex min-w-0 flex-col gap-2 break-words font-mono text-[11px] leading-relaxed text-white/75 ${className}`}
     >
-      {parseBlocks(text).map((b, i) => {
+      {noteBlocks(text, shownVersion).map((b, i) => {
         switch (b.kind) {
           case "heading":
             return (

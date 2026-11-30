@@ -3,7 +3,7 @@ import { Bluetooth, BluetoothOff, Link2, Loader2, RefreshCw, SearchX } from "luc
 import { ActionStatus } from "../../components/ActionStatus";
 import { PLAIN } from "../../names";
 import { useAppSnapshot } from "../../state/useAppState";
-import { DialogButtons, DialogCancelButton, DialogConfirmButton, DialogFrame } from "../DialogFrame";
+import { DialogButtons, DialogConfirmButton, DialogFrame } from "../DialogFrame";
 import { useDialog } from "../useDialog";
 
 export interface BleDevice {
@@ -14,6 +14,14 @@ export interface BleDevice {
 export interface ConnectFailure {
   id: string;
   message: string;
+}
+
+/**
+ * Rust's link messages end "Try again." for every surface. Here the way to try
+ * again is SCAN AGAIN, which the next line names, so the generic ending goes.
+ */
+function withoutTryAgain(message: string): string {
+  return message.replace(/(?:\.\s*| and )try again\.$/i, ".");
 }
 
 interface BleDiscoveryModalProps {
@@ -36,7 +44,8 @@ interface BleDiscoveryModalProps {
 
 /**
  * The scan-and-connect dialog: found treadmills, each with its own linking
- * state and error. Escape closes it, like Close and a click outside.
+ * state and error. Escape closes it, like the X and a click outside. Its text
+ * is the dashboard's mono; scanning is cyan (working, not a warning).
  */
 export function BleDiscoveryModal({
   show,
@@ -52,7 +61,9 @@ export function BleDiscoveryModal({
   onConnect,
 }: BleDiscoveryModalProps) {
   const busy = isScanning || connectingId !== null;
-  const settings = useAppSnapshot()?.platform.settings ?? "Windows settings";
+  const platform = useAppSnapshot()?.platform;
+  const settings = platform?.settings ?? "Windows settings";
+  const computer = platform?.computer ?? "PC";
   const boxRef = useDialog(show, onClose);
   return (
     <AnimatePresence>
@@ -66,10 +77,10 @@ export function BleDiscoveryModal({
           subline={PLAIN.HARDWARE_LINK}
           onClose={onClose}
           onBackdrop={onClose}
-          bodyClassName="max-h-[60vh] flex flex-col gap-2 p-4"
+          // The body keeps the empty state's height (15.25rem) with a short list too, so the dialog never jumps.
+          bodyClassName="max-h-[60vh] min-h-[15.25rem] flex flex-col gap-2 p-4"
           footer={
             <DialogButtons>
-              <DialogCancelButton onClick={onClose}>Cancel</DialogCancelButton>
               <DialogConfirmButton onClick={onScan} disabled={busy}>
                 <RefreshCw size={14} className={isScanning ? "animate-spin" : ""} />
                 Scan again
@@ -83,38 +94,42 @@ export function BleDiscoveryModal({
                     {adapterOff ? (
                       <BluetoothOff className="text-red-400" size={24} />
                     ) : isScanning ? (
-                      <RefreshCw className="text-neon-yellow animate-spin" size={24} />
+                      <RefreshCw className="text-neon-cyan animate-spin" size={24} />
                     ) : scanError ? (
                       <BluetoothOff className="text-red-400" size={24} />
                     ) : (
                       <SearchX className="text-white/60" size={24} />
                     )}
                   </div>
+                  {/* One height for every state, so the dialog never jumps as the scan ends. */}
+                  <div className="flex min-h-[4.5rem] flex-col justify-start">
                   {adapterOff ? (
                     <div className="flex flex-col gap-1">
-                      <p className="text-[11px] font-bold text-red-400 uppercase tracking-widest">Bluetooth is off</p>
-                      <p className="text-xs text-white/60 break-words">
-                        {scanError ?? `Turn Bluetooth on in ${settings}, then scan again.`}
+                      <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Bluetooth is off</p>
+                      <p className="font-mono text-xs text-white/60 break-words">
+                        {scanError ?? `Turn Bluetooth on in ${settings}. Then press SCAN AGAIN.`}
                       </p>
                     </div>
                   ) : isScanning ? (
                     <div className="flex flex-col gap-1">
-                      <p className="text-[11px] font-bold text-neon-yellow uppercase tracking-widest">Scanning for treadmills…</p>
-                      <p className="text-xs text-white/60">Scanning takes about 5 seconds.</p>
+                      <p className="font-mono text-[11px] font-bold text-neon-cyan uppercase tracking-widest">Scanning for treadmills…</p>
+                      <p className="font-mono text-xs text-white/60">Scanning takes about 5 s.</p>
                     </div>
                   ) : scanError ? (
                     <div className="flex flex-col gap-1">
-                      <p className="text-[11px] font-bold text-red-400 uppercase tracking-widest">Scan failed</p>
-                      <p className="text-xs text-white/60 break-words">{scanError}</p>
+                      <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Scan failed</p>
+                      <p className="font-mono text-xs text-white/60 break-words">{withoutTryAgain(scanError)}</p>
+                      {/* The reason asks nothing of you, so the action stands as its own sentence. */}
+                      <p className="font-mono text-xs text-white/60">Press SCAN AGAIN.</p>
                     </div>
                   ) : scanned ? (
                     <div className="flex flex-col gap-1">
-                      <p className="text-xs font-bold text-white/60 uppercase tracking-widest">No treadmills found</p>
-                      <p className="text-xs text-white/60">
-                        Make sure your treadmill is switched on and in range, then scan again.
-                      </p>
+                      <p className="font-mono text-xs font-bold text-white/60 uppercase tracking-widest">No treadmills found</p>
+                      <p className="font-mono text-xs text-white/60">Switch your treadmill on and keep your {computer} in Bluetooth range.</p>
+                      <p className="font-mono text-xs text-white/60">Then press SCAN AGAIN.</p>
                     </div>
                   ) : null}
+                  </div>
                 </div>
               ) : (
                 devices.map((device) => {
@@ -132,7 +147,7 @@ export function BleDiscoveryModal({
                           <span className="text-xs font-mono text-white/60 truncate max-w-[200px]">{device.id}</span>
                         </div>
                         {linking ? (
-                          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-neon-yellow">
+                          <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-neon-cyan">
                             <Loader2 size={14} className="animate-spin" /> Linking…
                           </span>
                         ) : (
@@ -140,7 +155,7 @@ export function BleDiscoveryModal({
                         )}
                       </button>
                       <ActionStatus
-                        pending={linking ? "Linking to your treadmill takes up to 20 seconds." : null}
+                        pending={linking ? "Linking to your treadmill takes up to 20 s." : null}
                         error={failure}
                         className="px-1"
                       >
@@ -148,7 +163,7 @@ export function BleDiscoveryModal({
                           <button
                             type="button"
                             onClick={() => onConnect(device.id)}
-                            className="font-bold uppercase tracking-wider text-neon-cyan hover:underline"
+                            className="rounded border border-neon-cyan/60 px-2 py-0.5 font-bold uppercase tracking-wider text-neon-cyan hover:bg-neon-cyan/10"
                           >
                             Retry
                           </button>

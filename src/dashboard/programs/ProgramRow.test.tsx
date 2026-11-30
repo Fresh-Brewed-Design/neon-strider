@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot, FitToTimeOption } from "../../ipc";
@@ -36,8 +36,8 @@ function show(options: FitToTimeOption[]) {
 }
 
 const runButton = (name: string) => {
-  const row = screen.getByLabelText(`Edit ${name}`).closest("div")!.parentElement!;
-  return row.querySelector(":scope > button:last-of-type") as HTMLButtonElement;
+  const row = screen.getByLabelText(`Edit ${name}`).closest(".hacker-panel") as HTMLElement;
+  return within(row).getByRole("button", { name: /^run(ning)?$/i }) as HTMLButtonElement;
 };
 
 beforeEach(() => vi.mocked(invoke).mockClear());
@@ -47,7 +47,8 @@ describe("FIT_TO_TIME", () => {
     show([INTERVAL]);
     const picker = screen.getByLabelText("Length of Interval walk") as HTMLSelectElement;
     expect(picker.value).toBe("");
-    expect(screen.getByText("Length")).toBeInTheDocument();
+    // The picker names itself (its options read "35 min"); no LENGTH heading repeats on every row.
+    expect(screen.queryByText("Length")).toBeNull();
     expect(Array.from(picker.options).map((o) => o.text)).toEqual(["35 min", "15 min", "20 min", "25 min", "30 min", "40 min", "95 min"]);
     expect(screen.queryByLabelText("Length of Post-meal")).toBeNull();
     expect(screen.queryByTestId("fit-to-time-note")).toBeNull();
@@ -106,5 +107,17 @@ describe("LAST_RUN", () => {
     current = s;
     render(<ProgramsPage />);
     expect(screen.queryByText("LAST_RUN")).toBeNull();
+  });
+});
+
+describe("row actions", () => {
+  it("names Edit, Copy and Delete beside their icons, with Delete in magenta", () => {
+    show([]);
+    const row = screen.getByLabelText("Edit Workday").closest(".hacker-panel") as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Edit Workday" })).toHaveTextContent("Edit");
+    expect(within(row).getByRole("button", { name: "Clone Workday" })).toHaveTextContent("Copy");
+    const remove = within(row).getByRole("button", { name: "Delete Workday" });
+    expect(remove).toHaveTextContent("Delete");
+    expect(remove.className).toContain("text-neon-magenta");
   });
 });

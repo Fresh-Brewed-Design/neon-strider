@@ -86,7 +86,9 @@ describe("SessionRow Strava state", () => {
         onOpenProgram={vi.fn()}
       />,
     );
-    expect(screen.getByText("Not uploaded")).toBeInTheDocument();
+    // Not on Strava yet is the upload icon alone: the list doesn't repeat it on every row.
+    expect(screen.queryByText("Not uploaded")).toBeNull();
+    expect(screen.getByRole("button", { name: "Upload to Strava" })).toBeInTheDocument();
   });
 });
 
@@ -109,7 +111,8 @@ describe("SessionRow ALTITUDE_GAIN", () => {
   it("shows the metres climbed for a walk that went uphill", () => {
     row(walk({ climb_m: 72.6 }));
     expect(screen.getByText("72")).toBeTruthy();
-    expect(screen.getByText("m climbed")).toBeTruthy();
+    // On the row's one stat line, in climb's magenta, named in its tooltip.
+    expect(screen.getByTitle("ALTITUDE_GAIN: metres climbed")).toHaveTextContent("72m");
     cleanup();
     row(walk({ climb_m: 4.25 }));
     expect(screen.getByText("4.2")).toBeTruthy();
@@ -251,5 +254,58 @@ describe("SessionRow programs", () => {
     const tag = screen.getByTitle(LONG);
     expect(tag.textContent).toBe(LONG);
     expect(tag.className).toContain("truncate");
+  });
+});
+
+describe("SessionRow sweep (STYLE.md)", () => {
+  const listed = (extra: Partial<Parameters<typeof SessionRow>[0]> = {}) =>
+    render(
+      <SessionRow
+        session={walk({ climb_m: 30 })}
+        expanded={false}
+        stravaLinked
+        uploadState="idle"
+        onToggle={vi.fn()}
+        onUpload={vi.fn()}
+        onSave={vi.fn()}
+        onOpenFolder={vi.fn(() => Promise.resolve())}
+        onMarkUploaded={vi.fn(() => Promise.resolve())}
+        onInspect={vi.fn()}
+        onDelete={vi.fn()}
+        onEcho={vi.fn()}
+        onOpenProgram={vi.fn()}
+        {...extra}
+      />,
+    );
+
+  it("says Saved once for a walk saved for a manual upload, with OPEN FOLDER and MARK AS ON STRAVA as buttons", () => {
+    listed({ saved: true });
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    expect(screen.queryByText("Not uploaded")).toBeNull();
+    expect(screen.getByText("Upload your TCX file to Strava, then press MARK AS ON STRAVA.")).toBeInTheDocument();
+    for (const name of [/Open folder/, /Mark as on Strava/]) {
+      expect(screen.getByRole("button", { name }).className).toContain("border-neon-cyan/60");
+    }
+  });
+
+  it("opens the save folder from the saved line", async () => {
+    const onOpenFolder = vi.fn(() => Promise.resolve());
+    listed({ saved: true, onOpenFolder });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Open folder/ })));
+    expect(onOpenFolder).toHaveBeenCalledOnce();
+  });
+
+  it("ticks an uploaded walk in cyan, not green, and draws delete in magenta", () => {
+    listed({ session: walk({ strava_id: "42" }) });
+    const up = screen.getByRole("button", { name: "Uploaded to Strava" });
+    expect(up.className).toContain("text-neon-cyan!");
+    expect(up.className).not.toContain("emerald");
+    expect(screen.getByRole("button", { name: "Delete session" }).className).toContain("text-neon-magenta/80!");
+  });
+
+  it("keeps the walk's numbers white, with the climb on the same line in magenta", () => {
+    listed();
+    expect(screen.getByText("1.80")).toHaveClass("text-white");
+    expect(screen.getByTitle("ALTITUDE_GAIN: metres climbed").firstElementChild).toHaveClass("text-neon-magenta");
   });
 });

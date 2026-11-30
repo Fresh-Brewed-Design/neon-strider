@@ -1,9 +1,10 @@
+import { Circle } from "lucide-react";
 import { dispatch } from "../../ipc";
-import { ActionStatus, InlineAction } from "../../components/ActionStatus";
+import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Hint } from "../ui";
-import { Toggle } from "./fields";
+import { OutlineButton, Toggle } from "./fields";
 import { trafficSummary } from "./traffic";
 
 /**
@@ -36,13 +37,17 @@ export function TrafficRecorder() {
           className="mt-1"
         />
       ) : t.recording ? (
-        <ActionStatus ambient pending={`Recording · ${trafficSummary(t)}`} className="mt-1">
+        <p role="status" className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 font-mono text-[11px] leading-relaxed">
+          <span className="flex items-center gap-1.5 text-neon-cyan">
+            <Circle size={8} aria-hidden className="shrink-0 animate-pulse fill-current" />
+            Recording · {trafficSummary(t)}
+          </span>
           <span className="min-w-0 break-all text-white/60">{t.file_name}</span>
-        </ActionStatus>
+        </p>
       ) : (
         saved && (
           <ActionStatus done={`Saved · ${trafficSummary(t)}`} className="mt-1">
-            <InlineAction onClick={openFolder}>Open folder</InlineAction>
+            <OutlineButton onClick={openFolder}>Open folder</OutlineButton>
           </ActionStatus>
         )
       )}

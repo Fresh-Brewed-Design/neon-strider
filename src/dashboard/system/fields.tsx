@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
-import { Hint, Label, OptionPicker, Panel } from "../ui";
+import { GhostButton, Hint, Label, OptionPicker, Panel, PlainLine } from "../ui";
 import { cx, type Tone } from "../util";
+import { splitCodename } from "./splitCodename";
 
 const ACCENT: Record<Tone, string> = {
   cyan: "accent-neon-cyan",
@@ -48,6 +49,43 @@ export function Section({
   );
 }
 
+/** A setting's title: the codename line, any tag after it, and its plain line under it. */
+export function CodenameLabel({ label, tag }: { label: string; tag?: ReactNode }) {
+  const { code, plain } = splitCodename(label);
+  return (
+    <div>
+      <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
+        {code}
+        {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
+      </div>
+      {plain && <PlainLine text={plain} className="mt-0.5" />}
+    </div>
+  );
+}
+
+/**
+ * A secondary action, outlined in grey, or a destructive one, outlined in
+ * magenta (style rule 5: no text-only actions).
+ */
+export function OutlineButton({
+  danger = false,
+  className,
+  ...rest
+}: Parameters<typeof GhostButton>[0] & { danger?: boolean }) {
+  return (
+    <GhostButton
+      className={cx(
+        "border",
+        danger
+          ? "border-neon-magenta/60 text-neon-magenta hover:bg-neon-magenta/10 hover:text-neon-magenta"
+          : "border-white/20",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
+
 /** A collapsed "More" under a switch: the facts past its one sentence. */
 export function More({ lines, label }: { lines: string[]; label: string }) {
   const [open, setOpen] = useState(false);
@@ -81,10 +119,16 @@ export function Toggle({
   label,
   description,
   hint,
+  tag,
   checked,
+  paused = false,
   onChange,
 }: {
   label: string;
+  /** On, but not working right now (auto-sync paused by Strava): the switch dims and keeps its place. */
+  paused?: boolean;
+  /** A short status word after the label (COUNTING). */
+  tag?: ReactNode;
   /** One short sentence under the label. */
   description?: string;
   /** Further facts, one line per item, behind a "More" expander that starts collapsed. */
@@ -96,7 +140,7 @@ export function Toggle({
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
-        <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">{label}</div>
+        <CodenameLabel label={label} tag={tag} />
         {description && <Hint>{description}</Hint>}
         {more.length > 0 && <More lines={more} label={label} />}
       </div>
@@ -108,13 +152,13 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cx(
           "relative h-5 w-10 shrink-0 rounded-full transition-colors",
-          checked ? "bg-neon-cyan" : "bg-white/15",
+          checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
         )}
       >
         <span
           className={cx(
             "absolute top-0.5 h-4 w-4 rounded-full transition-all",
-            checked ? "left-[22px] bg-black" : "left-0.5 bg-white/70",
+            checked ? cx("left-[22px]", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
           )}
         />
       </button>
@@ -134,7 +178,7 @@ export function ChoiceGroup<T extends string>({
 }: {
   /** The group's accessible name. */
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: ReactNode }[];
   value: T;
   onChange: (next: T) => void;
 }) {
@@ -246,11 +290,19 @@ export function NumberField({
   step = 1,
   unit,
   snap,
+  blank = false,
+  placeholder,
+  decimals,
   onCommit,
 }: {
   label: string;
   hint?: string | string[];
   value: number;
+  /** Shows the value with this many decimals (a speed shows one: "12.0"). */
+  decimals?: number;
+  /** Not set yet: the field shows empty, with `placeholder`, and any value typed is saved. */
+  blank?: boolean;
+  placeholder?: string;
   min: number;
   max: number;
   step?: number;
@@ -263,6 +315,7 @@ export function NumberField({
   const [text, setText] = useState<string | null>(null);
   const action = useAction();
   const unitSuffix = unit ? ` ${unit}` : "";
+  const show = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
 
   const apply = () => {
     if (text === null) return;
@@ -271,9 +324,9 @@ export function NumberField({
     if (text.trim() === "" || !Number.isFinite(n)) return;
     const clamped = Math.min(max, Math.max(min, n));
     const next = snap ? Math.min(max, Math.max(min, snap(clamped))) : clamped;
-    if (next === value && clamped === n) return;
-    const held = n > max ? `Kept to ${max}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${min}${unitSuffix}, the least allowed.` : null;
-    if (next === value) {
+    if (!blank && next === value && clamped === n) return;
+    const held = n > max ? `Kept to ${show(max)}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${show(min)}${unitSuffix}, the least allowed.` : null;
+    if (!blank && next === value) {
       // Held to a limit and already there: nothing to save, but the field shows the held value.
       action.reset();
       void action.run(async () => undefined, { done: held ?? "Saved." });
@@ -291,7 +344,8 @@ export function NumberField({
           min={min}
           max={max}
           step={step}
-          value={text ?? String(value)}
+          value={text ?? (blank ? "" : show(value))}
+          placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onBlur={apply}
           onKeyDown={(e) => {

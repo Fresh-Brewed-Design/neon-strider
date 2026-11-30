@@ -3,9 +3,19 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Hint, NeonButton } from "../ui";
-import { ChoiceGroup, More } from "./fields";
+import { ChoiceGroup, CodenameLabel, More } from "./fields";
 import { hasPollTest, POLL_TEST } from "./pollTest";
 import { pollChoiceLabel } from "./traffic";
+
+/** A POLL_RATE choice: the unit stays lower case inside the upper-case button. */
+function PollChoice({ ms, usual }: { ms: number; usual: number }) {
+  return (
+    <span aria-label={pollChoiceLabel(ms, usual)}>
+      {ms} <span className="normal-case">ms</span>
+      {ms === usual && " · usual"}
+    </span>
+  );
+}
 
 const LABEL = "POLL_RATE: Status poll interval";
 
@@ -24,13 +34,13 @@ export function PollRate() {
   const added = hasPollTest(snapshot.programs);
 
   const usual = t.poll_choices_ms[0];
-  const options = t.poll_choices_ms.map((ms) => ({ value: String(ms), label: pollChoiceLabel(ms, usual) }));
+  const options = t.poll_choices_ms.map((ms) => ({ value: String(ms), label: <PollChoice ms={ms} usual={usual} /> }));
   const pick = (value: string) =>
     void change.run(() => dispatch({ type: "traffic_poll_rate", ms: Number(value) }));
 
   return (
     <div>
-      <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">{LABEL}</div>
+      <CodenameLabel label={LABEL} />
       <Hint>How often Neon Strider asks your treadmill for its readings while your belt moves.</Hint>
       <More
         label={LABEL}
@@ -65,10 +75,16 @@ export function PollRate() {
         >
           Add {POLL_TEST}
         </NeonButton>
-        <Hint className="mt-1">
-          A five-minute program for a recording: 2, 3 and 4 km/h for a minute each (held to the treadmill and
-          STRIDE_FIT), a minute paused, then 3 km/h once you press GO. Press DUMP when it ends.
-        </Hint>
+        <Hint className="mt-1">{POLL_TEST} is a five-minute program for a TRAFFIC_TAP recording.</Hint>
+        <More
+          label={POLL_TEST}
+          lines={[
+            "A minute each at 2, 3 and 4 km/h, held to your treadmill and STRIDE_FIT.",
+            "Then a minute paused.",
+            "Then 3 km/h once you press GO.",
+            `Press DUMP when ${POLL_TEST} ends.`,
+          ]}
+        />
         <ActionStatus
           pending={add.pending}
           done={add.done ?? (added ? `${POLL_TEST} is in Programs.` : null)}

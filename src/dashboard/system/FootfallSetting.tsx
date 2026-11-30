@@ -20,12 +20,8 @@ export function FootfallSetting() {
   if (!s) return null;
   const w = s.walkaway;
   const label = systemLabel("FOOTFALL");
-  // Whether steps count on the connected treadmill, shown without opening More.
-  const counter = !s.connection.connected
-    ? null
-    : w.deck_steps.live
-      ? "Your treadmill's step counter is counting."
-      : "Your treadmill's step counter has counted nothing since connecting.";
+  // A live counter shows as a tag; a quiet one is said once, in Diagnostics' STEP COUNTER.
+  const counting = w.steps_input && s.connection.connected && w.deck_steps.live;
   return (
     <div>
       <Toggle
@@ -36,10 +32,10 @@ export function FootfallSetting() {
           "Idle minutes count from your last footstep.",
           "FOOTFALL changes nothing on a treadmill with no step counter.",
         ]}
+        tag={counting && <CountingTag />}
         checked={w.steps_input}
         onChange={(on) => void toggle.run(() => dispatch({ type: "walkaway_steps_input_set", on }))}
       />
-      {w.steps_input && counter && <Hint className="mt-1">{counter}</Hint>}
       <ActionStatus
         pending={toggle.pending}
         error={toggle.error && `Could not switch FOOTFALL ${w.steps_input ? "off" : "on"}: ${toggle.error}`}
@@ -47,6 +43,11 @@ export function FootfallSetting() {
       />
     </div>
   );
+}
+
+/** The tag beside FOOTFALL and DEADMAN_SWITCH while your treadmill's step counter counts. */
+export function CountingTag() {
+  return <span title="Your treadmill's step counter is counting.">Counting</span>;
 }
 
 /**

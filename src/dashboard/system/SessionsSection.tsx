@@ -14,7 +14,7 @@ export function SessionsSection() {
     >
       <NumberField
         label="Join sessions closer than"
-        unit="minutes"
+        unit="min"
         min={SETTING_LIMITS.session_merge_minutes.min}
         max={SETTING_LIMITS.session_merge_minutes.max}
         value={minutes}

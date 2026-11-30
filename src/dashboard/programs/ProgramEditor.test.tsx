@@ -368,11 +368,24 @@ describe("ProgramEditor labels", () => {
     expect(screen.getByRole("button", { name: "Heart zone on step 1" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Remove step 1" })).toHaveAttribute("title", "Remove step 1");
     expect(screen.getByText("Zone")).toBeInTheDocument();
+    // TILT names the % column, its unit after it as on every label off the HUD, and Remove is a delete, in magenta.
+    expect(screen.getAllByText("Tilt").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("km/h")[0]).toHaveClass("normal-case");
+    expect(screen.queryByText("Incline %")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove step 1" }).className).toContain("text-neon-magenta");
+  });
+
+  it("asks for a name with a placeholder that reads as one, not a saved name", () => {
+    render(<ProgramEditor initial={NEW_PROGRAM} onDone={() => {}} />);
+    expect(screen.getByLabelText("Name")).toHaveAttribute("placeholder", "Name your program");
   });
 
   it("says what the belt does between cycles", () => {
     render(<ProgramEditor initial={toDraft(vo2Max())} onDone={() => {}} />);
-    expect(screen.getByText("Between cycles your belt goes back to its speed from before the program.")).toBeInTheDocument();
+    // Said once, in two short lines.
+    expect(screen.getByText("Between cycles and at the end, your belt goes back to its speed from before the program.")).toBeInTheDocument();
+    expect(screen.getByText("After a rest or a 0 km/h step, the next walk waits for GO.")).toBeInTheDocument();
+    expect(screen.queryByText(/A paused belt stays/)).toBeNull();
     expect(screen.queryByText(/back to normal/)).toBeNull();
   });
 

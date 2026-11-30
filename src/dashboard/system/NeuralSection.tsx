@@ -30,11 +30,11 @@ function NeuralLive() {
     <div>
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <Label>Right now</Label>
-        <span className={cx("font-digital text-sm", neural.active ? "text-emerald-400" : "text-white/60")}>{state}</span>
+        <span className={cx("font-digital text-sm", neural.active ? "text-neon-cyan" : "text-white/60")}>{state}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full border border-white/10 bg-white/5">
         <div
-          className="h-full bg-emerald-400 shadow-[0_0_8px_#34d399] transition-[width]"
+          className="h-full bg-neon-cyan shadow-[0_0_8px_var(--color-neon-cyan)] transition-[width]"
           style={{ width: `${neural.enabled ? pct : 0}%` }}
         />
       </div>
@@ -95,7 +95,6 @@ export function NeuralSection() {
           <NeuralLive />
           <SliderField
             label="Slowest speed"
-            tone="green"
             min={SETTING_LIMITS.neural_floor_pct.min}
             max={SETTING_LIMITS.neural_floor_pct.max}
             step={1}

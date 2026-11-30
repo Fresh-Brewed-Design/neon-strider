@@ -1,27 +1,29 @@
 import type { ReactNode } from "react";
 import type { Change, WeeklySummary, WeekStats } from "../../ipc";
 import { Joined, Label, Panel } from "../ui";
-import { cx } from "../util";
+import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration } from "../../format";
 import { ProgramTag } from "./ProgramTag";
-import { formatChange, formatDeskDays, type ChangeTone } from "./weekly";
+import { formatChange, formatDeskDays } from "./weekly";
 
-const TONE_CLASS: Record<ChangeTone, string> = {
-  up: "text-emerald-400",
-  down: "text-neon-yellow",
-  flat: "text-white/60",
-  new: "text-neon-cyan",
-};
-
+/**
+ * A week: its km in white (a plain number away from the HUD), and for last week the change
+ * against the week before, in dim white with what it is measured against. A change is a fact,
+ * not a success or a warning, so it takes no colour.
+ */
 function WeekCell({ title, week, change }: { title: string; week: WeekStats; change?: Change }) {
   const chip = change ? formatChange(change) : null;
   return (
     <div className="min-w-0">
       <Label>{title}</Label>
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-digital text-xl text-neon-cyan">{week.distance_km.toFixed(1)}</span>
+        <span className="font-digital text-xl text-white">{week.distance_km.toFixed(1)}</span>
         <span className="font-mono text-xs text-white/60">km</span>
-        {chip && <span className={cx("font-mono text-xs font-bold", TONE_CLASS[chip.tone])}>{chip.text}</span>}
+        {chip && (
+          <span className="font-mono text-xs text-white/60" title="Km per desk day, against the week before.">
+            {chip.tone === "new" ? "new" : `${chip.text} vs week before`}
+          </span>
+        )}
       </div>
       <Joined
         className="font-mono text-xs text-white/60"
@@ -44,12 +46,13 @@ export function WeeklyPanel({ weekly }: { weekly: WeeklySummary }) {
   );
 }
 
-function SummaryStat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+/** One total: white like every plain number off the HUD, or the stat's own colour (CLIMB's magenta). */
+function SummaryStat({ label, value, unit, tone = "text-white" }: { label: string; value: string; unit?: string; tone?: string }) {
   return (
     <div className="min-w-0">
       <Label>{label}</Label>
       <div className="flex items-baseline gap-1">
-        <span className="font-digital text-xl text-neon-cyan">{value}</span>
+        <span className={cx("font-digital text-xl", tone)}>{value}</span>
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
       </div>
     </div>
@@ -104,9 +107,9 @@ export function TotalsPanel({
       <SummaryStat label="Distance" value={t ? (t.meters / 1000).toFixed(1) : "--"} unit="km" />
       <SummaryStat label="Time" value={t ? formatDuration(t.seconds) : "--"} />
       <SummaryStat label="Sessions" value={t ? String(t.sessions) : "--"} />
-      <SummaryStat label="Energy" value={t ? String(Math.round(t.kcal)) : "--"} unit="kcal" />
-      {/* ALTITUDE_GAIN once the range holds a walk that went uphill. */}
-      {t && t.climb_m > 0 && <SummaryStat label="Climbed" value={climbM(t.climb_m)} unit="m" />}
+      <SummaryStat label="Burn" value={t ? String(Math.round(t.kcal)) : "--"} unit="kcal" />
+      {/* ALTITUDE_GAIN once the range holds a walk that went uphill: CLIMB, in climb's magenta. */}
+      {t && t.climb_m > 0 && <SummaryStat label="Climb" value={climbM(t.climb_m)} unit="m" tone={TONE_TEXT.magenta} />}
     </Panel>
   );
 }

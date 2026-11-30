@@ -61,14 +61,14 @@ describe("Quiet now on the HUD", () => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     render(<Panel snapshot={snap(false)} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "QUIET slow down" })));
-    expect(screen.getByRole("alert")).toHaveTextContent("SYS // THE BELT ALREADY RUNS AT 2.0 KM/H OR SLOWER");
+    expect(screen.getByRole("alert")).toHaveTextContent("SYS // THE BELT ALREADY RUNS AT 2.0 km/h OR SLOWER");
   });
 
   it("shows the QUIET line with the held and the restore speed while on", () => {
     const { unmount } = render(<QuietNowLine snapshot={snap(true)} />);
     const line = screen.getByTestId("hud-quiet");
     expect(line).toHaveTextContent("QUIET // DAMPED");
-    expect(line).toHaveTextContent("2.0/3.5 km/h");
+    expect(line).toHaveTextContent("2.0/ 3.5km/h");
     expect(line).toHaveAttribute("title", "QUIET puts 3.5 km/h back.");
     unmount();
     render(<QuietNowLine snapshot={snap(false)} />);
@@ -97,7 +97,7 @@ describe("QUIET during a call", () => {
     render(<QuietNowLine snapshot={onCall()} />);
     const line = screen.getByTestId("hud-quiet");
     expect(line).toHaveTextContent("QUIET // DAMPED");
-    expect(line).toHaveTextContent("2.0/3.5 km/h");
+    expect(line).toHaveTextContent("2.0/ 3.5km/h");
     expect(line).toHaveAttribute("title", "After a call, your belt goes back to 3.5 km/h.");
   });
 

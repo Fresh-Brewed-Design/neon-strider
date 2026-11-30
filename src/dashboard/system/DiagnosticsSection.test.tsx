@@ -15,7 +15,7 @@ function renderCycler() {
       <ConfirmDialog />
     </>,
   );
-  fireEvent.click(screen.getByText("Show diagnostics"));
+  fireEvent.click(screen.getByText("Show details"));
 }
 
 const sendOnce = () => act(() => fireEvent.click(screen.getByText("Send once")));

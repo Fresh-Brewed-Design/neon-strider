@@ -74,7 +74,7 @@ describe("ActiveProgramCard buttons", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null };
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /End/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^END/ })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_end" } });
     expect(within(screen.getByRole("alert")).getByText("Treadmill not connected")).toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe("ActiveProgramCard view switch", () => {
     // Its plain words say it pauses the program, not the belt.
     expect(hold).toHaveAccessibleName("HOLD pause program");
     expect(hold.parentElement!.contains(view)).toBe(false);
-    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /^next$/i }));
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: "NEXT next step" }));
 
     fireEvent.click(within(view).getByRole("button", { name: /map/i }));
     expect(onToggle).not.toHaveBeenCalled();
@@ -165,8 +165,8 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("offers Pass on a repeating program and sends the command", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, paused: true, wait: "rest_complete" };
     render(<ActiveProgramCard />);
-    const pass = screen.getByRole("button", { name: /Pass/ });
-    expect(pass).toHaveAttribute("title", "Skip one cycle and keep the schedule.");
+    const pass = screen.getByRole("button", { name: /^PASS/ });
+    expect(pass).toHaveAttribute("title", "Skip one cycle and keep your schedule.");
     await act(async () => fireEvent.click(pass));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pass" } });
   });
@@ -174,14 +174,14 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("leaves Pass off a program that does not repeat", () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: null };
     render(<ActiveProgramCard />);
-    expect(screen.queryByRole("button", { name: /Pass/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^PASS/ })).toBeNull();
   });
 
   it("shows a refused Pass under the buttons", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30 };
     vi.mocked(invoke).mockRejectedValueOnce("PASS needs a program that repeats.");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Pass/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^PASS/ })));
     expect(within(screen.getByRole("alert")).getByText("PASS needs a program that repeats.")).toBeInTheDocument();
   });
 
@@ -202,5 +202,36 @@ describe("ActiveProgramCard PASS (#428)", () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, phase: "resting", pass_note: undefined };
     render(<ActiveProgramCard />);
     expect(screen.queryByTestId("program-pass-note")).toBeNull();
+  });
+});
+
+describe("ActiveProgramCard sweep (STYLE.md rules 3 and 5)", () => {
+  it("draws NEXT and PASS as the programs' yellow and END as a magenta outline at the HUD's weight", () => {
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null, repeat_every_minutes: 30 };
+    render(<ActiveProgramCard />);
+    for (const name of [/^NEXT/, /^PASS/]) {
+      const b = screen.getByRole("button", { name });
+      expect(b.className).toContain("text-neon-yellow");
+      expect(b.className).toContain("border-neon-yellow/60");
+    }
+    const end = screen.getByRole("button", { name: /^END/ });
+    expect(end.className).toContain("border-neon-magenta/60");
+    expect(end.className).toContain("bg-neon-magenta/[0.08]");
+  });
+
+  it("drops the HUD's // PRESS GO from the wait headline: the filled GO says it", () => {
+    current!.active_program = { ...current!.active_program!, paused: true, wait: "rest_complete" };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("REST COMPLETE")).toBeInTheDocument();
+    expect(screen.queryByText(/PRESS GO/)).toBeNull();
+  });
+
+  it("says the treadmill is offline in place of RUNNING, dimmed", () => {
+    current!.connection.connected = false;
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("Treadmill offline")).toBeInTheDocument();
+    expect(screen.queryByText("Program running")).toBeNull();
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
   });
 });

@@ -141,7 +141,7 @@ describe("DAILY_UPLINK on History", () => {
   it("sits on today's heading while Strava is linked", async () => {
     today(true);
     const uplink = await screen.findByTestId("daily-uplink");
-    expect(within(uplink).getByRole("button", { name: /DAILY_UPLINK/ })).toBeEnabled();
+    expect(within(uplink).getByRole("button", { name: /UPLINK TODAY/ })).toBeEnabled();
     expect(screen.getAllByTestId("daily-uplink")).toHaveLength(1);
   });
 

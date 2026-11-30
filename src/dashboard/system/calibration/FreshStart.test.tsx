@@ -45,7 +45,7 @@ describe("START FRESH", () => {
   it("is offered with the top speed question while the treadmill has points", async () => {
     ready([3, 4.5]);
     renderOpen();
-    expect(screen.getByText("START FRESH sets the saved points aside for a new walk.")).toBeTruthy();
+    expect(screen.getByText("START FRESH sets your saved points aside for a new walk.")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByText("START FRESH")));
     expect(types()).toEqual(["calibration_start_fresh"]);
   });
@@ -76,6 +76,14 @@ describe("POINTS_ASIDE", () => {
     expect(screen.getByText("1 old point is set aside.")).toBeTruthy();
   });
 
+  it("makes KEEP NEW, which deletes, the magenta button and RESTORE the cyan one", () => {
+    ready([], 2);
+    renderOpen();
+    expect(screen.getByText("KEEP NEW").className).toContain("border-neon-magenta");
+    expect(screen.getByText("RESTORE").className).toContain("border-neon-cyan");
+    // The action row sits right-aligned under the text (style rule 7).
+    expect(screen.getByText("RESTORE").parentElement).toHaveClass("justify-end");
+  });
   it("RESTORE with no new points needs no confirmation", async () => {
     ready([], 4);
     renderOpen();

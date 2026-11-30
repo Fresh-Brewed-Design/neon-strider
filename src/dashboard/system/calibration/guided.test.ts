@@ -61,11 +61,11 @@ describe("listedTarget", () => {
 
 describe("deckVerdict", () => {
   it("says how far the deck is from the belt, in plain words", () => {
-    expect(deckVerdict(3, 2.82, 3)).toBe("At 3.0 km/h your deck runs 6.0 % slow.");
-    expect(deckVerdict(4, 4.6, 4)).toBe("At 4.0 km/h your deck runs 15 % fast.");
-    expect(deckVerdict(3, 3.01, 3)).toBe("At 3.0 km/h your deck matches your belt.");
-    expect(deckVerdict(3, 2.82, 3, "saved")).toBe("At 3.0 km/h your deck runs 6.0 % slow; saved.");
-    expect(deckVerdict(3, 3.01, 3, "undone")).toBe("At 3.0 km/h your deck matches your belt; undone.");
+    expect(deckVerdict(3, 2.82, 3)).toBe("At 3.0 km/h your belt runs 6.0% slower than your treadmill shows.");
+    expect(deckVerdict(4, 4.6, 4)).toBe("At 4.0 km/h your belt runs 15% faster than your treadmill shows.");
+    expect(deckVerdict(3, 3.01, 3)).toBe("At 3.0 km/h your belt matches your treadmill's display.");
+    expect(deckVerdict(3, 2.82, 3, "saved")).toBe("At 3.0 km/h your belt runs 6.0% slower than your treadmill shows. Saved.");
+    expect(deckVerdict(3, 3.01, 3, "undone")).toBe("At 3.0 km/h your belt matches your treadmill's display. Undone.");
   });
 });
 
@@ -105,7 +105,7 @@ describe("the guided walk's summary", () => {
         remaining_error_pct: 2.6,
       }),
     );
-    expect(lines).toContain("Distance is still up to 2.6 % off between some calibrated speeds.");
+    expect(lines).toContain("Distance is still up to 2.6% off between some calibrated speeds.");
   });
 
   it("says a skipped check leaves the error unknown", () => {
@@ -119,14 +119,14 @@ describe("the guided walk's summary", () => {
 
   it("says when your deck skips the halfway speed and the check moved", () => {
     const c = { lo_kmh: 0.6, hi_kmh: 5, mid_kmh: 2.7, halfway_kmh: 2.8, ran_kmh: null, verdict: "pending" as const, error_pct: null };
-    expect(checkLine(c, 2)).toBe("0.6 to 5.0 km/h: your deck skips 2.8, so the check at 2.7 km/h waits for RUN.");
+    expect(checkLine(c, 2)).toBe("0.6 to 5.0 km/h: your treadmill skips 2.8, so the check at 2.7 km/h waits for RUN.");
     expect(checkLine({ ...c, halfway_kmh: null }, 2)).toBe("0.6 to 5.0 km/h: the check at 2.7 km/h waits for RUN.");
   });
 
   it("says when no deck speed fits between the two ends", () => {
     expect(guideSummary(view({ top_kmh: 0.7, speeds: saved([0.6, 0.7]) }))).toEqual([
       "Calibrated 0.6 and 0.7 km/h.",
-      "Your deck has no speed between the two calibrated speeds to check.",
+      "Your treadmill has no speed between the two calibrated speeds to check.",
     ]);
   });
 });

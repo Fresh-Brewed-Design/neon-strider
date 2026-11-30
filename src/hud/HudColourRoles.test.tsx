@@ -47,7 +47,7 @@ describe("HUD colour roles", () => {
     expect(dump.querySelector(".hud-dump-glyph")).not.toBeNull();
   });
 
-  it("draws the walk-away card as a warning with a cyan RE-JACK over DUMP", () => {
+  it("draws the walk-away card as a warning with the panel's outlined cyan RE-JACK beside DUMP", () => {
     const { container } = render(
       <WalkAwayCard
         snapshot={walking((s) => {
@@ -57,7 +57,9 @@ describe("HUD colour roles", () => {
       />,
     );
     expect(container.firstElementChild).toHaveClass("accent-yellow");
-    expect(screen.getByRole("button", { name: "RE-JACK" })).toHaveClass("accent-cyan", "hud-btn-primary");
+    const rejack = screen.getByRole("button", { name: "RE-JACK resume belt" });
+    expect(rejack).toHaveClass("accent-cyan");
+    expect(rejack).not.toHaveClass("hud-btn-primary");
     expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveClass("hud-btn-dump");
   });
 
@@ -94,6 +96,6 @@ describe("DUMP's look in the HUD CSS", () => {
   it("leaves 12px on each side of DUMP", () => {
     expect(body(".hud-transport")).toMatch(/gap:\s*8px 12px/);
     expect(body(".hud-run-strip .hud-strip-row")).toMatch(/column-gap:\s*12px/);
-    expect(body(".hud-walkaway .hud-walkaway-actions")).toMatch(/gap:\s*12px/);
+    expect(body(".hud-card-actions.hud-card-transport")).toMatch(/column-gap:\s*12px/);
   });
 });

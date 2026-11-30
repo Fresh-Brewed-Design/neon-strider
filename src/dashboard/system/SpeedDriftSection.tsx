@@ -80,6 +80,7 @@ export function SpeedDriftSection() {
             min={L.speed_drift_kmh.min}
             max={L.speed_drift_kmh.max}
             step={0.1}
+            decimals={1}
             value={d.low_kmh}
             snap={snap}
             hint={`The fastest speed moves too, to keep the band ${L.speed_drift_width_kmh.min} to ${L.speed_drift_width_kmh.max} km/h wide.`}
@@ -91,23 +92,24 @@ export function SpeedDriftSection() {
             min={L.speed_drift_kmh.min}
             max={L.speed_drift_kmh.max}
             step={0.1}
+            decimals={1}
             value={d.high_kmh}
             snap={snap}
             hint={
               fit !== null && fit < d.high_kmh
                 ? `Speed drift stays at or below STRIDE_FIT ${fit.toFixed(1)} km/h.`
-                : "Speed drift only uses speeds your deck runs."
+                : "Speed drift only uses speeds your treadmill runs."
             }
             onCommit={(kmh) => saveEnd("high", kmh)}
           />
           <NumberField
             label="Change every"
-            unit="minutes"
+            unit="min"
             min={L.speed_drift_minutes.min}
             max={L.speed_drift_minutes.max}
             step={1}
             value={d.every_minutes}
-            hint={`${L.speed_drift_minutes.min} to ${L.speed_drift_minutes.max}. Each change is at most 0.3 km/h and takes about half a minute.`}
+            hint={`${L.speed_drift_minutes.min} to ${L.speed_drift_minutes.max}. Each change is at most 0.3 km/h and takes about 30 s.`}
             onCommit={(every_minutes) => save({ every_minutes: Math.round(every_minutes) })}
           />
         </>

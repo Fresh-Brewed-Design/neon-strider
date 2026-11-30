@@ -13,8 +13,21 @@ const COUNT_AFTER_S = 3;
 let elapsed = 0;
 let counted: DeskSync | null = null;
 
+/** The weekday before `date` (YYYY-MM-DD), as the mock's desk days skip weekends. */
+function weekdayBefore(date: string): string {
+  const d = new Date(`${date}T00:00:00`);
+  do d.setDate(d.getDate() - 1);
+  while (d.getDay() === 0 || d.getDay() === 6);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Today leaves the window until walked, and the window reaches one desk day further back, as
+ * Rust's `compute` does: still 14 days, so DESK_SYNC and WALL_CLOCK name the same count.
+ */
 function openToday() {
-  const days = snapshot.desk_sync.days.slice(0, -1);
+  const kept = snapshot.desk_sync.days.slice(0, -1);
+  const days = kept.length > 0 ? [{ date: weekdayBefore(kept[0].date), walked: true }, ...kept] : kept;
   Object.assign(snapshot.desk_sync, { days, walked: days.filter((x) => x.walked).length, desk_days: days.length, today_open: true });
 }
 

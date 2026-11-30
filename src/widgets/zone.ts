@@ -6,10 +6,18 @@ export function zoneRange(z: ZoneBand): string {
   return `${z.low_bpm} to ${z.high_bpm}`;
 }
 
-/** The colour of each position Rust sends: under cool, in green, over warm. */
+/** The same range kept short for a half-width HUD cell, e.g. "133–152". */
+export function zoneSpan(z: ZoneBand): string {
+  return `${z.low_bpm}–${z.high_bpm}`;
+}
+
+/**
+ * The colour of each position Rust sends: under and in the zone cyan (on, the live value's
+ * colour), over it the warning's yellow. Green is today's colour only; the word says which.
+ */
 export const ZONE_ACCENT: Record<ZonePosition, Accent> = {
   under: "cyan",
-  in: "green",
+  in: "cyan",
   over: "yellow",
 };
 
@@ -18,8 +26,8 @@ export function targetRange(t: PulseTarget): string {
   return `to ${t.target_bpm}`;
 }
 
-/** The colour of a pulse against a cool-down target: down green, still high warm, no reading none. */
+/** The colour of a pulse against a cool-down target: down cyan (done), still high warm, no reading none. */
 export function targetAccent(t: PulseTarget): Accent | null {
   if (t.down === null) return null;
-  return t.down ? "green" : "yellow";
+  return t.down ? "cyan" : "yellow";
 }

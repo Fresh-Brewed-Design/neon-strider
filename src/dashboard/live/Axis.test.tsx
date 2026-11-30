@@ -118,6 +118,16 @@ describe("STRIDE_FIT mark on the speed slider", () => {
     expect(screen.getByText("FIT 3.5")).toBeInTheDocument();
   });
 
+  // #10 of the review: the label added a row and moved STASIS, DUMP and all below.
+  it("names the mark in the caption row, so the slider adds no row for it", () => {
+    axis({ value: 3.5, label: "FIT 3.5", title: "STRIDE_FIT 3.5 km/h" });
+    const label = screen.getByText("FIT 3.5");
+    expect(label).toHaveAttribute("title", "STRIDE_FIT 3.5 km/h");
+    expect(label.parentElement).toHaveTextContent(/^Set target/);
+    // The slider is its track row alone.
+    expect(screen.getByRole("slider").closest(".group")!.children).toHaveLength(1);
+  });
+
   it("puts the thumb's centre 8 px in at each end", () => {
     expect(thumbCentre(0)).toBe("calc(0% + 8px)");
     expect(thumbCentre(100)).toBe("calc(100% + -8px)");
@@ -158,7 +168,7 @@ describe("Axis status", () => {
 describe("target caption and presets", () => {
   it("says the slider sets the target, with the target beside the words", () => {
     speedAxis(() => {}, 3.5);
-    const caption = screen.getByText("Set target").parentElement!;
+    const caption = screen.getByText("Set target").parentElement!.parentElement!;
     expect(caption).toHaveTextContent("3.5");
     expect(caption.nextElementSibling?.contains(screen.getByRole("slider"))).toBe(true);
   });

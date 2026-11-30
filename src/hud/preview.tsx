@@ -39,7 +39,7 @@ if (params.has("call")) {
 
 // ?lightsout: the toast Rust sends when the display turns off mid-walk.
 if (params.has("lightsout")) {
-  setTimeout(() => emit("hud-update", { type: "LIGHTS_OUT", message: "DISPLAY DARK // DECK SHUTDOWN" }), 300);
+  setTimeout(() => emit("hud-update", { type: "LIGHTS_OUT", message: "DISPLAY DARK // DECK ASLEEP" }), 300);
 }
 
 // ?toasts=deck: the program toast is the one for a start at the treadmill taken
@@ -52,8 +52,8 @@ if (params.has("toasts")) {
     emit(
       "hud-update",
       deck
-        ? { type: "AUTOMATION", message: "DECK START // POST-MEAL RESUMED", isActionable: false }
-        : { type: "AUTOMATION", message: "WORKDAY IN 30S", isActionable: true },
+        ? { type: "AUTOMATION", message: "POST-MEAL // GO", plain: "started at your treadmill", isActionable: false }
+        : { type: "AUTOMATION", message: "Workday in 30 s", isActionable: true },
     );
     emit("hud-update", { type: "STATUS", message: "SESSION SAVED · 32:14 · 1.72\u00a0km · 3.2\u00a0km/h · TODAY 6.20\u00a0km" });
   }, 300);

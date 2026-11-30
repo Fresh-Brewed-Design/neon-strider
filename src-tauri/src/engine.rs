@@ -1828,6 +1828,13 @@ impl OrchestratorState {
             DeckAction::ToggleStart => {
                 if self.last_status.is_moving() {
                     self.do_pause();
+                } else if self.program_resting() {
+                    // The main start control during a rest ends it: the next
+                    // cycle starts at its first step's speed, as SKIP REST does.
+                    log::info!("Engage during a program's rest: starting the next cycle");
+                    if let Err(e) = self.skip_program(now) {
+                        log::warn!("Engage during a rest: {}", e);
+                    }
                 } else {
                     self.start_or_go(now);
                 }
@@ -2173,11 +2180,17 @@ impl OrchestratorState {
                 log::warn!(
                     "Deck refused target: speed byte {asked_speed}, incline {asked_incline}"
                 );
-                Some(format!(
-                    "DECK_REFUSED // {:.1} KM/H, TILT {:.1} %",
-                    kmh(asked_speed),
-                    tilt(asked_incline)
-                ))
+                // Name what the press changed, as the plain words under it do.
+                let speed = format!("{:.1}\u{a0}km/h", kmh(asked_speed));
+                let incline = format!("TILT {:.1}%", tilt(asked_incline));
+                let asked = if self.target_speed_changed {
+                    speed
+                } else if self.target_incline_changed {
+                    incline
+                } else {
+                    format!("{speed} \u{b7} {incline}")
+                };
+                Some(format!("DECK_REFUSED // {asked}"))
             }
             protocol::DeckReply::TargetEcho { speed, incline }
                 if (speed, incline) != (asked_speed, asked_incline) =>
@@ -2185,22 +2198,16 @@ impl OrchestratorState {
                 log::info!(
                     "Deck took a different target: asked speed byte {asked_speed}, incline {asked_incline}; got {speed}, {incline}"
                 );
+                // The heading names what the deck took, so it stays on one line; the plain
+                // words under it give both numbers (`deck_note_hint`).
                 let mut parts = vec![];
                 if speed != asked_speed {
-                    parts.push(format!(
-                        "{:.1} KM/H -> {:.1} KM/H",
-                        kmh(asked_speed),
-                        kmh(speed)
-                    ));
+                    parts.push(format!("{:.1}\u{a0}km/h", kmh(speed)));
                 }
                 if incline != asked_incline {
-                    parts.push(format!(
-                        "TILT {:.1} % -> {:.1} %",
-                        tilt(asked_incline),
-                        tilt(incline)
-                    ));
+                    parts.push(format!("TILT {:.1}%", tilt(incline)));
                 }
-                Some(format!("DECK_ADJUSTED // {}", parts.join(", ")))
+                Some(format!("DECK_ADJUSTED // {}", parts.join(" \u{b7} ")))
             }
             protocol::DeckReply::TargetEcho { .. } => None,
         };
@@ -2230,7 +2237,7 @@ impl OrchestratorState {
         match reply {
             protocol::DeckReply::Nack if self.target_speed_changed => {
                 let next = match top_speed.filter(|c| asked_speed > *c) {
-                    Some(c) => format!("Your treadmill's top speed is {:.1} km/h.", kmh(c)),
+                    Some(c) => format!("Its top speed is {:.1} km/h.", kmh(c)),
                     None => "Pick another speed.".to_string(),
                 };
                 format!(
@@ -2240,23 +2247,24 @@ impl OrchestratorState {
             }
             protocol::DeckReply::Nack if self.target_incline_changed => {
                 let next = match top_level.filter(|c| asked_incline > *c) {
-                    Some(c) => format!("Your treadmill's top tilt is {:.1} %.", tilt(c)),
+                    Some(c) => format!("Its top tilt is {:.1}%.", tilt(c)),
                     None => "Pick another tilt.".to_string(),
                 };
                 format!(
-                    "Your treadmill turned down tilt {:.1} %. {next}",
+                    "Your treadmill turned down tilt {:.1}%. {next}",
                     tilt(asked_incline)
                 )
             }
             protocol::DeckReply::Nack => {
-                "Your treadmill turned down the new target. Pick another speed or tilt.".to_string()
+                "Your treadmill turned down your new target. Pick another speed or tilt."
+                    .to_string()
             }
             protocol::DeckReply::TargetEcho { speed, incline } => {
                 let speed_moved = speed != asked_speed;
                 let incline_moved = incline != asked_incline;
                 let took = if speed_moved && incline_moved {
                     format!(
-                        "Your treadmill took {:.1} km/h and tilt {:.1} % in place of your targets.",
+                        "Your treadmill took {:.1} km/h and tilt {:.1}% in place of your targets.",
                         kmh(speed),
                         tilt(incline)
                     )
@@ -2268,26 +2276,17 @@ impl OrchestratorState {
                     )
                 } else {
                     format!(
-                        "Your treadmill took tilt {:.1} % in place of {:.1} %.",
+                        "Your treadmill took tilt {:.1}% in place of {:.1}%.",
                         tilt(incline),
                         tilt(asked_incline)
                     )
                 };
                 let limit = if speed_moved && top_speed == Some(speed) {
-                    Some(format!(
-                        "{:.1} km/h is your treadmill's top speed.",
-                        kmh(speed)
-                    ))
+                    Some(format!("Its top speed is {:.1} km/h.", kmh(speed)))
                 } else if speed_moved && self.deck_profile.floor() == Some(speed) {
-                    Some(format!(
-                        "{:.1} km/h is your treadmill's slowest speed.",
-                        kmh(speed)
-                    ))
+                    Some(format!("Its slowest speed is {:.1} km/h.", kmh(speed)))
                 } else if incline_moved && !speed_moved && top_level == Some(incline) {
-                    Some(format!(
-                        "Tilt {:.1} % is your treadmill's top tilt.",
-                        tilt(incline)
-                    ))
+                    Some(format!("Its top tilt is {:.1}%.", tilt(incline)))
                 } else {
                     None
                 };
@@ -3229,6 +3228,27 @@ impl ProtocolEngine {
                     Some(why) => state.refuse_start(why),
                     None => state.handshake_step = HandshakeStep::Priming,
                 }
+            }
+            // A start the user asked for that the paused deck hasn't acted on
+            // (Engage, GO, RE-JACK, SKIP, a program run: the start watch,
+            // `start_requested_at`): send it again, as a stopped deck gets it
+            // again above, until the deck answers or the watch gives up
+            // (`check_start_watch`, `link::START_TIMEOUT`). A program's target
+            // counts here: the press asked for the belt, not the program.
+            // Without this a start the deck let go by left the belt paused
+            // (the owner's log, 2026-11-30 04:40:05: the first GO after a
+            // rest went unanswered for 8 s).
+            MachineStatus::Paused
+                if state.start_requested_at.is_some()
+                    && has_target
+                    && target_speed > AUTO_START_MIN_KMH
+                    && !state.start_blocked
+                    && !state.hold_auto_start
+                    && !start_unanswered
+                    && state.profile_sweep.is_none() =>
+            {
+                log::info!("Start asked for and not answered by the paused deck: sending it");
+                state.handshake_step = HandshakeStep::Priming;
             }
             // Never for a program's own target: a program resumes a paused
             // belt only through a press (GO, SKIP, Engage: `kick_resume`). A
