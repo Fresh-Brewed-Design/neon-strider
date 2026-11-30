@@ -29,6 +29,7 @@ VIEWS = [
     ("live-guided", "Live", "guided&noprogram", None),
     ("live-caloffer", "Live", "caloffer&noprogram", None),
     ("live-map-caloffer", "Live", "caloffer&program=interval", None),
+    ("live-more", "Live", "noprogram&cadence", None),
     ("programs", "Programs", "stridefit=4.5", None),
     ("programs-lastrun", "Programs", "noprogram", None),
     ("programs-editor", "Programs", "", "New"),
@@ -43,8 +44,9 @@ VIEWS = [
 ]
 
 # Views whose page must not scroll up and down at 100 %: Live with the first-connect offer showing
-# takes the stats' place, so its arrival never makes the page scroll (#438).
-NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer"}
+# takes the stats' place, so its arrival never makes the page scroll (#438); the stats that gave way
+# sit beside the title, so they cost no height (#482).
+NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer", "live-more"}
 SCROLL_PROBE = """() => {
   let worst = 0;
   for (const e of document.querySelectorAll("#root *")) {

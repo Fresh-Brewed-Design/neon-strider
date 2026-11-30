@@ -178,7 +178,8 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .dash-page-fit:not(:has(.dash-page-heading ~ *)) {
+  /* With no actions, or only ones shown at 100 % (Live's stats that gave way, `dash-wide-only`). */
+  .dash-page-fit:not(:has(.dash-page-heading ~ * > :not(.dash-wide-only))) {
     padding-bottom: 0;
   }
 }

@@ -1,0 +1,2 @@
+- GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED stay on Live with a heart rate sensor picked or Neural flow on.
+- Stats with no free tile show beside the Live title with their HUD pins, or under the tiles at a large Windows text size.

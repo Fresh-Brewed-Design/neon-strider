@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { StatValue } from "../../widgets/StatValue";
 import { stasisClock } from "../../format";
-import { dispatch, type AppSnapshot, type DeckSnapshot } from "../../ipc";
+import { dispatch, type AppSnapshot, type DeckSnapshot, type HudWidget } from "../../ipc";
 import { linkView } from "../../state/linkStatus";
 import { snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
-import { STAT_WIDGETS, statWidget } from "../../widgets/registry";
+import { STAT_WIDGETS, statTitle, statWidget, type StatWidget } from "../../widgets/registry";
 import { QuotaBar } from "../../widgets/QuotaBar";
 import { Sparkline } from "../../widgets/Sparkline";
 import { Axis } from "../live/Axis";
@@ -25,9 +25,11 @@ import { cx, TONE_TEXT } from "../util";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
-/** ALTITUDE_GAIN comes last on the Live page and gives way first (`liveStats`). */
-const LIVE_STATS = STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE" && w.id !== "ALTITUDE_GAIN");
-const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
+/** The Live page's stats in order; ALTITUDE_GAIN comes last and gives way first (`liveStats`). */
+const LIVE_STATS = [
+  ...STAT_WIDGETS.filter((w) => w.id !== "VELOCITY" && w.id !== "INCLINE" && w.id !== "ALTITUDE_GAIN"),
+  ...STAT_WIDGETS.filter((w) => w.id === "ALTITUDE_GAIN"),
+];
 
 /**
  * A tile's codename shrinks with the tile (12 px down to 11 px) so a single long word such as
@@ -41,25 +43,78 @@ export const CODENAME_FIT =
 const LIVE_STAT_CELLS = 9;
 
 /** The tiles that give way, first to last, when the Live page has more stats than cells. */
-const GIVE_WAY = ["CADENCE", "PC_WALK_SHARE"];
+const GIVE_WAY: HudWidget[] = ["ALTITUDE_GAIN", "CADENCE", "PC_WALK_SHARE"];
 
 /**
- * The Live page's stats. PULSE_RATE takes two tiles while it has a chart.
- * GAIT_TEMPO, then DESK TIME WALKED, join only when a tile is free, so the page
- * stays three rows high (760x600 with a program card open has no room for a
- * fourth) and GAIT_TEMPO never pushes out a tile that fitted before it; the
- * HUD page still offers both. ALTITUDE_GAIN gives way before all of them: it
- * joins at the end only when a tile is still free after that, so it never
- * pushes another tile out.
+ * The Live page's stats: `tiles` for the grid and `more` for the ones that gave way. PULSE_RATE
+ * takes two tiles while it has a chart. The grid stays three rows high (760x600 with a program
+ * card open has no room for a fourth), so with more stats than cells ALTITUDE_GAIN, then
+ * GAIT_TEMPO, then DESK TIME WALKED give way, and none of them ever pushes out a tile that fitted
+ * before it. The ones that gave way still show, one line each (`MoreStats`): beside the page title
+ * at 100 % text, where they cost no height, and under the tiles at larger text sizes, where the
+ * page scrolls anyway (#482).
  */
-function liveStats(s: AppSnapshot) {
-  let shown = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
-  const cells = () => shown.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
+function liveStats(s: AppSnapshot): { tiles: StatWidget[]; more: StatWidget[] } {
+  const all = LIVE_STATS.filter((w) => w.id !== "NEURAL" || s.neural.enabled);
+  const cells = (ws: StatWidget[]) => ws.reduce((n, w) => n + (w.spark?.(s) ? 2 : 1), 0);
+  let tiles = all;
   for (const id of GIVE_WAY) {
-    if (cells() <= LIVE_STAT_CELLS) break;
-    shown = shown.filter((w) => w.id !== id);
+    if (cells(tiles) <= LIVE_STAT_CELLS) break;
+    tiles = tiles.filter((w) => w.id !== id);
   }
-  return CLIMB_STAT && cells() < LIVE_STAT_CELLS ? [...shown, CLIMB_STAT] : shown;
+  // In the order they gave way, so the two shortest lines (ALTITUDE_GAIN, GAIT_TEMPO) share a row.
+  const more = GIVE_WAY.flatMap((id) => all.filter((w) => w.id === id && !tiles.includes(w)));
+  return { tiles, more };
+}
+
+/**
+ * The stats that gave way (`liveStats`), each on one line: the codename as on a tile, then the
+ * value in the stat's tone with its unit in lower case, then the pin. A line keeps the tile's
+ * offline dimming; the plain meaning (and DESK TIME WALKED's hours) is the line's tooltip.
+ */
+function MoreStats({
+  stats,
+  s,
+  pinned,
+  align = "end",
+  className,
+}: {
+  stats: StatWidget[];
+  s: AppSnapshot;
+  pinned: Set<HudWidget>;
+  /** "end" beside the title, "start" under the tiles. */
+  align?: "start" | "end";
+  className?: string;
+}) {
+  const offline = !s.connection.connected;
+  return (
+    <div
+      role="group"
+      aria-label="More stats"
+      data-testid="live-more-stats"
+      // 25rem: beside the 142 px page title at 100 % text, so the group stays on the title's row
+      // (560 px less the title and the 12 px gap leaves 406) and wraps inside itself instead.
+      className={cx("flex max-w-[25rem] flex-wrap items-center gap-x-3 gap-y-0.5", align === "end" ? "justify-end" : "justify-start", className)}
+    >
+      {stats.map((w) => {
+        const { unit } = w.read(s);
+        const detail = w.detail?.(s);
+        return (
+          <div key={w.id} title={detail ? `${statTitle(w)}: ${detail}` : statTitle(w)} className="flex items-center gap-2 whitespace-nowrap">
+            <Label className="leading-5 tracking-[0.12em]">{w.codename}</Label>
+            <span className={cx("font-digital text-sm leading-5 tracking-wider", TONE_TEXT[w.accent], offline && "opacity-45")}>
+              <StatValue def={w} snapshot={s} />
+              {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit.toLowerCase()}</span>}
+            </span>
+            {/* The 24 px pin overlaps the 20 px line by 2 px each way, so two lines fit beside the 44 px title. */}
+            <span className="-my-0.5 -ml-1 flex">
+              <PinToggle widget={w.id} pinned={pinned.has(w.id)} />
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -210,13 +265,26 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   if (!s) return <Waiting />;
   const { deck } = s;
   const offline = !s.connection.connected;
-  const stats = liveStats(s);
-  const pinned = new Set(s.hud.widgets);
+  const pinned = new Set<HudWidget>(s.hud.widgets);
+  const calOffer = Boolean(onCalibrate && s.calibration.offer);
+  const showMap = !calOffer && Boolean(s.active_program && mapOpen);
+  const { tiles: stats, more } = liveStats(s);
+  const moreShown = !calOffer && !showMap && more.length > 0;
+  const actions = headerActions(s);
+  // At 100 % text the stats that gave way sit beside the title, which has room for two lines of
+  // them, so the tiles keep their place under a program card. A larger text size (`dash-wide-only`
+  // and `dash-compact-only`, index.css) or a header warning puts them under the tiles instead.
+  const moreInHeader = moreShown && !actions;
 
   return (
     // `fitHeader`: in a short window (a large Windows text size) the title gives its height to the
     // controls; the rail already marks Live, and a warning in the header still shows.
-    <Page codename="LOCOMOTION_DECK" title="Live" actions={headerActions(s)} fitHeader>
+    <Page
+      codename="LOCOMOTION_DECK"
+      title="Live"
+      actions={moreInHeader ? <MoreStats stats={more} s={s} pinned={pinned} className="dash-wide-only" /> : actions}
+      fitHeader
+    >
       {/* The controls fit the 760x600 popup without scrolling up to 150 % Windows text, even with
           the maintenance banner and a running program both showing: both banners sit in the
           header, and the calibration offer and the stats come after the controls. */}
@@ -286,66 +354,78 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
         {/* The first-connect offer stands in the stats' place (compact, no taller than them), so its
             arrival and SKIP move nothing above it and the page keeps its height; the stats or
             STEP_MAP come back at SKIP. */}
-        {onCalibrate && s.calibration.offer ? (
+        {calOffer && onCalibrate ? (
           <CalibrateOffer compact onCalibrate={onCalibrate} />
-        ) : s.active_program && mapOpen ? (
+        ) : showMap && s.active_program ? (
           <StepMap a={s.active_program} readout={<WalkReadout s={s} />} />
         ) : (
           // At most three tiles a row (each a third of the row, less the two 0.375rem gaps), as at
           // 100 %; under 8.5rem a tile (DISPLACEMENT at 11 px and the pin) would not fit, so a large Windows
-          // text size gives fewer, wider tiles. The tight spacing and the -mb-2 (12 px under the grid
-          // in place of the page's 20) keep three rows under a program card at 760x600.
-          <div className="-mb-2 grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,calc((100%_-_0.75rem)/3)),1fr))] gap-1.5">
-            {stats.map((w) => {
-              const { of, unit } = w.read(s);
-              const spark = w.spark?.(s);
-              const zone = w.zone?.(s);
-              const target = w.target?.(s);
-              const detail = w.detail?.(s);
-              const quota = w.quota?.(s);
-              // A detail with no space to break at (today's walking time) drops under the value when the tile is too narrow.
-              const unbreakable = detail != null && !detail.includes(" ");
-              // PULSE_RATE with a sensor takes two tiles, so its chart sits
-              // beside the bpm and the zone beside the name, and the page keeps
-              // the height it has without one. It is the last stat, so its row
-              // always has a free tile to take.
-              return (
-                <Panel key={w.id} className={cx("@container flex flex-col px-3 py-[3px]", spark && "col-span-2")}>
-                  {/* With no readout beside the name, the pin sits snug so LIFETIME_ODOMETER keeps one line. */}
-                  <div className={cx("flex items-start justify-between", (zone || target) && "gap-1")}>
-                    <div className="min-w-0">
-                      <Label className={cx("block leading-tight", CODENAME_FIT)}>
-                        <Codename text={w.codename} />
-                      </Label>
-                      {w.plain && <PlainLine text={w.plain} />}
+          // text size gives fewer, wider tiles. The tight spacing and the -mb-3 (8 px under the grid
+          // in place of the page's 20) keep three rows under a program card at 760x600, DAILY_TOTAL's
+          // walking time wrapped under a daily target included.
+          <>
+            <div data-testid="live-stats" className="-mb-3 grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,calc((100%_-_0.75rem)/3)),1fr))] gap-1.5">
+              {stats.map((w) => {
+                const { of, unit } = w.read(s);
+                const spark = w.spark?.(s);
+                const zone = w.zone?.(s);
+                const target = w.target?.(s);
+                const detail = w.detail?.(s);
+                const quota = w.quota?.(s);
+                // A detail with no space to break at (today's walking time) drops under the value when the tile is too narrow.
+                const unbreakable = detail != null && !detail.includes(" ");
+                // PULSE_RATE with a sensor takes two tiles, so its chart sits
+                // beside the bpm and the zone beside the name, and the page keeps
+                // the height it has without one. It is the last stat, so its row
+                // always has a free tile to take.
+                return (
+                  <Panel key={w.id} className={cx("@container flex flex-col px-3 py-[3px]", spark && "col-span-2")}>
+                    {/* With no readout beside the name, the pin sits snug so LIFETIME_ODOMETER keeps one line. */}
+                    <div className={cx("flex items-start justify-between", (zone || target) && "gap-1")}>
+                      <div className="min-w-0">
+                        <Label className={cx("block leading-tight", CODENAME_FIT)}>
+                          <Codename text={w.codename} />
+                        </Label>
+                        {w.plain && <PlainLine text={w.plain} />}
+                      </div>
+                      {zone && <ZoneReadout zone={zone} />}
+                      {target && <TargetReadout target={target} />}
+                      <div className="-mr-1 shrink-0">
+                        <PinToggle widget={w.id} pinned={pinned.has(w.id)} />
+                      </div>
                     </div>
-                    {zone && <ZoneReadout zone={zone} />}
-                    {target && <TargetReadout target={target} />}
-                    <div className="-mr-1 shrink-0">
-                      <PinToggle widget={w.id} pinned={pinned.has(w.id)} />
+                    {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
+                    <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
+                      <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
+                        <StatValue def={w} snapshot={s} />
+                        {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
+                        {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
+                      </span>
+                      {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
+                      {/* Last on its row, so nothing beside it moves as it grows (#454). */}
+                      {detail && unbreakable && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
                     </div>
-                  </div>
-                  {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
-                  <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
-                    <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
-                      <StatValue def={w} snapshot={s} />
-                      {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
-                      {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
-                    </span>
-                    {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
-                    {/* Last on its row, so nothing beside it moves as it grows (#454). */}
-                    {detail && unbreakable && <span className="min-w-0 font-mono text-xs leading-none text-white/60">{detail}</span>}
-                  </div>
-                  {/* A detail that can break (DESK TIME WALKED's) has a line of its own, so its length never moves the value (#454). */}
-                  {detail && !unbreakable && <span className="block min-w-0 font-mono text-xs leading-tight text-white/60">{detail}</span>}
-                  {/* Out of the flow at the tile's foot, so a target set or cleared moves nothing. */}
-                  {quota && (
-                    <QuotaBar quota={quota} className={cx("absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full", TONE_TEXT[w.accent], offline && "opacity-45")} />
-                  )}
-                </Panel>
-              );
-            })}
-          </div>
+                    {/* A detail that can break (DESK TIME WALKED's) has a line of its own, so its length never moves the value (#454). */}
+                    {detail && !unbreakable && <span className="block min-w-0 font-mono text-xs leading-tight text-white/60">{detail}</span>}
+                    {/* Out of the flow at the tile's foot, so a target set or cleared moves nothing. */}
+                    {quota && (
+                      <QuotaBar quota={quota} className={cx("absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full", TONE_TEXT[w.accent], offline && "opacity-45")} />
+                    )}
+                  </Panel>
+                );
+              })}
+            </div>
+            {/* mt-3 gives back the 12 px the grid's -mb-3 took, so the line sits a gap-1.5 under the tiles. */}
+            {moreShown &&
+              (moreInHeader ? (
+                <div className="dash-compact-only mt-3">
+                  <MoreStats stats={more} s={s} pinned={pinned} align="start" />
+                </div>
+              ) : (
+                <MoreStats stats={more} s={s} pinned={pinned} align="start" className="mt-3" />
+              ))}
+          </>
         )}
       </div>
     </Page>

@@ -12,6 +12,21 @@ vi.mock("../../state/useAppState", () => ({
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LivePage } = await import("./LivePage");
 
+/** The codenames on the Live page's stat tiles, in order. */
+const tileNames = () =>
+  [...document.querySelectorAll("[data-testid='live-stats'] > * > div:first-child > div:first-child > span:first-child")].map(
+    (e) => e.textContent ?? "",
+  );
+
+/** The lines of stats that gave way (`MoreStats`): beside the title, then under the tiles. */
+const moreLines = () => screen.queryAllByRole("group", { name: "More stats" });
+
+/** The codenames on the first line of more stats, in order. */
+const moreNames = () => {
+  const [line] = moreLines();
+  return line ? [...line.querySelectorAll("[title] > span:first-child")].map((e) => e.textContent ?? "") : [];
+};
+
 const speedsSent = () =>
   vi
     .mocked(invoke)
@@ -101,32 +116,109 @@ describe("Live page STEP_MAP", () => {
     expect(walked.querySelector(".flex-wrap")).toBeNull();
   });
 
-  it("keeps three rows of stats: GAIT_TEMPO gives way first, then DESK TIME WALKED", () => {
+  it("keeps three rows of tiles: ALTITUDE_GAIN, GAIT_TEMPO, then DESK TIME WALKED give way to the line of more stats", () => {
     current!.active_program = null;
     current!.neural.enabled = false;
     const first = render(<LivePage />);
-    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(tileNames()).toContain("GAIT_TEMPO");
+    expect(tileNames()).toContain("DESK TIME WALKED");
+    expect(moreNames()).toEqual(["ALTITUDE_GAIN"]);
     first.unmount();
-    // Neural flow on: one tile too many, and GAIT_TEMPO is the one that goes.
+    // Neural flow on: one tile too many, and GAIT_TEMPO joins ALTITUDE_GAIN on the line.
     current!.neural.enabled = true;
     const second = render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(tileNames()).not.toContain("GAIT_TEMPO");
+    expect(tileNames()).toContain("DESK TIME WALKED");
+    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO"]);
     second.unmount();
     // A heart rate sensor's chart (two tiles) with Neural flow off: DESK TIME WALKED keeps its tile.
     current!.neural.enabled = false;
     current!.heart_rate.history = [100, 101, 102];
     const third = render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
+    expect(tileNames()).toContain("DESK TIME WALKED");
+    expect(tileNames()).toContain("PULSE_RATE");
+    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO"]);
     third.unmount();
-    // Chart and Neural flow both: DESK TIME WALKED gives way too, as before GAIT_TEMPO.
+    // Chart and Neural flow both: DESK TIME WALKED gives way too, and nothing is dropped.
     current!.neural.enabled = true;
     render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
+    expect(tileNames()).not.toContain("DESK TIME WALKED");
+    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO", "DESK TIME WALKED"]);
+    expect([...tileNames(), ...moreNames()].sort()).toEqual(
+      [
+        "DECK_CYCLES",
+        "DISPLACEMENT",
+        "LOCOMOTION_INC",
+        "GAIT_TEMPO",
+        "METABOLIC_BURN",
+        "DAILY_TOTAL",
+        "NEURAL_FLUIDITY",
+        "LIFETIME_ODOMETER",
+        "DESK TIME WALKED",
+        "PULSE_RATE",
+        "ALTITUDE_GAIN",
+      ].sort(),
+    );
+  });
+
+  it("shows GAIT_TEMPO's value in its tone with its unit in lower case, pin and offline dimming included", () => {
+    current!.active_program = null;
+    current!.neural.enabled = true;
+    current!.session.cadence_spm = 104;
+    current!.hud.widgets = [...current!.hud.widgets.filter((w) => w !== "CADENCE"), "CADENCE"];
+    current!.connection.connected = false;
+    render(<LivePage />);
+    const line = within(moreLines()[0]).getByText("GAIT_TEMPO").parentElement!;
+    expect(line).toHaveTextContent("GAIT_TEMPO104spm");
+    const value = within(line).getByText("spm").parentElement!;
+    expect(value).toHaveClass("text-neon-cyan", "opacity-45");
+    expect(within(line).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("sits beside the title at 100 % text and under the tiles at a larger text size", () => {
+    current!.active_program = null;
+    current!.neural.enabled = true;
+    render(<LivePage />);
+    const [head, foot] = moreLines();
+    expect(head.closest("header")).not.toBeNull();
+    expect(head).toHaveClass("dash-wide-only");
+    expect(foot.closest("header")).toBeNull();
+    expect(foot.parentElement).toHaveClass("dash-compact-only");
+  });
+
+  it("goes under the tiles at every text size while a warning holds the header", () => {
+    current!.active_program = null;
+    current!.neural.enabled = true;
+    current!.calls.quiet_now = true;
+    current!.calls.quiet_now_back_kmh = 3.5;
+    render(<LivePage />);
+    const lines = moreLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0].closest("header")).toBeNull();
+    expect(lines[0].parentElement).not.toHaveClass("dash-compact-only");
+  });
+
+  it("keeps the nine tiles in their places, as before the line of more stats", () => {
+    current!.active_program = null;
+    current!.neural.enabled = false;
+    render(<LivePage />);
+    expect(tileNames()).toEqual([
+      "DECK_CYCLES",
+      "DISPLACEMENT",
+      "LOCOMOTION_INC",
+      "GAIT_TEMPO",
+      "METABOLIC_BURN",
+      "DAILY_TOTAL",
+      "LIFETIME_ODOMETER",
+      "DESK TIME WALKED",
+      "PULSE_RATE",
+    ]);
+  });
+
+  it("adds no line while STEP_MAP holds the stats' place", () => {
+    render(<LivePage />);
+    expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
+    expect(moreLines()).toHaveLength(0);
   });
 
   it("puts each stat's plain line under its codename", () => {
@@ -153,17 +245,21 @@ describe("Live page ALTITUDE_GAIN", () => {
   it("never takes a tile from another stat when the tiles are full", () => {
     current!.neural.enabled = true;
     render(<LivePage />);
-    expect(screen.queryByText("ALTITUDE_GAIN")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    expect(screen.getByText("NEURAL_FLUIDITY")).toBeInTheDocument();
+    expect(tileNames()).not.toContain("ALTITUDE_GAIN");
+    expect(tileNames()).toContain("DESK TIME WALKED");
+    expect(tileNames()).toContain("NEURAL_FLUIDITY");
+    expect(moreNames()).toContain("ALTITUDE_GAIN");
   });
 
-  it("stays off while GAIT_TEMPO fills the last tile", () => {
+  it("shows on a line beside the title while GAIT_TEMPO fills the last tile", () => {
     current!.neural.enabled = false;
     render(<LivePage />);
-    expect(screen.queryByText("ALTITUDE_GAIN")).not.toBeInTheDocument();
-    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(tileNames()).toContain("GAIT_TEMPO");
+    expect(tileNames()).toContain("DESK TIME WALKED");
+    expect(moreNames()).toEqual(["ALTITUDE_GAIN"]);
+    const line = moreLines()[0].querySelector("[title]")!;
+    expect(line).toHaveAttribute("title", "ALTITUDE_GAIN: metres climbed");
+    expect(line).toHaveTextContent("ALTITUDE_GAIN42m");
   });
 });
 
