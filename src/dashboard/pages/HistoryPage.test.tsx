@@ -191,9 +191,8 @@ describe("History program filter", () => {
     fireEvent.change(select, { target: { value: "Brisk" } });
     await waitFor(() => expect(distance()).toBe("Distance4.0km"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear program filter" }));
+    fireEvent.change(select, { target: { value: "" } });
     expect(await screen.findByText("1200")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Clear program filter" })).toBeNull();
   });
 
   it("names the program when none of its walks fall in the time frame", async () => {

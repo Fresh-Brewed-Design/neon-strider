@@ -12,7 +12,7 @@ import { DailyUplink } from "../DailyUplink";
 import { useDailyUplink } from "../dailyUplinkText";
 import { Calendar } from "../history/Calendar";
 import { DeskSyncPanel } from "../history/DeskSync";
-import { ClearFilter, ProgramFilter } from "../history/Filters";
+import { ProgramFilter } from "../history/Filters";
 import { groupByDay, programsIn, RANGES, todayKey, totalsOf, visibleSessions, withProgram, type Range } from "../history/sessions";
 import { SessionRow } from "../history/SessionRow";
 import { TotalsPanel, WeeklyPanel } from "../history/Summary";
@@ -190,12 +190,20 @@ export function HistoryPage() {
         {!nothingYet && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Label>Sessions · {rangeLabel}</Label>
-          {/* The program select keeps a set width whatever its names; a large text size wraps the clear controls under it. */}
+          {/* The program select keeps a set width whatever its names; a large text size wraps it under the clear button. */}
           {(day || programs.length > 0) && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              {day && <ClearFilter label="Clear day filter" onClick={() => setDay(null)} />}
+              {day && (
+                <button
+                  type="button"
+                  onClick={() => setDay(null)}
+                  className="font-mono text-[11px] text-neon-cyan hover:underline"
+                >
+                  Clear day filter
+                </button>
+              )}
+              {/* "All walks", the select's first option, clears the program filter. */}
               {programs.length > 0 && <ProgramFilter names={programs} value={program} onChange={setProgram} />}
-              {program && <ClearFilter label="Clear program filter" onClick={() => setProgram(null)} />}
             </div>
           )}
         </div>
