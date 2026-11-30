@@ -93,12 +93,20 @@ export interface RelinkView {
   text: string | null;
   /** Tooltip, when there is something to say. */
   title: string | null;
+  /**
+   * The label is the panel's one link control: a countdown to the next try, a failed try to
+   * retry, or a click in flight. The status row says nothing then (`StatusRow`), and the row's
+   * sentence is the label's tooltip and accessible name instead.
+   */
+  inChip: boolean;
 }
 
 /** Link states where "try the saved treadmill now" is the useful thing to do. */
 const RELINKABLE = new Set(["reconnecting", "adapter_unavailable", "failed", "idle"]);
+/** Link states whose label alone says what happens and offers the retry (see `RelinkView.inChip`). */
+const IN_CHIP = new Set(["reconnecting", "failed"]);
 
-const INERT: RelinkView = { clickable: false, opensConnectDialog: false, text: null, title: null };
+const INERT: RelinkView = { clickable: false, opensConnectDialog: false, text: null, title: null, inChip: false };
 
 /**
  * The HUD's link label as a button while the link is down and nothing is
@@ -111,13 +119,18 @@ export function relinkView(c: ConnectionSnapshot, pending: boolean): RelinkView 
   const down = !c.connected && RELINKABLE.has(state);
   if (!down) return INERT;
   if (!c.has_saved_device) {
-    return { clickable: true, opensConnectDialog: true, text: null, title: "No treadmill saved yet. Click to pick one." };
+    return { clickable: true, opensConnectDialog: true, text: null, title: "No treadmill saved yet. Click to pick one.", inChip: false };
   }
-  if (pending) return { ...INERT, text: RELINK_PENDING, title: "Trying the saved treadmill now…" };
+  if (pending) return { ...INERT, text: RELINK_PENDING, title: "Trying the saved treadmill now…", inChip: true };
+  if (IN_CHIP.has(state)) {
+    // The status row's sentence first, then why (the error), as the row and its tooltip said it.
+    const why = state === "failed" ? linkView(c).headline : c.last_error?.message;
+    return { clickable: true, opensConnectDialog: false, text: null, title: `${offlineText(c)}${why ? ` ${why}` : ""} Click to reconnect now.`, inChip: true };
+  }
   // The dashboard's tooltip may end in its own "Click to …" hint.
   const title = linkView(c).title.replace(/\s*Click to [^.]*\.$/, "");
   const why = /[.?!]$/.test(title) ? title : `${title}.`;
-  return { clickable: true, opensConnectDialog: false, text: null, title: `${why} Click to reconnect now.` };
+  return { clickable: true, opensConnectDialog: false, text: null, title: `${why} Click to reconnect now.`, inChip: false };
 }
 
 /** Which link state a pending click is waiting to leave (the countdown ticking doesn't count). */

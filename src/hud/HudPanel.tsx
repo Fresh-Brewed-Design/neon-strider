@@ -948,24 +948,20 @@ export function ProgramsModule({
   );
 }
 
-/** Every word the status row's link button takes, so it keeps one size. */
-const CONNECT_WORDS = ["CONNECT", "RETRY NOW", "LINKING…"] as const;
-
 /** Why the belt and program buttons are off while no treadmill is linked, with
  *  the same relink the header's link label does. It only links; it never starts the belt.
+ *  Only for states the header's label leaves to it (Bluetooth off, a saved treadmill not tried
+ *  yet, none saved, scanning, linking, NO SIGNAL): a countdown, a failed try and a click in flight
+ *  are the label's alone (`RelinkView.inChip`), so CONNECT is the button's one word here.
  *  The reason has the row's width, up to two lines; CONNECT sits beside it while both fit,
  *  else under it at the right (hud.css). */
 function OfflineLine({ connection, relink }: { connection: AppSnapshot["connection"]; relink: ReturnType<typeof useRelink> }) {
-  const pending = relink.view?.text != null;
-  // RETRY NOW only after a failed try: the last one failed, or RELINK counts down to its next.
-  const state = linkState(connection).state;
-  const retrying = state === "reconnecting" || state === "failed";
   return (
     <div className="hud-offline accent-cyan" data-testid="hud-offline" title={linkView(connection).title}>
       <span className={`hud-offline-text tone-${linkDownTone(connection)}`}>{offlineText(connection)}</span>
-      {(relink.view?.clickable || pending) && (
-        <button type="button" className="hud-btn hud-btn-connect" disabled={pending} onClick={relink.relink}>
-          <Swap shown={pending ? "LINKING…" : retrying ? "RETRY NOW" : "CONNECT"} all={CONNECT_WORDS} glitch />
+      {relink.view?.clickable && (
+        <button type="button" className="hud-btn hud-btn-connect" onClick={relink.relink}>
+          CONNECT
         </button>
       )}
     </div>
@@ -973,7 +969,8 @@ function OfflineLine({ connection, relink }: { connection: AppSnapshot["connecti
 }
 
 /**
- * The whole panel's status row, right under the controls: the offline (or NO SIGNAL) line first,
+ * The whole panel's status row, right under the controls: the offline (or NO SIGNAL) line first
+ * (unless the header's link label covers it),
  * else the most pressing quiet line (STASIS and its clock, EASY STOP, QUIET // DAMPED,
  * ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, PRESENTING, a folded ATROPHY_WARNING; hud.css
  * shows only the first), else nothing. With nothing to say it takes no room (`fold`), so the
@@ -995,7 +992,9 @@ export function StatusRow({
   /** At the top of the program block, spanning the panel's width. */
   inProgram?: boolean;
 }) {
-  const quiet = !snapshot.connection.connected || linkState(snapshot.connection).state === "no_data";
+  // A countdown, a failed try or a click in flight: the header's link label says it and offers the
+  // retry (`RelinkView.inChip`), so the row does not say it twice.
+  const quiet = (!snapshot.connection.connected || linkState(snapshot.connection).state === "no_data") && !relink.view?.inChip;
   return (
     // grows-down: the offline line's second line grows down, away from the controls over the row.
     <div className={`hud-status-row grows-down${fold ? " folds" : ""}${inProgram ? " in-program" : ""}`} data-testid="hud-status-row">

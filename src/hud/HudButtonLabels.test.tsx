@@ -192,20 +192,33 @@ describe("HUD program list offline", () => {
   const offline = (state: object, saved = true) =>
     panel((s) => Object.assign(s.connection, { connected: false, has_saved_device: saved, link: state }));
 
-  it("says why the program buttons are off and offers RETRY NOW while RELINK counts down", async () => {
+  it("leaves a countdown and its retry to the header's label, which carries the row's sentence", async () => {
     vi.mocked(invoke).mockClear();
     show(offline({ state: "reconnecting", attempt: 1, next_retry_s: 9 }));
-    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK in 9 s.");
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "RETRY NOW" })));
+    expect(screen.queryByTestId("hud-offline")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "RETRY NOW" })).not.toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "RELINK 9S. Link lost. RELINK in 9 s. Click to reconnect now." });
+    expect(chip).toHaveAttribute("title", "Link lost. RELINK in 9 s. Click to reconnect now.");
+    await act(async () => fireEvent.click(chip));
     expect(dispatched()).toEqual([{ command: { type: "connect_now" } }]);
   });
 
-  it("offers RETRY NOW once a try failed, and CONNECT before any", () => {
-    const { unmount } = show(offline({ state: "failed" }));
-    expect(screen.getByRole("button", { name: "RETRY NOW" })).toBeInTheDocument();
+  it("leaves a failed try to the header's label, and keeps CONNECT with Bluetooth off", () => {
+    const { unmount } = show(offline({ state: "failed", message: "Treadmill not found." }));
+    expect(screen.queryByTestId("hud-offline")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "NO_CARRIER. Treadmill offline. Treadmill not found. Click to reconnect now." })).toBeInTheDocument();
     unmount();
     show(offline({ state: "adapter_unavailable" }));
+    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Bluetooth off.");
     expect(screen.getByRole("button", { name: "CONNECT" })).toBeInTheDocument();
+  });
+
+  it("shows a refused retry from the header's label as the panel's note", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    show(offline({ state: "failed", message: "Treadmill not found." }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^NO_CARRIER\./ })));
+    expect(screen.getByTestId("hud-note")).toHaveTextContent("TREADMILL NOT CONNECTED");
   });
 
   it("opens the dashboard's connect dialog when no treadmill is saved", async () => {

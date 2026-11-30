@@ -41,7 +41,9 @@ const waiting = (s: AppSnapshot) => {
   s.active_program = { ...structuredClone(mock.active_program!), cycle: 4, paused: true, wait: "rest_complete" };
 };
 
-const offline = (s: AppSnapshot) => Object.assign(s.connection, { connected: false, link: { state: "failed" } });
+// A saved treadmill not linked and not tried yet: the status row says so (a failed try or a
+// countdown is the header label's, HudButtonLabels.test.tsx).
+const offline = (s: AppSnapshot) => Object.assign(s.connection, { connected: false, has_saved_device: true, link: { state: "idle" } });
 
 const show = (s: AppSnapshot) => {
   current = s;

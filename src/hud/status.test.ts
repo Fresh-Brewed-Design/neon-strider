@@ -97,15 +97,26 @@ describe("relinkView", () => {
   });
 
   it("keeps the watchdog's countdown and last error in the tooltip", () => {
+    // The header's label is the one link control then: the status row's sentence leads its tooltip.
     const c = { ...reconnecting, last_error: { message: "Treadmill not found.", at_ms: 1 } };
-    expect(relinkView(c, false).title).toBe("Trying again in 9 s. Treadmill not found. Click to reconnect now.");
+    expect(relinkView(c, false).title).toBe("Link lost. RELINK in 9 s. Treadmill not found. Click to reconnect now.");
     const asked = { ...reconnecting, last_error: { message: "Is it switched on?", at_ms: 1 } };
-    expect(relinkView(asked, false).title).toBe("Trying again in 9 s. Is it switched on? Click to reconnect now.");
+    expect(relinkView(asked, false).title).toBe("Link lost. RELINK in 9 s. Is it switched on? Click to reconnect now.");
     expect(relinkView(down({ state: "idle" }), false).title).toBe("Find and connect a treadmill. Click to reconnect now.");
     // Not two "Click to" hints.
     expect(relinkView(down({ state: "failed", message: "Treadmill not found." }), false).title).toBe(
-      "Treadmill not found. Click to reconnect now.",
+      "Treadmill offline. Treadmill not found. Click to reconnect now.",
     );
+  });
+
+  it("takes the status row's place for a countdown, a failed try and a click in flight", () => {
+    expect(relinkView(reconnecting, false).inChip).toBe(true);
+    expect(relinkView(down({ state: "failed", message: "Treadmill not found." }), false).inChip).toBe(true);
+    expect(relinkView(reconnecting, true).inChip).toBe(true);
+    // Bluetooth off, a saved treadmill not tried yet and no treadmill saved keep the row.
+    expect(relinkView(down({ state: "adapter_unavailable" }), false).inChip).toBe(false);
+    expect(relinkView(down({ state: "idle" }), false).inChip).toBe(false);
+    expect(relinkView(down({ state: "idle" }, false), false).inChip).toBe(false);
   });
 
   it("is inert while connected, scanning or already linking", () => {
@@ -114,6 +125,7 @@ describe("relinkView", () => {
       opensConnectDialog: false,
       text: null,
       title: null,
+      inChip: false,
     });
     const noData = snap({ connection: { connected: true, link: { state: "no_data", since_s: 14 } } }).connection;
     expect(relinkView(noData, false).clickable).toBe(false);
@@ -128,6 +140,7 @@ describe("relinkView", () => {
         opensConnectDialog: true,
         text: null,
         title: "No treadmill saved yet. Click to pick one.",
+        inChip: false,
       });
     }
     // Not while scanning or linking.
@@ -140,6 +153,7 @@ describe("relinkView", () => {
       opensConnectDialog: false,
       text: "LINKING…",
       title: "Trying the saved treadmill now…",
+      inChip: true,
     });
   });
 

@@ -13,3 +13,4 @@
 - HUD: a segment bar and "step 6 of 11" show where your program is.
 - Live's program card uses the same NOW and DONE labels.
 - HUD: the running strip keeps the step clock in view.
+- HUD: while your treadmill link is down, the RELINK button in the header is the one way to retry.

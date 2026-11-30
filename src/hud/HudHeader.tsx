@@ -150,6 +150,8 @@ export function HudHeader({
                   type="button"
                   className={`hud-status hud-relink tone-${link.tone}`}
                   title={relink.title ?? undefined}
+                  // The panel's one link control: its name carries the sentence the status row gave.
+                  aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
                   onClick={onRelink}
                 >
                   <Swap shown={link.text} all={linkForms} keep glitch align={stacked ? "start" : "end"} />
