@@ -309,3 +309,17 @@ describe("SessionRow sweep (STYLE.md)", () => {
     expect(screen.getByTitle("ALTITUDE_GAIN: metres climbed").firstElementChild).toHaveClass("text-neon-magenta");
   });
 });
+
+describe("SessionRow columns", () => {
+  it("puts each part of the header in its column of the list (session-list.css)", () => {
+    const { container } = row(walk({ climb_m: 40, program_name: "Workday + Brisk", mergedIds: [1, 2] }));
+    const panel = container.querySelector(".session-row")!;
+    expect(panel).toHaveClass("has-climb");
+    const head = panel.querySelector(":scope > .session-head")!;
+    // The time, stats, tags and ×N are the header's own grid items, so each takes a list column.
+    for (const part of ["sr-chev", "sr-time", "sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb", "sr-tags", "sr-n"]) {
+      expect(head.querySelector(`:scope > .${part}`), part).not.toBeNull();
+    }
+    expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
+  });
+});
