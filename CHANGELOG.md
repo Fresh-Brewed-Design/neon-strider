@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0 (2026-11-30)
+
+### New
+
+- History tags each walk with the programs the walk ran, by name.
+- History can show the walks of one program, with totals for that program's walks.
+
 ## 2.9.0 (2026-11-30)
 
 ### Changed

@@ -1,2 +1,0 @@
-- History tags each walk with the programs the walk ran, by name.
-- History can show the walks of one program, with totals for that program's walks.
