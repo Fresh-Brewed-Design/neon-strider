@@ -98,9 +98,9 @@ LINEUPS = """() => {
     return r.top + r.height * m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
   };
   const bad = [];
-  for (const lu of document.querySelectorAll('.hud-lineup')) {
+  for (const lu of document.querySelectorAll('.lineup')) {
     if (lu.closest('.hud-reserve')) continue;
-    const items = [...lu.children].filter((c) => c.classList.contains('hud-lineup-item') && c.getBoundingClientRect().height > 0);
+    const items = [...lu.children].filter((c) => c.classList.contains('lineup-item') && c.getBoundingClientRect().height > 0);
     const rows = [];
     for (const it of items) {
       const b = it.getBoundingClientRect();

@@ -4,6 +4,20 @@
 @import "@fontsource/orbitron/latin-900.css";
 @import "tailwindcss";
 @import "./components/swap.css";
+/* Rows of siblings share their lines (lineup.css); a layer, so utilities on a row still win. */
+@import "./components/lineup.css" layer(components);
+
+/* The Live page's VELOCITY and TILT cards are narrow under 14rem each, read from their pair (Axis.tsx
+   `AxisPair`, the `axes` container), since a card in a lineup can't be a container: side by side
+   (two 12rem columns and the 0.75rem gap from 24.75rem) under 28.75rem, or stacked under 14rem. */
+@custom-variant axis-narrow {
+  @container axes (width >= 24.75rem) and (width < 28.75rem) {
+    @slot;
+  }
+  @container axes (width < 14rem) {
+    @slot;
+  }
+}
 
 @theme {
   --color-neon-cyan: #00f3ff;

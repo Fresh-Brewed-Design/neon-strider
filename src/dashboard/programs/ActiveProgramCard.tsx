@@ -5,6 +5,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
+import { ButtonRow, ROW_BUTTON } from "../lineup";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
 import { activeLabel, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
@@ -95,7 +96,8 @@ function CardButton({
     <button
       type="button"
       className={cx(
-        "flex flex-col items-center justify-center rounded border px-2 py-0.5 font-digital text-xs font-bold uppercase leading-tight tracking-[0.15em] transition-colors",
+        ROW_BUTTON,
+        "rounded border px-2 py-0.5 font-digital text-xs font-bold uppercase leading-tight tracking-[0.15em] transition-colors",
         "disabled:cursor-default disabled:opacity-30",
         CARD_TONE[tone],
         className,
@@ -103,6 +105,7 @@ function CardButton({
       {...rest}
     >
       {/* Each keeps the room of its longest form, so the buttons beside it stay put (#454). */}
+      {/* The space reads the name and its line apart; a grid draws no blank text. */}
       <Swap shown={word} all={words} glitch />{" "}
       <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-80" shown={sub} all={subs} glitch />
     </button>
@@ -142,7 +145,8 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         // The status lines sit in a row of their own under the buttons, so the buttons never squeeze them onto two lines.
         // The name keeps at least 8rem beside the buttons; with less room (a large Windows text
         // size, or HOLD on the Programs page) the buttons wrap under it instead of crushing it.
-        "flex flex-wrap items-center gap-x-2 px-3 py-2",
+        // 4 px between the rows, so STEP_MAP's switch stands clear of the buttons above it.
+        "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2",
         wait ? "border-l-4 border-neon-yellow bg-neon-yellow/10" : "border-neon-yellow/30",
         offline && "border-white/10 bg-transparent",
       )}
@@ -170,7 +174,9 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         )}
         <div className="line-clamp-2 break-words font-digital text-base font-bold leading-tight tracking-wider text-neon-yellow">{a.name}</div>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      {/* The buttons share a name line and a plain line (lineup.css): a plain line that wraps grows
+          that line for all of them, so no button re-centres on its own. */}
+      <ButtonRow className="gap-x-1" lineGap="0px">
         {!mainHold && (
           <CardButton
             tone={wait ? "go" : "yellow"}
@@ -220,7 +226,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           onClick={() => void control.run(post({ type: "program_end" }))}
           title={endTitle(a, moving)}
         />
-      </div>
+      </ButtonRow>
       <ActionStatus
         pending={goWaiting && "Waiting for your treadmill to start…"}
         error={control.error ?? go.error ?? own?.failure}
@@ -229,18 +235,17 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
       {/* The step lines, with the Live page's view switch at their end, a row apart from the program's buttons. */}
       <div className="flex min-w-0 basis-full flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className={cx("min-w-0 flex-1 basis-48", offline && "opacity-45")}>
-          {/* The step and the time left share a line while they fit, and wrap apart when they do not. */}
-          {/* The HUD's rows on one line: NOW (THEN while the program waits for GO), then DONE,
-              each under the HUD's label. */}
-          <div className="flex flex-wrap gap-x-4">
-            <div className="flex min-w-0 items-baseline gap-x-2" data-testid="program-now">
-              <Label className="shrink-0 !tracking-[0.12em]">{activeLabel(a)}</Label>
-              <Joined className="font-mono text-xs text-white/80" text={describeActive(a)} hold={describeActive(heldRun(a))} />
+          {/* The HUD's rows: NOW (THEN while the program waits for GO), then DONE, each value after
+              the HUD's label in one label column, so both values start at one edge. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
+            <div className="contents" data-testid="program-now">
+              <Label className="!tracking-[0.12em]">{activeLabel(a)}</Label>
+              <Joined className="min-w-0 font-mono text-xs text-white/80" text={describeActive(a)} hold={describeActive(heldRun(a))} />
             </div>
             {timeLeft && (
-              <div className="flex min-w-0 items-baseline gap-x-2" data-testid="program-time-left">
-                <Label className="shrink-0 !tracking-[0.12em]">{READOUT.done}</Label>
-                <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
+              <div className="contents" data-testid="program-time-left">
+                <Label className="!tracking-[0.12em]">{READOUT.done}</Label>
+                <Joined className="min-w-0 font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
               </div>
             )}
           </div>

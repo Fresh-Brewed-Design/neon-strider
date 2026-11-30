@@ -5,7 +5,7 @@ import { linkView } from "../../state/linkStatus";
 import { snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { statWidget } from "../../widgets/registry";
-import { Axis } from "../live/Axis";
+import { Axis, AxisPair } from "../live/Axis";
 import { LiveStats } from "../live/LiveStats";
 import { Transport } from "../live/Transport";
 import { StepMap } from "../live/StepMap";
@@ -187,9 +187,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           then the numbers. Warnings sit in the header, and the calibration offer and the stats come
           after the controls, so nothing that arrives moves a control. */}
       <div className="flex min-h-full flex-col gap-1.5">
-        {/* Two columns while each gets 12rem, which keeps them side by side up to 150 % Windows
-            text (each panel lays itself out narrower under 14rem); above that they stack. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
+        <AxisPair>
           <Axis
             title="Velocity"
             wheelHint="Scroll to change speed."
@@ -243,7 +241,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             note={noteFor("tilt")}
             pin={{ widget: "INCLINE", pinned: pinned.has("INCLINE") }}
           />
-        </div>
+        </AxisPair>
 
         <Transport s={s} />
 

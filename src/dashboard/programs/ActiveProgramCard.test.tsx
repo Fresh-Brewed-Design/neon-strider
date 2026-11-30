@@ -48,12 +48,19 @@ describe("ActiveProgramCard DONE", () => {
     expect(screen.getByText(wholeText(/cycle 3/))).toBeInTheDocument();
   });
 
-  it("shares a wrapping row with the step line, so a waiting card is no taller than a running one", () => {
+  it("puts NOW and DONE in one label and value grid, so both values start at one edge", () => {
     current!.active_program = { ...current!.active_program!, paused: true, wait: "hold_complete", program_seconds_remaining: 420 };
     render(<ActiveProgramCard />);
-    const row = screen.getByTestId("program-time-left").parentElement!;
-    expect(row).toHaveClass("flex", "flex-wrap");
-    expect(row.firstElementChild).toHaveTextContent(/cycle 3/);
+    const now = screen.getByTestId("program-now");
+    const done = screen.getByTestId("program-time-left");
+    // Each row's label and value are the grid's own cells (display: contents), label first.
+    expect(done.parentElement).toBe(now.parentElement);
+    expect(now.parentElement).toHaveClass("grid", "grid-cols-[auto_minmax(0,1fr)]");
+    for (const row of [now, done]) {
+      expect(row).toHaveClass("contents");
+      expect(row.children).toHaveLength(2);
+    }
+    expect(now.lastElementChild).toHaveTextContent(/cycle 3/);
   });
 
   it("shows only the time left while paused", () => {

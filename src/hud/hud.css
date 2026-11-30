@@ -889,10 +889,10 @@ body,
    line (127px) and DUMP's (74px) fit with the gap, 213px; narrower, STASIS takes the row and DUMP
    goes under it at its own width. */
 .hud-run-strip { container: hud-run / inline-size; }
-.hud-run-strip .hud-strip-row.hud-lineup { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 12px; }
+.hud-run-strip .hud-strip-row.lineup { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 12px; }
 .hud-run-strip .hud-strip-row > .hud-btn-stop { justify-self: start; }
 @container hud-run (min-width: 213px) {
-  .hud-run-strip .hud-strip-row.hud-lineup { grid-template-columns: minmax(min-content, 1fr) auto; }
+  .hud-run-strip .hud-strip-row.lineup { grid-template-columns: minmax(min-content, 1fr) auto; }
 }
 .hud-run-strip .hud-btn-main { padding-left: 8px; padding-right: 8px; }
 /* A plain line wraps inside its button where the strip is narrower than the line (#443); wrapping
@@ -1842,13 +1842,13 @@ body,
 .hud-card { container: hud-card / inline-size; }
 /* A card's row of name-and-plain-line buttons (SNOOZE and ENGAGE, RE-JACK and DUMP, GO and STAY
    STILL) is a lineup (lineup.css): one row at the card's right from 200px, else one button a row. */
-.hud-card-actions.hud-lineup { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: end; }
+.hud-card-actions.lineup { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: end; }
 @container hud-card (max-width: 199.98px) {
-  .hud-card-actions.hud-lineup { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
+  .hud-card-actions.lineup { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
 }
 /* A button in the row is never narrower than its name (the card's rule lets a lone button shrink
    to the card instead). */
-.hud-card-actions.hud-lineup > .hud-btn { min-width: auto; }
+.hud-card-actions.lineup > .hud-btn { min-width: auto; }
 /* The resume card's two take the whole row between them, each from the width of its words. They
    share a row only where both fit their narrowest: GO's 88px, the 12px gap and STAY STILL's 111px
    (its name, kept whole) is 211px; narrower, one a row. */

@@ -17,6 +17,7 @@ import { useAction, useBackendAction } from "../../components/useAction";
 import { dispatch, type AppSnapshot } from "../../ipc";
 import { isMoving, linkState, linkView, linkViews, startOf } from "../../state/linkStatus";
 import { StatusPill } from "../StatusPill";
+import { ButtonRow, ROW_BUTTON } from "../lineup";
 import { NeonButton, Panel } from "../ui";
 import { cx, openLinkDialog } from "../util";
 
@@ -103,23 +104,24 @@ export function Transport({ s }: { s: AppSnapshot }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex gap-3">
+      {/* One row of two buttons sharing a name line and a plain line (lineup.css), so a plain line
+          that wraps in one grows that line for both and the names stay level. The lines (18 and
+          14 px), the padding and the borders make the 44 px; min-h-11 only holds it. */}
+      <ButtonRow className="grid-cols-[minmax(0,1fr)_auto] gap-x-3" lineGap="0px">
         <NeonButton
-          className={cx(
-            "flex h-11 flex-1 flex-col items-center justify-center text-sm",
-            wait ? WAIT_PRESS : programPress && PROGRAM_PRESS,
-          )}
+          className={cx(ROW_BUTTON, "min-h-11 px-2 py-[5px]", wait ? WAIT_PRESS : programPress && PROGRAM_PRESS)}
           disabled={control.pending || starting}
           title={engageTitle(s)}
           onClick={() => void engage.run(() => dispatch(engageCommand(s)))}
         >
-          <span className="flex items-center gap-2">
-            {waiting && <Loader2 size={14} className="animate-spin" />}
+          {/* The spinner is centred on the word and left out of its baseline. */}
+          <span className="flex items-baseline gap-2 leading-[18px]">
+            {waiting && <Loader2 size={14} className="animate-spin self-center" />}
             <Swap shown={word} all={ENGAGE_WORDS} glitch />
           </span>{" "}
           <Swap
             glitch
-            className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal opacity-90"
+            className="font-mono text-[11px] font-normal normal-case leading-[14px] tracking-normal opacity-90"
             shown={engageSub(s)}
             all={engageSubs(s)}
             tight={[WAKE_FIRST_SUB]}
@@ -127,18 +129,18 @@ export function Transport({ s }: { s: AppSnapshot }) {
         </NeonButton>
         <button
           type="button"
-          className={cx(DUMP_BUTTON, "flex h-11 w-32 flex-col items-center justify-center")}
+          className={cx(DUMP_BUTTON, ROW_BUTTON, "min-h-11 w-32 px-2 py-1")}
           disabled={deck.status === "Stopped" || deck.status === "Stopping" || control.pending}
           onClick={() => void control.run(() => dispatch({ type: "stop" }))}
           title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}
         >
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />
+          <span className="flex items-baseline gap-1.5 leading-[18px]">
+            <span aria-hidden className="h-2 w-2 shrink-0 self-center bg-current" />
             Dump
           </span>{" "}
-          <Swap className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
+          <Swap className="font-mono text-[11px] font-normal normal-case leading-[14px] tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
         </button>
-      </div>
+      </ButtonRow>
       <ActionStatus
         pending={(waiting && !moving && "Waiting for your treadmill to start…") || s.easy_stop.message}
         error={engage.error ?? failed ?? control.error}

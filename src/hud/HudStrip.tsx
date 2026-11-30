@@ -264,12 +264,12 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       ) : (
         <div className="hud-run-program hud-reserve" aria-hidden="true" />
       )}
-      <div className="hud-strip-row hud-lineup">
+      <div className="hud-strip-row lineup">
         <NotePop note={note} />
         <EngageButton snapshot={snapshot} send={send} sub />
         <button
           type="button"
-          className="hud-btn hud-btn-stop hud-btn-stack hud-lineup-item hud-btn-dump"
+          className="hud-btn hud-btn-stop hud-btn-stack lineup-item hud-btn-dump"
           disabled={!connection.connected || stopped}
           title={dumpTitle(snapshot)}
           onClick={() => void send({ type: "stop" })}

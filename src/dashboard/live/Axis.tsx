@@ -3,6 +3,7 @@ import { Minus, Plus } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { HudWidget } from "../../ipc";
+import { LINEUP_ITEM, Lineup } from "../lineup";
 import { Label, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { useWheelSteps } from "../../hud/useWheelSteps";
@@ -37,7 +38,7 @@ function Nudge({ label, icon, disabled, onClick }: { label: string; icon: ReactN
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-10 w-9 shrink-0 items-center justify-center rounded border @max-[14rem]:h-9 @max-[14rem]:w-8 border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
+      className="flex h-10 w-9 shrink-0 items-center justify-center rounded border axis-narrow:h-9 axis-narrow:w-8 border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
     >
       {icon}
     </button>
@@ -121,12 +122,12 @@ export function Axis({
   const cols = { "--cols": shown.length, "--cols-narrow": shown.length > 4 ? Math.ceil(shown.length / 2) : shown.length } as CSSProperties;
 
   return (
-    // The panel is a container so its own width decides the narrow layout: two panels side by side
-    // at 150 % Windows text get under 14rem each, where the padding, readout and nudges shrink.
-    <Panel className="@container">
-      {/* Four rows, 6 px apart: name, reading, target slider, presets. The slider's target sits at
-          the slider's end, so the card needs no caption row and the stats keep the page's height. */}
-      <div className="flex flex-col gap-1.5 px-2.5 py-2 @max-[14rem]:px-2">
+    // A lineup item (lineup.css) of `AxisPair`: its four rows, name, reading, target slider and
+    // presets, are the pair's four lines, so each row sits level with the other card's whatever
+    // wraps in either. The pair's width decides the narrow layout (`axis-narrow`, index.css): a
+    // lineup item can't be a size container. The slider's target sits at the slider's end, so the
+    // card needs no caption row and the stats keep the page's height.
+    <Panel className={cx(LINEUP_ITEM, "px-2.5 py-2 axis-narrow:px-2")}>
         {/* The chart and the status give way to the mark's label and the pin when the row is short (a
             paused belt with STRIDE_FIT set, or 150 % text). Each keeps its 8 px spacing inside a
             box that can shrink to nothing, so a hidden one leaves no gap behind to push the pin out. */}
@@ -155,14 +156,17 @@ export function Axis({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 @max-[14rem]:gap-1">
+        <div className="flex items-center gap-2 axis-narrow:gap-1">
           <Nudge label={`${title} down`} disabled={disabled} onClick={() => nudge(false)} icon={<Minus size={16} />} />
           {/* Disabled means no treadmill is linked: the reading is the last one it sent, so it
               recedes as the HUD's readings do. */}
           <div
             ref={wheel}
             title={wheelHint}
-            className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 @max-[14rem]:gap-1", disabled && "opacity-45")}
+            // The row's whole height, its words at the foot: every reading and unit sits on the
+            // row's foot, so a reading drawn smaller (four digits) keeps its unit level with the
+            // other card's.
+            className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 self-stretch axis-narrow:gap-1", disabled && "opacity-45")}
           >
             {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing.
                 40 px tall, the steppers' height; four digits (10.0) take 32 px to fit between them. */}
@@ -170,10 +174,10 @@ export function Axis({
               value={actual}
               length={hold.length}
               color={hex}
-              className={hold.length > 3 ? "h-8 max-w-full @max-[14rem]:h-7" : "h-10 max-w-full @max-[14rem]:h-9"}
+              className={hold.length > 3 ? "h-8 max-w-full axis-narrow:h-7" : "h-10 max-w-full axis-narrow:h-9"}
             />
             {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
-            <span className={cx("pb-0.5 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 @max-[14rem]:-ml-0.5")}>{unit}</span>
+            <span className={cx("pb-0.5 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 axis-narrow:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
@@ -200,9 +204,10 @@ export function Axis({
           </span>
         </div>
 
+        <div>
         <div
           style={cols}
-          className="grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 @max-[14rem]:grid-cols-[repeat(var(--cols-narrow),minmax(0,1fr))]"
+          className="grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 axis-narrow:grid-cols-[repeat(var(--cols-narrow),minmax(0,1fr))]"
         >
           {shown.map((p) => {
             // The preset the target is on shows as pressed: filled, with a bar along its foot.
@@ -230,7 +235,22 @@ export function Axis({
           })}
         </div>
         <ActionStatus error={sent.error ?? note} />
-      </div>
+        </div>
     </Panel>
+  );
+}
+
+/**
+ * VELOCITY and TILT side by side: one grid whose cards share its four lines (lineup.css). Two
+ * columns while each gets 12rem, which keeps them side by side up to 150 % Windows text; above that
+ * they stack. The pair is the `axes` container the cards' narrow layout reads.
+ */
+export function AxisPair({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container/axes">
+      <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-3">
+        {children}
+      </Lineup>
+    </div>
   );
 }

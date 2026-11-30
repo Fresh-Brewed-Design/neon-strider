@@ -363,8 +363,8 @@ describe("HUD strips fit the narrowest row", () => {
   });
 
   it("puts the running strip's DUMP under STASIS where the two don't fit side by side", () => {
-    expect(rule(".hud-run-strip .hud-strip-row.hud-lineup")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(css).toMatch(/@container hud-run \(min-width: 213px\) \{\s*\.hud-run-strip \.hud-strip-row\.hud-lineup \{ grid-template-columns: minmax\(min-content, 1fr\) auto; \}/);
+    expect(rule(".hud-run-strip .hud-strip-row.lineup")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container hud-run \(min-width: 213px\) \{\s*\.hud-run-strip \.hud-strip-row\.lineup \{ grid-template-columns: minmax\(min-content, 1fr\) auto; \}/);
   });
 
   it("gives the program line whole lines only", () => {
@@ -376,11 +376,11 @@ describe("HUD strips fit the narrowest row", () => {
 // Siblings share their row's lines (lineup.css, #522): names on one line, plain lines on the next.
 describe("HUD lineup", () => {
   it("lays each sibling over the row's lines with subgrid, on their baselines", () => {
-    const item = rule(".hud-lineup > .hud-lineup-item");
+    const item = rule(".lineup > .lineup-item");
     expect(item).toMatch(/grid-template-rows:\s*subgrid/);
     expect(item).toMatch(/grid-row:\s*span var\(--lines, 2\)/);
     expect(item).toMatch(/align-items:\s*baseline/);
-    expect(rule(".hud-lineup")).toMatch(/display:\s*grid/);
+    expect(rule(".lineup")).toMatch(/display:\s*grid/);
   });
 
   it("never centres a stacked button's lines on their own, nor holds them with a min-height", () => {
