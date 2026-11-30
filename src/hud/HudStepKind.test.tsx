@@ -51,10 +51,11 @@ describe("HUD step kind", () => {
     expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-progress-step.is-done")).toHaveLength(5);
   });
 
-  it("shows the kind on the running strip", () => {
+  it("shows the kind and the step's clock on the running strip, without the step's place", () => {
     current = intervalRound("minified");
     const { container } = render(<HudApp />);
-    expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Interval walk · INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011 · 02:08 left");
+    // Two lines: the place ("step 6 of 11") would push the clock off the strip.
+    expect(container.querySelector(".hud-run-segments")?.textContent).toMatch(/^Interval walk · INTERVAL.3.5 · 02:08 left$/);
   });
 
   it("shows a step with no kind as before", () => {
