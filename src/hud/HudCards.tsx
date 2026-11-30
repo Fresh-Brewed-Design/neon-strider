@@ -319,7 +319,7 @@ export function UpdateCard({ snapshot }: { snapshot: AppSnapshot }) {
         <span className="hud-toast-message">
           UPDATE READY // <span className="hud-keep-case">v{version}</span>
         </span>
-        <span className="hud-sub">NOTES opens the release notes with the Install button.</span>
+        <span className="hud-sub">NOTES opens your release notes and INSTALL.</span>
       </div>
       <div className="hud-card-actions">
         <SmallButton title="Open the release notes in the dashboard." onClick={() => send({ type: "update_hud_card", open: true })}>
