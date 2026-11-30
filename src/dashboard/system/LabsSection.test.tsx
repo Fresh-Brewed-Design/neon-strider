@@ -13,7 +13,7 @@ const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LabsSection } = await import("./LabsSection");
 
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
-const TILT = "ZONE_TILT: Let heart zones trim the incline";
+const TILT = "ZONE_TILT: Let heart zones trim your tilt";
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();

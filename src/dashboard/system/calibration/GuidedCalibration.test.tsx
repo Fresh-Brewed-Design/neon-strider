@@ -22,8 +22,8 @@ const dispatched = () =>
 
 const taps = () => dispatched().filter((c) => c.type === "calibration_tap");
 
-/** The target list and RUN ALL sit under ADVANCED // TARGET_LIST. */
-const openAdvanced = () => fireEvent.click(screen.getByText("ADVANCED // TARGET_LIST"));
+/** The target list and RUN ALL sit under TARGET_LIST, with its plain line under the codename. */
+const openAdvanced = () => fireEvent.click(screen.getByRole("button", { name: /TARGET_LIST/ }));
 
 const saved = { speed: 3, stride_length_cm: 68, distance_scale: 0.9, runs: 1 };
 
@@ -95,7 +95,7 @@ describe("GuidedCalibration", () => {
   it("asks the belt loop first, starting empty, and keeps RUN off until then", async () => {
     current!.calibration.belt_cm = null;
     renderOpen();
-    expect(screen.getByText("LOOP_LENGTH")).toBeTruthy();
+    expect(screen.getByText("LENGTH")).toBeTruthy();
     expect(screen.queryByText("RUN ALL")).toBeNull();
     expect(screen.queryByText("RUN")).toBeNull();
     const input = screen.getByLabelText("Belt loop length in cm") as HTMLInputElement;
@@ -133,7 +133,7 @@ describe("GuidedCalibration", () => {
     renderOpen();
     expect(screen.getByText("TAPPING")).toBeTruthy();
     expect(screen.getByText("3 of 8 agreeing times between passes.")).toBeTruthy();
-    expect(screen.getByText("Your deck shows 3.0 km/h; your belt measures 2.80 km/h.")).toBeTruthy();
+    expect(screen.getByText("Your treadmill shows 3.0 km/h. Your belt measures 2.80 km/h.")).toBeTruthy();
     await act(async () => fireEvent.pointerDown(screen.getByText("TAP"), { button: 0 }));
     await act(async () => fireEvent.keyDown(window, { key: " " }));
     // A held key repeats, and Alt+Space is the input hook's, not the window's.
@@ -185,7 +185,7 @@ describe("GuidedCalibration", () => {
   it("a measured run says in plain words that Rust saved the point, and offers UNDO and TAP AGAIN", async () => {
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, saved: true, result: result() });
     renderOpen();
-    expect(screen.getByText("At 3.0 km/h your deck runs 6.0 % slow; saved.")).toBeTruthy();
+    expect(screen.getByText("At 3.0 km/h your belt runs 6.0% slower than your treadmill shows. Saved.")).toBeTruthy();
     expect(screen.queryByText("TAP")).toBeNull();
     for (const gone of ["SAVE POINT", "AVERAGE IN", "Discard"]) expect(screen.queryByText(gone)).toBeNull();
     // The point is saved: no STOP, one result row, and CLOSE is the way on.
@@ -193,7 +193,7 @@ describe("GuidedCalibration", () => {
     expect(screen.getAllByText("TRUE_VELOCITY")).toHaveLength(1);
     expect(screen.getAllByText("PASSES")).toHaveLength(1);
     expect(screen.getByText("TAP AGAIN")).toBeTruthy();
-    expect(screen.getByText("Close").className).toContain("border-neon-cyan");
+    expect(screen.getByText("CLOSE").className).toContain("border-neon-cyan");
     expect(screen.getByText("UNDO").className).not.toContain("neon-cyan");
     await act(async () => fireEvent.keyDown(window, { key: " " }));
     expect(taps()).toHaveLength(0);
@@ -207,10 +207,10 @@ describe("GuidedCalibration", () => {
   it("after UNDO the card says the run is undone and offers no UNDO", () => {
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, undone: true, result: result() });
     renderOpen();
-    expect(screen.getByText("At 3.0 km/h your deck runs 6.0 % slow; undone.")).toBeTruthy();
+    expect(screen.getByText("At 3.0 km/h your belt runs 6.0% slower than your treadmill shows. Undone.")).toBeTruthy();
     expect(screen.queryByText("UNDO")).toBeNull();
     expect(screen.getByText("TAP AGAIN")).toBeTruthy();
-    expect(screen.getByText("Close")).toBeTruthy();
+    expect(screen.getByText("CLOSE")).toBeTruthy();
   });
 
   it("TAP AGAIN asks Rust to clear the taps", async () => {
@@ -258,12 +258,12 @@ describe("GuidedCalibration", () => {
     expect(dispatched()).toContainEqual({ type: "calibration_sweep_run" });
   });
 
-  it("in a sweep, an undone speed is up again, with RUN and SKIP", async () => {
+  it("in a sweep, an undone speed is up again, with RUN and NEXT", async () => {
     current!.calibration.sweep = { targets_kmh: [3, 4], marks: ["pending", "pending"], current: 0 };
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, undone: true, result: result() });
     renderOpen();
     expect(screen.queryByText("UNDO")).toBeNull();
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByText("NEXT")));
     expect(dispatched()).toContainEqual({ type: "calibration_sweep_next", saved: false });
   });
 
@@ -363,7 +363,7 @@ describe("GuidedCalibration Close", () => {
     current!.calibration.run = runView({ phase: "measured", passes: 9, kept: 8, result: result() });
     renderOpen();
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
-    await act(async () => fireEvent.click(screen.getByText("Close")));
+    await act(async () => fireEvent.click(screen.getByText("CLOSE")));
     expect(dispatched()).toContainEqual({ type: "calibration_run_close" });
     expect(screen.getByText("Treadmill not connected")).toBeTruthy();
   });
@@ -393,10 +393,10 @@ describe("GuidedCalibration Close", () => {
     expect(screen.getByText("TAP")).toBeTruthy();
   });
 
-  it("lists only saved points until the loop is saved, and says why beside LOOP_LENGTH", () => {
+  it("lists only saved points until the loop is saved, and says why beside BELT_LOOP's field", () => {
     current!.calibration.belt_cm = null;
     renderOpen();
-    expect(screen.getAllByText("Save LOOP_LENGTH to list the speeds to RUN.")).toHaveLength(1);
+    expect(screen.getAllByText("Press SAVE to list the speeds to RUN.")).toHaveLength(1);
     // The 3.0 km/h point stays (it can be deleted); the four empty speeds wait for the loop.
     expect(screen.getAllByText("VELOCITY")).toHaveLength(1);
     expect(screen.queryByText("Uncalibrated")).toBeNull();
@@ -409,7 +409,7 @@ describe("GuidedCalibration Close", () => {
     useTreadmillStore.setState({ calibrationPoints: [] });
     render(<GuidedCalibration />);
     expect(screen.queryByText("POINTS")).toBeNull();
-    expect(screen.getByText("LOOP_LENGTH")).toBeTruthy();
+    expect(screen.getByText("LENGTH")).toBeTruthy();
   });
 
   it("puts STRIDE_FIT under the points, apart from calibration", () => {
@@ -430,14 +430,14 @@ describe("GuidedCalibration Close", () => {
     current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
     renderOpen();
     const panel = screen.getByTestId("ground-truth");
-    expect(panel.className).toContain("outline-neon-yellow");
+    expect(panel.className).toContain("border-neon-yellow");
     expect(screen.getByText("LOCKED ON TOP")).toBeTruthy();
     expect(scroll.mock.contexts).toContain(panel);
   });
 
   it("leaves the panel unmarked with no guided task", () => {
     renderOpen();
-    expect(screen.getByTestId("ground-truth").className).not.toContain("outline-neon-yellow");
+    expect(screen.getByTestId("ground-truth").className).not.toContain("border-neon-yellow");
     expect(screen.queryByText("LOCKED ON TOP")).toBeNull();
   });
 });

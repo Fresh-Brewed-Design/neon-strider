@@ -68,6 +68,6 @@ describe("System -> Diagnostics step counter line", () => {
   it("shows the deck's count with FOOTFALL off", () => {
     current!.walkaway = { ...current!.walkaway, steps_input: false, deck_steps: live };
     render(<DeckStepsLine />);
-    expect(screen.getByText("Deck step count 2318, moving.")).toBeTruthy();
+    expect(screen.getByText("Treadmill step count 2318, moving.")).toBeTruthy();
   });
 });

@@ -78,10 +78,10 @@ describe("the guided walk", () => {
     expect(screen.getByText("Pick the fastest speed you walk at, as shown on your treadmill.")).toBeTruthy();
     expect(screen.queryByText(/km\/h on the deck/)).toBeNull();
     // The stepper starts at the deck's top and stops there.
-    expect(screen.getByLabelText("Top speed setting").textContent).toBe("4.0");
-    expect((screen.getByLabelText("Raise top speed setting") as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Lower top speed setting"));
-    fireEvent.click(screen.getByLabelText("Lower top speed setting"));
+    expect(screen.getByLabelText("Fastest walking speed setting").textContent).toBe("4.0");
+    expect((screen.getByLabelText("Raise fastest walking speed") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Lower fastest walking speed"));
+    fireEvent.click(screen.getByLabelText("Lower fastest walking speed"));
     await act(async () => fireEvent.click(screen.getByText("START")));
     expect(dispatched()).toContainEqual({ type: "calibration_guide_start", top_kmh: 3.8 });
     expect(beltMoves()).toEqual([]);
@@ -90,12 +90,12 @@ describe("the guided walk", () => {
   it("offers only the speeds DECK_PROFILE knows your deck runs, from its top", () => {
     current!.deck.speed_steps = [0.8, 1, 1.2, 1.3].map((hw_kmh) => ({ hw_kmh, kmh: hw_kmh }));
     render(<GuidedCalibration />);
-    expect(screen.getByLabelText("Top speed setting").textContent).toBe("1.3");
-    fireEvent.click(screen.getByLabelText("Lower top speed setting"));
-    expect(screen.getByLabelText("Top speed setting").textContent).toBe("1.2");
-    fireEvent.click(screen.getByLabelText("Lower top speed setting"));
-    expect(screen.getByLabelText("Top speed setting").textContent).toBe("1.0");
-    expect((screen.getByLabelText("Lower top speed setting") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByLabelText("Fastest walking speed setting").textContent).toBe("1.3");
+    fireEvent.click(screen.getByLabelText("Lower fastest walking speed"));
+    expect(screen.getByLabelText("Fastest walking speed setting").textContent).toBe("1.2");
+    fireEvent.click(screen.getByLabelText("Lower fastest walking speed"));
+    expect(screen.getByLabelText("Fastest walking speed setting").textContent).toBe("1.0");
+    expect((screen.getByLabelText("Lower fastest walking speed") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the walk's note when the deck ran another speed", () => {
@@ -111,7 +111,7 @@ describe("the guided walk", () => {
     expect(screen.getByText("Pick a top speed above the slowest, 0.6 km/h.")).toBeTruthy();
   });
 
-  it("waits for RUN on each speed, with SKIP and STOP beside it", async () => {
+  it("waits for RUN on each speed, with NEXT and STOP beside it", async () => {
     current!.calibration.guide = guide();
     render(<GuidedCalibration />);
     expect(screen.queryByText("Pick the fastest speed you walk at, as shown on your treadmill.")).toBeNull();
@@ -120,7 +120,7 @@ describe("the guided walk", () => {
     expect(beltMoves()).toEqual([]);
     await act(async () => fireEvent.click(screen.getByText("RUN 0.6 km/h")));
     expect(beltMoves()).toEqual(["calibration_guide_run"]);
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByText("NEXT")));
     expect(types()).toContain("calibration_guide_skip");
   });
 
@@ -150,7 +150,7 @@ describe("the guided walk", () => {
       next_kmh: 2.7,
     });
     render(<GuidedCalibration />);
-    expect(screen.getByText("0.6 to 5.0 km/h: your deck skips 2.8, so the check at 2.7 km/h waits for RUN.")).toBeTruthy();
+    expect(screen.getByText("0.6 to 5.0 km/h: your treadmill skips 2.8, so the check at 2.7 km/h waits for RUN.")).toBeTruthy();
     expect(screen.getByText("RUN 2.7 km/h")).toBeTruthy();
   });
 
@@ -174,13 +174,13 @@ describe("the guided walk", () => {
     expect(screen.getByText("Calibrated 0.6, 2.9 and 5.0 km/h.")).toBeTruthy();
   });
 
-  it("taps inside the walk, where Close skips the speed and the row buttons wait", async () => {
+  it("taps inside the walk, where NEXT skips the speed and the row buttons wait", async () => {
     current!.calibration.guide = guide({ next_kmh: 5 });
     current!.calibration.run = tapping(5);
     render(<GuidedCalibration />);
     expect(screen.queryByText("RUN 5.0 km/h")).toBeNull();
     expect(screen.getByText("TAP")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByText("NEXT")));
     expect(types()).toContain("calibration_guide_skip");
     expect(beltMoves()).toEqual([]);
   });
@@ -215,7 +215,7 @@ describe("the guided walk", () => {
     expect(screen.getByText("Calibrated 0.6, 1.7, 2.8, 3.9 and 5.0 km/h.")).toBeTruthy();
     expect(screen.getByText("Between the calibrated speeds, distance is within 1.2% of your belt.")).toBeTruthy();
     expect(screen.getByText("Each check run measured the error halfway between two calibrated speeds.")).toBeTruthy();
-    expect(screen.getByText("Close")).toBeTruthy();
+    expect(screen.getByText("CLOSE")).toBeTruthy();
     expect(screen.queryByText(/^RUN \d/)).toBeNull();
   });
 
@@ -230,10 +230,10 @@ describe("the guided walk", () => {
     expect(types()).not.toContain("guided_task_end");
   });
 
-  it("keeps the target list and RUN ALL under ADVANCED", () => {
+  it("keeps the target list and RUN ALL under TARGET_LIST", () => {
     render(<GuidedCalibration />);
     expect(screen.queryByText("RUN ALL")).toBeNull();
-    fireEvent.click(screen.getByText("ADVANCED // TARGET_LIST"));
+    fireEvent.click(screen.getByRole("button", { name: /TARGET_LIST/ }));
     expect(screen.getByText("RUN ALL")).toBeTruthy();
     expect(screen.getByLabelText("ADD_SPEED")).toBeTruthy();
   });

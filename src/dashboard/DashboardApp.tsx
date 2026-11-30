@@ -18,7 +18,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { HudPage } from "./pages/HudPage";
 import { SystemPage } from "./pages/SystemPage";
 import { CalibrateOffer } from "./system/calibration/CalibrateOffer";
-import { stravaOnScreen } from "./system/strava/onScreen";
+import { STRAVA_TOAST_ID, stravaOnScreen } from "./system/strava/onScreen";
 import { showSystemSection } from "./system/systemTabs";
 import { UpdateDot } from "./system/updates/UpdateDot";
 import { showUpdateBadge } from "./system/updates/updates";
@@ -60,7 +60,7 @@ function BackgroundToasts() {
     }
     if (at === seen.current) return;
     seen.current = at;
-    if (result && !result.ok && !stravaOnScreen()) toast.error(result.message, { id: "strava-result", duration: 8000 });
+    if (result && !result.ok && !stravaOnScreen()) toast.error(result.message, { id: STRAVA_TOAST_ID, duration: 8000 });
   }, [result]);
   return null;
 }
@@ -202,7 +202,8 @@ export function DashboardApp() {
         </div>
       </main>
 
-      <Toaster position="bottom-right" theme="dark" expand={false} richColors />
+      {/* Toasts use the mono face like every other body line (style rule 18). */}
+      <Toaster position="bottom-right" theme="dark" expand={false} richColors toastOptions={{ className: "font-mono text-xs" }} />
       <BackgroundToasts />
       <WhatsNewDialog />
       <ConfirmDialog />

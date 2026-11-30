@@ -71,18 +71,18 @@ export function listedTarget<T extends { kmh: number }>(targets: T[], kmh: numbe
 const MATCH_PCT = 0.5;
 
 /**
- * The plain-words result of a tap run: how far the deck's display is from the
- * belt at the run's speed. `real` and `reported` are km/h.
- * `status` ("saved") ends the sentence after a semicolon.
+ * The plain-words result of a tap run: how far the belt is from what the
+ * treadmill's display shows at the run's speed. `real` and `reported` are km/h.
+ * `status` ("saved") follows as its own sentence.
  */
 export function deckVerdict(speedKmh: number, realKmh: number, reportedKmh: number, status?: string): string {
   const pct = (realKmh / reportedKmh - 1) * 100;
   const at = `At ${speedKmh.toFixed(1)} km/h`;
-  const end = status ? `; ${status}.` : ".";
+  const end = status ? `. ${status.charAt(0).toUpperCase()}${status.slice(1)}.` : ".";
   if (!Number.isFinite(pct)) return `${at} the taps gave no speed${end}`;
-  if (Math.abs(pct) < MATCH_PCT) return `${at} your deck matches your belt${end}`;
+  if (Math.abs(pct) < MATCH_PCT) return `${at} your belt matches your treadmill's display${end}`;
   const size = Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.abs(pct).toFixed(0);
-  return `${at} your deck runs ${size} % ${pct < 0 ? "slow" : "fast"}${end}`;
+  return `${at} your belt runs ${size}% ${pct < 0 ? "slower" : "faster"} than your treadmill shows${end}`;
 }
 
 /** The line under a tap run's counter about taps dropped against the median, if any. */
@@ -114,7 +114,7 @@ export function checkLine(c: GuideCheck, tolerancePct: number): string {
       // Rust moved the check off a halfway speed the deck skips (DECK_PROFILE).
       return c.halfway_kmh === null
         ? `${span}: the check at ${at} km/h waits for RUN.`
-        : `${span}: your deck skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
+        : `${span}: your treadmill skips ${c.halfway_kmh.toFixed(1)}, so the check at ${at} km/h waits for RUN.`;
     case "agreed":
       return `${span}: ${off} off at ${at} km/h, within ${pct(tolerancePct)}.`;
     case "split":
@@ -139,7 +139,7 @@ export function guideSummary(g: CalibrationGuideView): string[] {
         : `Distance is still up to ${pct(g.remaining_error_pct)} off between some calibrated speeds.`,
     );
   } else if (saved.length >= 2 && g.checks.length === 0) {
-    lines.push("Your deck has no speed between the two calibrated speeds to check.");
+    lines.push("Your treadmill has no speed between the two calibrated speeds to check.");
   }
   if (g.checks.some((c) => c.verdict === "skipped")) lines.push("A skipped check leaves the distance error at its midpoint unknown.");
   if (ended.length > 0) lines.push("Each check run measured the error halfway between two calibrated speeds.");

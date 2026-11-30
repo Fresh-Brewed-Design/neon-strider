@@ -15,7 +15,7 @@ export function ProgramTonesSetting() {
         label="Program tones"
         checked={s.program_tones.enabled}
         onChange={(on) => void action.run(() => dispatch({ type: "program_tones_set", on }))}
-        description="The HUD beeps at a program step change, a wait for GO and 5 seconds before a faster step."
+        description="The HUD beeps at a program step change, a wait for GO and 5 s before a faster step."
       />
       <ActionStatus pending={action.pending} error={action.error} className="mt-1" />
     </div>

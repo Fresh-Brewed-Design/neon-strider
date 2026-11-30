@@ -5,6 +5,7 @@ import { AlertCircle, FileDown, FolderOpen, Loader2, RefreshCw } from "lucide-re
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction, type BackendAction } from "../../../components/useAction";
 import type { SavedFile, StravaSnapshot } from "../../../ipc";
+import { systemLabel } from "../../../names";
 import { DailyUplink } from "../../DailyUplink";
 import { activityText as describeActivity } from "../../stravaStatus";
 import { useDailyUplink } from "../../dailyUplinkText";
@@ -53,6 +54,8 @@ export function AutoSyncOptions({
     <div className="flex flex-col gap-4 border-t border-white/10 pt-4">
       <Toggle
         label="Auto-sync"
+        tag={activity.state === "paused" ? <span className="text-red-400">Paused</span> : undefined}
+        paused={activity.state === "paused"}
         description="Uploads finished walks in the background, even with the dashboard closed."
         hint="Walks that ended before auto-sync was on stay manual, in History."
         checked={strava.auto_sync}
@@ -89,7 +92,7 @@ export function AutoSyncOptions({
         </div>
       )}
       <Toggle
-        label="DAILY_UPLINK: One Strava activity per day"
+        label={systemLabel("DAILY_UPLINK")}
         description="Uploads each day's walks as one Strava activity after the upload time."
         hint="A day missed while Neon Strider was closed uploads on the next start."
         checked={strava.daily_rollup}
@@ -120,7 +123,7 @@ export function AutoSyncOptions({
 
 /**
  * The Strava actions, right under the account row: Sync now, Save for Strava
- * and DAILY_UPLINK, then how the last attempt went. Save for Strava needs no
+ * and UPLINK TODAY, then how the last attempt went. Save for Strava needs no
  * account, so it is the only one shown while none is linked. Each result is
  * shown once: under the button that caused it, under AUTO-SYNC for a retry,
  * or as the last-known result.

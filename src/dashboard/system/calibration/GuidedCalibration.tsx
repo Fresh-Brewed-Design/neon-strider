@@ -39,8 +39,8 @@ import { StrideFit } from "./StrideFit";
 import { summaryParts } from "./summary";
 import { shortcutLabel } from "../../../hud/shortcutLabel";
 
-/** Beside LOOP_LENGTH while no loop is saved: why no speed lists a RUN yet. */
-const BELT_FIRST = "Save LOOP_LENGTH to list the speeds to RUN.";
+/** Beside BELT_LOOP's field while no loop is saved: why no speed lists a RUN yet. */
+const BELT_FIRST = "Press SAVE to list the speeds to RUN.";
 
 /** Secondary actions: outlined grey, never text alone. */
 const OUTLINED = "border border-white/20";
@@ -105,7 +105,7 @@ export function GuidedCalibration() {
   const removeAction = useAction();
   // BELT_LOOP's form is open again after CHANGE.
   const [editingBelt, setEditingBelt] = useState(false);
-  // ADVANCED // TARGET_LIST is open (view state only).
+  // TARGET_LIST is open (view state only).
   const [advanced, setAdvanced] = useState(false);
   const minKmh = useTreadmillStore((s) => s.minSpeed);
   const maxKmh = useTreadmillStore((s) => s.maxSpeed);
@@ -168,14 +168,16 @@ export function GuidedCalibration() {
     <div
       ref={rootRef}
       data-testid="ground-truth"
-      // An outline, not a border, so the pin's mark costs no room and moves nothing.
-      className={cx("scroll-mt-2 space-y-3 rounded-lg", held && "outline outline-1 outline-offset-4 outline-neon-yellow/60")}
+      // The frame is always there (clear until the pin), so the pin's yellow mark moves nothing.
+      // The negative side margins keep the content lined up with the other sections.
+      className={cx(
+        "-mx-3 scroll-mt-2 space-y-3 rounded-lg border px-3 py-2",
+        held ? "border-neon-yellow/60" : "border-transparent",
+      )}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-3">
         <div>
-          <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">
-            NEON STRIDER // GROUND_TRUTH
-          </div>
+          <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
           <PlainLine text={PLAIN.GROUND_TRUTH} />
         </div>
         {held && (
@@ -237,11 +239,7 @@ export function GuidedCalibration() {
       )}
       {beltSet && guide && <GuidePanel guide={guide} running={running} stop={<StopButton />} />}
       {beltSet && sweep && <SweepPanel sweep={sweep} running={running} />}
-      {beltSet && !guide && !sweep && !run && <TopSpeedQuestion steps={topSteps} />}
       {cal.aside_count !== null && !run && <PointsAside count={cal.aside_count} newPoints={points.length} />}
-      {beltSet && cal.belt_treadmill && cal.aside_count === null && points.length > 0 && !guide && !sweep && !run && (
-        <StartFresh />
-      )}
       {listed.length > 0 && <Label>POINTS</Label>}
       <div className="space-y-2">
         {listed.map((row) => {
@@ -330,20 +328,28 @@ export function GuidedCalibration() {
         })}
         {rows.some((row) => row.point && learnedLines(row.point).length > 0) && <Hint>{LEARNED_REPLACED}</Hint>}
       </div>
+      {/* The walk's one question and START FRESH sit under the points, the way STRIDE_FIT does. */}
+      {beltSet && !guide && !sweep && !run && <TopSpeedQuestion steps={topSteps} />}
+      {beltSet && cal.belt_treadmill && cal.aside_count === null && points.length > 0 && !guide && !sweep && !run && (
+        <StartFresh />
+      )}
       {/* A stride and program limit, not a point: under the points, out of the way of a walk. */}
       {beltSet && !run && !guide && !sweep && <StrideFit />}
       <button
         type="button"
         aria-expanded={advanced}
         onClick={() => setAdvanced((v) => !v)}
-        className="flex items-center gap-1 font-mono text-xs font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
+        className="flex items-start gap-1 text-left font-mono text-xs font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
       >
-        {advanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        ADVANCED // TARGET_LIST
+        {advanced ? <ChevronDown size={14} className="mt-px shrink-0" /> : <ChevronRight size={14} className="mt-px shrink-0" />}
+        <span>
+          TARGET_LIST
+          <PlainLine text={PLAIN.TARGET_LIST} />
+        </span>
       </button>
       {advanced && (
         <div className="space-y-3 border-l border-white/10 pl-3">
-          <Hint>The target list picks speeds by hand and RUN ALL runs them slowest first.</Hint>
+          <Hint>TARGET_LIST picks speeds by hand. RUN ALL runs them slowest first.</Hint>
           {beltSet && !walk && !run && (
             <div>
               <NeonButton
@@ -416,16 +422,19 @@ function BeltLoopStep({
   };
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
-      <Label className="text-neon-yellow">BELT_LOOP</Label>
+      <div>
+        <Label className="text-neon-yellow">BELT_LOOP</Label>
+        <PlainLine text={PLAIN.BELT_LOOP} />
+      </div>
       <Hint>GROUND_TRUTH times your belt, so it needs your belt loop's length once for each treadmill.</Hint>
       <ol className="list-decimal space-y-1 pl-5 font-mono text-[11px] text-white/70">
         <li>With your treadmill off, stick a strip of tape across your belt as a mark.</li>
         <li>Measure along the top from the mark, pushing your belt round by hand until the mark comes back.</li>
-        <li>Enter the whole loop in cm, a little over twice your deck's length.</li>
+        <li>Enter the whole loop in cm, a little over twice your treadmill's length.</li>
       </ol>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
-          <Label>LOOP_LENGTH</Label>
+          <Label>LENGTH</Label>
           <input
             type="number"
             min={limits.min_belt_cm}
@@ -443,7 +452,7 @@ function BeltLoopStep({
           SAVE
         </NeonButton>
         {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
-        {current === null && <span className="pb-2 font-mono text-[11px] text-neon-yellow">{BELT_FIRST}</span>}
+        {current === null && <span className="pb-2 font-mono text-[11px] text-white/60">{BELT_FIRST}</span>}
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
       {!treadmillKnown && <Hint>Connect your treadmill first so your belt length is saved per treadmill.</Hint>}
@@ -483,7 +492,7 @@ function AddSpeed() {
           ADD
         </GhostButton>
       </div>
-      <Hint className="mt-1">ADD_SPEED takes deck km/h in 0.1 steps.</Hint>
+      <Hint className="mt-1">ADD_SPEED takes the km/h your treadmill shows, in 0.1 steps.</Hint>
       <ActionStatus pending={add.pending} error={add.error} done={add.done} className="mt-1" />
     </div>
   );
@@ -570,37 +579,32 @@ function RunPanel({
 
   return (
     <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
-      <div className="flex items-end justify-between gap-3">
+      {/* The phase and STOP share one row, so the readings under them sit on one baseline. */}
+      <div className="flex items-start justify-between gap-3">
         <Label className="text-neon-yellow">{phaseLabel}</Label>
-        {/* While tapping, the live readings; once measured, the result row below holds them. */}
-        <div className="flex items-start gap-4">
-          {listening && (
-            <>
-              <Readout label="DECK_NOW" value={`${rawKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
-              <Readout
-                label="TRUE_VELOCITY"
-                value={run.measured_kmh === null ? "--" : `${run.measured_kmh.toFixed(2)} km/h`}
-                className="text-neon-cyan"
-              />
-              <Readout label="PASSES" value={String(run.passes)} className="text-white" />
-              <Readout
-                label="CHRONO"
-                value={chrono(run.elapsed_s)}
-                className={run.phase === "tapping" ? "text-neon-yellow" : "text-white"}
-              />
-            </>
-          )}
-          {/* STOP stays while the run or its footsteps need your belt; a saved run has nothing left to stop for. */}
-          {(keysListening || !run.saved) && <StopButton />}
-        </div>
+        {/* STOP stays while the run or its footsteps need your belt. A saved run has nothing left to stop for. */}
+        {(keysListening || !run.saved) && <StopButton />}
       </div>
+      {/* While tapping, the live readings. Once measured, the result row below holds them. */}
+      {listening && (
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+          <Readout label="DECK_NOW" value={`${rawKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
+          <Readout
+            label="TRUE_VELOCITY"
+            value={run.measured_kmh === null ? "--" : `${run.measured_kmh.toFixed(2)} km/h`}
+            className="text-neon-cyan"
+          />
+          <Readout label="PASSES" value={String(run.passes)} className="text-white" />
+          <Readout label="CHRONO" value={chrono(run.elapsed_s)} className="text-white" />
+        </div>
+      )}
 
       {listening && (
         <div className="space-y-2">
           <Hint>
             {run.phase === "settling"
               ? `When your belt is steady at ${run.target_kmh.toFixed(1)} km/h, tap each time the mark passes.`
-              : "Keep tapping each pass of the mark; the run ends by itself once the times agree."}
+              : "Keep tapping each time the mark passes. The run ends by itself once the times agree."}
           </Hint>
           <button
             type="button"
@@ -632,14 +636,18 @@ function RunPanel({
           </div>
           {run.reported_kmh !== null && run.measured_kmh !== null && (
             <div className="font-mono text-xs text-white/60">
-              Your deck shows {run.reported_kmh.toFixed(1)} km/h; your belt measures {run.measured_kmh.toFixed(2)} km/h.
+              Your treadmill shows {run.reported_kmh.toFixed(1)} km/h. Your belt measures {run.measured_kmh.toFixed(2)} km/h.
             </div>
           )}
           {dropped && <Hint>{dropped}</Hint>}
           {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
-          <div className="flex justify-end">
-            <GhostButton className={OUTLINED} disabled={closing.pending} onClick={close}>
-              <Either on={inSweep} yes="SKIP" no="Close" glitch />
+          {/* STOP (above) stops your belt and the run. This one ends the run and leaves your belt going. */}
+          <div className="flex items-center justify-end gap-3">
+            <Hint className="text-right">
+              {inSweep ? "NEXT moves on and leaves your belt going." : "END RUN leaves your belt going."}
+            </Hint>
+            <GhostButton className={cx(OUTLINED, "shrink-0")} disabled={closing.pending} onClick={close}>
+              <Either on={inSweep} yes="NEXT" no="END RUN" glitch />
             </GhostButton>
           </div>
           <ActionStatus pending={closing.pending} error={closing.error} className="justify-end text-right" />
@@ -653,7 +661,7 @@ function RunPanel({
           </div>
           <div className="flex flex-wrap gap-4 rounded border border-white/5 bg-white/5 p-2">
             <Readout label="TRUE_VELOCITY" value={`${r.real_kmh.toFixed(2)} km/h`} className="text-neon-cyan" />
-            <Readout label="VELOCITY" value={`${r.reported_kmh.toFixed(2)} km/h`} className="text-white" />
+            <Readout label="SHOWN" value={`${r.reported_kmh.toFixed(2)} km/h`} className="text-white" />
             <Readout label="FACTOR" value={`${r.point.distance_scale.toFixed(3)}x`} className="text-white" />
             <Readout label="PASSES" value={String(run.passes)} className="text-white" />
           </div>
@@ -679,7 +687,7 @@ function RunPanel({
             {/* In a sweep or the walk, the panel above has RUN and SKIP for the speed. */}
             {!inSweep && (
               <NeonButton className="ml-auto px-5 py-2" disabled={closing.pending} onClick={close}>
-                Close
+                CLOSE
               </NeonButton>
             )}
           </div>
@@ -698,14 +706,11 @@ function StopButton() {
   const stop = useAction();
   return (
     <div className="flex flex-col items-end">
-      <button
-        type="button"
-        onClick={() => void stop.run(() => dispatch({ type: "stop" }))}
-        className="rounded border border-red-500/70 bg-red-500/10 px-3 py-1.5 font-digital text-xs font-bold tracking-[0.15em] text-red-400 transition-colors hover:bg-red-500/25"
-      >
+      {/* Destructive, so a magenta outline (red is only for a lost link or a failure). */}
+      <NeonButton tone="magenta" className="px-3 py-1.5" onClick={() => void stop.run(() => dispatch({ type: "stop" }))}>
         STOP
-      </button>
-      <ActionStatus pending={stop.pending && "Stopping the belt…"} error={stop.error} className="mt-1" />
+      </NeonButton>
+      <ActionStatus pending={stop.pending && "Stopping your belt…"} error={stop.error} className="mt-1" />
     </div>
   );
 }
@@ -776,7 +781,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_sweep_next", saved: false }))}
             >
-              SKIP
+              NEXT
             </GhostButton>
             <StopButton />
           </div>

@@ -88,8 +88,8 @@ export function profileSummary(p: DeckProfileSnapshot): string {
 
 /** One line on the incline levels DECK_PROFILE knows. */
 export function inclineSummary(p: DeckProfileSnapshot): string {
-  if (p.learned_levels === 0) return "No incline levels learned yet.";
-  const parts = [`${p.learned_levels} ${p.learned_levels === 1 ? "incline level" : "incline levels"} learned`];
+  if (p.learned_levels === 0) return "No tilt levels learned yet.";
+  const parts = [`${p.learned_levels} ${p.learned_levels === 1 ? "tilt level" : "tilt levels"} learned`];
   if (p.ceiling_level != null) parts.push(`top level ${p.ceiling_level}`);
   if (p.skipped_levels.length > 0) parts.push(`skips ${p.skipped_levels.join(", ")}`);
   return `${parts.join(", ")}.`;

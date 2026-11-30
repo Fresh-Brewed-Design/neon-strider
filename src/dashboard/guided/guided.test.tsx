@@ -56,7 +56,9 @@ describe("GuidedPinMarker", () => {
   it("names the task and UNLOCK cancels the pin", async () => {
     current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
     render(<GuidedPinMarker />);
-    expect(screen.getByText("Dashboard held open for GROUND_TRUTH.")).toBeTruthy();
+    const line = screen.getByText("Your dashboard stays open for GROUND_TRUTH.");
+    // Body text is mono, like every other line on the dashboard (style rule 18).
+    expect(line.className).toContain("font-mono");
     await act(async () => fireEvent.click(screen.getByText("UNLOCK")));
     expect(dispatched()).toContainEqual({ type: "guided_task_cancel" });
   });

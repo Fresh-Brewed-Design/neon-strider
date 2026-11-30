@@ -34,24 +34,24 @@ describe("the first-connect offer", () => {
     const onCalibrate = vi.fn();
     render(<CalibrateOffer onCalibrate={onCalibrate} />);
     expect(screen.getByText("Your treadmill has no calibration yet.")).toBeTruthy();
-    expect(screen.getByText("After SKIP, calibration is never offered again for your treadmill. GROUND_TRUTH stays in System, DECK.")).toBeTruthy();
+    expect(screen.getByText("After DISMISS, calibration is never offered again for your treadmill. GROUND_TRUTH stays in System, DECK.")).toBeTruthy();
     fireEvent.click(screen.getByText("Calibrate your treadmill"));
     expect(onCalibrate).toHaveBeenCalledOnce();
     expect(types()).toEqual([]);
   });
 
-  it("SKIP tells Rust, which keeps it for the treadmill", async () => {
+  it("DISMISS tells Rust, which keeps it for the treadmill", async () => {
     current!.calibration.offer = true;
     render(<CalibrateOffer onCalibrate={() => {}} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP never ask" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "DISMISS never ask" })));
     expect(types()).toEqual(["calibration_offer_skip"]);
   });
 
-  it("shows a failed SKIP under the button", async () => {
+  it("shows a failed DISMISS under the button", async () => {
     current!.calibration.offer = true;
     vi.mocked(invoke).mockRejectedValueOnce("Connect your treadmill first.");
     render(<CalibrateOffer onCalibrate={() => {}} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP never ask" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "DISMISS never ask" })));
     expect(screen.getByText("Connect your treadmill first.")).toBeTruthy();
   });
 });

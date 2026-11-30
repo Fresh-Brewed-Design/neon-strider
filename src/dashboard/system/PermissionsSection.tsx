@@ -4,8 +4,8 @@ import { useAction } from "../../components/useAction";
 import type { StatusTone } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { StatusPill } from "../StatusPill";
-import { GhostButton, Hint } from "../ui";
-import { Section } from "./fields";
+import { Hint } from "../ui";
+import { OutlineButton, Section } from "./fields";
 
 /** What each permission is for, as the OS's settings name it. */
 const PERMISSION_TEXT: Record<PermissionKind, { name: string; why: string }> = {
@@ -31,12 +31,12 @@ function OpenSettingsButton({ kind }: { kind: PermissionKind }) {
   const open = useAction();
   return (
     <div className="flex flex-col items-end gap-1">
-      <GhostButton
+      <OutlineButton
         disabled={open.pending}
         onClick={() => void open.run(() => dispatch({ type: "open_permission_settings", permission: kind }))}
       >
         Open settings
-      </GhostButton>
+      </OutlineButton>
       <ActionStatus pending={open.pending} error={open.error} />
     </div>
   );

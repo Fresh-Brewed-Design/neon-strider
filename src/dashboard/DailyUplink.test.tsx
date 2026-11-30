@@ -24,7 +24,7 @@ function Uplink({ snap, onDone }: { snap: StravaSnapshot; onDone?: () => void })
   return <DailyUplink strava={snap} action={action} onDone={onDone} />;
 }
 
-const button = () => screen.getByRole("button", { name: /DAILY_UPLINK/ });
+const button = () => screen.getByRole("button", { name: /UPLINK TODAY/ });
 
 beforeEach(() => vi.mocked(invoke).mockClear());
 
@@ -42,7 +42,9 @@ describe("DAILY_UPLINK", () => {
     const { rerender } = render(<Uplink snap={strava({})} onDone={onDone} />);
     expect(button()).toBeEnabled();
     expect(button()).toHaveAttribute("title", "Uploads today's walks not on Strava yet as one activity.");
-    expect(screen.getByText("today as one Strava activity")).toBeInTheDocument();
+    // UPLINK TODAY is an action: DAILY_UPLINK, the switch, keeps the codename and its plain line.
+    expect(button()).toHaveTextContent("UPLINK TODAY");
+    expect(screen.queryByText("DAILY_UPLINK")).toBeNull();
 
     await act(async () => fireEvent.click(button()));
     expect(dispatched()).toEqual([{ type: "strava_upload_today" }]);

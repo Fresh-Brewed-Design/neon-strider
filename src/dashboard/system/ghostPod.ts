@@ -33,6 +33,6 @@ export function ghostPodReading(p: GhostPodSnapshot): string | null {
 /** What the power switch reports: a watch reading the watts, or waiting for one. */
 export function ghostPodPowerReading(p: GhostPodSnapshot): string | null {
   if (!p.enabled || !p.power_enabled || p.status === "error") return null;
-  if (p.power_watches > 0) return `A watch reads power: sending ${p.power_w} W.`;
-  return "No watch reads power yet: add a power sensor on the watch.";
+  if (p.power_watches > 0) return `A watch reads power. Sending ${p.power_w} W.`;
+  return "No watch reads power yet. Add a power sensor on your watch.";
 }

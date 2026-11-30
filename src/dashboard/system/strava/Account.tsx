@@ -119,7 +119,8 @@ export function Account({
         <div className="flex flex-wrap items-center justify-between gap-x-3 rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
           <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.12em] text-neon-cyan">
             <ShieldCheck size={14} className="shrink-0" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">Account linked{strava.athlete_name ? ` · ${strava.athlete_name}` : ""}</span>
+            {/* The section's LINKED chip says the account is linked, so the bar only names it. */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{strava.athlete_name ?? "Strava account"}</span>
           </span>
           <OutlineButton
             danger

@@ -2,7 +2,8 @@ import { dispatch } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { useTreadmillStore } from "../../../store/treadmillStore";
-import { GhostButton, Hint, Label, NeonButton } from "../../ui";
+import { PLAIN } from "../../../names";
+import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -20,7 +21,7 @@ export function StartFresh() {
         {/* Says the points are kept, so START FRESH never reads as a delete. */}
         <div className="space-y-0.5">
           <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
-          <Hint>Nothing is deleted. RESTORE brings your points back.</Hint>
+          <Hint>Nothing is deleted. You can bring your points back later.</Hint>
         </div>
         <GhostButton
           className="shrink-0 border border-white/15"
@@ -65,20 +66,24 @@ export function PointsAside({ count, newPoints }: { count: number; newPoints: nu
     });
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-yellow/30 bg-white/[0.02] p-3">
-      <Label className="text-neon-yellow">POINTS_ASIDE</Label>
+      <div>
+        <Label className="text-neon-yellow">POINTS_ASIDE</Label>
+        <PlainLine text={PLAIN.POINTS_ASIDE} />
+      </div>
       <div className="font-digital text-sm text-white">
         {count === 1 ? "1 old point is set aside." : `${count} old points are set aside.`}
       </div>
-      <Hint>RESTORE brings the old points back and KEEP NEW deletes them.</Hint>
-      <div className="flex flex-wrap items-center gap-2">
-        <NeonButton className="px-3 py-1.5" tone="magenta" disabled={action.pending} onClick={askRestore}>
+      <Hint>RESTORE brings the old points back. KEEP NEW deletes them.</Hint>
+      {/* KEEP NEW deletes the old set, so it is the magenta one. RESTORE keeps everything it can. */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <NeonButton className="px-3 py-1.5" tone="magenta" disabled={action.pending} onClick={askKeepNew}>
+          KEEP NEW
+        </NeonButton>
+        <NeonButton className="px-3 py-1.5" disabled={action.pending} onClick={askRestore}>
           RESTORE
         </NeonButton>
-        <GhostButton className="border border-white/15" disabled={action.pending} onClick={askKeepNew}>
-          KEEP NEW
-        </GhostButton>
       </div>
-      <ActionStatus pending={action.pending} error={action.error} />
+      <ActionStatus pending={action.pending} error={action.error} className="justify-end text-right" />
     </div>
   );
 }

@@ -16,6 +16,14 @@ export interface ConnectFailure {
   message: string;
 }
 
+/**
+ * Rust's link messages end "Try again." for every surface. Here the way to try
+ * again is SCAN AGAIN, which the next line names, so the generic ending goes.
+ */
+function withoutTryAgain(message: string): string {
+  return message.replace(/(?:\.\s*| and )try again\.$/i, ".");
+}
+
 interface BleDiscoveryModalProps {
   show: boolean;
   onClose: () => void;
@@ -92,6 +100,8 @@ export function BleDiscoveryModal({
                       <SearchX className="text-white/60" size={24} />
                     )}
                   </div>
+                  {/* One height for every state, so the dialog never jumps as the scan ends. */}
+                  <div className="flex min-h-[4.5rem] flex-col justify-start">
                   {adapterOff ? (
                     <div className="flex flex-col gap-1">
                       <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Bluetooth is off</p>
@@ -107,7 +117,8 @@ export function BleDiscoveryModal({
                   ) : scanError ? (
                     <div className="flex flex-col gap-1">
                       <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Scan failed</p>
-                      <p className="font-mono text-xs text-white/60 break-words">{scanError}</p>
+                      <p className="font-mono text-xs text-white/60 break-words">{withoutTryAgain(scanError)}</p>
+                      <p className="font-mono text-xs text-white/60">Then press SCAN AGAIN.</p>
                     </div>
                   ) : scanned ? (
                     <div className="flex flex-col gap-1">
@@ -116,6 +127,7 @@ export function BleDiscoveryModal({
                       <p className="font-mono text-xs text-white/60">Then press SCAN AGAIN.</p>
                     </div>
                   ) : null}
+                  </div>
                 </div>
               ) : (
                 devices.map((device) => {

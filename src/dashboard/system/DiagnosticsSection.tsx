@@ -51,7 +51,7 @@ export function DiagnosticsSection() {
         store.confirm({
           title: "Send raw commands",
           confirmLabel: "Send",
-          message: "Raw commands can start your belt. Step off first. Armed for 5 minutes.",
+          message: "Raw commands can start your belt. Step off first. Armed for 5 min.",
           onConfirm: () => {
             armedUntil.current = Date.now() + RAW_ARMED_MS;
             resolve(fire());
@@ -75,8 +75,9 @@ export function DiagnosticsSection() {
         </NeonButton>
         <ActionStatus error={logs.error && `Could not open the log folder: ${logs.error}`} className="mt-1" />
       </div>
-      <DeckProfile />
+      {/* What your treadmill reports first (its step count), then what DECK_PROFILE learned from it. */}
       <DeckStepsLine />
+      <DeckProfile />
       <button
         type="button"
         aria-expanded={open}
@@ -84,7 +85,7 @@ export function DiagnosticsSection() {
         className="flex w-fit items-center gap-2 rounded px-1 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <Either on={open} yes="Hide diagnostics" no="Show diagnostics" glitch />
+        <Either on={open} yes="Hide details" no="Show details" glitch />
       </button>
       {open && (
         <>

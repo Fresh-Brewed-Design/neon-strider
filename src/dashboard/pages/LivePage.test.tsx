@@ -285,7 +285,7 @@ describe("Live page calibration offer", () => {
     expect(within(offer).getByText("Your treadmill has no calibration yet.")).toBeInTheDocument();
     expect(within(offer).getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
     // SKIP says it never asks again.
-    expect(within(offer).getByRole("button", { name: "SKIP never ask" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "DISMISS never ask" })).toBeInTheDocument();
   });
 
   it("sits above the program card while a program runs, so STEP_MAP stays in view", () => {

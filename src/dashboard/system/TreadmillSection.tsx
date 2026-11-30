@@ -8,7 +8,7 @@ import { FootfallStopSetting } from "./FootfallStopSetting";
 import { EasyStopSetting } from "./EasyStopSetting";
 import { NumberField, OutlineButton, Section, SliderField } from "./fields";
 
-/** Speed and incline limits, incline scaling and body weight. Saved by Rust as part of its config. */
+/** Speed and tilt limits, tilt scaling and body weight. Labels say TILT; the setting keys keep their names. Saved by Rust as part of its config. */
 export function TreadmillSection() {
   const minSpeed = useTreadmillStore((s) => s.minSpeed);
   const maxSpeed = useTreadmillStore((s) => s.maxSpeed);
@@ -29,7 +29,7 @@ export function TreadmillSection() {
       {deck && offer && (
         <div className="flex flex-wrap items-center gap-3">
           <Hint>DECK_PROFILE saw your treadmill run {limitsText(deck.profile)}, inside your speed limits.</Hint>
-          <OutlineButton onClick={() => updateSettings(offer)}>Use deck limits</OutlineButton>
+          <OutlineButton onClick={() => updateSettings(offer)}>Use treadmill limits</OutlineButton>
         </div>
       )}
       <div className="grid grid-cols-2 gap-4">
@@ -40,8 +40,9 @@ export function TreadmillSection() {
           min={L.min_speed_kmh.min}
           max={L.min_speed_kmh.max}
           step={0.1}
+          decimals={1}
           value={minSpeed}
-          hint="Never below your deck's own floor."
+          hint="Never below your treadmill's own floor."
           onCommit={(v) => updateSettings({ minSpeed: Math.min(v, maxSpeed) })}
         />
         <NumberField
@@ -50,18 +51,19 @@ export function TreadmillSection() {
           min={L.max_speed_kmh.min}
           max={L.max_speed_kmh.max}
           step={0.5}
+          decimals={1}
           value={maxSpeed}
-          hint="Never above your deck's own top speed."
+          hint="Never above your treadmill's own top speed."
           snap={(v) => snapToDeck(v, deck, "hw_kmh")}
           onCommit={(v) => updateSettings({ maxSpeed: v })}
         />
         <NumberField
-          label="Highest incline level"
+          label="Highest tilt level"
           unit="levels"
           min={L.max_incline_level.min}
           max={L.max_incline_level.max}
           value={maxIncline}
-          hint="Never above your deck's own top level."
+          hint="Never above your treadmill's own top level."
           snap={(v) => snapToLevel(v, deck)}
           onCommit={(v) => updateSettings({ maxIncline: v })}
         />
@@ -77,25 +79,25 @@ export function TreadmillSection() {
         />
       </div>
       <SliderField
-        label="Incline per level"
+        label="Tilt per level"
         tone="magenta"
         min={L.tilt_multiplier.min}
         max={L.tilt_multiplier.max}
         step={0.1}
         value={tiltMultiplier}
         format={(v) => `1 level = ${v.toFixed(1)}%`}
-        hint="Percent of grade for each whole incline step your treadmill reports."
+        hint="Percent of grade for each whole level your treadmill reports."
         onCommit={(v) => updateSettings({ tiltMultiplier: v })}
       />
       <SliderField
-        label="Incline offset"
+        label="Tilt offset"
         tone="magenta"
         min={L.incline_offset_pct.min}
         max={L.incline_offset_pct.max}
         step={0.5}
         value={inclineOffset}
         format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`}
-        hint="Corrects incline readings for adjustable feet or a sloping floor without moving the motor's zero point."
+        hint="Corrects tilt readings for adjustable feet or a sloping floor. The motor's zero point stays put."
         onCommit={(v) => updateSettings({ inclineOffset: v })}
       />
       <EasyStartSetting />

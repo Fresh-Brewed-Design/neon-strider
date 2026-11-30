@@ -121,9 +121,12 @@ export function Toggle({
   hint,
   tag,
   checked,
+  paused = false,
   onChange,
 }: {
   label: string;
+  /** On, but not working right now (auto-sync paused by Strava): the switch dims and keeps its place. */
+  paused?: boolean;
   /** A short status word after the label (COUNTING). */
   tag?: ReactNode;
   /** One short sentence under the label. */
@@ -149,13 +152,13 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cx(
           "relative h-5 w-10 shrink-0 rounded-full transition-colors",
-          checked ? "bg-neon-cyan" : "bg-white/15",
+          checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
         )}
       >
         <span
           className={cx(
             "absolute top-0.5 h-4 w-4 rounded-full transition-all",
-            checked ? "left-[22px] bg-black" : "left-0.5 bg-white/70",
+            checked ? cx("left-[22px]", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
           )}
         />
       </button>
@@ -289,11 +292,14 @@ export function NumberField({
   snap,
   blank = false,
   placeholder,
+  decimals,
   onCommit,
 }: {
   label: string;
   hint?: string | string[];
   value: number;
+  /** Shows the value with this many decimals (a speed shows one: "12.0"). */
+  decimals?: number;
   /** Not set yet: the field shows empty, with `placeholder`, and any value typed is saved. */
   blank?: boolean;
   placeholder?: string;
@@ -309,6 +315,7 @@ export function NumberField({
   const [text, setText] = useState<string | null>(null);
   const action = useAction();
   const unitSuffix = unit ? ` ${unit}` : "";
+  const show = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
 
   const apply = () => {
     if (text === null) return;
@@ -318,7 +325,7 @@ export function NumberField({
     const clamped = Math.min(max, Math.max(min, n));
     const next = snap ? Math.min(max, Math.max(min, snap(clamped))) : clamped;
     if (!blank && next === value && clamped === n) return;
-    const held = n > max ? `Kept to ${max}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${min}${unitSuffix}, the least allowed.` : null;
+    const held = n > max ? `Kept to ${show(max)}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${show(min)}${unitSuffix}, the least allowed.` : null;
     if (!blank && next === value) {
       // Held to a limit and already there: nothing to save, but the field shows the held value.
       action.reset();
@@ -337,7 +344,7 @@ export function NumberField({
           min={min}
           max={max}
           step={step}
-          value={text ?? (blank ? "" : String(value))}
+          value={text ?? (blank ? "" : show(value))}
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onBlur={apply}

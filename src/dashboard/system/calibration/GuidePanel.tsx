@@ -28,7 +28,8 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
   };
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
-      <Label className="text-neon-yellow">TOP_SPEED</Label>
+      {/* A plain title: TOP SPEED is the treadmill limit in the Treadmill section. */}
+      <Label className="text-neon-yellow">Fastest walk</Label>
       <div className="font-mono text-xs text-white/85">Pick the fastest speed you walk at, as shown on your treadmill.</div>
       <Hint>GROUND_TRUTH times the slowest speed and your top speed, then checks the speed halfway between.</Hint>
       <div className="flex flex-wrap items-center gap-2">
@@ -37,19 +38,20 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
           className={STEP_CLASS}
           disabled={at <= 0}
           onClick={() => setIndex(at - 1)}
-          aria-label="Lower top speed setting"
+          aria-label="Lower fastest walking speed"
         >
           -
         </button>
-        <output className="w-14 text-center font-digital text-lg text-neon-cyan" aria-label="Top speed setting">
+        <output className="w-14 text-center font-digital text-lg text-neon-cyan" aria-label="Fastest walking speed setting">
           {value === undefined ? "--" : value.toFixed(1)}
         </output>
+        <span className="font-mono text-xs text-white/60">km/h</span>
         <button
           type="button"
           className={STEP_CLASS}
           disabled={at >= choices.length - 1}
           onClick={() => setIndex(at + 1)}
-          aria-label="Raise top speed setting"
+          aria-label="Raise fastest walking speed"
         >
           +
         </button>
@@ -95,13 +97,13 @@ export function GuidePanel({
     <div className="hacker-panel space-y-3 rounded-lg border-neon-yellow/20 bg-white/[0.02] p-3">
       <div className="flex items-center justify-between gap-3">
         <Label className="text-neon-yellow">
-          WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} KM/H
+          WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} <span className="normal-case">km/h</span>
         </Label>
         <GhostButton className="border border-white/20"
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
-          <Either on={done} yes="Close" no="END WALK" glitch />
+          <Either on={done} yes="CLOSE" no="END WALK" glitch />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">
@@ -157,7 +159,7 @@ export function GuidePanel({
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_skip" }))}
             >
-              SKIP
+              NEXT
             </GhostButton>
             {stop}
           </div>

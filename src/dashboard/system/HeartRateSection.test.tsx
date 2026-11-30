@@ -41,7 +41,7 @@ describe("System's max heart rate", () => {
     current!.heart_rate = { ...current!.heart_rate, max_bpm: 178, max_bpm_set: true };
     render(<HeartRateSection />);
     const field = screen.getByLabelText(/^Max heart rate/);
-    expect(screen.getByText("Program heart zones are a percentage of the max heart rate.")).toBeTruthy();
+    expect(screen.getByText("Program heart zones are a percentage of your max heart rate.")).toBeTruthy();
     fireEvent.change(field, { target: { value: "182" } });
     await act(async () => fireEvent.blur(field));
     expect(dispatched()).toEqual([{ command: { type: "heart_rate_max_set", bpm: 182 } }]);

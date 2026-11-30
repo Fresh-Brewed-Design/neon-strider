@@ -45,10 +45,10 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
         <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]">LOCKED ON TOP</span>
       </div>
       <p
-        className="mt-1 text-[11px] leading-snug text-white/70"
-        title={minutes === null ? undefined : `The dashboard unpins itself in ${minutes} min.`}
+        className="mt-1 font-mono text-[11px] leading-snug text-white/70"
+        title={minutes === null ? undefined : `Your dashboard unpins itself in ${minutes} min.`}
       >
-        Dashboard held open for {task}.
+        Your dashboard stays open for {task}.
       </p>
       <button
         type="button"

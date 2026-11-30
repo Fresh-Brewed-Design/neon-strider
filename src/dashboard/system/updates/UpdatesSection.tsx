@@ -98,19 +98,24 @@ export function UpdatesSection() {
           <div aria-label={`Release notes for v${offer.version}`}>
             <Markdown text={offer.notes} shownVersion={offer.version} />
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <NeonButton className="px-4 py-2" disabled={busy} onClick={startInstall}>
-              Install
-            </NeonButton>
+          {/* One action row, right-aligned (style rule 7): its notes, then NOT NOW, then INSTALL. */}
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            {u.dismissed && <Hint>Update put off for a day.</Hint>}
+            {autoTag && <Hint role="status">{autoTag}</Hint>}
             {!u.dismissed && (
               <OutlineButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
                 Not now
               </OutlineButton>
             )}
-            {u.dismissed && <Hint>Update put off for a day.</Hint>}
-            {autoTag && <Hint role="status">{autoTag}</Hint>}
+            <NeonButton className="px-4 py-2" disabled={busy} onClick={startInstall}>
+              Install
+            </NeonButton>
           </div>
-          <ActionStatus pending={progress ?? (install.pending && "Starting…")} error={install.error ?? notNow.error} />
+          <ActionStatus
+            pending={progress ?? (install.pending && "Starting…")}
+            error={install.error ?? notNow.error}
+            className="justify-end text-right"
+          />
         </div>
       )}
     </Section>
