@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.8.0 (2026-11-30)
+
+### Changed
+
+- HUD: while a program walks, ENGAGE becomes HOLD and pauses your program. The program card keeps NEXT, PASS and END.
+- HUD: END's plain line says what your belt does next: back to your speed from before the program or a pause.
+- HUD: ENGAGE names the speed it starts your belt at. VEL TARGET and TILT TARGET show their units.
+- HUD: RUN PROGRAM names its unit once and each program button shows only its start speed. Long program names wrap to a second line.
+- HUD: a running program's readout heads with your program's name, with PAUSED in front while your program is paused. Its time left is set larger. The readout leaves no gap above its buttons.
+- HUD: every stat's number lines up with its label. Each unit keeps its place as digits come and go.
+- HUD: while your belt is still, the last walk's stats dim and QUIET turns off. STANDBY is cyan, so yellow means a program or a warning.
+- HUD: the status line sits under the controls, so ENGAGE comes right after your stats.
+- HUD: your treadmill's state sits on its own line under NEON STRIDER, lined up with its letters. Minify stays at the top right.
+- ATROPHY_WARNING, the sit-too-long card, says to wake your deck once in its line under the buttons. The buttons no longer repeat it.
+- With your deck asleep, the HUD shows "wake deck first" once: on ENGAGE when the panel has it, else on the program card's GO or the program toast.
+
 ## 2.7.5 (2026-11-30)
 
 ### Changed
