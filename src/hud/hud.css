@@ -1261,6 +1261,7 @@ body,
      large text size the layout is narrower, so the picker drops to one column instead of
      letting a button run past the module. min(100%, ...) keeps a track inside a tiny module. */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 100px), 1fr));
+  grid-auto-rows: 1fr;
   gap: 6px;
 }
 
@@ -1281,7 +1282,11 @@ body,
    at its left, never a column of right-aligned words. */
 .hud-program-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 .hud-program-head .hud-plain { flex: 0 1 auto; min-width: 0; text-align: start; }
-.hud-programs .hud-btn-program { padding-left: 4px; padding-right: 4px; letter-spacing: 0.04em; min-width: 0; }
+/* A name that wraps makes its tile taller: every row takes that height (the grid's rows below),
+   and each tile sets its name at the top and its speed at the foot, so names share a baseline
+   along a row and speeds do too, whichever names wrap. The selector names .hud-btn so it outranks
+   .hud-btn.hud-btn-stack, whose centring (later in the file) otherwise wins. */
+.hud-programs .hud-btn.hud-btn-program { padding-left: 4px; padding-right: 4px; letter-spacing: 0.04em; min-width: 0; justify-content: space-between; }
 .hud-programs .hud-btn-program .hud-btn-sub { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 .hud-programs .hud-btn-program-name {
   max-width: 100%;

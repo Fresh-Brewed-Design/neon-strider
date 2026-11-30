@@ -286,8 +286,15 @@ describe("HUD program picker at larger text sizes", () => {
   it("lets columns shrink and drops to one column instead of overflowing", () => {
     const cols = rule(".hud-programs");
     expect(cols).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*\d+px\),\s*1fr\)\)/);
-    expect(rule(".hud-programs .hud-btn-program")).toMatch(/min-width:\s*0/);
+    expect(rule(".hud-programs .hud-btn.hud-btn-program")).toMatch(/min-width:\s*0/);
     expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/max-width:\s*100%/);
+  });
+
+  // A wrapped name made its tile taller and the centred name sat 8.6px lower than its
+  // neighbour's at 125 %; .hud-btn.hud-btn-stack's centring came later and won.
+  it("keeps names and speeds on shared baselines along a row, every row one height", () => {
+    expect(rule(".hud-programs")).toMatch(/grid-auto-rows:\s*1fr/);
+    expect(rule(".hud-programs .hud-btn.hud-btn-program")).toMatch(/justify-content:\s*space-between/);
   });
 });
 
