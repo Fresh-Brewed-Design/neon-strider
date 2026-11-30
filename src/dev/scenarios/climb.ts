@@ -1,6 +1,5 @@
 // ALTITUDE_GAIN (metres climbed). ?climb pins CLIMB on the HUD after TILT, at
-// 61 m on this walk, with Neural flow off so the Live page has a free tile
-// for it (with Neural flow on, the nine tiles are full and it gives way).
+// 61 m on this walk, with Neural flow off (unless ?neural is given).
 // ?climb=short is 4.3 m (one decimal under 10 m); ?climb=long is 1234 m, the
 // widest reading. History's mock walks climb at their 4 % average incline.
 import { params, snapshot } from "../mockState";
