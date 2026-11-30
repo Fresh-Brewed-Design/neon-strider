@@ -4,9 +4,11 @@
 //! timeout, the lock screen's, a monitor-off tool) while the treadmill is
 //! awake, the app sends the normal Stop: on a walk, a manual pause, a program
 //! walking or paused by hand (it ends, as END does), or a belt that is already
-//! still. A program that holds the belt still by itself (its rest, a wait for
-//! GO, a 0 km/h step) gets nothing: the belt is already still, and a Stop
-//! would only end the program (#426). The session is saved once.
+//! still. A program waiting for GO is ended the same way: nobody is walking,
+//! and the deck should sleep. A program that holds the belt still on a timer
+//! (its rest, a 0 km/h step) gets nothing (#426); if the rest runs out into a
+//! wait for GO while the display is still off, that wait is ended then. The
+//! session is saved once.
 //!
 //! The goal is a deck asleep, screen off (status byte 6), for as long as the
 //! display is off. The deck has no known command for standby or power-off,
@@ -71,8 +73,8 @@ pub enum Belt {
     Stopping,
     /// In standby, screen off: nothing to send.
     Asleep,
-    /// A running program holds the belt still (a rest, a wait for GO, a
-    /// 0 km/h step): nothing to send, and the program carries on.
+    /// A running program holds the belt still on a timer (a rest, a 0 km/h
+    /// step): nothing to send, and the program carries on.
     Held,
 }
 
@@ -253,15 +255,16 @@ pub fn belt(state: &OrchestratorState) -> Belt {
         || (state.last_status == MachineStatus::Stopped && state.start_requested_at.is_some());
     if starting {
         Belt::Starting
-    } else if state.last_status == MachineStatus::Stopped {
+    } else if state.last_status == MachineStatus::Stopped || program_waits_for_go(state) {
         Belt::Still
     } else {
         Belt::Awake
     }
 }
 
-/// A running program holds a still belt by itself: resting on it, waiting
-/// for GO, or on a 0 km/h step. A program paused by hand is not holding it.
+/// A running program holds a still belt by itself, on a timer: resting on
+/// it, or on a 0 km/h step. A program paused by hand or waiting for GO is not
+/// holding it.
 fn program_holds_belt_still(state: &OrchestratorState) -> bool {
     let Some(run) = state.program.as_ref() else {
         return false;
@@ -270,10 +273,17 @@ fn program_holds_belt_still(state: &OrchestratorState) -> bool {
     let holds = match run.phase {
         crate::programs::ProgramPhase::Resting => true,
         crate::programs::ProgramPhase::Walking => {
-            run.wait.is_some() || (run.on_hold_step() && !run.paused)
+            run.wait.is_none() && run.on_hold_step() && !run.paused
         }
     };
     still && holds
+}
+
+/// A program waits for GO on a still belt (paused or stopped). Nobody is
+/// walking: lights out ends it and puts the deck to sleep, as for a still
+/// deck.
+fn program_waits_for_go(state: &OrchestratorState) -> bool {
+    state.program.as_ref().is_some_and(|run| run.wait.is_some()) && !state.last_status.is_moving()
 }
 
 /// The HUD toast for an effect: none for the follow-up Stops.
@@ -291,7 +301,11 @@ pub fn apply(state: &mut OrchestratorState, effect: Effect) {
         Effect::Stop => {
             let program = state.program.as_ref().map(|r| r.program.id);
             match (state.last_status, program) {
-                (MachineStatus::Stopped, _) => log::info!(
+                (MachineStatus::Stopped, Some(id)) => log::info!(
+                    "Lights out: the display is off; ending program {} (waiting for GO)                      and sending Stop to the still deck so it can sleep",
+                    id
+                ),
+                (MachineStatus::Stopped, None) => log::info!(
                     "Lights out: the display turned off; sending Stop to the still deck \
                      so it can sleep (it may refuse it)"
                 ),

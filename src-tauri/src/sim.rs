@@ -3996,51 +3996,63 @@ mod tests {
         assert!(r.state.active_program().is_none(), "the program ended");
     }
 
-    /// A program rest already holds the belt still: the display going off
-    /// sends nothing, the program carries on to its GO prompt, and the
-    /// display coming back says nothing either.
+    /// A program rest holds the belt still on a timer: the display going off
+    /// sends nothing and the rest carries on. Once it runs out into a wait
+    /// for GO with the display still off, nobody is walking: lights out ends
+    /// the program and puts the deck to sleep.
     #[test]
-    fn lights_out_leaves_a_resting_program_alone() {
+    fn lights_out_leaves_a_rest_alone_then_ends_its_wait_for_go() {
+        use crate::snapshot::lights_out::Effect;
         let mut r = Rig::new();
         r.run(1.0);
         r.run_program(WORKDAY);
         r.run(5.0 * 60.0 + 20.0);
         assert_eq!(r.program().phase, ProgramPhase::Resting);
         assert_eq!(r.deck.status_code(), 10, "the rest pauses the belt");
-        let saved = r.finalised.len();
         let mark = r.mark();
         let mut m = crate::snapshot::lights_out::LightsOut::default();
         assert!(lights_out_for(&mut r, &mut m, true, 20).is_empty());
         assert_eq!(r.controls_since(mark, Control::Stop), 0, "no Stop");
         assert_eq!(r.program().phase, ProgramPhase::Resting, "still resting");
-        // The rest runs out with the display still off: GO waits as usual.
-        assert!(lights_out_for(&mut r, &mut m, true, 25 * 60).is_empty());
-        let a = r.program();
-        assert_eq!(
-            (a.phase, a.cycle, a.wait),
-            (ProgramPhase::Walking, 2, Some(ProgramWait::RestComplete))
-        );
-        assert!(lights_out_for(&mut r, &mut m, false, 60).is_empty());
+        // The rest runs out with the display still off.
+        let effects = lights_out_for(&mut r, &mut m, true, 25 * 60);
+        assert_eq!(effects.first(), Some(&Effect::Stop), "{effects:?}");
+        assert!(r.state.active_program().is_none(), "the program ended");
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        assert!(r.state.hold_auto_start);
         assert!(!moves_belt(&r.commands_since(mark)));
-        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        // The display back on starts nothing.
+        let mark = r.mark();
+        assert_eq!(
+            lights_out_for(&mut r, &mut m, false, 60),
+            vec![Effect::Back]
+        );
+        assert_eq!(r.commands_since(mark), vec![]);
         assert!(r.deck.belt_still());
-        assert_eq!(r.finalised.len(), saved, "nothing more saved");
     }
 
-    /// A program waiting for GO after its rest holds the belt still too:
-    /// lights out leaves the wait for GO in place.
+    /// A program waiting for GO after its rest: the display going off ends
+    /// it as END does and the deck sleeps (log, 2026-11-30 00:25: the deck
+    /// stayed awake ten minutes with program 2 waiting for GO).
     #[test]
-    fn lights_out_leaves_a_program_waiting_for_go_alone() {
+    fn lights_out_ends_a_program_waiting_for_go() {
+        use crate::snapshot::lights_out::Effect;
         let mut r = Rig::new();
         r.run(1.0);
         r.run_program(WORKDAY);
         r.run(5.0 * 60.0 + 20.0 + 26.0 * 60.0);
         assert_eq!(r.program().wait, Some(ProgramWait::RestComplete));
+        let saved = r.finalised.len();
         let mark = r.mark();
         let mut m = crate::snapshot::lights_out::LightsOut::default();
-        assert!(lights_out_for(&mut r, &mut m, true, 60).is_empty());
-        assert_eq!(r.controls_since(mark, Control::Stop), 0);
-        assert_eq!(r.program().wait, Some(ProgramWait::RestComplete));
+        let effects = lights_out_for(&mut r, &mut m, true, 60);
+        assert_eq!(effects.first(), Some(&Effect::Stop), "{effects:?}");
+        assert!(r.state.active_program().is_none(), "the program ended");
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        assert!(!moves_belt(&r.commands_since(mark)));
+        assert!(r.finalised.len() <= saved + 1, "saved at most once");
+        assert!(lights_out_for(&mut r, &mut m, true, 600).is_empty());
+        assert_eq!(r.deck.status_code(), 6, "still asleep");
     }
 
     /// Paused by hand, a walking program is not a rest: lights out still
