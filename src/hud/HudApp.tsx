@@ -169,9 +169,12 @@ export function HudApp() {
                       ))}
                     </div>
                   )}
-                  <StatusRow snapshot={snapshot} relink={relink} note={note} />
+                  {/* The status row sits under the controls: ENGAGE comes right after the stats, and a
+                      note about a press shows next to the buttons. */}
                   {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
-                  {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} wakeLine={!engageOnPanel} />}
+                  <StatusRow snapshot={snapshot} relink={relink} note={note} />
+                  {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
+                  {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} hold={!widgets.includes("CONTROLS")} />}
                 </>
               ) : minified ? (
                 <RunStripRow snapshot={snapshot} send={panel.send} note={note} />

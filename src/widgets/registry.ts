@@ -41,6 +41,8 @@ export interface StatWidget {
   detailHold?: (s: AppSnapshot) => string;
   /** False keeps `detail` off the HUD panel's stat cell, where its line would make every panel taller. */
   panelDetail?: boolean;
+  /** A stat of the walk on the belt (time, distance, steps): the HUD dims it while the belt is still. */
+  walk?: boolean;
   /** The HUD keeps a zone line's room under the value while true, so a zone step coming or going moves nothing. */
   reserveZone?: (s: AppSnapshot) => boolean;
   /** The HUD keeps the spark chart's room under the value while it has none, so a chart coming or going moves nothing. */
@@ -96,6 +98,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "ALTITUDE_GAIN",
+    walk: true,
     label: "CLIMB",
     codename: "ALTITUDE_GAIN",
     plain: PLAIN.ALTITUDE_GAIN,
@@ -105,6 +108,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "TIMER",
+    walk: true,
     label: "TIME",
     codename: "DECK_CYCLES",
     plain: PLAIN.DECK_CYCLES,
@@ -115,6 +119,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "DISTANCE",
+    walk: true,
     label: "DIST",
     codename: "DISPLACEMENT",
     plain: PLAIN.DISPLACEMENT,
@@ -124,6 +129,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "STEPS",
+    walk: true,
     label: "STEPS",
     codename: "LOCOMOTION_INC",
     plain: PLAIN.LOCOMOTION_INC,
@@ -133,6 +139,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "CADENCE",
+    walk: true,
     label: "CADENCE",
     codename: "GAIT_TEMPO",
     plain: PLAIN.GAIT_TEMPO,
@@ -144,6 +151,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "CALORIES",
+    walk: true,
     label: "BURN",
     codename: "METABOLIC_BURN",
     plain: PLAIN.METABOLIC_BURN,

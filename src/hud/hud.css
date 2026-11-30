@@ -284,7 +284,8 @@ body,
 }
 
 .tone-live { color: var(--hud-cyan); }
-.tone-idle { color: var(--hud-yellow); }
+/* Ready (belt stopped, deck awake): a quiet cyan, so only a warning or DECK OFF is yellow. */
+.tone-idle { color: color-mix(in srgb, var(--hud-cyan) 60%, var(--hud-dim)); }
 .tone-down { color: #ff4d5e; }
 .tone-warn { color: var(--hud-yellow); }
 
@@ -359,6 +360,9 @@ body,
   height: 30px;
   border-bottom: 1px solid var(--hud-line);
 }
+/* Nothing to say: the row keeps its height (so nothing under it moves when a line comes) but
+   draws no rule, so it doesn't read as an empty box. */
+.hud-status-row:has(> .hud-status-line:empty):not(:has(> .hud-note-pop)) { border-bottom-color: transparent; }
 .hud-status-row > .hud-note-pop { min-height: 100%; }
 .hud-status-line { height: 100%; }
 .hud-status-line > :not(:first-child) { display: none; }
@@ -769,11 +773,16 @@ body,
    keeps 22px while its cell has room, shrinks with a narrow cell (about
    six digits per cell width), and its unit drops under the number rather
    than past the edge. Never under 15px. */
+/* The value and its unit share one line: the number's font shrinks with the cell (cqi) so the
+   unit never drops under it. Only a very narrow cell (a large text size) lets the unit wrap. */
 .hud-stat .hud-value {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   row-gap: 0;
-  font-size: clamp(15px, 21cqi, 22px);
+  font-size: clamp(15px, 17cqi, 22px);
 }
+@container (max-width: 129.98px) { .hud-stat .hud-value { flex-wrap: wrap; } }
+/* A stat of the last walk while the belt is still: dimmed, so the next action outranks it. */
+.hud-stat.is-still .hud-value { opacity: 0.55; text-shadow: none; }
 
 /* An odd last cell spans the row instead of leaving a hole. */
 .hud-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -975,11 +984,10 @@ body,
 .hud-program-readout > * { grid-area: 1 / 1; }
 /* Every line under the name has one line height in every state. */
 .hud-program-run .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-/* Each readout line (headline or label, name, step, T-MINUS, next step) has a
-   set number of lines for the module's width: one at 100 % text size, two or
-   three where a larger text size narrows it. The blank readout keeps the same
-   room, so a longer step never pushes the buttons; words past the room are
-   cut, and the readout's tooltip gives them whole. */
+/* Each readout line (headline or label, name, step, T-MINUS, next step) is one line at
+   every width. The blank readout keeps the same room, so a longer step never pushes the
+   buttons; a line too long for the module ends in an ellipsis, and the readout's tooltip
+   gives every line whole. */
 .hud-program { container-type: inline-size; }
 .hud-program-run .hud-auto-readout > * {
   --lines: 1;
@@ -987,9 +995,18 @@ body,
   min-height: calc(var(--lines) * 1lh);
   max-height: calc(var(--lines) * 1lh);
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-@container (max-width: 259px) { .hud-program-run .hud-auto-readout > * { --lines: 2; } }
-@container (max-width: 129px) { .hud-program-run .hud-auto-readout > * { --lines: 3; } }
+.hud-program-run .hud-auto-readout > .hud-next { display: block; }
+.hud-program-run .hud-auto-readout > .hud-next > .hud-next-part { overflow-wrap: normal; }
+/* The program's name: a small label under the heading, upper case like every other name on the
+   panel. The step and its time left under it are the line to glance at. */
+.hud-program-name {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim));
+}
 /* The label and the wait headlines share one cell (#454): each keeps its own
    lines, in its own font, and the cell is as tall as the tallest. */
 .hud-program-run .hud-auto-readout > .hud-readout-head { min-height: 0; max-height: none; overflow: visible; }
@@ -1047,12 +1064,21 @@ body,
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* RUN PROGRAM: every button is one name line over one plain line, so no
-   button grows taller than its neighbours. A name too long for its button
-   ends in an ellipsis; the tooltip gives it whole. */
+/* RUN PROGRAM: a name over its first step's speed, a bare number (the heading names the unit).
+   A long name wraps between words to a second line and its row grows with it, so no name is cut;
+   past two lines it ends in an ellipsis and the tooltip gives it whole. */
+.hud-program-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hud-program-head .hud-plain { text-align: right; }
 .hud-programs .hud-btn-program { padding-left: 4px; padding-right: 4px; letter-spacing: 0.04em; min-width: 0; }
 .hud-programs .hud-btn-program .hud-btn-sub { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-.hud-programs .hud-btn-program-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-programs .hud-btn-program-name {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 /* A saved program's first-step speed under its name, in plain lower case. */
 .hud-btn-program .hud-btn-sub { white-space: normal; text-transform: none; letter-spacing: 0.02em; }
 .hud-auto-actions {
@@ -1065,9 +1091,9 @@ body,
 .hud-auto-actions .hud-btn { flex: 1 1 0; min-width: min(min-content, 100%); }
 .hud-auto-actions .hud-btn { padding-left: 3px; padding-right: 3px; }
 .hud-auto-actions .hud-btn-sub { white-space: normal; text-align: center; letter-spacing: 0; }
-/* HOLD / GO, SKIP, PASS and END share one row while the module has room for four. Narrower (the
-   readout's own two-line width) they go two by two, so END never sits alone under three (#428). */
-@container (max-width: 259px) { .hud-auto-actions .hud-btn { flex-basis: calc(50% - 3px); } }
+/* NEXT, PASS and END share one row at every width. HOLD / GO, shown here only when the panel
+   has no main button, leads on a row of its own. END discards the program: magenta (its accent). */
+.hud-auto-actions .hud-btn.hud-btn-hold { flex-basis: 100%; }
 
 /* A program waiting for GO (its next step would start a still belt): a
    yellow edge, a headline that can't be missed, and a filled, glowing GO. */
@@ -1158,7 +1184,9 @@ body,
   text-shadow: none;
 }
 .hud-btn.hud-btn-dump:active:not(:disabled) .hud-btn-sub { color: #05080c; }
-.hud-btn.hud-btn-dump:disabled { box-shadow: none; }
+.hud-btn.hud-btn-dump:disabled { box-shadow: none; opacity: 0.45; }
+/* Off, DUMP's plain line stays readable in the labels' grey. */
+.hud-btn.hud-btn-dump:disabled .hud-btn-sub { color: var(--hud-dim); }
 .hud-dump-name { display: inline-flex; align-items: center; gap: 6px; }
 .hud-dump-glyph { flex-shrink: 0; width: 8px; height: 8px; background: currentColor; }
 

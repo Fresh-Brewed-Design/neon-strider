@@ -37,7 +37,9 @@ describe("HUD distance readouts at larger text sizes", () => {
   it("sizes stat values to their own cell, so a long value can't push its neighbour off the panel", () => {
     expect(rule(".hud-stat")).toMatch(/container-type:\s*inline-size/);
     const value = rule(".hud-stat .hud-value");
-    expect(value).toMatch(/flex-wrap:\s*wrap/);
+    // Value and unit share one line; only a very narrow cell lets the unit wrap.
+    expect(value).toMatch(/flex-wrap:\s*nowrap/);
+    expect(css).toMatch(/@container \(max-width: 129\.98px\) \{ \.hud-stat \.hud-value \{ flex-wrap: wrap; \} \}/);
     expect(value).toMatch(/font-size:\s*clamp\(\s*\d+px\s*,\s*[\d.]+cqi\s*,\s*22px\s*\)/);
   });
 

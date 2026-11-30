@@ -1,0 +1,7 @@
+- HUD: while a program walks, ENGAGE becomes HOLD and pauses your program. The program card keeps NEXT, PASS and END.
+- HUD: END's plain line says what your belt does next: back to your speed from before the program or a pause.
+- HUD: ENGAGE names the speed it starts your belt at. VEL TARGET and TILT TARGET show their units.
+- HUD: RUN PROGRAM names its unit once and each program button shows only its start speed. Long program names wrap to a second line.
+- HUD: a running program's step and time left are its big line, with the program's name as a small label above. The program readout leaves no gap above its buttons.
+- HUD: while your belt is still, the last walk's stats dim and QUIET turns off. STANDBY is cyan, so yellow means a program or a warning.
+- HUD: the status line sits under the controls, so ENGAGE comes right after your stats.

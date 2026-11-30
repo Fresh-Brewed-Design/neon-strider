@@ -255,6 +255,7 @@ mod tests {
             repeat_every_minutes: None,
             program_seconds_remaining: None,
             pass_note: None,
+            end_back_kmh: None,
         }
     }
 

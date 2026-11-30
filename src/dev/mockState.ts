@@ -60,6 +60,7 @@ export const snapshot: AppSnapshot = {
     speed_kmh: 3.2,
     raw_speed_kmh: 3.6,
     target_speed_kmh: 3.5,
+    engage_speed_kmh: 3.5,
     incline_level: 4,
     incline_pct: 5.0,
     incline_offset_pct: 0,

@@ -70,7 +70,7 @@ describe("HUD cards, one at a time (#421)", () => {
   it("shows none while Rust names none, with the panel still up", () => {
     show(allDue("none"));
     expect(cards()).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
   });
 });
 
@@ -81,7 +81,7 @@ describe("ATROPHY_WARNING folded into the strip (#422)", () => {
     expect(readout).toHaveClass("accent-yellow");
     expect(readout.textContent).toBe("ATROPHY_WARNING46MIN IDLE");
     expect(screen.queryByText("TODAY")).toBeNull();
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
     expect(container.querySelector(".hud-seated")).toBeNull();
   });
 

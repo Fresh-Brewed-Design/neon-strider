@@ -130,16 +130,37 @@ export function deckAsleep(snapshot: AppSnapshot): boolean {
 }
 
 /** Every word the main button takes (`engageLabel`), so it keeps one size in every state. */
-export const ENGAGE_WORDS = ["ENGAGE", "STASIS", "RE-JACK", "GO", "WAKING…"] as const;
+export const ENGAGE_WORDS = ["ENGAGE", "STASIS", "HOLD", "RE-JACK", "GO", "WAKING…"] as const;
+
+/**
+ * A program walks a moving belt: the main button is the program's HOLD, the one pause on the
+ * panel (the program card drops its own while the panel shows the main button). Resting, or
+ * with no program, it pauses the belt (STASIS).
+ */
+export function holdsProgram(snapshot: AppSnapshot): boolean {
+  const a = snapshot.active_program;
+  return isMoving(snapshot.deck) && a?.phase === "walking" && !a.paused;
+}
+
+/** ENGAGE's plain line on a still belt: the speed a press starts it at. */
+const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;
 
 /** Every plain line under the main button (`engageSub`), so it keeps one size in every state. */
-export const ENGAGE_SUBS = ["start", "pause belt", "resume belt", "resume program", "start belt", "starting", WAKE_FIRST_SUB] as const;
+export function engageSubs(snapshot: AppSnapshot): string[] {
+  const top = Math.max(snapshot.deck.max_speed_kmh, snapshot.deck.engage_speed_kmh);
+  return [startLine(top), "pause belt", "pause program", "resume belt", "resume program", "start belt", "starting", WAKE_FIRST_SUB];
+}
+
+/** What the main button sends: the program's pause while it holds one (`holdsProgram`), else Engage/Stasis. */
+export function engageCommand(snapshot: AppSnapshot): { type: "program_pause" } | { type: "toggle_start" } {
+  return holdsProgram(snapshot) ? { type: "program_pause" } : { type: "toggle_start" };
+}
 
 /** The main button's word, the same on the panel and the strip. */
 export function engageLabel(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
   const moving = isMoving(deck);
-  if (moving) return "STASIS";
+  if (moving) return holdsProgram(snapshot) ? "HOLD" : "STASIS";
   if (connection.start_pending) return "WAKING…";
   // On a paused program the main button is its GO (Rust resumes the program).
   if (resumeWord(snapshot) === "GO") return "GO";
@@ -149,19 +170,19 @@ export function engageLabel(snapshot: AppSnapshot): string {
 /** What the main button does, in plain words: the small line under its codename. */
 export function engageSub(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
-  if (isMoving(deck)) return "pause belt";
+  if (isMoving(deck)) return holdsProgram(snapshot) ? "pause program" : "pause belt";
   if (connection.start_pending) return "starting";
   if (deckAsleep(snapshot)) return WAKE_FIRST_SUB;
   // On a paused program the main button is its GO: it resumes the program, and
   // after a wait for GO it starts the belt (the program card's GO says the same).
   if (resumeWord(snapshot) === "GO") return snapshot.active_program?.wait ? "start belt" : "resume program";
-  return deck.status === "Paused" ? "resume belt" : "start";
+  return deck.status === "Paused" ? "resume belt" : startLine(deck.engage_speed_kmh);
 }
 
 /** The main button's tooltip, the same words as `engageSub` in a sentence. */
 export function engageTitle(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
-  if (isMoving(deck)) return "Pause your belt.";
+  if (isMoving(deck)) return holdsProgram(snapshot) ? "Hold your program." : "Pause your belt.";
   if (connection.start_pending) return "Waiting for your treadmill to start.";
   if (deckAsleep(snapshot)) return WAKE_FIRST;
   const a = snapshot.active_program;
@@ -178,11 +199,17 @@ export function dumpTitle(snapshot: AppSnapshot): string {
   return snapshot.easy_stop.easing ? "Stop your belt at once." : "Stop your belt and end your session.";
 }
 
-/** What a press on a saved program's button sets: its first step's speed. */
+/**
+ * What a press on a saved program's button sets: its first step's speed, as a bare number.
+ * RUN PROGRAM's heading names the unit once (`FIRST_STEP_HEAD`), so no button repeats it.
+ */
 export function firstStepLine(p: AppSnapshot["programs"][number]): string {
   const kmh = p.steps[0]?.speed_kmh ?? 0;
-  return kmh > 0 ? `starts ${kmh.toFixed(1)} km/h` : "starts still";
+  return kmh > 0 ? kmh.toFixed(1) : "still";
 }
+
+/** RUN PROGRAM's plain line beside its heading: what the number on each button is. */
+export const FIRST_STEP_HEAD = "start speed km/h";
 
 /** NO_CARRIER's plain line as a sentence: "Treadmill offline." */
 const OFFLINE = `${PLAIN.NO_CARRIER.charAt(0).toUpperCase()}${PLAIN.NO_CARRIER.slice(1)}.`;

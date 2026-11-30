@@ -2074,6 +2074,20 @@ impl OrchestratorState {
         })
     }
 
+    /// The speed Engage starts a still belt at, as `do_start` sets it: the
+    /// manual intent, or below the floor the speed a program left for it
+    /// (`engage_speed`), else the floor. For display (ENGAGE's plain line);
+    /// the engine never acts on it.
+    pub(crate) fn engage_start_speed(&self) -> f32 {
+        let current = self.manual_intent.map_or(0.0, |i| i.speed);
+        let floor = self.min_physical_speed();
+        if current < floor {
+            self.engage_speed.unwrap_or(floor).max(floor)
+        } else {
+            current
+        }
+    }
+
     /// Stop the deck and clear every intent, so nothing restarts it. The session
     /// is saved by `manage_session_lifecycle` once the deck reports Stopped.
     pub(crate) fn do_stop(&mut self, now: Instant) {

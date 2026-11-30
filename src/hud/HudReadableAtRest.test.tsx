@@ -78,11 +78,11 @@ describe("HUD waiting for GO", () => {
     expect(screen.getByText("REST COMPLETE // PRESS GO")).toBeInTheDocument();
     expect(screen.queryByText("READY")).not.toBeInTheDocument();
     expect(screen.queryByText(/GO starts the belt/)).not.toBeInTheDocument();
-    // The card's GO and Engage's GO say the same: both start the belt.
+    // Engage is the program's GO, lit for the wait; the card shows no second one.
     const gos = screen.getAllByRole("button", { name: "GO start belt" });
-    expect(gos).toHaveLength(2);
-    for (const b of gos) expect(b).toHaveAttribute("title", "Start your belt and carry on with your program.");
-    expect(gos.filter((b) => b.classList.contains("hud-btn-go"))).toHaveLength(1);
+    expect(gos).toHaveLength(1);
+    expect(gos[0]).toHaveAttribute("title", "Start your belt and carry on with your program.");
+    expect(gos[0]).toHaveClass("hud-btn-go");
     expect(screen.getByText(/cycle 4/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "NEXT next step" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "END end program" })).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe("HUD controls offline", () => {
       }),
     );
     expect(document.querySelector(".hud-panel")).toHaveClass("is-offline");
-    expect(screen.getByRole("button", { name: "HOLD pause program" })).toBeDisabled();
+    expect(document.querySelector(".hud-transport .hud-btn-main")).toBeDisabled();
     expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "END end program" })).toBeEnabled();
   });

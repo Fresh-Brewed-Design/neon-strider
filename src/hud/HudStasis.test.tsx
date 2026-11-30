@@ -50,7 +50,7 @@ describe("HUD strip", () => {
     expect(screen.getByText("TODAY")).toBeInTheDocument();
     expect(screen.getByText(wholeText("4.31"))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the whole HUD" })).toHaveAttribute("title");
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
     // The full panel's stats and controls are gone.
     expect(screen.queryByText("DUMP")).not.toBeInTheDocument();
     expect(container.querySelector(".hud-stats")).toBeNull();
@@ -90,7 +90,7 @@ describe("HUD strip", () => {
     // The rest takes the total's cell, so the row keeps its shape and Engage its slot.
     const row = container.querySelector(".hud-strip-row")!;
     expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack accent-cyan"]);
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
   });
 
   it("puts a program's rest before a folded ATROPHY_WARNING, and that before today's total", () => {
@@ -114,7 +114,7 @@ describe("HUD strip", () => {
     vi.mocked(invoke).mockClear();
     show(still("strip"));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Show the whole HUD" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })));
     expect(dispatched()).toEqual([{ command: { type: "hud_expand" } }, { command: { type: "toggle_start" } }]);
   });
 
@@ -132,7 +132,7 @@ describe("HUD strip", () => {
         Object.assign(s.connection, { connected: false, has_saved_device: true, link: { state: "reconnecting", attempt: 1, next_retry_s: 9 } }),
       ),
     );
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeDisabled();
     // Offline, the link status is still the relink button.
     expect(screen.getByRole("button", { name: "RELINK 9S" })).toBeInTheDocument();
   });
@@ -141,7 +141,7 @@ describe("HUD strip", () => {
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     show(still("strip"));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })));
     expect(screen.getByRole("alert")).toHaveTextContent("SYS // TREADMILL NOT CONNECTED");
   });
 
@@ -225,7 +225,7 @@ function minified(patch: (s: AppSnapshot) => void = () => {}): AppSnapshot {
 }
 
 describe("HUD minified", () => {
-  it("shows speed, time, distance, the program step, expand, Stasis and Dump", () => {
+  it("shows speed, time, distance, the program step, expand, HOLD and Dump", () => {
     const { container } = show(minified());
     expect(screen.getByText("VEL")).toBeInTheDocument();
     expect(screen.getByText("TIME")).toBeInTheDocument();
@@ -234,7 +234,8 @@ describe("HUD minified", () => {
     expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Workday · WALK · 04:12 left · cycle 3");
     expect(container.querySelectorAll(".hud-run-seg")).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Show the whole HUD" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "STASIS pause belt" })).toBeEnabled();
+    // A program walks: the main button is its HOLD.
+    expect(screen.getByRole("button", { name: "HOLD pause program" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "DUMP end walk" })).toBeEnabled();
     // The whole panel's stats, steppers and program buttons are gone, and so is minify.
     expect(container.querySelector(".hud-stats")).toBeNull();
@@ -295,15 +296,15 @@ describe("HUD minified", () => {
     expect(container.querySelector("[data-testid=sparkline]")).toBeNull();
   });
 
-  it("expand, Stasis and Dump each send one command", async () => {
+  it("expand, HOLD and Dump each send one command", async () => {
     vi.mocked(invoke).mockClear();
     show(minified());
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Show the whole HUD" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "STASIS pause belt" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "HOLD pause program" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "DUMP end walk" })));
     expect(dispatched()).toEqual([
       { command: { type: "hud_set_minified", minified: false } },
-      { command: { type: "toggle_start" } },
+      { command: { type: "program_pause" } },
       { command: { type: "stop" } },
     ]);
   });

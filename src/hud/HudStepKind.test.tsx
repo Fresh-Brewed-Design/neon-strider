@@ -43,7 +43,7 @@ describe("HUD step kind", () => {
   it("leads the program line with the kind and keeps the step number", () => {
     current = intervalRound("full");
     const { container } = render(<HudApp />);
-    const lines = [...container.querySelectorAll(".hud-sub")].map((e) => e.textContent);
+    const lines = [...container.querySelectorAll(".hud-run-status")].map((e) => e.textContent);
     expect(lines).toContain("INTERVAL\u00a03/5 · step\u00a06/11 · 02:08 left");
   });
 

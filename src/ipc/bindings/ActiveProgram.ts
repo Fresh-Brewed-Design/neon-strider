@@ -57,4 +57,11 @@ program_seconds_remaining: number | null,
  * PASS (#428): the cycles passed during this rest, in Rust's words. None
  * once the next cycle begins, and when nothing was passed.
  */
-pass_note?: PassNote, };
+pass_note?: PassNote, 
+/**
+ * END on a walking program: the speed it puts back on a moving belt, the
+ * one the belt ran before the program (`restore_previous`). None while
+ * resting, and when the program started on a still belt (END then pauses
+ * a moving belt). For END's plain line only.
+ */
+end_back_kmh?: number, };
