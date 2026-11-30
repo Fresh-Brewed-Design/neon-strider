@@ -12,3 +12,4 @@
 - HUD: DONE gives the program's end on your PC's clock, then the minutes left.
 - HUD: a segment bar and "step 6 of 11" show where your program is.
 - Live's program card uses the same NOW and DONE labels.
+- HUD: the running strip keeps the step clock in view.

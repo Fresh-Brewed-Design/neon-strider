@@ -84,3 +84,14 @@ export function thenForms(a: ActiveProgram): string[] {
   for (let n = parts.length; n >= 1; n--) forms.push(parts.slice(0, n).join(" · "));
   return forms;
 }
+
+/**
+ * The running strip's step line: its two lines have no room for the step's place in the program
+ * ("step 6 of 11"), which pushed the clock off the strip, so the longest form without the place
+ * shows. The whole panel's progress row carries the place.
+ */
+export function stripLine(a: ActiveProgram): string {
+  const forms = stepLineForms(a);
+  const place = stepParts(a).place;
+  return (place ? forms.find((f) => !f.includes(place)) : undefined) ?? forms[0];
+}

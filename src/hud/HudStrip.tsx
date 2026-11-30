@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { AppSnapshot, Command, HudWidget } from "../ipc";
 import { heldRun, stepLengthS } from "../dashboard/programs/stepMap";
-import { stepLineForms } from "./programLine";
+import { stepLineForms, stripLine } from "./programLine";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
@@ -252,7 +252,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
               </span>
             )}
           </span>
-          <ProgramLine name={a.name} detail={stepLineForms(a)[0]} held={stepLineForms(heldRun(a))[0]} />
+          <ProgramLine name={a.name} detail={stripLine(a)} held={stripLine(heldRun(a))} />
         </div>
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
