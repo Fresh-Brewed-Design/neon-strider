@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.5 (2026-11-30)
+
+### Changed
+
+- GROUND_TRUTH's point list says once under the points that a GAIT_SYNC run replaces a learned stride. Each DECK_GAIT row keeps only where its stride came from.
+
 ## 2.7.4 (2026-11-30)
 
 ### Changed
