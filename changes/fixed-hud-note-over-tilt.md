@@ -1,0 +1,1 @@
+- HUD: a note about a press no longer covers TILT TARGET. It opens over the program section under the controls.

@@ -72,6 +72,28 @@ describe("HUD panel at rest", () => {
   });
 });
 
+describe("HUD status row placement", () => {
+  it("sits under the controls with a program block below, its note growing down", () => {
+    show(panel((s) => (s.deck.status = "Running")));
+    const row = screen.getByTestId("hud-status-row");
+    expect(row).toHaveClass("grows-down");
+    const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
+    expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sits above the controls when nothing is under them, its note growing up", () => {
+    show(
+      panel((s) => {
+        s.hud.widgets = s.hud.widgets.filter((w) => w !== "PROGRAMS");
+      }),
+    );
+    const row = screen.getByTestId("hud-status-row");
+    expect(row).not.toHaveClass("grows-down");
+    const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
+    expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+});
+
 describe("HUD waiting for GO", () => {
   it("keeps one prompt on the program card, with what comes next, NEXT and END", () => {
     show(panel(waiting));

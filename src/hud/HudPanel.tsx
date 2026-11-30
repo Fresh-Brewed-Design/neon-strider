@@ -810,13 +810,16 @@ export function StatusRow({
   snapshot,
   relink,
   note,
+  growsDown = false,
 }: {
   snapshot: AppSnapshot;
   relink: ReturnType<typeof useRelink>;
   note: PanelNote | null;
+  /** Under the controls: a long note grows down over the program block, not up over a control. */
+  growsDown?: boolean;
 }) {
   return (
-    <div className="hud-status-row" data-testid="hud-status-row" title={note?.detail ?? undefined}>
+    <div className={`hud-status-row${growsDown ? " grows-down" : ""}`} data-testid="hud-status-row" title={note?.detail ?? undefined}>
       <div className="hud-status-line">
         {!snapshot.connection.connected && <OfflineLine connection={snapshot.connection} relink={relink} />}
         <StasisLine snapshot={snapshot} />

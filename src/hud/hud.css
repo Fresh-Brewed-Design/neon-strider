@@ -386,6 +386,9 @@ body,
    draws no rule, so it doesn't read as an empty box. */
 .hud-status-row:has(> .hud-status-line:empty):not(:has(> .hud-note-pop)) { border-bottom-color: transparent; }
 .hud-status-row > .hud-note-pop { min-height: 100%; }
+/* Under the controls (HudApp, a program block below): the note grows down over the program
+   block, away from the controls, so it never covers one. */
+.hud-status-row.grows-down > .hud-note-pop { top: 0; bottom: auto; }
 .hud-status-line { height: 100%; }
 .hud-status-line > :not(:first-child) { display: none; }
 .hud-status-line > * {

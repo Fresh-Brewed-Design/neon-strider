@@ -150,6 +150,13 @@ describe("HUD header at 340 px", () => {
   });
 });
 
+// Under the controls the panel's note grew up over the TILT stepper (#502).
+describe("HUD note under the controls", () => {
+  it("grows down over the program block", () => {
+    expect(rule(".hud-status-row.grows-down > .hud-note-pop")).toMatch(/top:\s*0;\s*bottom:\s*auto/);
+  });
+});
+
 // While the belt rests only the live stats dim: errors, notes, the link state and GO stay readable.
 describe("HUD at rest", () => {
   it("dims only the stats, and not while a note shows", () => {

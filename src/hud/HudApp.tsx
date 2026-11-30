@@ -62,6 +62,9 @@ export function HudApp() {
   // The program card's headline is the one prompt while it shows.
   const promptOnProgramCard = full && wait !== null && widgets.includes("PROGRAMS");
   const hasPanel = snapshot !== null && widgets.length > 0 && view !== "hidden";
+  // A program block shows under the controls (a running program or a saved one to start).
+  const programsBelow =
+    widgets.includes("PROGRAMS") && snapshot !== null && (snapshot.active_program !== null || snapshot.programs.length > 0);
   // "wake deck first" shows once: on the panel's ENGAGE when there is one (the strips always
   // have it), else on the program card's GO, else on the program toast.
   const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
@@ -169,10 +172,13 @@ export function HudApp() {
                       ))}
                     </div>
                   )}
-                  {/* The status row sits under the controls: ENGAGE comes right after the stats, and a
-                      note about a press shows next to the buttons. */}
+                  {/* The status row sits under the controls when a program block follows them: ENGAGE
+                      comes right after the stats, and a note grows down over the program block, never
+                      over a control. With nothing under the controls it stays above them, its note
+                      growing up over the stats. */}
+                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} />}
                   {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
-                  <StatusRow snapshot={snapshot} relink={relink} note={note} />
+                  {programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} growsDown />}
                   {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
                   {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} hold={!widgets.includes("CONTROLS")} />}
                 </>
