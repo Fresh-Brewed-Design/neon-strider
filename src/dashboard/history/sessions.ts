@@ -2,7 +2,9 @@
 // without the page.
 
 import type { MergedSession } from "../../services/sessionMerge";
+import { programNames } from "../../services/programNames";
 import { dayKey, formatDayHeading } from "../../format";
+import type { Totals } from "./Summary";
 
 export type Range = "7d" | "30d" | "1y" | "all";
 
@@ -45,6 +47,33 @@ export function visibleSessions(
 ): MergedSession[] {
   const { from, to } = rangeBounds(range, day, now);
   return sessions.filter((s) => (from === null || s.start_time >= from) && (to === null || s.start_time < to));
+}
+
+/** Every program the walks ran, each name once, in name order. */
+export function programsIn(sessions: readonly MergedSession[]): string[] {
+  const names = new Set<string>();
+  for (const s of sessions) for (const name of programNames(s.program_name)) names.add(name);
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/** The walks that ran `program`, or every walk when no program is chosen. */
+export function withProgram(sessions: MergedSession[], program: string | null): MergedSession[] {
+  if (program === null) return sessions;
+  return sessions.filter((s) => programNames(s.program_name).includes(program));
+}
+
+/** The totals of the walks given, as Rust sums a time frame's. */
+export function totalsOf(sessions: readonly MergedSession[]): Totals {
+  return sessions.reduce<Totals>(
+    (t, s) => ({
+      meters: t.meters + s.distance_meters,
+      seconds: t.seconds + s.duration_seconds,
+      kcal: t.kcal + s.calories,
+      sessions: t.sessions + 1,
+      climb_m: t.climb_m + s.climb_m,
+    }),
+    { meters: 0, seconds: 0, kcal: 0, sessions: 0, climb_m: 0 },
+  );
 }
 
 /** Local midnight on the first of the month `back` months before `now`'s. */

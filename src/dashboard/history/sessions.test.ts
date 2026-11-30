@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MergedSession } from "../../services/sessionMerge";
-import { groupByDay, monthStart, rangeBounds, visibleSessions } from "./sessions";
+import { groupByDay, monthStart, programsIn, rangeBounds, totalsOf, visibleSessions, withProgram } from "./sessions";
 
 const NOW = new Date(2026, 10, 14, 12, 0);
 
@@ -69,5 +69,39 @@ describe("groupByDay", () => {
   it("groups consecutive sessions of a day under one heading", () => {
     const groups = groupByDay(SESSIONS);
     expect(groups.map((g) => g.items.map((s) => s.id))).toEqual([[4, 3], [2], [1]]);
+  });
+});
+
+describe("program filter", () => {
+  const ran = (s: MergedSession, program_name: string | null): MergedSession => ({ ...s, program_name });
+  const WALKS = [
+    ran(walk(4, 0, 9, 1000), "Workday + Brisk"),
+    ran(walk(3, 0, 7, 500), null),
+    ran(walk(2, 6, 8, 2000), "Workday"),
+    ran(walk(1, 7, 8, 3000), "Old name"),
+  ];
+
+  it("offers each program the walks ran once, in name order", () => {
+    expect(programsIn(WALKS)).toEqual(["Brisk", "Old name", "Workday"]);
+    expect(programsIn([walk(9, 0, 9, 100)])).toEqual([]);
+  });
+
+  it("keeps the walks that ran the program, and every walk with none chosen", () => {
+    expect(withProgram(WALKS, "Workday").map((s) => s.id)).toEqual([4, 2]);
+    expect(withProgram(WALKS, "Brisk").map((s) => s.id)).toEqual([4]);
+    expect(withProgram(WALKS, "Old name").map((s) => s.id)).toEqual([1]);
+    expect(withProgram(WALKS, null)).toHaveLength(4);
+  });
+
+  it("combines with the day and time frame filters", () => {
+    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "Workday").map((s) => s.id)).toEqual([4, 2]);
+    expect(withProgram(visibleSessions(WALKS, "all", "2026-11-14", NOW), "Workday").map((s) => s.id)).toEqual([4]);
+    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "Old name")).toEqual([]);
+  });
+
+  it("totals the walks given", () => {
+    const climbed = { ...WALKS[0], climb_m: 12 };
+    expect(totalsOf([climbed, WALKS[2]])).toEqual({ meters: 3000, seconds: 1200, kcal: 80, sessions: 2, climb_m: 12 });
+    expect(totalsOf([])).toEqual({ meters: 0, seconds: 0, kcal: 0, sessions: 0, climb_m: 0 });
   });
 });
