@@ -31,7 +31,7 @@ VIEWS = [
     ("live-caloffer", "Live", "caloffer&noprogram", None),
     ("live-map-caloffer", "Live", "caloffer&program=interval", None),
     ("live-more", "Live", "noprogram&cadence", None),
-    ("live-more-warning", "Live", "stepmap=closed&program=interval&neural=active&quota=5&daily=3.2&cadence&quietnow", None),
+    ("live-more-warning", "Live", "stepmap=closed&program=interval&neural=active&cadence&quietnow", None),
     ("programs", "Programs", "stridefit=4.5", None),
     ("programs-lastrun", "Programs", "noprogram", None),
     ("programs-editor", "Programs", "", "New"),
