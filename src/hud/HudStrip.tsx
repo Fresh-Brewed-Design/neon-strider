@@ -11,7 +11,7 @@ import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
 import { EngageButton, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
 import { DumpName } from "./DumpName";
-import { DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
+import { beltPauseOnly, DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
 import { STASIS_CLOCK_FORMS } from "../format";
 
 type Send = (c: Command) => Promise<boolean>;
@@ -62,7 +62,7 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
           ) : snapshot.seated.folded ? (
             <SeatedReadout snapshot={snapshot} />
           ) : clock !== null ? (
-            <StasisCell clock={clock} />
+            <StasisCell clock={clock} paused={beltPauseOnly(snapshot)} />
           ) : (
             daily &&
             total && (
@@ -97,12 +97,12 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
  * long the pause has lasted. Same label-over-value shape as the total, so
  * Engage beside it keeps its place and RE-JACK keeps its plain line.
  */
-function StasisCell({ clock }: { clock: string }) {
+function StasisCell({ clock, paused }: { clock: string; paused: boolean }) {
   return (
     <div className="hud-strip-total hud-strip-stasis accent-cyan" data-testid="hud-strip-stasis" title={STASIS_CLOCK_TITLE}>
       <span className="hud-label">STASIS</span>{" "}
       <span className="hud-value hud-value-sm">
-        <StasisClock clock={clock} />
+        <StasisClock clock={clock} paused={paused} />
       </span>
     </div>
   );
@@ -252,7 +252,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
           <span className="hud-label">STASIS</span>{" "}
-          <StasisClock clock={clock} />
+          <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
         </div>
       ) : (
         <div className="hud-run-program hud-reserve" aria-hidden="true" />

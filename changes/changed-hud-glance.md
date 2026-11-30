@@ -1,0 +1,22 @@
+- HUD: at 100 % text size, STASIS, DUMP and QUIET share one row at one height, with no wrapped lines.
+- HUD: VEL TARGET and TILT TARGET take their stepper's colour, so the two labels read apart.
+- HUD: a stat's unit stays beside its number at every text size up to 225 %.
+- HUD: a program's step clock is never cut. A narrow HUD puts the clock on a line of its own.
+- HUD: NEON STRIDER no longer runs into the minify button at 225 %.
+- HUD: with your treadmill offline the reason shows whole. At large text sizes CONNECT moves under the reason.
+- HUD: RETRY NOW shows only after a failed try. CONNECT shows before any.
+- HUD: with no link, every control that needs one dims the same way. END says "end program".
+- HUD: NO SIGNAL dims the readings like the other link states.
+- HUD: QUIET, NEURAL_FLUIDITY and ABOVE STRIDE_FIT keep their reading on the status row.
+- HUD: a wait for GO drops "// PRESS GO" when the headline is too long for your HUD.
+- HUD: the STASIS clock says PAUSED only for a pause you made on your belt.
+- HUD: cards put their text at full width with one row of buttons under the text.
+- HUD: the update card names NOTES and says Install sits with your release notes.
+- HUD: ENGAGE and your program buttons dim while your deck sleeps. The wake line comes first.
+- HUD: the walk-away card's RE-JACK and DUMP look like the panel's and sit on one row.
+- HUD: a heart rate zone appearing mid-walk no longer moves your controls. The range reads "133–152 BPM".
+- HUD: the eye-break countdown is the largest thing on its card. SHUTTER // CLOSE fits one line.
+- HUD: seconds read "30 s" on every card and toast.
+- HUD: program names show as saved, like "Workday". T-MINUS gets its plain line.
+- HUD: a deck that adjusted your target shows a yellow note. A refusal stays red.
+- HUD: LIGHTS_OUT's toast says DECK ASLEEP and gets its plain line. A start at your treadmill reads "POST-MEAL // GO".

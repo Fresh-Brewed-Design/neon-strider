@@ -89,7 +89,7 @@ describe("HUD status toasts", () => {
       s.deck.standby = true;
       s.active_program = { ...structuredClone(mock.active_program!), name: "Workday", phase: "resting", seconds_remaining: 30 };
     });
-    await toasts(asleep, [{ type: "AUTOMATION", message: "WORKDAY IN 30S", isActionable: true }]);
+    await toasts(asleep, [{ type: "AUTOMATION", message: "WORKDAY IN 30 s", isActionable: true }]);
     const wake = screen.getByTestId("hud-toast-wake");
     expect(wake).toHaveTextContent("wake deck first");
     expect(wake).toHaveAttribute("title", "Wake your deck first from your treadmill console or remote.");
@@ -101,13 +101,13 @@ describe("HUD status toasts", () => {
       s.deck.standby = true;
       s.active_program = { ...structuredClone(mock.active_program!), name: "Workday", phase: "resting", seconds_remaining: 30 };
     });
-    await toasts(asleep, [{ type: "AUTOMATION", message: "WORKDAY IN 30S", isActionable: true }]);
+    await toasts(asleep, [{ type: "AUTOMATION", message: "WORKDAY IN 30 s", isActionable: true }]);
     expect(screen.queryByTestId("hud-toast-wake")).not.toBeInTheDocument();
     expect(screen.getAllByText("wake deck first")).toHaveLength(1);
   });
 
   it("add no wake line while the deck is awake", async () => {
-    await toasts(still("strip"), [{ type: "AUTOMATION", message: "WORKDAY IN 30S", isActionable: true }]);
+    await toasts(still("strip"), [{ type: "AUTOMATION", message: "WORKDAY IN 30 s", isActionable: true }]);
     expect(screen.queryByTestId("hud-toast-wake")).not.toBeInTheDocument();
   });
 });

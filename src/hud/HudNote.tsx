@@ -14,6 +14,8 @@ export function HudNote({ error }: { error: string | null }) {
 export interface PanelNote {
   text: string;
   detail?: string | null;
+  /** "warn": the deck adjusted a target (yellow); otherwise a refusal or a failure (red). */
+  tone?: "warn";
 }
 
 /**
@@ -64,7 +66,12 @@ export function NotePop({ note }: { note: PanelNote | null }) {
   if (!note) return null;
   const oneLine = detail !== null && fits;
   return (
-    <div ref={box} className={`hud-note hud-note-pop${oneLine ? " is-one-line" : ""}`} role="alert" data-testid="hud-note">
+    <div
+      ref={box}
+      className={`hud-note hud-note-pop${oneLine ? " is-one-line" : ""}${note.tone === "warn" ? " is-warn" : ""}`}
+      role="alert"
+      data-testid="hud-note"
+    >
       <span className="hud-note-text">{note.text}</span>
       {detail && <span className="hud-note-detail">{detail}</span>}
       {/* The themed line laid out on one line, unseen, to see if it fits. */}

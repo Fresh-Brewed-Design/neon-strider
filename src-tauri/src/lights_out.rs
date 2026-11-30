@@ -39,7 +39,7 @@ const KEY_ENABLED: &str = "lights_out_enabled";
 /// The HUD toast type (`SYS // LIGHTS_OUT`).
 pub const TOAST_KIND: &str = "LIGHTS_OUT";
 /// The HUD toast when the Stop goes out.
-pub const TOAST_STOPPED: &str = "DISPLAY DARK // DECK SHUTDOWN";
+pub const TOAST_STOPPED: &str = "DISPLAY DARK // DECK ASLEEP";
 /// The HUD toast when the display comes back on after it.
 pub const TOAST_BACK: &str = "DISPLAY BACK // BELT HELD STILL";
 

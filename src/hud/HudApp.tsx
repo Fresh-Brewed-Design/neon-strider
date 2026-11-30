@@ -12,7 +12,7 @@ import { hotkeyTitle } from "./shortcutLabel";
 import { Controls, ProgramsModule, StatCell, StatusRow } from "./HudPanel";
 import { RunStripRow, StripRow } from "./HudStrip";
 import { linkLabel, linkLabelForms } from "./status";
-import { startFailure } from "../state/linkStatus";
+import { linkState, startFailure } from "../state/linkStatus";
 import { waitHeadline } from "../dashboard/programs/format";
 import { ToastCard } from "./ToastCard";
 import { useHitRegion } from "./useHitRegion";
@@ -92,6 +92,8 @@ export function HudApp() {
 
   const custom = placement.custom;
   const offline = snapshot !== null && !snapshot.connection.connected;
+  // NO SIGNAL: linked, but the treadmill has gone quiet, so the readings are stale.
+  const stale = snapshot !== null && !offline && linkState(snapshot.connection).state === "no_data";
   // The panel's one note: a refused press first, then the start that failed,
   // then the deck's reply to a target (with Rust's plain words) on the whole panel.
   const pressNote = panel.error ?? relink.error ?? drag.error ?? minify.error;
@@ -104,7 +106,12 @@ export function HudApp() {
     : failed
       ? { text: failed }
       : deckNote?.target_note
-        ? { text: deckNote.target_note, detail: deckNote.target_note_hint }
+        ? {
+            text: deckNote.target_note,
+            detail: deckNote.target_note_hint,
+            // A deck that took another target did what it could: a warning, not a failure.
+            tone: deckNote.target_note.startsWith("DECK_ADJUSTED") ? ("warn" as const) : undefined,
+          }
         : null;
   // The size button sits in the header's corner in every view. A program's
   // first 30 s waiting for GO keep the whole panel (Rust ignores minify then,
@@ -148,7 +155,7 @@ export function HudApp() {
         {hasPanel && snapshot && link && (
           <section
             ref={panelRef}
-            className={`hud-panel${full ? "" : " is-strip"}${resting ? " is-resting" : ""}${offline ? " is-offline" : ""}`}
+            className={`hud-panel${full ? "" : " is-strip"}${resting ? " is-resting" : ""}${offline ? " is-offline" : ""}${stale ? " is-stale" : ""}`}
           >
             <HudHeader
               link={link}

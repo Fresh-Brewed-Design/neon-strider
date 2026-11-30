@@ -409,7 +409,7 @@ describe("HUD eye breaks with nothing running", () => {
   it("shows the heads-up, the cooldown card and the resume card without the panel", () => {
     const { container, rerender } = show(nothingRunning({ phase: "upcoming", remaining_s: 48 }));
     expect(container.querySelector(".hud-panel")).toBeNull();
-    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 S"))).toBeInTheDocument();
+    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 s"))).toBeInTheDocument();
     current = nothingRunning({ phase: "break", remaining_s: 72 });
     rerender(<HudApp />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();

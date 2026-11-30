@@ -1,17 +1,18 @@
-import { Fragment } from "react";
-import type { ActiveProgram, AppSnapshot, Command, HudWidget, PulseTarget, ZoneBand } from "../ipc";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import type { ActiveProgram, AppSnapshot, Command, HudWidget, ProgramWait, PulseTarget, ZoneBand } from "../ipc";
+import { PLAIN } from "../names";
 import { describeActive, describePlan, describeTimeLeft, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
 import { nextStepLine } from "../dashboard/programs/stepMap";
 import { statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Sparkline } from "../widgets/Sparkline";
-import { targetAccent, targetRange, ZONE_ACCENT, zoneRange } from "../widgets/zone";
+import { targetAccent, targetRange, ZONE_ACCENT, zoneSpan } from "../widgets/zone";
 import { NotePop, type PanelNote } from "./HudNote";
 import { isMoving, linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
 import { DumpName } from "./DumpName";
-import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { beltPauseOnly, DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
@@ -60,15 +61,35 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
   );
 }
 
+/**
+ * Rust's zone word ("ZONE // LOCKED") on one line: a cell too narrow for the whole word drops
+ * its "ZONE //" (hud.css), so the word never wraps and the cell keeps the reserve's two lines.
+ */
+function ZoneWord({ label, accent }: { label: string; accent: string | null }) {
+  const cut = label.indexOf("// ");
+  const word = cut >= 0 ? label.slice(cut + 3) : label;
+  const cls = accent ? `hud-zone-label is-placed accent-${accent}` : "hud-zone-label";
+  return (
+    <>
+      <span className={`${cls} hud-zone-whole`}>{label}</span>
+      {word !== label && (
+        <span className={`${cls} hud-zone-word`} aria-hidden="true">
+          {word}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The heart rate zone under PULSE_RATE: Rust's word for under, in or over,
- *  then the range. Rust's sentence is the tooltip. */
+ *  then the range, each on one line. Rust's sentence is the tooltip. */
 function ZoneLine({ zone }: { zone: ZoneBand }) {
   const accent = zone.position ? ZONE_ACCENT[zone.position] : null;
   return (
     <div className="hud-zone" title={zone.message} data-testid="hud-zone">
-      <span className={accent ? `hud-zone-label is-placed accent-${accent}` : "hud-zone-label"}>{zone.label}</span>
+      <ZoneWord label={zone.label} accent={accent} />
       <span className="hud-sub">
-        {zoneRange(zone)}
+        {zoneSpan(zone)}
         <span className="hud-unit"> BPM</span>
       </span>
     </div>
@@ -81,7 +102,7 @@ function TargetLine({ target }: { target: PulseTarget }) {
   const accent = targetAccent(target);
   return (
     <div className="hud-zone" title={target.message} data-testid="hud-pulse-target">
-      <span className={accent ? `hud-zone-label is-placed accent-${accent}` : "hud-zone-label"}>{target.label}</span>
+      <ZoneWord label={target.label} accent={accent} />
       <span className="hud-sub">
         {targetRange(target)}
         <span className="hud-unit"> BPM</span>
@@ -245,7 +266,7 @@ export function QuietNowLine({ snapshot }: { snapshot: AppSnapshot }) {
       <span className="hud-label">QUIET // DAMPED</span>
       <span className="hud-quiet-speed">
         <Speed snapshot={snapshot} kmh={quietKmh(snapshot)} />
-        <span className="hud-unit">/{back.toFixed(1)} km/h</span>
+        <span className="hud-unit hud-back">/{back.toFixed(1)}</span> <span className="hud-unit">km/h</span>
       </span>
     </div>
   );
@@ -282,12 +303,16 @@ export function SeatedMinutes({ minutes }: { minutes: number }) {
 /** The STASIS clock's tooltip, the same on the panel and both strips. */
 export const STASIS_CLOCK_TITLE = "Time since your belt paused.";
 
-/** The STASIS clock's reading: the time and its plain word, PAUSED. */
-export function StasisClock({ clock }: { clock: string }) {
+/**
+ * The STASIS clock's reading: the time, then PAUSED for a pause you made on your belt. A program
+ * that holds or waits for GO says so on its own card, so there the clock stands alone (`paused`).
+ */
+export function StasisClock({ clock, paused = true }: { clock: string; paused?: boolean }) {
   return (
     <span className="hud-stasis-clock">
-      <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="end" />{" "}
-      <span className="hud-unit">PAUSED</span>
+      <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="end" />
+      {paused && " "}
+      {paused && <span className="hud-unit">PAUSED</span>}
     </span>
   );
 }
@@ -303,7 +328,7 @@ export function StasisLine({ snapshot }: { snapshot: AppSnapshot }) {
   return (
     <div className="hud-stasis-line accent-cyan" data-testid="hud-stasis-line" title={STASIS_CLOCK_TITLE}>
       <span className="hud-label">STASIS</span>{" "}
-      <StasisClock clock={clock} />
+      <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
     </div>
   );
 }
@@ -412,7 +437,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
   // Every button sends one command to Rust. Nothing here derives the next value
   // from what is on screen, so rapid clicks can't collapse into one step.
   return (
-    <div className="hud-module">
+    <div className="hud-module hud-controls">
       <div className="hud-transport">
         {/* Engage keeps its slot in every state, GO included, so a press from habit never lands on DUMP. */}
         <EngageButton snapshot={snapshot} send={send} sub />
@@ -481,15 +506,16 @@ function NextLine({ next }: { next: string }) {
 }
 
 /** END's plain line: what happens to your belt. A walking program on a moving belt goes back
- *  to the speed from before it, or pauses the belt when it started on a still one. */
-function endSub(a: ActiveProgram | null, moving: boolean): string {
-  if (!a || a.phase !== "walking" || !moving) return "end program";
+ *  to the speed from before it, or pauses the belt when it started on a still one. With no
+ *  link END still ends the program, but nothing reaches your belt, so the line says only that. */
+function endSub(a: ActiveProgram | null, moving: boolean, offline = false): string {
+  if (!a || a.phase !== "walking" || !moving || offline) return "end program";
   return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
 }
 
 /** END's tooltip, the same outcome in a sentence. */
-function endTitle(a: ActiveProgram | null, moving: boolean): string {
-  if (!a || a.phase !== "walking" || !moving) return "End your program.";
+function endTitle(a: ActiveProgram | null, moving: boolean, offline = false): string {
+  if (!a || a.phase !== "walking" || !moving || offline) return "End your program.";
   return a.end_back_kmh != null
     ? `End your program and go back to ${a.end_back_kmh.toFixed(1)} km/h.`
     : "End your program and pause your belt.";
@@ -573,15 +599,42 @@ function ProgramActions({
       </SmallButton>
       <SmallButton
         className="hud-btn-end accent-magenta"
-        sub={endSub(a, moving)}
+        sub={endSub(a, moving, offline)}
         subs={endSubs}
-        title={endTitle(a, moving)}
+        title={endTitle(a, moving, offline)}
         onClick={() => send({ type: "program_end" })}
       >
         END
       </SmallButton>
     </div>
   );
+}
+
+/** A wait for GO's headline without its "// PRESS GO", for a panel too narrow for all of it. */
+const waitWord = (w: ProgramWait) => waitHeadline(w).replace(/ \/\/ PRESS GO$/, "");
+/** Every form the heading takes while a program waits for GO, long and short. */
+const WAIT_HEADS: string[] = PROGRAM_WAITS.flatMap((w) => [waitHeadline(w), waitWord(w)]);
+
+/**
+ * Whether `text`, laid on one line in the element `ref` points at (unseen, max-content wide),
+ * fits the width of that element's parent. Null text always fits.
+ */
+function useFitsWidth(text: string | null) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const box = el?.parentElement;
+    // No text: the caller ignores `fits`; the next text measures afresh.
+    if (!el || !box || text === null) return;
+    const check = () => setFits(el.scrollWidth <= box.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [text]);
+  return { ref, fits };
 }
 
 /** The running program: what it does now over its buttons. */
@@ -612,8 +665,15 @@ function RunLayer({
   // The heading names the program: its name, PAUSED with it, Rust's words after a PASS, or
   // while waiting for GO the headline, the one prompt. Every line whole, for the tooltip: a line
   // too long for the panel ends in an ellipsis.
-  const head = wait ? waitHeadline(wait) : (a.pass_note?.label ?? (a.paused ? `${PROGRAM_LABELS[1]} · ${a.name}` : a.name));
-  const lines = [head, wait ? a.name : null, describeActive(a), timeLeft, next].filter((l): l is string => !!l);
+  // The filled GO under it already says to press it, so a headline too long for the panel drops
+  // its "// PRESS GO" rather than end mid-word.
+  const { ref: measure, fits } = useFitsWidth(wait ? waitHeadline(wait) : null);
+  const head = wait
+    ? fits
+      ? waitHeadline(wait)
+      : waitWord(wait)
+    : (a.pass_note?.label ?? (a.paused ? `${PROGRAM_LABELS[1]} · ${a.name}` : a.name));
+  const lines = [wait ? waitHeadline(wait) : head, wait ? a.name : null, describeActive(a), timeLeft, next].filter((l): l is string => !!l);
   return (
     <div className="hud-program-run">
       {/* The readout shares its cell with a blank one, so the buttons under it keep their place. */}
@@ -625,22 +685,21 @@ function RunLayer({
             glitch
             className="hud-readout-head"
             shown={head}
-            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, ...PROGRAM_WAITS.map(waitHeadline)]}
+            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, ...WAIT_HEADS]}
             align="start"
             variantClass={(w) =>
-              w === a.pass_note?.label
-                ? "hud-label hud-pass-label"
-                : (PROGRAM_WAITS.map(waitHeadline) as string[]).includes(w)
-                  ? "hud-ready-headline"
-                  : "hud-label hud-program-name"
+              w === a.pass_note?.label ? "hud-label hud-pass-label" : WAIT_HEADS.includes(w) ? "hud-ready-headline" : "hud-label hud-program-name"
             }
           />
-          <RunStatus text={describeActive(a)} />
-          {timeLeft && (
-            <span className="hud-sub hud-t-minus" data-testid="hud-t-minus">
-              {timeLeft}
+          {wait && (
+            <span ref={measure} className="hud-ready-headline hud-head-measure" aria-hidden="true">
+              {/* Drawn from data-text, so the page holds the headline once. */}
+              <span className="ghost" data-text={waitHeadline(wait)} />
             </span>
           )}
+          <RunStatus text={describeActive(a)} />
+          {timeLeft && <TMinusLine text={timeLeft} />}
+          {timeLeft && <span className="hud-plain hud-t-minus-plain">{PLAIN["T-MINUS"]}</span>}
           {next && <NextLine next={next} />}
         </div>
       </div>
@@ -649,20 +708,69 @@ function RunLayer({
   );
 }
 
+/** The number to glance at in a step line's part: a clock ("04:12"), or a pulse target's bpm. */
+function glanceNumber(part: string): RegExpMatchArray | null {
+  return part.match(/\d+:\d{2}/) ?? (part.startsWith("pulse") ? part.match(/\d+/) : null);
+}
+
 /**
  * The step line: what the step is, with its clock (time left, the next walk, a pulse target)
- * set larger, the number to glance at. One line; the readout's tooltip has it whole.
+ * set larger, the number to glance at. The clock is never cut: where the line is short of room
+ * the parts after it give way first, then the words before it, each ending in an ellipsis; in
+ * a narrow panel the clock takes a line of its own over the rest (hud.css). The readout's
+ * tooltip has the line whole.
  */
 function RunStatus({ text }: { text: string }) {
   const parts = text.split(" · ");
   return (
-    <span className="hud-sub hud-run-status">
-      {parts.map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && " · "}
-          {/\d+:\d{2}|^pulse/.test(part) ? <span className="hud-run-time">{part}</span> : part}
-        </Fragment>
-      ))}
+    <span className="hud-sub hud-run-status" data-testid="hud-run-status">
+      {parts.map((part, i) => {
+        const sep = i > 0 && <span className="hud-run-sep">{" · "}</span>;
+        const n = glanceNumber(part);
+        if (!n || n.index === undefined) {
+          return (
+            <span key={i} className="hud-run-part">
+              {sep}
+              {part}
+            </span>
+          );
+        }
+        const before = part.slice(0, n.index);
+        const after = part.slice(n.index + n[0].length);
+        return (
+          <span key={i} className="hud-run-part is-time">
+            {sep}
+            {before && <span className="hud-run-words">{before}</span>}
+            <span className="hud-run-time">{n[0]}</span>
+            {after && <span className="hud-run-words">{after}</span>}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/**
+ * T-MINUS and its time left, then when the program ends: like the step line, the time left
+ * never shrinks; ENDS gives way first, then the codename, each to an ellipsis.
+ */
+function TMinusLine({ text }: { text: string }) {
+  // \s takes the no-break space describeTimeLeft puts between T-MINUS and its time.
+  const m = text.match(/^(\S+)\s+(\d[\d:]*)(.*)$/);
+  return (
+    <span className="hud-sub hud-t-minus" data-testid="hud-t-minus">
+      {m ? (
+        <>
+          <span className="hud-run-part">{m[1]}</span>
+          <span className="hud-run-part is-time">
+            <span className="hud-run-sep"> </span>
+            {m[2]}
+          </span>
+          {m[3] && <span className="hud-run-part">{m[3]}</span>}
+        </>
+      ) : (
+        text
+      )}
     </span>
   );
 }
@@ -682,6 +790,7 @@ function ReadoutReserve({ tMinus = true }: { tMinus?: boolean }) {
         <span className="hud-run-time">{BLANK}</span>
       </span>
       {tMinus && <span className="hud-sub">{BLANK}</span>}
+      {tMinus && <span className="hud-plain">{BLANK}</span>}
       <span className="hud-sub">{BLANK}</span>
     </div>
   );
@@ -781,11 +890,14 @@ export function ProgramsModule({ snapshot, send, reserve, hold = true }: { snaps
 const CONNECT_WORDS = ["CONNECT", "RETRY NOW", "LINKING…"] as const;
 
 /** Why the belt and program buttons are off while no treadmill is linked, with
- *  the same relink the header's link label does. It only links; it never starts the belt. */
+ *  the same relink the header's link label does. It only links; it never starts the belt.
+ *  The reason has the row's width, up to two lines; CONNECT sits beside it while both fit,
+ *  else under it at the right (hud.css). */
 function OfflineLine({ connection, relink }: { connection: AppSnapshot["connection"]; relink: ReturnType<typeof useRelink> }) {
   const pending = relink.view?.text != null;
-  // While RELINK counts down to its own retry, a press only brings it forward.
-  const retrying = linkState(connection).state === "reconnecting";
+  // RETRY NOW only after a failed try: the last one failed, or RELINK counts down to its next.
+  const state = linkState(connection).state;
+  const retrying = state === "reconnecting" || state === "failed";
   return (
     <div className="hud-offline accent-cyan" data-testid="hud-offline" title={linkView(connection).title}>
       <span className="hud-offline-text">{offlineText(connection)}</span>

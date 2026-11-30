@@ -25,8 +25,9 @@ describe("HUD CSS at larger text sizes", () => {
   });
 
   it("keeps card button names on one line and wraps the row", () => {
-    expect(rule(".hud-seated-actions")).toMatch(/flex-wrap:\s*wrap/);
-    expect(css).toMatch(/\.hud-seated-actions \.hud-btn-sm\s*\{\s*white-space:\s*nowrap/);
+    expect(rule(".hud-card-actions")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".hud-card-actions")).toMatch(/justify-content:\s*flex-end/);
+    expect(css).toMatch(/\.hud-card-actions \.hud-btn-sm\s*\{\s*white-space:\s*nowrap/);
   });
 });
 
@@ -37,9 +38,10 @@ describe("HUD distance readouts at larger text sizes", () => {
   it("sizes stat values to their own cell, so a long value can't push its neighbour off the panel", () => {
     expect(rule(".hud-stat")).toMatch(/container-type:\s*inline-size/);
     const value = rule(".hud-stat .hud-value");
-    // Value and unit share one line; only a very narrow cell lets the unit wrap.
+    // Value and unit share one line at every text size: a narrow cell shrinks the number instead.
     expect(value).toMatch(/flex-wrap:\s*nowrap/);
-    expect(css).toMatch(/@container \(max-width: 129\.98px\) \{ \.hud-stat \.hud-value \{ flex-wrap: wrap; \} \}/);
+    expect(css).not.toMatch(/\.hud-stat \.hud-value \{[^}]*flex-wrap:\s*wrap/);
+    expect(css).toMatch(/@container \(max-width: 89\.98px\) \{\s*\.hud-stat \.hud-value \{ gap: 3px; font-size: clamp\(11px, [\d.]+cqi, 15px\); \}/);
     expect(value).toMatch(/font-size:\s*clamp\(\s*\d+px\s*,\s*[\d.]+cqi\s*,\s*22px\s*\)/);
   });
 

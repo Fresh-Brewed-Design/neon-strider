@@ -1,4 +1,5 @@
 import type { AppSnapshot } from "../ipc";
+import { PLAIN } from "../names";
 import { HudNote } from "./HudNote";
 import { Swap } from "../components/Swap";
 import { SegmentText } from "./SegmentText";
@@ -38,10 +39,13 @@ export function ToastCard({ toast, snapshot, wakeLine = true }: { toast: Toast; 
   // A program toast (the next walk in 30 s, a wait for GO) while the deck is asleep: the walk
   // can't start until the deck wakes, so the toast says so in the start buttons' words.
   const wake = wakeLine && toast.type === "AUTOMATION" && snapshot !== null && deckAsleep(snapshot);
+  const action = toast.type === "AUTOMATION" && toast.isActionable;
   return (
-    <div className={`hud-toast accent-${accent}`}>
+    // A toast with a button lays out like a card: the words at full width, the button under them at the right.
+    <div className={`hud-toast${action ? " hud-card" : ""} accent-${accent}`}>
       <div className="hud-toast-body">
         <span className="hud-label">SYS // {toast.type}</span>
+        {toast.type === "LIGHTS_OUT" && <span className="hud-plain">{PLAIN.LIGHTS_OUT}</span>}
         <SegmentText className="hud-toast-message" text={toast.message ?? ""} />
         {wake && (
           <span className="hud-plain" title={WAKE_FIRST} data-testid="hud-toast-wake">
@@ -49,8 +53,10 @@ export function ToastCard({ toast, snapshot, wakeLine = true }: { toast: Toast; 
           </span>
         )}
       </div>
-      {toast.type === "AUTOMATION" && toast.isActionable && (
-        <SmallButton onClick={() => send({ type: "program_skip" })}>SKIP REST</SmallButton>
+      {action && (
+        <div className="hud-card-actions">
+          <SmallButton onClick={() => send({ type: "program_skip" })}>SKIP REST</SmallButton>
+        </div>
       )}
       <HudNote error={error} />
     </div>
