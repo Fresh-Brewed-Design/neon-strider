@@ -8,7 +8,8 @@ import {
   NEW_PROGRAM,
   pulseSummary,
   rustStepError,
-  strideFitFlag,
+  aboveStrideFit,
+  strideFitLine,
   toClone,
   toDraft,
   withZoneUnit,
@@ -118,15 +119,25 @@ describe("program drafts", () => {
   });
 });
 
-describe("strideFitFlag", () => {
+describe("strideFitLine", () => {
+  it("names every flagged step in one line", () => {
+    expect(strideFitLine([], 4.5)).toBeNull();
+    expect(strideFitLine([2], null)).toBeNull();
+    expect(strideFitLine([2], 4.5)).toBe("Step 2 is above STRIDE_FIT 4.5 km/h.");
+    expect(strideFitLine([2, 4], 4.5)).toBe("Steps 2 and 4 are above STRIDE_FIT 4.5 km/h.");
+    expect(strideFitLine([2, 4, 6], 4.5)).toBe("Steps 2, 4 and 6 are above STRIDE_FIT 4.5 km/h.");
+  });
+});
+
+describe("aboveStrideFit", () => {
   it("flags only a speed above STRIDE_FIT, in tenths", () => {
-    expect(strideFitFlag("5.5", 5.4)).toBe("Above STRIDE_FIT 5.4 km/h");
-    expect(strideFitFlag("5.4", 5.4)).toBeNull();
-    expect(strideFitFlag("5.44", 5.4)).toBeNull();
-    expect(strideFitFlag("3", 5.4)).toBeNull();
-    expect(strideFitFlag("6", null)).toBeNull();
-    expect(strideFitFlag("", 5.4)).toBeNull();
-    expect(strideFitFlag("fast", 5.4)).toBeNull();
+    expect(aboveStrideFit("5.5", 5.4)).toBe(true);
+    expect(aboveStrideFit("5.4", 5.4)).toBe(false);
+    expect(aboveStrideFit("5.44", 5.4)).toBe(false);
+    expect(aboveStrideFit("3", 5.4)).toBe(false);
+    expect(aboveStrideFit("6", null)).toBe(false);
+    expect(aboveStrideFit("", 5.4)).toBe(false);
+    expect(aboveStrideFit("fast", 5.4)).toBe(false);
   });
 });
 

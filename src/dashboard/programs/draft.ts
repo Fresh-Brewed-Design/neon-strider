@@ -209,15 +209,26 @@ export function fromDraft(d: Draft, maxBpm: number): Program | string {
  * STRIDE_FIT's flag on a step: the step's typed speed is above the fastest
  * speed the stride still fits the deck (`snapshot.deck.stride_fit_kmh`).
  * Compared in tenths, the step the deck runs and the editor shows, so a step
- * at the fit speed is not flagged. None while STRIDE_FIT is unset or the
+ * at the fit speed is not flagged. False while STRIDE_FIT is unset or the
  * speed isn't a number yet. Only a flag: nothing changes the step.
  */
-export function strideFitFlag(speedText: string, fitKmh: number | null): string | null {
-  if (fitKmh === null || speedText.trim() === "") return null;
+export function aboveStrideFit(speedText: string, fitKmh: number | null): boolean {
+  if (fitKmh === null || speedText.trim() === "") return false;
   const v = Number(speedText);
-  if (!Number.isFinite(v)) return null;
+  if (!Number.isFinite(v)) return false;
   const tenths = (x: number) => Math.round(x * 10);
-  return tenths(v) > tenths(fitKmh) ? `Above STRIDE_FIT ${fitKmh.toFixed(1)} km/h` : null;
+  return tenths(v) > tenths(fitKmh);
+}
+
+/**
+ * The editor's one STRIDE_FIT line under the step list, naming the flagged steps (1-based),
+ * so the words show once however many steps are above it. None when no step is.
+ */
+export function strideFitLine(steps: number[], fitKmh: number | null): string | null {
+  if (fitKmh === null || steps.length === 0) return null;
+  const fit = `STRIDE_FIT ${fitKmh.toFixed(1)} km/h`;
+  if (steps.length === 1) return `Step ${steps[0]} is above ${fit}.`;
+  return `Steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]} are above ${fit}.`;
 }
 
 /**

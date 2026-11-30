@@ -39,7 +39,8 @@ export function runRowFor(rows: CalibrationRow[], targetKmh: number): Calibratio
 
 /**
  * DECK_GAIT's lines on a point row, in plain words: where the stride came
- * from and what replaces it. None for a stride that was tapped or borrowed.
+ * from. None for a stride that was tapped or borrowed. What replaces it is
+ * the same for every row, so the list says it once (`LEARNED_REPLACED`).
  */
 export function learnedLines(point: CalibrationPoint): string[] {
   const walks = point.learned_walks ?? 0;
@@ -47,9 +48,11 @@ export function learnedLines(point: CalibrationPoint): string[] {
   const kmh = point.speed.toFixed(1);
   const lines = [`Stride learned from your treadmill's steps over ${walks === 1 ? "1 walk" : `${walks} walks`}.`];
   if (point.stride_only) lines.push(`No belt run at ${kmh} km/h yet.`, `Distance at ${kmh} km/h follows your belt points.`);
-  lines.push(`A GAIT_SYNC run at ${kmh} km/h replaces the learned stride.`);
   return lines;
 }
+
+/** Under the point list, once, while any row shows DECK_GAIT. */
+export const LEARNED_REPLACED = "A GAIT_SYNC run at a point's speed replaces its learned stride.";
 
 /** Seconds as m:ss.t for the run's clock. */
 export function chrono(seconds: number): string {
