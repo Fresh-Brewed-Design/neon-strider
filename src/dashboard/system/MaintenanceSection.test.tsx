@@ -31,7 +31,7 @@ describe("maintenance texts", () => {
 
   it("HUD card counts distance in km", () => {
     render(<MaintenanceCard snapshot={due()} />);
-    expect(screen.getByText(/203 KM · 38 DAYS SINCE LAST/)).toBeTruthy();
+    expect(screen.getByText(/203 km · 38 days since last/)).toBeTruthy();
   });
 });
 

@@ -97,7 +97,9 @@ describe("HUD status row placement", () => {
 describe("HUD waiting for GO", () => {
   it("keeps one prompt on the program card, with what comes next, NEXT and END", () => {
     show(panel(waiting));
-    expect(screen.getByText("REST COMPLETE // PRESS GO")).toBeInTheDocument();
+    // The filled GO says to press it, so the headline never adds "// PRESS GO".
+    expect(screen.getByText("REST COMPLETE")).toBeInTheDocument();
+    expect(screen.queryByText(/PRESS GO/)).toBeNull();
     expect(screen.queryByText("READY")).not.toBeInTheDocument();
     expect(screen.queryByText(/GO starts the belt/)).not.toBeInTheDocument();
     // Engage is the program's GO, lit for the wait; the card shows no second one.
@@ -142,7 +144,7 @@ describe("HUD waiting for GO", () => {
         handler?.({ payload: { type: "STRAVA", message: "UPLOADED" } });
       });
       expect(handler).toBeDefined();
-      expect(screen.getAllByText("REST COMPLETE // PRESS GO")).toHaveLength(1);
+      expect(screen.getAllByText("REST COMPLETE")).toHaveLength(1);
       expect(screen.queryByText("SYS // AUTOMATION")).not.toBeInTheDocument();
       expect(screen.getByText("UPLOADED")).toBeInTheDocument();
     } finally {

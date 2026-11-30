@@ -83,9 +83,11 @@ describe("HUD strip", () => {
       }),
     );
     const rest = screen.getByTestId("hud-strip-rest");
-    expect(rest).toHaveTextContent("Workday // REST");
+    // The program as saved, then what the countdown counts to.
+    expect(rest).toHaveTextContent("Workday");
+    expect(rest).toHaveTextContent("next walk");
     expect(rest).toHaveTextContent("21:34");
-    expect(rest).toHaveAttribute("title", "Workday · Rest · next walk in 21:34");
+    expect(rest).toHaveAttribute("title", "Workday · rest · next walk in 21:34");
     expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
     // The rest takes the total's cell, so the row keeps its shape and Engage its slot.
     const row = container.querySelector(".hud-strip-row")!;
@@ -231,7 +233,7 @@ describe("HUD minified", () => {
     expect(screen.getByText("TIME")).toBeInTheDocument();
     expect(screen.getByText("DIST")).toBeInTheDocument();
     expect(screen.getByText("PROGRAM")).toBeInTheDocument();
-    expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Workday · WALK · 04:12 left · cycle 3");
+    expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Workday · WALK · 04:12 left · cycle\u00a03");
     expect(container.querySelectorAll(".hud-run-seg")).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Show the whole HUD" })).toBeInTheDocument();
     // A program walks: the main button is its HOLD.
@@ -345,7 +347,7 @@ describe("HUD minified", () => {
     );
     const minify = screen.getByRole("button", { name: "Minify the HUD" });
     expect(minify).toBeDisabled();
-    expect(minify).toHaveAttribute("title", "The whole HUD stays up for 30 seconds while your program waits for GO.");
+    expect(minify).toHaveAttribute("title", "The whole HUD stays up for 30 s while your program waits for GO.");
   });
 
   it("lets minify work again once an unanswered GO's hold is over", () => {
@@ -409,7 +411,7 @@ describe("HUD eye breaks with nothing running", () => {
   it("shows the heads-up, the cooldown card and the resume card without the panel", () => {
     const { container, rerender } = show(nothingRunning({ phase: "upcoming", remaining_s: 48 }));
     expect(container.querySelector(".hud-panel")).toBeNull();
-    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 s"))).toBeInTheDocument();
+    expect(screen.getByText(wholeText("COOLDOWN in 48 s"))).toBeInTheDocument();
     current = nothingRunning({ phase: "break", remaining_s: 72 });
     rerender(<HudApp />);
     expect(screen.getByText("OCULAR_IMPLANT // COOLDOWN")).toBeInTheDocument();

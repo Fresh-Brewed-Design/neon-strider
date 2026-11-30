@@ -352,7 +352,7 @@ impl ProgramWait {
     pub fn headline(self) -> &'static str {
         match self {
             ProgramWait::RestComplete => "REST COMPLETE // PRESS GO",
-            ProgramWait::HoldComplete => "HOLD COMPLETE // PRESS GO",
+            ProgramWait::HoldComplete => "STILL STEP DONE // PRESS GO",
             ProgramWait::BeltStill => "BELT STILL // PRESS GO",
         }
     }
@@ -366,6 +366,9 @@ enum ZoneLever {
     /// The step's live incline, as a hardware level.
     Incline(u8),
 }
+
+/// The plain line under a start at the treadmill taken as GO.
+pub const DECK_GO_PLAIN: &str = "started at your treadmill";
 
 /// A HUD toast from the program tick.
 #[derive(Debug, Clone, PartialEq)]
@@ -381,10 +384,18 @@ pub enum ProgramToast {
 
 impl ProgramToast {
     /// The toast for a start at the treadmill that resumed `name`, e.g.
-    /// `DECK START // WORKDAY // GO`. The name is uppercased as in the 30 s
-    /// warning; the HUD wraps a long one.
+    /// `WORKDAY // GO`: the program as the codename, GO its state. Its plain
+    /// line (`plain`) says where the start came from; the HUD wraps a long name.
     pub fn deck_go(name: &str) -> Self {
-        ProgramToast::DeckGo(format!("DECK START // {} // GO", name.to_uppercase()))
+        ProgramToast::DeckGo(format!("{} // GO", name.to_uppercase()))
+    }
+
+    /// The small plain line under the toast's message, if it has one.
+    pub fn plain(&self) -> Option<&'static str> {
+        match self {
+            ProgramToast::DeckGo(_) => Some(DECK_GO_PLAIN),
+            _ => None,
+        }
     }
 
     pub fn message(&self) -> &str {
@@ -1841,9 +1852,10 @@ impl OrchestratorState {
                 // A rest shorter than the warning window can't be warned "30 s before".
                 if len > REST_WARNING_S && len - run.elapsed_s <= REST_WARNING_S {
                     run.rest_warned = true;
+                    // A text line: the name as saved ("Workday in 30 s").
                     warning = Some(ProgramToast::RestEndingSoon(format!(
-                        "{} IN 30 s",
-                        run.program.name.to_uppercase()
+                        "{} in 30 s",
+                        run.program.name
                     )));
                 }
             }
@@ -2743,7 +2755,7 @@ mod tests {
 
         // Warning fires once, 30 s before the rest ends.
         warnings.extend(run_ticks(&mut s, t0, 300, 1799));
-        assert_eq!(warnings, vec![(1770, "WORKDAY IN 30 s".to_string())]);
+        assert_eq!(warnings, vec![(1770, "Workday in 30 s".to_string())]);
         assert_eq!(s.active_program().unwrap().phase, ProgramPhase::Resting);
 
         // Cycle 2 starts at 30 min.
@@ -3850,7 +3862,7 @@ mod tests {
         assert_eq!(
             toasts,
             vec![
-                (1770, "WORKDAY IN 30 s".to_string()),
+                (1770, "Workday in 30 s".to_string()),
                 (1800, "REST COMPLETE // PRESS GO".to_string())
             ]
         );
@@ -3874,7 +3886,10 @@ mod tests {
         assert_eq!(a.seconds_remaining, Some(120));
         assert_eq!(s.program_intent.map(|i| i.speed), Some(0.0));
         assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Idle);
-        assert_eq!(toasts, vec![(60, "HOLD COMPLETE // PRESS GO".to_string())]);
+        assert_eq!(
+            toasts,
+            vec![(60, "STILL STEP DONE // PRESS GO".to_string())]
+        );
     }
 
     #[test]
@@ -3984,7 +3999,7 @@ mod tests {
         assert_eq!(
             toasts,
             vec![
-                (3570, "WORKDAY IN 30 s".to_string()),
+                (3570, "Workday in 30 s".to_string()),
                 (3600, "REST COMPLETE // PRESS GO".to_string())
             ]
         );
@@ -4708,10 +4723,13 @@ mod tests {
     #[test]
     fn the_deck_go_toast_names_the_program() {
         let t = ProgramToast::deck_go("Post-meal");
-        assert_eq!(t.message(), "DECK START // POST-MEAL // GO");
+        assert_eq!(t.message(), "POST-MEAL // GO");
+        assert_eq!(ProgramToast::deck_go("Workday").message(), "WORKDAY // GO");
+        // Codename // state, and a plain line saying where the start came from.
+        assert_eq!(t.plain(), Some("started at your treadmill"));
         assert_eq!(
-            ProgramToast::deck_go("Workday").message(),
-            "DECK START // WORKDAY // GO"
+            ProgramToast::RestEndingSoon("Workday in 30 s".into()).plain(),
+            None
         );
     }
 
@@ -4746,7 +4764,7 @@ mod tests {
         start_at_the_treadmill(&mut s, &mut engine, t0 + secs(1806), 5);
         assert_eq!(
             s.take_program_toast().map(|t| t.message().to_string()),
-            Some("DECK START // WORKDAY // GO".to_string())
+            Some("WORKDAY // GO".to_string())
         );
     }
 

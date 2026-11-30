@@ -52,8 +52,8 @@ if (params.has("toasts")) {
     emit(
       "hud-update",
       deck
-        ? { type: "AUTOMATION", message: "DECK START // POST-MEAL // GO", isActionable: false }
-        : { type: "AUTOMATION", message: "WORKDAY IN 30 s", isActionable: true },
+        ? { type: "AUTOMATION", message: "POST-MEAL // GO", plain: "started at your treadmill", isActionable: false }
+        : { type: "AUTOMATION", message: "Workday in 30 s", isActionable: true },
     );
     emit("hud-update", { type: "STATUS", message: "SESSION SAVED · 32:14 · 1.72\u00a0km · 3.2\u00a0km/h · TODAY 6.20\u00a0km" });
   }, 300);

@@ -37,7 +37,7 @@ describe("PULSE_RATE cool-down target (#233)", () => {
     expect(screen.getByTestId("hud-pulse-target")).toHaveTextContent("to 114 BPM");
     unmount();
     render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 111, 18), 111)} />);
-    expect(screen.getByText("PULSE // HOLD 18S")).toHaveClass("is-placed", "accent-cyan");
+    expect(screen.getByText("PULSE // LOW 18 s")).toHaveClass("is-placed", "accent-cyan");
   });
 
   it("dims the word without a reading, and leaves a plain cell as it was", () => {
@@ -68,7 +68,8 @@ describe("PULSE_RATE cool-down target (#233)", () => {
       const { message, label } = mockPulseTarget(114, bpm, hold);
       expect(message.split(". ")).toHaveLength(1);
       expect(message).not.toMatch(/[—–;]/);
-      expect(label).toMatch(/^PULSE \/\/ [A-Z0-9 ]+$/);
+      // The state in capitals; a count keeps its unit in lower case ("PULSE // LOW 18 s").
+      expect(label).toMatch(/^PULSE \/\/ [A-Z]+( \d+\u00a0s)?$/);
     }
   });
 });

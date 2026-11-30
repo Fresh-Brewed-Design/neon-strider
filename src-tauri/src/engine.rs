@@ -2173,11 +2173,17 @@ impl OrchestratorState {
                 log::warn!(
                     "Deck refused target: speed byte {asked_speed}, incline {asked_incline}"
                 );
-                Some(format!(
-                    "DECK_REFUSED // {:.1} KM/H, TILT {:.1} %",
-                    kmh(asked_speed),
-                    tilt(asked_incline)
-                ))
+                // Name what the press changed, as the plain words under it do.
+                let speed = format!("{:.1}\u{a0}km/h", kmh(asked_speed));
+                let incline = format!("TILT {:.1}%", tilt(asked_incline));
+                let asked = if self.target_speed_changed {
+                    speed
+                } else if self.target_incline_changed {
+                    incline
+                } else {
+                    format!("{speed} \u{b7} {incline}")
+                };
+                Some(format!("DECK_REFUSED // {asked}"))
             }
             protocol::DeckReply::TargetEcho { speed, incline }
                 if (speed, incline) != (asked_speed, asked_incline) =>
@@ -2188,19 +2194,19 @@ impl OrchestratorState {
                 let mut parts = vec![];
                 if speed != asked_speed {
                     parts.push(format!(
-                        "{:.1} KM/H -> {:.1} KM/H",
+                        "{:.1} \u{2192} {:.1}\u{a0}km/h",
                         kmh(asked_speed),
                         kmh(speed)
                     ));
                 }
                 if incline != asked_incline {
                     parts.push(format!(
-                        "TILT {:.1} % -> {:.1} %",
+                        "TILT {:.1} \u{2192} {:.1}%",
                         tilt(asked_incline),
                         tilt(incline)
                     ));
                 }
-                Some(format!("DECK_ADJUSTED // {}", parts.join(", ")))
+                Some(format!("DECK_ADJUSTED // {}", parts.join(" \u{b7} ")))
             }
             protocol::DeckReply::TargetEcho { .. } => None,
         };
@@ -2230,7 +2236,7 @@ impl OrchestratorState {
         match reply {
             protocol::DeckReply::Nack if self.target_speed_changed => {
                 let next = match top_speed.filter(|c| asked_speed > *c) {
-                    Some(c) => format!("Your treadmill's top speed is {:.1} km/h.", kmh(c)),
+                    Some(c) => format!("Its top speed is {:.1} km/h.", kmh(c)),
                     None => "Pick another speed.".to_string(),
                 };
                 format!(
@@ -2240,23 +2246,24 @@ impl OrchestratorState {
             }
             protocol::DeckReply::Nack if self.target_incline_changed => {
                 let next = match top_level.filter(|c| asked_incline > *c) {
-                    Some(c) => format!("Your treadmill's top tilt is {:.1} %.", tilt(c)),
+                    Some(c) => format!("Its top tilt is {:.1}%.", tilt(c)),
                     None => "Pick another tilt.".to_string(),
                 };
                 format!(
-                    "Your treadmill turned down tilt {:.1} %. {next}",
+                    "Your treadmill turned down tilt {:.1}%. {next}",
                     tilt(asked_incline)
                 )
             }
             protocol::DeckReply::Nack => {
-                "Your treadmill turned down the new target. Pick another speed or tilt.".to_string()
+                "Your treadmill turned down your new target. Pick another speed or tilt."
+                    .to_string()
             }
             protocol::DeckReply::TargetEcho { speed, incline } => {
                 let speed_moved = speed != asked_speed;
                 let incline_moved = incline != asked_incline;
                 let took = if speed_moved && incline_moved {
                     format!(
-                        "Your treadmill took {:.1} km/h and tilt {:.1} % in place of your targets.",
+                        "Your treadmill took {:.1} km/h and tilt {:.1}% in place of your targets.",
                         kmh(speed),
                         tilt(incline)
                     )
@@ -2268,26 +2275,17 @@ impl OrchestratorState {
                     )
                 } else {
                     format!(
-                        "Your treadmill took tilt {:.1} % in place of {:.1} %.",
+                        "Your treadmill took tilt {:.1}% in place of {:.1}%.",
                         tilt(incline),
                         tilt(asked_incline)
                     )
                 };
                 let limit = if speed_moved && top_speed == Some(speed) {
-                    Some(format!(
-                        "{:.1} km/h is your treadmill's top speed.",
-                        kmh(speed)
-                    ))
+                    Some(format!("Its top speed is {:.1} km/h.", kmh(speed)))
                 } else if speed_moved && self.deck_profile.floor() == Some(speed) {
-                    Some(format!(
-                        "{:.1} km/h is your treadmill's slowest speed.",
-                        kmh(speed)
-                    ))
+                    Some(format!("Its slowest speed is {:.1} km/h.", kmh(speed)))
                 } else if incline_moved && !speed_moved && top_level == Some(incline) {
-                    Some(format!(
-                        "Tilt {:.1} % is your treadmill's top tilt.",
-                        tilt(incline)
-                    ))
+                    Some(format!("Its top tilt is {:.1}%.", tilt(incline)))
                 } else {
                     None
                 };

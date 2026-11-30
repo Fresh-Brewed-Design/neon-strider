@@ -19,7 +19,24 @@ export interface PanelNote {
 }
 
 /**
- * The panel's one note (a refused press, a deck reply, a start that failed),
+ * The whole panel's one note (a refused press, a deck reply, a start that failed) on lines of
+ * its own, under the controls: it covers nothing, and nothing above it moves when it comes or
+ * goes. The program block under it moves down meanwhile, or, while the panel grows upward, takes
+ * it into the room it already keeps (HudPanel's `ProgramsModule`). The themed line, then Rust's
+ * plain words under it when it has some.
+ */
+export function NoteLine({ note }: { note: PanelNote | null }) {
+  if (!note) return null;
+  return (
+    <div className={`hud-note hud-note-line${note.tone === "warn" ? " is-warn" : ""}`} role="alert" data-testid="hud-note">
+      <span className="hud-note-text">{note.text}</span>
+      {note.detail && <span className="hud-note-detail">{note.detail}</span>}
+    </div>
+  );
+}
+
+/**
+ * A strip's one note (a refused press, a deck reply, a start that failed),
  * drawn over the readings next to the controls instead of between them, so
  * no control moves when it comes or goes. hud.css places it in each view;
  * clicks pass through it. A note with plain words under it (a deck reply)

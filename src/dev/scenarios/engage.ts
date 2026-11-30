@@ -17,14 +17,14 @@ const engageFlag = params.get("engage");
 const engageTimeout = engageFlag === "timeout";
 const goTimeout = engageFlag === "go";
 const START_NO_RESPONSE =
-  "The treadmill didn't respond. If its screen is off, wake it with its power button or remote, then try again.";
+  "Your treadmill didn't respond. Wake its screen with its power button or remote. Then try again.";
 const startFailed = (at_ms: number, press: StartPress = "engage") => ({
   start_press: press,
   start_result: { ok: false, message: START_NO_RESPONSE, at_ms },
   last_error: { message: START_NO_RESPONSE, at_ms },
 });
 const statusFlag = params.get("status");
-const START_SPINNING_DOWN = "Belt is still stopping. Press Engage once it stops.";
+const START_SPINNING_DOWN = "Your belt is still stopping. Press ENGAGE once it stops.";
 const START_STANDBY = "Wake your deck first from your treadmill console or remote.";
 
 /** ?status=stopping: Engage (or `press`) while the belt spins down is refused at once. */

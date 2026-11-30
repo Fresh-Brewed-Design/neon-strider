@@ -15,7 +15,7 @@ function snap(enabled: boolean, presenting: boolean): AppSnapshot {
 describe("PRESENTING HUD line", () => {
   it("shows while Rust holds the cards back", () => {
     render(<PresentingLine snapshot={snap(true, true)} />);
-    expect(screen.getByTestId("hud-presenting")).toHaveTextContent("PRESENTING // CARDS HELD");
+    expect(screen.getByTestId("hud-presenting")).toHaveTextContent("PRESENTING // CARDS DELAYED");
   });
 
   it("stays hidden when nothing is held", () => {

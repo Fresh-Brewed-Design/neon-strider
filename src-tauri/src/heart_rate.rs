@@ -206,7 +206,7 @@ pub struct PulseTarget {
     /// The reading is at or under the target; none without a fresh reading.
     pub down: Option<bool>,
     /// The deck-voice word for where the pulse is (`PULSE // HIGH`,
-    /// `PULSE // HOLD 18S`).
+    /// `PULSE // LOW 18 s`).
     pub label: String,
     /// One plain sentence for it.
     pub message: String,
@@ -232,8 +232,12 @@ pub fn pulse_target(target: u32, bpm: Option<u32>, hold_s: Option<u32>) -> Pulse
             "The cool-down step walks on until heart rate drops to the pulse target.".to_string(),
             None,
         ),
-        // The seconds left of the hold, counting down (`PULSE // HOLD 18S`).
-        (Some(true), Some(left)) => (format!("PULSE // HOLD {left}S"), hold_message(), Some(left)),
+        // The seconds left of the hold, counting down (`PULSE // LOW 18 s`).
+        (Some(true), Some(left)) => (
+            format!("PULSE // LOW {left}\u{a0}s"),
+            hold_message(),
+            Some(left),
+        ),
         (Some(true), None) => (
             "PULSE // CLEAR".to_string(),
             "Heart rate is down, so the cool-down step ends on its minutes.".to_string(),
@@ -603,7 +607,7 @@ mod tests {
         let holding = pulse_target(114, Some(114), Some(12));
         assert_eq!(
             (holding.down, holding.label.as_str(), holding.hold_s),
-            (Some(true), "PULSE // HOLD 12S", Some(12))
+            (Some(true), "PULSE // LOW 12\u{a0}s", Some(12))
         );
         let clear = pulse_target(114, Some(100), None);
         assert_eq!(

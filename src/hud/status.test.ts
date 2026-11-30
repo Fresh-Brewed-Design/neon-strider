@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { snapshot as previewSnapshot } from "../dev/mockBackend";
 import type { AppSnapshot } from "../ipc";
 import { startFailure } from "../state/linkStatus";
-import { linkLabel, relinkKey, relinkView, stasisClockOf } from "./status";
+import { engageTitle, linkLabel, offlineText, relinkKey, relinkView, SPINNING_DOWN, stasisClockOf } from "./status";
+
+describe("ENGAGE while the belt winds down", () => {
+  it("says why a start waits, in Rust's words", () => {
+    expect(engageTitle(snap({ deck: { status: "Stopping", speed_kmh: 0.5 } }))).toBe(SPINNING_DOWN);
+    expect(SPINNING_DOWN).toBe("Your belt is still stopping. Press ENGAGE once it stops.");
+  });
+});
 
 function snap(patch: { deck?: Partial<AppSnapshot["deck"]>; connection?: Partial<AppSnapshot["connection"]> } = {}) {
   const base: AppSnapshot = structuredClone(previewSnapshot);
@@ -40,6 +47,21 @@ describe("linkLabel", () => {
   it("shows the link problem when offline", () => {
     const offline = snap({ connection: { connected: false, link: { state: "idle" } } });
     expect(linkLabel(offline)).toEqual({ text: "NO_CARRIER", tone: "down" });
+  });
+
+  it("is red only for a link lost or failed, cyan while linking, yellow for NO SIGNAL", () => {
+    const link = (l: AppSnapshot["connection"]["link"], connected = false) => linkLabel(snap({ connection: { connected, link: l } }));
+    expect(link({ state: "scanning" })).toEqual({ text: "SCANNING", tone: "busy" });
+    expect(link({ state: "connecting", attempt: 2, of: 3 })).toEqual({ text: "LINKING 2/3", tone: "busy" });
+    expect(link({ state: "reconnecting", attempt: 2, next_retry_s: 11 })).toEqual({ text: "RELINK 11S", tone: "down" });
+    expect(link({ state: "no_data", since_s: 14 }, true)).toEqual({ text: "NO SIGNAL", tone: "warn" });
+  });
+
+  it("says the link's state in the status row, with lower-case units and a plain line for NO SIGNAL", () => {
+    expect(offlineText({ ...snap().connection, connected: false, link: { state: "reconnecting", attempt: 2, next_retry_s: 11 } })).toBe(
+      "Link lost. RELINK in 11 s.",
+    );
+    expect(offlineText({ ...snap().connection, connected: true, link: { state: "no_data", since_s: 14 } })).toBe("No data from your treadmill.");
   });
 });
 

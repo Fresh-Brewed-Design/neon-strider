@@ -7,7 +7,7 @@ import { useProgramTones } from "./programTones";
 import { useLinkUp, useStepSweep } from "./hudMotion";
 import { StepSweep } from "./StepSweep";
 import { HudHeader, type HeaderToggle } from "./HudHeader";
-import type { PanelNote } from "./HudNote";
+import { NoteLine, type PanelNote } from "./HudNote";
 import { hotkeyTitle } from "./shortcutLabel";
 import { Controls, ProgramsModule, StatCell, StatusRow } from "./HudPanel";
 import { RunStripRow, StripRow } from "./HudStrip";
@@ -65,6 +65,8 @@ export function HudApp() {
   // A program block shows under the controls (a running program or a saved one to start).
   const programsBelow =
     widgets.includes("PROGRAMS") && snapshot !== null && (snapshot.active_program !== null || snapshot.programs.length > 0);
+  // A panel that grows upward keeps the program block's tallest height: the note goes in there.
+  const noteInPrograms = programsBelow && growsUp;
   // "wake deck first" shows once: on the panel's ENGAGE when there is one (the strips always
   // have it), else on the program card's GO, else on the program toast.
   const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
@@ -72,14 +74,17 @@ export function HudApp() {
   // A toast is redundant while the panel already shows the same thing live
   // (the running strip shows speed; the still strip shows neither). The
   // header shows the belt's state and the link in every view of the panel.
-  const toasts = allToasts.filter(
-    (t) =>
-      !(hasPanel && (t.type === "DECK" || t.type === "LINK")) &&
-      !(full && t.type === "VELOCITY" && widgets.includes("VELOCITY")) &&
-      !(minified && t.type === "VELOCITY") &&
-      !(full && t.type === "ELEVATION" && widgets.includes("INCLINE")) &&
-      !(promptOnProgramCard && t.type === "AUTOMATION" && t.message === waitHeadline(wait)),
-  );
+  const toasts = allToasts
+    .filter(
+      (t) =>
+        !(hasPanel && (t.type === "DECK" || t.type === "LINK")) &&
+        !(full && t.type === "VELOCITY" && widgets.includes("VELOCITY")) &&
+        !(minified && t.type === "VELOCITY") &&
+        !(full && t.type === "ELEVATION" && widgets.includes("INCLINE")) &&
+        !(promptOnProgramCard && t.type === "AUTOMATION" && t.message === waitHeadline(wait)),
+    )
+    // A wait for GO's toast drops "// PRESS GO" while a panel shows the filled GO, as the panel's headline does.
+    .map((t) => (engageOnPanel && t.type === "AUTOMATION" && t.message ? { ...t, message: t.message.replace(/ \/\/ PRESS GO$/, "") } : t));
   const stats = widgets.filter((w) => statWidget(w) !== undefined);
   // One card at a time: Rust ranks the cards due, holds them while
   // presenting and names the one to show.
@@ -123,7 +128,7 @@ export function HudApp() {
         ? {
             kind: "minify",
             disabled: snapshot.hud_go_hold,
-            title: snapshot.hud_go_hold ? "The whole HUD stays up for 30 seconds while your program waits for GO." : hotkeyTitle("Shrink the HUD to a strip", snapshot.shortcuts),
+            title: snapshot.hud_go_hold ? "The whole HUD stays up for 30 s while your program waits for GO." : hotkeyTitle("Shrink the HUD to a strip", snapshot.shortcuts),
             onClick: () => void minify.send({ type: "hud_set_minified", minified: true }),
           }
         : minified
@@ -141,7 +146,7 @@ export function HudApp() {
             : undefined;
   const base = snapshot ? linkLabel(snapshot) : null;
   // A relink click in flight reads as working (LINKING…) until the state moves.
-  const link = base && relink.view?.text ? { text: relink.view.text, tone: "warn" as const } : base;
+  const link = base && relink.view?.text ? { text: relink.view.text, tone: "busy" as const } : base;
   // While the belt rests the live stats recede. Never while the link is down
   // or a program waits for GO; a note on the panel keeps them up too (hud.css).
   const resting = link?.tone === "idle" && wait === null;
@@ -180,14 +185,18 @@ export function HudApp() {
                     </div>
                   )}
                   {/* The status row sits under the controls when a program block follows them: ENGAGE
-                      comes right after the stats, and a note grows down over the program block, never
-                      over a control. With nothing under the controls it stays above them, its note
-                      growing up over the stats. */}
-                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} />}
+                      comes right after the stats. With nothing under the controls it stays above them. */}
+                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} />}
                   {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
-                  {programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} growsDown />}
+                  {/* The panel's note has lines of its own right under the controls and covers nothing:
+                      what is under it moves down. While the panel grows upward it goes in the program
+                      block's top instead, into the room that block keeps, so nothing above it moves. */}
+                  {!noteInPrograms && <NoteLine note={note} />}
+                  {programsBelow && <StatusRow snapshot={snapshot} relink={relink} growsDown />}
                   {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
-                  {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} hold={!widgets.includes("CONTROLS")} />}
+                  {widgets.includes("PROGRAMS") && (
+                    <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} hold={!widgets.includes("CONTROLS")} note={noteInPrograms ? note : null} />
+                  )}
                 </>
               ) : minified ? (
                 <RunStripRow snapshot={snapshot} send={panel.send} note={note} />

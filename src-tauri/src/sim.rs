@@ -2229,10 +2229,7 @@ mod tests {
         let note = r.state.current_target_note().expect("a note");
         assert!(note.contains("5.0") && note.contains("4.0"), "{note}");
         let hint = r.state.current_target_note_hint().expect("plain words");
-        assert!(
-            hint.ends_with("4.0 km/h is your treadmill's top speed."),
-            "{hint}"
-        );
+        assert!(hint.ends_with("Its top speed is 4.0 km/h."), "{hint}");
         r.run(20.0);
         assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
         r.run(10.0);
@@ -2251,8 +2248,9 @@ mod tests {
         r.state.on_deck_reply(protocol::DeckReply::Nack);
         let note = r.state.current_target_note().expect("a note");
         assert!(note.starts_with("DECK_REFUSED"), "{note}");
+        // The press changed the speed, so the note names the speed alone, in km/h.
         assert!(
-            note.contains("KM/H, TILT") && note.ends_with(" %"),
+            note.ends_with("\u{a0}km/h") && !note.contains("TILT"),
             "{note}"
         );
         let hint = r.state.current_target_note_hint().expect("plain words");
@@ -2515,10 +2513,13 @@ mod tests {
         });
         let note = r.state.current_target_note().expect("a note");
         let (a, b) = (r.state.incline_pct(3), r.state.incline_pct(4));
-        assert_eq!(note, format!("DECK_ADJUSTED // TILT {a:.1} % -> {b:.1} %"));
+        assert_eq!(
+            note,
+            format!("DECK_ADJUSTED // TILT {a:.1} \u{2192} {b:.1}%")
+        );
         assert_eq!(
             r.state.current_target_note_hint().as_deref(),
-            Some(format!("Your treadmill took tilt {b:.1} % in place of {a:.1} %.").as_str())
+            Some(format!("Your treadmill took tilt {b:.1}% in place of {a:.1}%.").as_str())
         );
     }
 
