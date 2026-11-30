@@ -21,6 +21,14 @@
   --hud-font-display: "Orbitron", "Bahnschrift", "Segoe UI", sans-serif;
   --hud-font-mono: "Cascadia Mono", "Consolas", monospace;
   --hud-cut: 12px;
+  /* The top-right cut is the size button's fold (FOLD in HudHeader.tsx, keep them equal): 22px
+     holds an arrow you can read at 100 % text size. */
+  --hud-cut-tr: 22px;
+  /* The size button's hit box width, from the panel's outer right edge. The box is as tall as the
+     header plus the panel's top border (31px on one line) and the cut takes the triangle
+     x + y < 22px off it, so a 24px square fits only from 7px down (31 - 24) and 15px in (22 - 7):
+     15 + 24 = 39px, and 1px more keeps it whole through antialiasing on the cut. */
+  --hud-fold-hit: 40px;
 }
 
 html,
@@ -98,11 +106,11 @@ body,
   position: relative;
   background: var(--hud-bg);
   border: 1px solid var(--hud-line);
-  /* Notched corners: top-right and bottom-left. */
+  /* Notched corners: top-right (the size button's fold, larger) and bottom-left. */
   clip-path: polygon(
     0 0,
-    calc(100% - var(--hud-cut)) 0,
-    100% var(--hud-cut),
+    calc(100% - var(--hud-cut-tr)) 0,
+    100% var(--hud-cut-tr),
     100% 100%,
     var(--hud-cut) 100%,
     0 calc(100% - var(--hud-cut))
@@ -176,26 +184,30 @@ body,
 .hud-stepper:has(.hud-btn-step:disabled) { opacity: 0.3; }
 .hud-stepper:has(.hud-btn-step:disabled) .hud-btn-step:disabled { opacity: 1; }
 
+/* Positioned: the size button's hit box is laid over the header's right end. */
 .hud-header {
+  position: relative;
   flex-shrink: 0;
   border-bottom: 1px solid var(--hud-line);
   background: linear-gradient(90deg, rgba(0, 243, 255, 0.12), transparent 70%);
 }
 
-/* Two columns: the logo and the status (left), minify pinned top right. A status
-   that can't fit beside the logo takes a second line under it, never an
+/* The logo and the status, with the size button's room kept at the right. A
+   status that can't fit beside the logo takes a second line under it, never an
    ellipsis. Every piece keeps one size in every state (the logo one letter
    spacing, the chip the cell of its widest word), so where the row wraps
    depends on the header's width alone and the header keeps one height
-   whatever the chip reads (#420). */
+   whatever the chip reads (#420). The right padding is the hit box less the
+   panel's 1px border, plus a 5px gap: 44px, the room the bordered button and
+   its gap took before the corner fold, so the row wraps where it always did. */
 .hud-header-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 7px 18px 7px 12px;
+  padding: 7px calc(var(--hud-fold-hit) - 1px + 5px) 7px 12px;
 }
 /* The logo and the status share a line while both fit: the status at the right, beside
-   minify. Narrower, the status wraps to a second line and sits at its start, under the
+   the corner. Narrower, the status wraps to a second line and sits at its start, under the
    logo's letters (the LED's 7px and the 8px gap in), the way a plain line sits under a
    codename. The row gap is the space the relink button's -4px margins leave. */
 .hud-header-main {
@@ -721,7 +733,7 @@ body,
 
 /* The chip's cell: the shown word over the widest words it takes, unseen
    (CHIP_SIZERS in status.ts), so it is one width in every state. The word
-   stays on one line: at the cell's right, beside minify, on the logo's line;
+   stays on one line: at the cell's right, beside the corner, on the logo's line;
    at its left, under the logo's letters, when stacked. */
 .hud-status-slot {
   display: grid;
@@ -738,44 +750,83 @@ body,
 /* Each sizer at the spacing its words take when shown. */
 .hud-header .hud-status-slot > .hud-status-sizer.is-deck { letter-spacing: 0.18em; }
 .hud-header .hud-status-slot > .hud-status-sizer.is-link { letter-spacing: 0.04em; }
-/* Minify sits on the logo's line; the -6px pulls its glyph level with the panel's right edge. */
-.hud-header-row > .hud-btn.hud-btn-minify { margin: -4px -6px -4px 0; align-self: flex-start; }
-
 /* The link chip stays on one line up to 225 % text size (NO_CARRIER, RELINK 12S):
    where the header is under 150px (about 190 % text size and up), the letters
    close up and the button pads less, sizers too. The :has() outranks the
-   spacings above. Under 170px (about 175 % and up) the row pads 8px a side,
-   so the logo keeps one line at 175 % and the chip's widest word and minify
-   share a line up to about 205 %; past that minify takes a line of its own
-   in every state. */
+   spacings above. Under 170px (about 175 % and up) the row pads 8px on the left
+   and the size button's hit box narrows to 30px. The right padding is again
+   the hit box less the border plus 5px: 34px, the room the bordered button
+   took there before the fold. The row is too narrow there for the logo's one
+   line, so the logo takes two (7px padding and 28px) and the status a third,
+   where NO_CARRIER at 200 % and up reaches
+   past the row's padding into the corner's column. So the hit box stops at
+   40px: the 7px, the logo's 28px, 4px of the row gap the relink chip's -4px
+   margin leaves, and the panel's 1px border, which is where the chip's box
+   starts. 30 x 40 still holds a 24px square: 16px down, the cut is 6px in,
+   and 6 + 24 = 30. */
 .hud-header { container-type: inline-size; }
 @container (max-width: 150px) {
   .hud-header:has(.hud-led) .hud-status-slot > .hud-status { letter-spacing: 0; }
   .hud-header:has(.hud-led) .hud-status-slot > .hud-relink { padding: 3px 2px; }
 }
 @container (max-width: 170px) {
-  .hud-header-row { padding-left: 8px; padding-right: 8px; }
+  .hud-header-row { --hud-fold-hit: 30px; padding-left: 8px; padding-right: calc(var(--hud-fold-hit) - 1px + 5px); }
+  .hud-header-row > .hud-btn.hud-btn-minify { height: 40px; }
 }
 /* Under 132px (about 215 % text size and up) STRIDER at 0.2em is wider than the room beside
-   minify: the logo closes its letters up so it never runs into minify. A logo still too wide
-   breaks inside its word rather than overlap (the logo keeps to its own column either way). */
+   the corner: the logo closes its letters up so it never runs under the size button. A logo
+   still too wide breaks inside its word rather than overlap (it keeps to its own column). */
 @container (max-width: 131.98px) {
   .hud-title { letter-spacing: 0.04em; }
 }
 .hud-header-brand > .hud-title { min-width: 0; overflow-wrap: anywhere; }
 
-/* The header's size button (minify on the panel, expand on the strips): small, after the link status. */
+/* The header's size button (minify on the panel, expand on the strips): the panel's top-right
+   corner turned down like a page (CornerFold in HudHeader.tsx), with an arrow into the corner or
+   out of it. The hit box covers the header's right end from the panel's outer corner (-1px over
+   the border), as tall as the header, and reaches left under the panel so the cut leaves a 24px
+   square in it (--hud-fold-hit). The clip-path cuts the hit box as it cuts the drawing. */
 .hud-btn.hud-btn-minify {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  margin: -4px 0;
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: var(--hud-fold-hit);
+  /* Not top + bottom: Chrome sizes an absolute <button> to its content (the fold, itself absolute,
+     gives none), so it came out 0px tall. The 1px is the panel's top border it covers. */
+  height: calc(100% + 1px);
+  margin: 0;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: 0;
+  border: none;
+  background: transparent;
+  z-index: 1;
 }
+.hud-btn.hud-btn-minify:hover:not(:disabled),
+.hud-btn.hud-btn-minify:active:not(:disabled) { background: transparent; box-shadow: none; }
+/* The ring inside the fold is the focus mark: an outline round the box would be cut by the clip. */
+.hud-btn.hud-btn-minify:focus-visible { outline: none; }
+.hud-fold { position: absolute; top: 0; right: 0; overflow: visible; }
+/* At rest the fold is cyan at a third over the panel, its edge on the cut at 70 % (a brighter
+   outline than the panel's 28 % line, so the turned corner reads), the arrow full cyan. */
+.hud-fold-face { fill: color-mix(in srgb, var(--hud-cyan) 32%, transparent); transition: fill 80ms ease; }
+/* 2px straddling the cut: the clip keeps the inner 1px, as wide as the panel's own border. */
+.hud-fold-edge { stroke: color-mix(in srgb, var(--hud-cyan) 70%, transparent); stroke-width: 2px; }
+.hud-fold-ring { fill: none; stroke: none; stroke-width: 1.5px; }
+/* 1.6px: the thinnest stroke that keeps the arrow's head whole at 1 device px per CSS px. */
+.hud-fold-arrow { fill: none; stroke: var(--hud-cyan); stroke-width: 1.6px; stroke-linecap: square; transition: stroke 80ms ease; }
+/* Hover: the fold goes solid cyan, the arrow dark on it. */
+.hud-btn-minify:hover:not(:disabled) .hud-fold-face { fill: var(--hud-cyan); }
+.hud-btn-minify:hover:not(:disabled) .hud-fold-edge { stroke: var(--hud-cyan); }
+.hud-btn-minify:hover:not(:disabled) .hud-fold-arrow { stroke: var(--hud-bg); }
+/* Keyboard focus: the fold brightens to 55 % and a light ring runs inside its three edges; the
+   arrow stays cyan. Hovered too, the arrow stays dark on the solid fold. */
+.hud-btn-minify:focus-visible .hud-fold-face { fill: color-mix(in srgb, var(--hud-cyan) 55%, transparent); }
+.hud-btn-minify:focus-visible:hover:not(:disabled) .hud-fold-face { fill: var(--hud-cyan); }
+.hud-btn-minify:focus-visible .hud-fold-ring { stroke: var(--hud-ink); }
+/* Off (a program waiting for GO keeps the whole panel): the fold and its arrow take the disabled
+   buttons' 0.3, and the cut keeps the panel's own line, so the corner still reads as the panel's. */
+.hud-btn.hud-btn-minify:disabled { opacity: 1; }
+.hud-btn-minify:disabled :is(.hud-fold-face, .hud-fold-arrow) { opacity: 0.3; }
+.hud-btn-minify:disabled .hud-fold-edge { stroke: var(--hud-line); }
 
 /* ---- Running strip (minified) -------------------------------------- */
 

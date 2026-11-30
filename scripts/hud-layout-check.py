@@ -15,6 +15,10 @@ Each state is opened in the 340 px wide HUD preview with ?textscale=<n> (src/dev
 - the strip and the running strip never scroll sideways, every button stays inside the panel
   and keeps its words inside itself, and the program line hides whole lines, never half of
   one (#443);
+- the size button, the panel's turned-down top-right corner, holds a 24 px square of clickable
+  area after the clip-path in the whole panel and both strips, the status word and the logo end
+  left of its hit box, and the header keeps the height and status baseline it had with the
+  bordered button;
 - a deck that is off (standby) hides the HUD in every view;
 - at 100 % and 150 %, every row of siblings built as a lineup (src/components/lineup.css: the
   transport row, the steppers, NEXT / PASS / END, the RUN PROGRAM tiles, card action rows, the
@@ -188,6 +192,62 @@ FIT = """() => {
 }"""
 
 HEADER = "() => Math.round(document.querySelector('.hud-header').getBoundingClientRect().height)"
+
+# The size button is the panel's top-right corner turned down (hud.css, .hud-btn-minify). In the
+# whole panel and both strips, with the deck word, the link chip and the button off (GO wait):
+CORNER_STATES = {"RUNNING": "", "NO_CARRIER": "link=failed", "GO wait (off)": "program=ready"}
+CORNER_VIEWS = {"panel": "", "strip": "&stasis=strip&idle", "running strip": "&minified"}
+# The header's height and the status word's baseline from its top, in CSS px, as they were with
+# the bordered button (measured on 6b65f0ff): the fold must not move either at any text size.
+HEADER_PINS = {100: (31, 19.0), 110: (53, 41.08), 125: (53, 41.4), 135: (53, 41.06), 150: (53, 41.33),
+               175: (67, 55.0), 200: (67, 55.25), 225: (67, 55.22)}
+# Half a CSS px for the baseline: glyph snapping at a fractional zoom moves it by less.
+BASELINE_TOL = 0.5
+# WCAG 2.2's minimum target size (2.5.8): the clickable area must hold a 24 px square.
+MIN_TARGET = 24
+# The hit shape is sampled every quarter CSS px (elementFromPoint honours the clip-path), over the
+# header's right end: wider than the 40 px hit box, as tall as the header.
+CORNER = """(minTarget) => {
+  const z = parseFloat(document.documentElement.style.zoom || '1');
+  const header = document.querySelector('.hud-panel .hud-header');
+  const btn = header.querySelector('.hud-btn-minify');
+  if (!btn) return { bad: ['no size button'] };
+  const p = document.querySelector('.hud-panel').getBoundingClientRect();
+  const h = header.getBoundingClientRect();
+  const st = header.querySelector('.hud-status-slot > .hud-status:not(.hud-status-sizer)');
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  st.appendChild(probe);
+  const baseline = (probe.getBoundingClientRect().top - h.top) / z;
+  probe.remove();
+  const q = 0.25, W = 48, H = Math.ceil((h.bottom - p.top) / z);
+  const cols = W / q, rows = H / q;
+  let best = 0, hitLeft = Infinity, hitBottom = -Infinity;
+  let prev = new Array(cols).fill(0);
+  for (let j = 0; j < rows; j++) {
+    const cur = new Array(cols).fill(0);
+    for (let i = 0; i < cols; i++) {
+      const x = p.right - (W - (i + 0.5) * q) * z, y = p.top + (j + 0.5) * q * z;
+      const e = document.elementFromPoint(x, y);
+      if (!(e && e.closest('.hud-btn-minify'))) continue;
+      hitLeft = Math.min(hitLeft, x - 0.5 * q * z);
+      hitBottom = Math.max(hitBottom, y + 0.5 * q * z);
+      cur[i] = i && j ? 1 + Math.min(prev[i], cur[i - 1], prev[i - 1]) : 1;
+      best = Math.max(best, cur[i]);
+    }
+    prev = cur;
+  }
+  const square = best * q;
+  const bad = [];
+  if (square < minTarget) bad.push(`clickable area holds a ${square} px square, under ${minTarget}`);
+  // The status word (the relink chip's whole box while it is one) and the logo must not reach
+  // under the hit box: a word on a lower line may pass its left edge, below its foot.
+  for (const [what, el] of [['status word', st], ['logo', header.querySelector('.hud-title')]]) {
+    const r = el.getBoundingClientRect();
+    if (r.right > hitLeft + 0.5 && r.top < hitBottom - 0.5) bad.push(`${what} ends ${((r.right - hitLeft) / z).toFixed(1)} px into the hit box`);
+  }
+  return { bad, height: header.offsetHeight, baseline: Math.round(baseline * 100) / 100, square };
+}"""
 ENGAGE = """() => {
   // A press focuses ENGAGE, which may scroll the body sideways where the row is too narrow for it.
   document.querySelector('.hud-body').scrollLeft = 0;
@@ -233,6 +293,19 @@ def main():
                 print(f"{scale:>3} % header ({view}): {'ok' if ok else 'FAIL'} {sorted(set(heights.values()))}")
                 if not ok:
                     print(f"        {heights}")
+
+            pin_h, pin_base = HEADER_PINS.get(scale, (None, None))
+            for view, extra in CORNER_VIEWS.items():
+                for name, query in CORNER_STATES.items():
+                    open_view(page, scale, query + extra)
+                    got = page.evaluate(CORNER, MIN_TARGET)
+                    bad = list(got["bad"])
+                    if pin_h is not None and got.get("height") != pin_h:
+                        bad.append(f"header {got.get('height')} px, was {pin_h}")
+                    if pin_base is not None and "baseline" in got and abs(got["baseline"] - pin_base) > BASELINE_TOL:
+                        bad.append(f"status baseline {got['baseline']} px, was {pin_base}")
+                    failed += 0 if not bad else 1
+                    print(f"{scale:>3} % corner ({view}, {name}): {'ok' if not bad else 'FAIL'} square {got.get('square')} px {bad or ''}")
 
             places = {}
             for name, query in STRIP_STATES.items():

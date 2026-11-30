@@ -23,3 +23,4 @@
 - HUD: a program rest on the strip takes two lines, so ENGAGE keeps its place.
 - HUD: the header takes one line in every state at 100 % text size.
 - HUD: a note from your treadmill takes one line under your controls, so they stay put.
+- HUD: the panel's turned-down top-right corner minifies and expands the HUD, with an arrow showing which way.

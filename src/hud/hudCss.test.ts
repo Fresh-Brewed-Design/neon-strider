@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FOLD } from "./HudHeader";
 
 // The HUD's own sheet, then the shared one it imports (Swap's cells, #454).
 const css = ["src/hud/hud.css", "src/components/swap.css", "src/components/lineup.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
@@ -141,7 +142,7 @@ describe("HUD controls share one right edge", () => {
 // button's negative margin stuck out 6 px) and, with the SIM tag at 340 px and 175 % text size, wider
 // than the header (#231).
 describe("HUD header at 340 px", () => {
-  it("keeps minify in its own column and lets the status wrap under the logo, never past the header", () => {
+  it("keeps the logo and status clear of the size button and lets the status wrap under the logo, never past the header", () => {
     const row = rule(".hud-header-row");
     expect(row).toMatch(/display:\s*flex/);
     expect(row).not.toMatch(/flex-wrap:\s*wrap/);
@@ -162,8 +163,50 @@ describe("HUD header at 340 px", () => {
 
   it("keeps negative margins off the children, so they stay inside the header's box", () => {
     expect(rule(".hud-relink")).not.toMatch(/margin:[^;]*-\d+px\s+-\d+px/);
-    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/margin:\s*-4px 0;/);
-    expect(rule(".hud-header-row > .hud-btn.hud-btn-minify")).toMatch(/margin:\s*-4px -6px -4px 0;/);
+    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/margin:\s*0;/);
+    expect(rule(".hud-header-row > .hud-btn.hud-btn-minify")).not.toMatch(/margin/);
+  });
+});
+
+// The size button is the panel's top-right corner turned down (a bordered square before).
+describe("HUD size button as the corner fold", () => {
+  it("cuts the top-right corner to the fold's size, the bottom-left to the panel's", () => {
+    // The cut and the fold drawn in it are one size.
+    expect(FOLD).toBe(22);
+    expect(css).toMatch(new RegExp(`--hud-cut-tr:\\s*${FOLD}px;`));
+    expect(css).toMatch(/--hud-cut:\s*12px;/);
+    const clip = rule(".hud-panel").match(/clip-path:\s*polygon\(([^;]*)\);/)?.[1] ?? "";
+    expect(clip).toMatch(/calc\(100% - var\(--hud-cut-tr\)\) 0,\s*100% var\(--hud-cut-tr\),/);
+    expect(clip).toMatch(/var\(--hud-cut\) 100%,\s*0 calc\(100% - var\(--hud-cut\)\)/);
+  });
+
+  it("lays the hit box over the header's right end, from the panel's outer corner", () => {
+    expect(rule(".hud-header")).toMatch(/position:\s*relative/);
+    const btn = rule(".hud-btn.hud-btn-minify");
+    expect(btn).toMatch(/position:\s*absolute/);
+    expect(btn).toMatch(/top:\s*-1px/);
+    expect(btn).toMatch(/right:\s*-1px/);
+    expect(btn).toMatch(/width:\s*var\(--hud-fold-hit\)/);
+    // An absolute <button> sizes to its content in Chrome, so its height is set, not top + bottom.
+    expect(btn).toMatch(/height:\s*calc\(100% \+ 1px\)/);
+    expect(btn).not.toMatch(/bottom:/);
+    expect(btn).toMatch(/border:\s*none/);
+  });
+
+  it("keeps the row's room for the hit box: its width less the border, plus 5px", () => {
+    expect(css).toMatch(/--hud-fold-hit:\s*40px;/);
+    expect(rule(".hud-header-row")).toMatch(/padding:\s*7px calc\(var\(--hud-fold-hit\) - 1px \+ 5px\) 7px 12px;/);
+  });
+
+  it("marks focus with a ring inside the fold, never an outline the clip would cut", () => {
+    expect(rule(".hud-btn.hud-btn-minify:focus-visible")).toMatch(/outline:\s*none/);
+    expect(rule(".hud-btn-minify:focus-visible .hud-fold-ring")).toMatch(/stroke:\s*var\(--hud-ink\)/);
+    expect(rule(".hud-btn-minify:focus-visible .hud-fold-arrow")).toBe("");
+  });
+
+  it("dims the fold while it is off but keeps the panel's line on the cut", () => {
+    expect(css).toMatch(/\.hud-btn-minify:disabled :is\(\.hud-fold-face, \.hud-fold-arrow\) \{ opacity: 0\.3; \}/);
+    expect(rule(".hud-btn-minify:disabled .hud-fold-edge")).toMatch(/stroke:\s*var\(--hud-line\)/);
   });
 });
 
@@ -186,9 +229,9 @@ describe("HUD at rest", () => {
     expect(rule(".hud-btn.hud-btn-go .hud-btn-sub")).toMatch(/color:\s*color-mix\(in srgb, #05080c 75%/);
   });
 
-  it("gives the header's relink and minify buttons a 24px target", () => {
+  // The size button's 24px square after the clip is measured in scripts/hud-layout-check.py.
+  it("gives the header's relink button a 24px target", () => {
     expect(rule(".hud-relink")).toMatch(/min-height:\s*24px/);
-    expect(rule(".hud-btn.hud-btn-minify")).toMatch(/height:\s*24px/);
   });
 });
 
@@ -200,7 +243,9 @@ describe("HUD link chip in a narrow header", () => {
     expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-status-slot > \.hud-status\s*\{\s*letter-spacing:\s*0;/);
     expect(narrow).toMatch(/\.hud-header:has\(\.hud-led\) \.hud-status-slot > \.hud-relink\s*\{\s*padding:\s*3px 2px;/);
     const narrower = css.match(/@container \(max-width: 170px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(narrower).toMatch(/\.hud-header-row\s*\{\s*padding-left:\s*8px;\s*padding-right:\s*8px;/);
+    expect(narrower).toMatch(/\.hud-header-row\s*\{\s*--hud-fold-hit:\s*30px;\s*padding-left:\s*8px;\s*padding-right:\s*calc\(var\(--hud-fold-hit\) - 1px \+ 5px\);/);
+    // There the status takes a third line that can reach the corner's column: the hit box stops above it.
+    expect(narrower).toMatch(/\.hud-header-row > \.hud-btn\.hud-btn-minify\s*\{\s*height:\s*40px;/);
   });
 });
 
