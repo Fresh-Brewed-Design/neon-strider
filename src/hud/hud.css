@@ -442,20 +442,26 @@ body,
 /* Under the controls (HudApp, a program block below): the note grows down over the program
    block, away from the controls, so it never covers one. */
 .hud-status-row.grows-down > .hud-note-pop { top: 0; bottom: auto; }
-.hud-status-line { height: 100%; }
+/* The line sits at the row's middle as one box, and inside it the label and its value share
+   a baseline: two fonts centred as boxes sat 1px apart. */
+.hud-status-line { height: 100%; display: flex; align-items: center; }
 .hud-status-line > :not(:first-child) { display: none; }
 /* The row's selector outranks each line's own rule (.hud-quiet and the rest wrap elsewhere): in
    the row the label and its value share one line, so a value never drops onto the rule under
    the row. A label short of room ends in an ellipsis; the value stays whole. */
 .hud-status-row .hud-status-line > * {
   box-sizing: border-box;
-  height: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: baseline;
   padding-top: 0;
   padding-bottom: 0;
   border-bottom: none;
 }
+/* The offline line holds a button beside words that may take two lines: it keeps the row's
+   height and centres the two. */
+.hud-status-row .hud-status-line > .hud-offline { height: 100%; align-items: center; }
 .hud-status-line .hud-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A narrow row (a large text size) keeps the reading and drops its words: QUIET's and
    NEURAL_FLUIDITY's "/3.5" and ABOVE STRIDE_FIT's "slow to", so the label keeps some room.
