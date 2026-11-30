@@ -692,7 +692,15 @@ body,
    tooltip has it whole), so the slot never pushes Engage. */
 .hud-strip-total.hud-strip-rest { flex: 1 1 auto; min-width: 0; }
 .hud-strip-rest .hud-label { overflow: hidden; text-overflow: ellipsis; color: var(--accent); letter-spacing: 0.08em; }
-.hud-strip-rest .hud-plain { overflow: hidden; text-overflow: ellipsis; }
+.hud-strip-rest .hud-plain { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* "next walk" and its clock share the value's line, so the rest is two lines like TODAY and
+   ENGAGE beside it keeps its place at every text size (three lines pushed it down from 135 %). */
+.hud-strip-rest-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.hud-strip-rest-line > .hud-value { flex: 0 0 auto; }
+/* The plain words' line box sits inside the clock's: at their 1.2 line height, set on the
+   clock's baseline, they reached 0.7px under it and made the rest 1 to 2px taller than TODAY
+   from 150 % text size, moving ENGAGE. */
+.hud-strip-rest-line > .hud-plain { line-height: 1; }
 /* A folded ATROPHY_WARNING in today's total's place: the label is the codename,
    so it may shorten with an ellipsis before Engage is squeezed. */
 .hud-seated-readout { flex: 0 1 auto; min-width: 0; }

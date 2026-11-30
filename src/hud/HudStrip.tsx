@@ -27,9 +27,11 @@ function RestCell({ name, left, length }: { name: string; left: number; length: 
   return (
     <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · rest · next walk in ${clock}`} data-testid="hud-strip-rest">
       <span className="hud-label hud-program-name">{name}</span>
-      <span className="hud-plain">next walk</span>
-      <span className="hud-value hud-value-sm">
-        <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+      <span className="hud-strip-rest-line">
+        <span className="hud-plain">next walk</span>
+        <span className="hud-value hud-value-sm">
+          <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+        </span>
       </span>
     </div>
   );

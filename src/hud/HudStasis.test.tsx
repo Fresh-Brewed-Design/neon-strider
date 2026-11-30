@@ -88,6 +88,9 @@ describe("HUD strip", () => {
     expect(rest).toHaveTextContent("next walk");
     expect(rest).toHaveTextContent("21:34");
     expect(rest).toHaveAttribute("title", "Workday · rest · next walk in 21:34");
+    // Two lines like TODAY: the name, then "next walk" and its clock on one line (#522).
+    expect(Array.from(rest.children).map((c) => c.className)).toEqual(["hud-label hud-program-name", "hud-strip-rest-line"]);
+    expect(rest.querySelector(".hud-strip-rest-line")).toHaveTextContent("next walk21:34");
     expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
     // The rest takes the total's cell, so the row keeps its shape and the main button its slot.
     // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
