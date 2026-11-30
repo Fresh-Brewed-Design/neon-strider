@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ActiveProgram, AppSnapshot, Command, HudWidget, ProgramWait, PulseTarget, ZoneBand } from "../ipc";
-import { PLAIN } from "../names";
-import { describePlan, describeTimeLeft, endSub, endSubs, NEXT_SUB, PASS_SUB, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
-import { LENGTH_PART, nextLineForms, stepLineForms } from "./programLine";
+import { describePlan, doneForms, endSub, endSubs, NEXT_SUB, nowReading, PASS_SUB, PROGRAM_WAITS, progressText, READOUT, waitHeadline, type NowReading } from "../dashboard/programs/format";
+import { thenForms } from "./programLine";
 import { statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
 import { StatDetail, StatValue } from "../widgets/StatValue";
@@ -655,7 +654,67 @@ const waitWord = (w: ProgramWait) => waitHeadline(w).replace(/ \/\/ PRESS GO$/, 
 /** Every form the heading takes while a program waits for GO. */
 const WAIT_HEADS: string[] = PROGRAM_WAITS.map(waitWord);
 
-/** The running program: what it does now over its buttons. */
+/**
+ * Where the program is: one segment a step (done, the running one, to come) and the count in
+ * words beside them ("cycle 3 · step 6 of 11"). The row keeps its line with nothing to show
+ * (one step, first cycle), so every program's rows sit at one height.
+ */
+function ProgressRow({ a }: { a: ActiveProgram | null }) {
+  const text = a ? progressText(a) : null;
+  const steps = a && a.step_count > 1 ? a.step_count : 0;
+  // A rest sits between cycles: every step of the cycle before is done.
+  const at = a?.phase === "resting" ? steps : (a?.step_index ?? 0);
+  return (
+    <div className="hud-progress" data-testid="hud-progress">
+      {steps > 0 && (
+        <span className="hud-progress-steps" aria-hidden="true">
+          {Array.from({ length: steps }, (_, i) => (
+            <span key={i} className={`hud-progress-step${i < at ? " is-done" : i === at ? " is-now" : ""}`} />
+          ))}
+        </span>
+      )}
+      <span className="hud-progress-text">{text ?? BLANK}</span>
+    </div>
+  );
+}
+
+/** One labelled row of the readout: the label's column, then the value's. */
+function ReadoutRow({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`hud-row ${className}`}>
+      <span className="hud-row-label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The NOW row's value: the step's code, then the one number to glance at set large (the step's
+ * clock, or a cool-down's pulse target) with its words small beside it. The number is never cut;
+ * the code gives way to an ellipsis first.
+ */
+function NowValue({ now }: { now: NowReading }) {
+  return (
+    <span className="hud-row-value hud-run-status" data-testid="hud-run-status">
+      <span className="hud-now-code">{now.code}</span>
+      {/* A space for copying and screen readers; the layout sets the two apart. */}
+      {(now.glance || now.tail) && " "}
+      {(now.glance || now.tail) && (
+        <span className="hud-now-reading">
+          {now.lead && <span className="hud-now-words">{now.lead} </span>}
+          {now.glance && <span className="hud-run-time">{now.glance}</span>}
+          {now.tail && <span className="hud-now-words">{now.glance ? " " : ""}{now.tail}</span>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The running program as labelled rows on one grid: the program's name, where it is, then what
+ * the belt does NOW (with the step's clock, the readout's one countdown), what comes THEN and
+ * when the program is DONE, over its buttons.
+ */
 function RunLayer({
   a,
   offline,
@@ -676,21 +735,26 @@ function RunLayer({
   // Waiting for GO: the next step would start a still belt, so nothing moves
   // until GO (Rust says why in `wait`).
   const wait = a.wait;
-  // One line for the step after this one keeps the panel small: a chart would
-  // need its own height and still be too small to read at 340 px.
-  const next = nextLineForms(a);
-  const step = stepLineForms(a);
-  const timeLeft = describeTimeLeft(a);
+  const now = nowReading(a);
+  const then = thenForms(a);
+  const done = doneForms(a);
   // The heading names the program: its name, PAUSED with it, Rust's words after a PASS, or
   // while waiting for GO the headline, the one prompt. The filled GO under it already says to
   // press it, so the headline never adds "// PRESS GO". Every line whole, for the tooltip.
   const head = wait ? waitWord(wait) : (a.pass_note?.label ?? (a.paused ? `${PROGRAM_LABELS[1]} · ${a.name}` : a.name));
-  const lines = [head, wait ? a.name : null, step[0], timeLeft, next[0]].filter((l): l is string => !!l);
+  const lines = [
+    head,
+    wait ? a.name : null,
+    progressText(a),
+    `${READOUT.now} ${[now.code, now.lead, now.glance, now.tail].filter(Boolean).join(" ")}`,
+    then[0] ? `${READOUT.then} ${then[0]}` : null,
+    done[0] ? `${READOUT.done} ${done[0]}` : null,
+  ].filter((l): l is string => !!l);
   return (
     <div className="hud-program-run">
       {/* The readout shares its cell with a blank one, so the buttons under it keep their place. */}
       <div className="hud-program-readout">
-        <ReadoutReserve tMinus={a.repeat_every_minutes == null} />
+        <ReadoutReserve done={a.repeat_every_minutes == null} />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
           {/* Heading forms share one cell, so the lines under them keep their place (#454). */}
           <Swap
@@ -703,10 +767,19 @@ function RunLayer({
               w === a.pass_note?.label ? "hud-label hud-pass-label" : WAIT_HEADS.includes(w) ? "hud-ready-headline" : "hud-label hud-program-name"
             }
           />
-          <FitLine forms={step} className="hud-sub hud-run-status" testId="hud-run-status" render={(t) => <RunStatus text={t} />} />
-          {timeLeft && <TMinusLine text={timeLeft} />}
-          {timeLeft && <span className="hud-plain hud-t-minus-plain">{PLAIN["T-MINUS"]}</span>}
-          {next.length > 0 && <FitLine forms={next} className="hud-sub hud-next" render={(t) => t} />}
+          <ProgressRow a={a} />
+          <ReadoutRow label={READOUT.now} className="hud-row-now">
+            <NowValue now={now} />
+          </ReadoutRow>
+          {/* An open-ended step has nothing after it: the row keeps its line, blank. */}
+          <ReadoutRow label={then.length > 0 ? READOUT.then : BLANK}>
+            {then.length > 0 ? <FitLine forms={then} className="hud-row-value hud-then" testId="hud-then" render={(t) => t} /> : <span className="hud-row-value">{BLANK}</span>}
+          </ReadoutRow>
+          {done.length > 0 && (
+            <ReadoutRow label={READOUT.done}>
+              <FitLine forms={done} className="hud-row-value hud-done" testId="hud-done" render={(t) => <DoneValue text={t} />} />
+            </ReadoutRow>
+          )}
         </div>
       </div>
       <ProgramActions a={a} offline={offline} asleep={asleep} hold={hold} moving={moving} topKmh={topKmh} send={send} />
@@ -714,71 +787,14 @@ function RunLayer({
   );
 }
 
-/** The number to glance at in a step line's part: a clock ("04:12"), or a pulse target's bpm. */
-function glanceNumber(part: string): RegExpMatchArray | null {
-  return part.match(/\d+:\d{2}/) ?? (part.startsWith("pulse") ? part.match(/\d+/) : null);
-}
-
-/**
- * The step line: what the step is, with its clock (time left, the next walk, a pulse target)
- * set larger, the number to glance at. The clock is never cut: where the line is short of room
- * the parts after it give way first, then the words before it, each ending in an ellipsis; in
- * a narrow panel the clock takes a line of its own over the rest (hud.css). The readout's
- * tooltip has the line whole.
- */
-function RunStatus({ text }: { text: string }) {
-  const parts = text.split(" · ");
+/** The DONE row's value: the end time in the program's yellow, its time left quieter after it. */
+function DoneValue({ text }: { text: string }) {
+  const [first, ...rest] = text.split(" · ");
   return (
     <>
-      {parts.map((part, i) => {
-        const sep = i > 0 && <span className="hud-run-sep">{" · "}</span>;
-        const n = glanceNumber(part);
-        if (!n || n.index === undefined) {
-          // A wait's length ("5 min") is never cut: the parts around it give way first.
-          return (
-            <span key={i} className={`hud-run-part${LENGTH_PART.test(part) ? " is-length" : ""}`}>
-              {sep}
-              {part}
-            </span>
-          );
-        }
-        const before = part.slice(0, n.index);
-        const after = part.slice(n.index + n[0].length);
-        return (
-          <span key={i} className="hud-run-part is-time">
-            {sep}
-            {before && <span className="hud-run-words">{before}</span>}
-            <span className="hud-run-time">{n[0]}</span>
-            {after && <span className="hud-run-words">{after}</span>}
-          </span>
-        );
-      })}
+      {first}
+      {rest.length > 0 && <span className="hud-done-left"> · {rest.join(" · ")}</span>}
     </>
-  );
-}
-
-/**
- * T-MINUS and its time left, then when the program ends: like the step line, the time left
- * never shrinks; ENDS gives way first, then the codename, each to an ellipsis.
- */
-function TMinusLine({ text }: { text: string }) {
-  // \s takes the no-break space describeTimeLeft puts between T-MINUS and its time.
-  const m = text.match(/^(\S+)\s+(\d[\d:]*)(.*)$/);
-  return (
-    <span className="hud-sub hud-t-minus" data-testid="hud-t-minus">
-      {m ? (
-        <>
-          <span className="hud-run-part">{m[1]}</span>
-          <span className="hud-run-part is-time">
-            <span className="hud-run-sep"> </span>
-            {m[2]}
-          </span>
-          {m[3] && <span className="hud-run-part">{m[3]}</span>}
-        </>
-      ) : (
-        text
-      )}
-    </span>
   );
 }
 
@@ -786,19 +802,30 @@ function TMinusLine({ text }: { text: string }) {
 const BLANK = "\u00a0";
 
 /**
- * A running program's readout with blank lines: the heading, the step and the next step, plus
- * T-MINUS only for a program that can show it (one that doesn't repeat).
+ * A running program's readout with blank rows: the heading, where the program is, NOW and THEN,
+ * plus DONE only for a program that can show it (one that doesn't repeat).
  */
-function ReadoutReserve({ tMinus = true }: { tMinus?: boolean }) {
+function ReadoutReserve({ done = true }: { done?: boolean }) {
   return (
     <div className="hud-auto-readout hud-reserve" aria-hidden="true">
       <span className="hud-ready-headline">{BLANK}</span>
-      <span className="hud-sub hud-run-status">
-        <span className="hud-run-time">{BLANK}</span>
-      </span>
-      {tMinus && <span className="hud-sub">{BLANK}</span>}
-      {tMinus && <span className="hud-plain">{BLANK}</span>}
-      <span className="hud-sub">{BLANK}</span>
+      <ProgressRow a={null} />
+      <ReadoutRow label={BLANK} className="hud-row-now">
+        <span className="hud-row-value hud-run-status">
+          <span className="hud-now-code">{BLANK}</span>
+          <span className="hud-now-reading">
+            <span className="hud-run-time">{BLANK}</span>
+          </span>
+        </span>
+      </ReadoutRow>
+      <ReadoutRow label={BLANK}>
+        <span className="hud-row-value">{BLANK}</span>
+      </ReadoutRow>
+      {done && (
+        <ReadoutRow label={BLANK}>
+          <span className="hud-row-value">{BLANK}</span>
+        </ReadoutRow>
+      )}
     </div>
   );
 }

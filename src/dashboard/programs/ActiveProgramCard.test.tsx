@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
 import { wholeText } from "../../test/swapText";
 
-const NBSP = String.fromCharCode(160);
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -38,13 +37,14 @@ describe("ActiveProgramCard step line", () => {
   });
 });
 
-describe("ActiveProgramCard T-MINUS", () => {
-  it("shows the whole program's time left and end under the step line", () => {
+describe("ActiveProgramCard DONE", () => {
+  it("shows the program's end and time left under the HUD's DONE label, beside the NOW line", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null, program_seconds_remaining: 1390 };
     render(<ActiveProgramCard />);
     const line = screen.getByTestId("program-time-left");
     // The end time stays whole; the dot between the two goes where the line wraps (`Joined`).
-    expect(line.textContent?.startsWith(`T-MINUS 23:10 · ENDS${NBSP}`)).toBe(true);
+    expect(line.textContent).toMatch(/^DONE\d{1,2}:\d{2}.* · 24.min.left$/);
+    expect(screen.getByTestId("program-now").firstElementChild).toHaveTextContent("NOW");
     expect(screen.getByText(wholeText(/cycle 3/))).toBeInTheDocument();
   });
 
@@ -59,7 +59,7 @@ describe("ActiveProgramCard T-MINUS", () => {
   it("shows only the time left while paused", () => {
     current!.active_program = { ...current!.active_program!, paused: true, wait: null, program_seconds_remaining: 1390 };
     render(<ActiveProgramCard />);
-    expect(screen.getByTestId("program-time-left").textContent).toBe(`T-MINUS 23:10`);
+    expect(screen.getByTestId("program-time-left").textContent).toMatch(/^DONE24.min.left$/);
   });
 
   it("shows nothing when the program has no fixed end", () => {

@@ -38,7 +38,6 @@ export const PLAIN = {
   NO_CARRIER: "treadmill offline",
   "NO SIGNAL": "no data from your treadmill",
   DAILY_UPLINK: "one Strava activity per day",
-  "T-MINUS": "program time left",
   LIGHTS_OUT: "display-off stop",
 } as const;
 

@@ -44,13 +44,17 @@ describe("HUD step kind", () => {
     current = intervalRound("full");
     const { container } = render(<HudApp />);
     const lines = [...container.querySelectorAll(".hud-run-status")].map((e) => e.textContent);
-    expect(lines).toContain("INTERVAL\u00a03/5 · step\u00a06/11 · 02:08 left");
+    expect(lines).toContain("INTERVAL\u00a03/5 02:08 left");
+    // The step's place has words that say what the count counts, beside the segments.
+    expect(container.querySelector(".hud-auto-readout:not(.hud-reserve) [data-testid='hud-progress']")).toHaveTextContent("step 6 of 11");
+    expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-progress-step")).toHaveLength(11);
+    expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-progress-step.is-done")).toHaveLength(5);
   });
 
   it("shows the kind on the running strip", () => {
     current = intervalRound("minified");
     const { container } = render(<HudApp />);
-    expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Interval walk · INTERVAL\u00a03/5 · step\u00a06/11 · 02:08 left");
+    expect(container.querySelector(".hud-run-segments")?.textContent).toBe("Interval walk · INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011 · 02:08 left");
   });
 
   it("shows a step with no kind as before", () => {
@@ -58,6 +62,6 @@ describe("HUD step kind", () => {
     const { container } = render(<HudApp />);
     const lines = [...container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-run-status")].map((e) => e.textContent);
     // One case for every step: the step's code in capitals, the plain words in lower case.
-    expect(lines).toEqual(["STEP\u00a06/11 · 02:08 left"]);
+    expect(lines).toEqual(["STEP\u00a06/11 02:08 left"]);
   });
 });

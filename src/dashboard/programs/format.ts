@@ -34,17 +34,54 @@ export function lengthText(seconds: number): string {
 export function stepParts(a: ActiveProgram): { code: string; place: string | null; cycle: string | null } {
   const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : null;
   const code = a.kind ? a.kind.label.replace(/ /g, NBSP) : position ? `STEP${NBSP}${position}` : "STEP";
-  const place = a.kind && position ? `step${NBSP}${position}` : null;
+  const place = a.kind && a.step_count > 1 ? `step${NBSP}${a.step_index + 1}${NBSP}of${NBSP}${a.step_count}` : null;
   const cycle = a.cycle > 1 ? `cycle${NBSP}${a.cycle}` : null;
   return { code, place, cycle };
 }
 
-/** A wait for GO's parts, one form on both surfaces: NEXT // the step it starts, its place, its
- *  length (a length, not a clock), the cycle. "NEXT // WALK \u00b7 5 min \u00b7 cycle 4". */
+/** A wait for GO's parts, one form on every surface: the step GO starts, its place, its length
+ *  (a length, not a clock), the cycle. "WALK \u00b7 5 min \u00b7 cycle 4", under the THEN label. */
 export function waitParts(a: ActiveProgram): [string, string | null, string | null, string | null] {
   const { code, place, cycle } = stepParts(a);
   const length = a.seconds_remaining != null ? lengthText(a.seconds_remaining) : null;
-  return [`NEXT // ${code}`, place, length, cycle];
+  return [code, place, length, cycle];
+}
+
+/**
+ * The program readout's row labels, the same on the HUD, the Live card and the strip: what the
+ * belt does NOW, what comes THEN, and when the program is DONE. One shape, a word for when;
+ * none is a button's word (NEXT, PASS and END are presses).
+ */
+export const READOUT = { now: "NOW", then: "THEN", done: "DONE" } as const;
+
+/** The NOW row: the step's code, then the one number to glance at with the words around it. */
+export interface NowReading {
+  /** The step in capitals (INTERVAL 3/5, STEP 2/4, CYCLE_REST), or plain words while the program waits for GO. */
+  code: string;
+  /** Words before the number ("pulse to"). */
+  lead: string | null;
+  /** The number: the step's clock, or a cool-down's pulse target. */
+  glance: string | null;
+  /** Words after the number ("left", "bpm"), or the only words of a step with no number ("until END"). */
+  tail: string | null;
+}
+
+/** What the belt does now, for the NOW row. Rest and walk read one way: the phase, then its time left. */
+export function nowReading(a: ActiveProgram): NowReading {
+  const clock = a.seconds_remaining != null ? formatClock(a.seconds_remaining) : null;
+  if (a.phase === "resting") return { code: "CYCLE_REST", lead: null, glance: clock, tail: clock ? "left" : null };
+  if (a.wait) return { code: "waiting for GO", lead: null, glance: null, tail: null };
+  const { code } = stepParts(a);
+  if (a.pulse_to_bpm != null) return { code, lead: "pulse to", glance: String(a.pulse_to_bpm), tail: "bpm" };
+  if (clock) return { code, lead: null, glance: clock, tail: "left" };
+  return { code, lead: null, glance: null, tail: "until END" };
+}
+
+/** Where the program is, in words that say what each count counts: "cycle 3", "step 6 of 11". */
+export function progressText(a: ActiveProgram): string | null {
+  const cycle = a.cycle > 1 ? `cycle${NBSP}${a.cycle}` : null;
+  const step = a.phase !== "resting" && a.step_count > 1 ? `step${NBSP}${a.step_index + 1}${NBSP}of${NBSP}${a.step_count}` : null;
+  return [cycle, step].filter(Boolean).join(" · ") || null;
 }
 
 const kindCode =(k: StepKind) => STEP_KINDS.find((x) => x.value === k)?.code ?? k;
@@ -182,34 +219,24 @@ export function endTitle(a: ActiveProgram, moving: boolean): string {
     : "End your program and pause your belt.";
 }
 
+/** The Live card's label for its step line: THEN while the program waits for GO (the line names the step GO starts), else NOW. */
+export function activeLabel(a: ActiveProgram): string {
+  return a.wait ? READOUT.then : READOUT.now;
+}
+
 /**
- * Status line for a running program, e.g. "Walk 2/3 · 04:12 left" or "Rest · next walk in 21:30".
- * A step with a kind leads with Rust's label, counted within the kind, and keeps the step
- * number after it: "INTERVAL 3/5 · step 6/11 · 02:08 left". A cool-down past its minutes,
- * waiting on the pulse, says so in place of the time: "COOL_DOWN · step 5/5 · pulse to 114".
- * A wait for GO is the HUD's line: "NEXT // WALK · 5 min · cycle 4".
+ * The Live card's step line after its label, the HUD's NOW row on one line:
+ * "INTERVAL 3/5 · step 6 of 11 · 02:08 left", "CYCLE_REST · 21:30 left", a cool-down past its
+ * minutes "COOL_DOWN · step 5 of 5 · pulse to 114 bpm". A wait for GO names the step GO starts:
+ * "WALK · 5 min · cycle 4".
  */
 export function describeActive(a: ActiveProgram): string {
-  const left =
-    a.pulse_to_bpm != null
-      ? `pulse${NBSP}to${NBSP}${a.pulse_to_bpm}`
-      : a.seconds_remaining != null
-        ? `${formatClock(a.seconds_remaining)} left`
-        : null;
-  // The plain clock, for a rest.
-  const clock = a.seconds_remaining != null ? formatClock(a.seconds_remaining) : null;
-  if (a.phase === "resting") return clock ? `Rest · next walk in ${clock}` : "Rest";
-  // A wait for GO reads as the HUD's line does: "NEXT // WALK · 5 min · cycle 4".
   if (a.wait) return waitParts(a).filter((p): p is string => p !== null).join(" · ");
-  const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : "";
-  const cycle = a.cycle > 1 ? ` · cycle ${a.cycle}` : "";
-  if (a.kind) {
-    // No-break spaces keep "INTERVAL 3/5" and "step 6/11" whole when a narrow HUD wraps the line.
-    const step = `${a.kind.label.replace(/ /g, NBSP)}${position ? ` · step${NBSP}${position}` : ""}`;
-    return `${step}${left ? ` · ${left}` : ""}${cycle}`;
-  }
-  const step = position ? ` ${position}` : "";
-  return `Walk${step}${left ? ` · ${left}` : ""}${cycle}`;
+  const now = nowReading(a);
+  const reading = [now.lead, now.glance, now.tail].filter(Boolean).join(NBSP) || null;
+  if (a.phase === "resting") return [now.code, reading].filter(Boolean).join(" · ");
+  const { place, cycle } = stepParts(a);
+  return [now.code, place, reading, cycle].filter(Boolean).join(" · ");
 }
 
 /** The PC clock `seconds` after `now`, in the user's time format with no seconds: "15:40" or "3:40 PM". */
@@ -218,18 +245,26 @@ export function finishClock(seconds: number, now: Date, locale?: string): string
   return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(end);
 }
 
+/** Whole minutes left, rounded up, as a length: "17 min left" ("1 min left" under a minute). */
+function minutesLeft(seconds: number): string {
+  return `${Math.max(1, Math.ceil(seconds / 60))}${NBSP}min${NBSP}left`;
+}
+
 /**
- * T-MINUS, the whole program's time left and when it ends: "T-MINUS 23:10 · ENDS 15:40".
- * Paused, the end drifts, so only the time left shows. Null when Rust gives no end (a
- * repeating program, or a step to come with no fixed length).
+ * The DONE row, longest form first: when the whole program ends on the PC's clock, then its time
+ * left as a length, so the step's clock is the readout's one countdown: "9:07 AM · 17 min left",
+ * then "9:07 AM". Paused, the end drifts, so only the time left shows. Empty when Rust gives no
+ * end (a repeating program, or a step to come with no fixed length).
  */
-export function describeTimeLeft(a: ActiveProgram, now: Date = new Date(), locale?: string): string | null {
+export function doneForms(a: ActiveProgram, now: Date = new Date(), locale?: string): string[] {
   const left = a.program_seconds_remaining;
-  if (left == null) return null;
-  // No-break spaces keep the dot on the time left and the end time whole, so a narrow HUD
-  // wraps after the dot, or after T-MINUS when even the time left is too wide.
-  const tMinus = `T-MINUS ${formatClock(left)}`;
-  if (a.paused) return tMinus;
+  if (left == null) return [];
+  if (a.paused) return [minutesLeft(left)];
   const ends = finishClock(left, now, locale).replace(/ /g, NBSP);
-  return `${tMinus}${NBSP}· ENDS${NBSP}${ends}`;
+  return [`${ends} · ${minutesLeft(left)}`, ends];
+}
+
+/** The DONE row whole, for the Live card; null when the program has no end to name. */
+export function describeTimeLeft(a: ActiveProgram, now: Date = new Date(), locale?: string): string | null {
+  return doneForms(a, now, locale)[0] ?? null;
 }

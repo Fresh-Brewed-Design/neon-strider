@@ -7,3 +7,8 @@
 - QUIET reads "set 3.5" while QUIET holds your belt.
 - GO reads "start cycle" during a program rest.
 - SNOOZE reads "wait 15 min" on the sit-too-long card.
+- HUD: a running program reads as labelled rows: NOW, THEN and DONE.
+- HUD: the step clock on the NOW row is the one countdown.
+- HUD: DONE gives the program's end on your PC's clock, then the minutes left.
+- HUD: a segment bar and "step 6 of 11" show where your program is.
+- Live's program card uses the same NOW and DONE labels.

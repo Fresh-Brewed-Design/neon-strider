@@ -7,7 +7,7 @@ import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
-import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, waitTitle } from "./format";
+import { activeLabel, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
 import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
@@ -230,10 +230,16 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
       <div className="flex min-w-0 basis-full flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className={cx("min-w-0 flex-1 basis-48", offline && "opacity-45")}>
           {/* The step and the time left share a line while they fit, and wrap apart when they do not. */}
-          <div className="flex flex-wrap gap-x-3">
-            <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} hold={describeActive(heldRun(a))} />
+          {/* The HUD's rows on one line: NOW (THEN while the program waits for GO), then DONE,
+              each under the HUD's label. */}
+          <div className="flex flex-wrap gap-x-4">
+            <div className="flex min-w-0 items-baseline gap-x-2" data-testid="program-now">
+              <Label className="shrink-0 !tracking-[0.12em]">{activeLabel(a)}</Label>
+              <Joined className="font-mono text-xs text-white/80" text={describeActive(a)} hold={describeActive(heldRun(a))} />
+            </div>
             {timeLeft && (
-              <div data-testid="program-time-left">
+              <div className="flex min-w-0 items-baseline gap-x-2" data-testid="program-time-left">
+                <Label className="shrink-0 !tracking-[0.12em]">{READOUT.done}</Label>
                 <Joined className="font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
               </div>
             )}

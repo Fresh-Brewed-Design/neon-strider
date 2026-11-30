@@ -1110,7 +1110,7 @@ body,
 .hud-program-readout > * { grid-area: 1 / 1; }
 /* Every line under the name has one line height in every state. */
 .hud-program-run .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-/* Each readout line (headline or label, name, step, T-MINUS, next step) is one line at
+/* Each readout line (headline or label, the progress row, NOW, THEN, DONE) is one line at
    every width. The blank readout keeps the same room, so a longer step never pushes the
    buttons; a line too long for the module ends in an ellipsis, and the readout's tooltip
    gives every line whole. */
@@ -1124,8 +1124,6 @@ body,
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.hud-program-run .hud-auto-readout > .hud-next { display: block; }
-.hud-program-run .hud-auto-readout > .hud-next > .hud-next-part { overflow-wrap: normal; }
 /* The program's name heads the readout as saved ("Workday"). The step line under it carries
    the number to glance at, its clock, set larger. */
 .hud-run-time { font-family: var(--hud-font-display); font-size: 15px; color: var(--hud-yellow); }
@@ -1150,30 +1148,71 @@ body,
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The step line: the clock never shrinks; the parts after it give way first, then the words
-   before it, each to an ellipsis (RunStatus). */
-.hud-program-run .hud-auto-readout > .hud-run-status,
-.hud-program-run .hud-auto-readout > .hud-t-minus { display: flex; align-items: baseline; }
-.hud-run-part,
-.hud-run-words,
-.hud-run-sep { white-space: pre; }
-.hud-run-part { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.hud-run-part:first-child { flex-shrink: 1; }
-/* A wait's length ("5 min") is never cut; the parts around it shrink first. */
-.hud-run-part.is-length { flex-shrink: 0; }
-.hud-run-part.is-time { flex-shrink: 0; display: flex; align-items: baseline; min-width: 0; max-width: 100%; }
-.hud-run-part.is-time > .hud-run-words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.hud-run-part.is-time > .hud-run-time { line-height: 1; }
-.hud-run-part.is-time > .hud-run-time,
-.hud-run-part.is-time > .hud-run-sep { flex-shrink: 0; }
-/* A narrow panel (about 165 % text size and up): the clock takes the step line's first line
-   alone, the step's words the second, so the clock is never squeezed. The blank readout
-   under it takes the same two lines, so the buttons keep their place. */
+/* ---- The program readout: labelled rows on one grid --------------------
+   Under the program's name: where the program is (one segment a step, the count in words), then
+   NOW, THEN and DONE, each a label in the first column and its value in the second. The step's
+   clock on the NOW row is the readout's one countdown, set large; DONE gives the end on the
+   PC's clock. Every row is one line (the rule above), so the blank readout under it keeps the
+   same room and the buttons never move. */
+.hud-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--hud-dim);
+}
+/* 3px segments, 2px apart: thin enough to read as one bar, apart enough to count a short program's steps. */
+.hud-progress-steps { flex: 1 1 0; min-width: 0; display: flex; gap: 2px; height: 3px; }
+.hud-progress-step { flex: 1 1 0; min-width: 1px; background: color-mix(in srgb, var(--hud-yellow) 20%, transparent); }
+.hud-progress-step.is-done { background: color-mix(in srgb, var(--hud-yellow) 55%, transparent); }
+.hud-progress-step.is-now { background: var(--hud-yellow); box-shadow: 0 0 6px color-mix(in srgb, var(--hud-yellow) 60%, transparent); }
+.hud-progress-text { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.hud-row {
+  display: grid;
+  /* 34px: THEN and DONE at 11px with their letter spacing; one column for every label. */
+  grid-template-columns: 34px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.hud-row-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
+.hud-row-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+/* NOW: 20px tall for its 18px clock. The step's code gives way to an ellipsis; the clock never does. */
+.hud-row-now { line-height: 20px; }
+.hud-row-now > .hud-row-value { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--hud-ink); }
+.hud-now-code { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; letter-spacing: 0.04em; }
+.hud-now-reading { flex: 0 0 auto; white-space: nowrap; }
+.hud-now-words { font-size: 11px; letter-spacing: 0.02em; color: var(--hud-dim); }
+.hud-row-now .hud-run-time { font-size: 18px; line-height: 1; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
+/* THEN and DONE in the programs' yellow, quieter than the clock; DONE's time left quieter still. */
+.hud-then,
+.hud-done { color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
+.hud-done-left { color: var(--hud-dim); }
+/* From about 115 % text size the step's code and its clock no longer share a line (INTERVAL 3/5
+   and "02:08 left" need about 240px with the label), so the NOW row takes two lines, the code
+   over the clock, and neither is squeezed. The blank readout takes the same two lines. */
+@container (max-width: 239.98px) {
+  .hud-program-run .hud-auto-readout > .hud-row-now { --lines: 2; }
+  .hud-row-now > .hud-row-value { display: block; }
+  .hud-now-code,
+  .hud-now-reading { display: block; }
+}
+/* A narrow panel (about 165 % text size and up): no room for the segments beside the count, so
+   the words stay; the label column closes up. */
 @container (max-width: 159.98px) {
-  .hud-program-run .hud-auto-readout > .hud-run-status { --lines: 2; flex-wrap: wrap; align-content: flex-start; }
-  .hud-run-status > .hud-run-part.is-time { order: -1; flex-basis: 100%; }
-  .hud-run-status > .hud-run-part.is-time > .hud-run-sep { display: none; }
-  .hud-run-status > .hud-run-part:not(.is-time) + .hud-run-part:not(.is-time, .is-length) { flex-shrink: 1000; }
+  .hud-row { column-gap: 6px; }
+  .hud-progress-steps { display: none; }
 }
 
 /* Running program: name and status on top, the four controls on their own
@@ -1195,15 +1234,6 @@ body,
   line-height: 1.2;
   color: var(--hud-dim);
 }
-
-/* STEP_MAP's next step under the running one: whole parts wrap, never mid-part.
-   A part wider than the module (NEXT // REST 3/5 at 225 % text size) wraps inside itself instead of overflowing:
-   it keeps its whole width while it fits, and max-width stops it past the module. */
-.hud-next { display: flex; flex-wrap: wrap; column-gap: 0.35em; line-height: 1.35; color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
-.hud-next-part { max-width: 100%; overflow-wrap: anywhere; }
-.hud-run-status { letter-spacing: 0.01em; }
-/* T-MINUS: the whole program's time left and end; no-break spaces keep each part whole. */
-.hud-t-minus { letter-spacing: 0.01em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
 
 .hud-programs {
   display: grid;
