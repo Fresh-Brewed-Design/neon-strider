@@ -72,7 +72,7 @@ describe("PULSE_RATE heart rate zone", () => {
     render(<ZoneReadout zone={mockZone(133, 152, 161)} />);
     expect(screen.getByText("ZONE // OVER")).toHaveClass("text-neon-yellow");
     expect(screen.getByTestId("live-zone")).toHaveAttribute("title", "Heart rate is above the zone.");
-    expect(screen.getByTestId("live-zone")).toHaveTextContent("133 to 152 BPM");
+    expect(screen.getByTestId("live-zone")).toHaveTextContent("133 to 152 bpm");
   });
 
   it("keeps every zone sentence short with no dashes", () => {

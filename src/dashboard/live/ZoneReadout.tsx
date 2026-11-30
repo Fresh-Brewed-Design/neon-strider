@@ -17,7 +17,7 @@ export function ZoneReadout({ zone }: { zone: ZoneBand }) {
     >
       <span className={cx("font-bold", tone)}>{zone.label}</span>
       <span className="ml-2 text-white/60">
-        {zoneRange(zone)} <span className="text-white/60">BPM</span>
+        {zoneRange(zone)} <span className="text-white/60">bpm</span>
       </span>
       <span className="sr-only">{zone.message}</span>
     </span>

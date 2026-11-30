@@ -1,3 +1,0 @@
-- GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED stay on Live once all nine tiles are taken. Each one shows on a line beside the Live title, with its HUD pin.
-- At a large Windows text size, GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED show under the tiles.
-- A warning in the Live header takes the room beside the Live title. GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED then show under the tiles, or stay on the HUD while a program card is open at 100 % text.

@@ -83,9 +83,9 @@ describe("slider access", () => {
     expect(screen.getByRole("slider", { name: "Tilt target" })).toBeDisabled();
   });
 
-  it("shows the unit in lower case beside the upper-case TARGET label", () => {
+  it("shows the unit once, in lower case beside the reading", () => {
     speedAxis(() => {});
-    expect(screen.getByText("km/h", { selector: "span.normal-case" })).toBeInTheDocument();
+    expect(screen.getAllByText("km/h")).toHaveLength(1);
   });
 });
 
@@ -155,12 +155,14 @@ describe("Axis status", () => {
   });
 });
 
-describe("target caption and presets", () => {
-  it("says the slider sets the target, with the target beside the words", () => {
+describe("target and presets", () => {
+  it("ends the slider's row with the target the slider sets, in the axis colour", () => {
     speedAxis(() => {}, 3.5);
-    const caption = screen.getByText("Set target").parentElement!;
-    expect(caption).toHaveTextContent("3.5");
-    expect(caption.nextElementSibling?.contains(screen.getByRole("slider"))).toBe(true);
+    const target = screen.getByTestId("axis-target");
+    expect(target).toHaveTextContent("3.5");
+    expect(target).toHaveAttribute("title", "Velocity target");
+    expect(target).toHaveClass("text-neon-cyan");
+    expect(target.parentElement!.contains(screen.getByRole("slider"))).toBe(true);
   });
 
   it("marks the preset the target is on as pressed, and no other", () => {

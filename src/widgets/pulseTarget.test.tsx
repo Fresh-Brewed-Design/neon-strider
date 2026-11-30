@@ -51,7 +51,7 @@ describe("PULSE_RATE cool-down target (#233)", () => {
   it("shows the word and target on the Live page, with Rust's sentence", () => {
     render(<TargetReadout target={mockPulseTarget(114, 126, 30)} />);
     expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("PULSE // HIGH");
-    expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("to 114 BPM");
+    expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("to 114 bpm");
     expect(screen.getByTestId("live-pulse-target")).toHaveAttribute("title", "The cool-down step walks on until heart rate drops to the pulse target.");
   });
 

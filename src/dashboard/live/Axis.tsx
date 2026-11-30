@@ -118,11 +118,13 @@ export function Axis({
     // The panel is a container so its own width decides the narrow layout: two panels side by side
     // at 150 % Windows text get under 14rem each, where the padding, readout and nudges shrink.
     <Panel className="@container">
-      <div className="flex flex-col gap-2 p-3 @max-[14rem]:gap-1.5 @max-[14rem]:p-2">
+      {/* Four rows, 6 px apart: name, reading, target slider, presets. The slider's target sits at
+          the slider's end, so the card needs no caption row and the stats keep the page's height. */}
+      <div className="flex flex-col gap-1.5 px-2.5 py-2 @max-[14rem]:px-2">
         <div className="flex items-center justify-between gap-x-2">
           <Label>{title}</Label>
           {/* In the title row, a row the pin already makes 24 px tall, so the chart costs the panel
-              no height (Live fits 760x600). Same height and stroke as PULSE_RATE's chart. */}
+              no height. Same height and stroke as PULSE_RATE's chart. */}
           {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />}
           <div className="flex min-w-0 items-center gap-x-2">
             {status}
@@ -139,29 +141,21 @@ export function Axis({
             title={wheelHint}
             className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 @max-[14rem]:gap-1", disabled && "opacity-45")}
           >
-            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing. */}
+            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing.
+                40 px tall, the steppers' height; four digits (10.0) take 32 px to fit between them. */}
             <SegmentedDisplay
               value={actual}
               length={hold.length}
               color={hex}
-              className={hold.length > 3 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
+              className={hold.length > 3 ? "h-8 max-w-full @max-[14rem]:h-7" : "h-10 max-w-full @max-[14rem]:h-9"}
             />
-            <span className="pb-1 font-mono text-xs text-white/60">{unit}</span>
+            <span className="pb-0.5 font-mono text-xs text-white/60">{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
 
-        {/* The slider's own caption: it sets the target, which the big reading only follows. */}
-        <div className={cx("flex flex-col gap-1", disabled && "opacity-30")}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[11px] uppercase leading-none tracking-[0.15em] text-white/60">
-            <span>Set target</span>
-            <span>
-              <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
-                <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
-              </span>{" "}
-              <span className="normal-case">{unit}</span>
-            </span>
-          </div>
+        {/* The slider sets the target, which the big reading only follows; the target's number ends its row. */}
+        <div className={cx("flex items-start gap-2", disabled && "opacity-30")}>
           <StylizedSlider
             min={min}
             max={max}
@@ -173,6 +167,13 @@ export function Axis({
             label={`${title} target`}
             disabled={disabled}
           />
+          <span
+            data-testid="axis-target"
+            title={`${title} target`}
+            className={cx("shrink-0 font-digital text-xs leading-5 tracking-wider", TONE_TEXT[tone])}
+          >
+            <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
+          </span>
         </div>
 
         <div
@@ -190,7 +191,8 @@ export function Axis({
                 aria-pressed={current}
                 onClick={() => set(p)}
                 className={cx(
-                  "min-h-8 min-w-0 rounded border py-1 font-mono text-xs font-bold transition-colors disabled:opacity-30",
+                  // 28 px tall: a comfortable mouse target that keeps the card short.
+                  "min-h-7 min-w-0 rounded border py-0.5 font-mono text-xs font-bold transition-colors disabled:opacity-30",
                   current
                     ? tone === "cyan"
                       ? "border-neon-cyan bg-neon-cyan/20 text-neon-cyan shadow-[inset_0_-3px_0_var(--color-neon-cyan)]"

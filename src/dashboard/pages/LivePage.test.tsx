@@ -12,20 +12,11 @@ vi.mock("../../state/useAppState", () => ({
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LivePage } = await import("./LivePage");
 
-/** The codenames on the Live page's stat tiles, in order. */
-const tileNames = () =>
-  [...document.querySelectorAll("[data-testid='live-stats'] > * > div:first-child > div:first-child > span:first-child")].map(
-    (e) => e.textContent ?? "",
-  );
+/** The Live page's stats, in the order the page lists them. */
+const statIds = () => [...document.querySelectorAll("[data-testid='live-stats'] [data-stat]")].map((e) => e.getAttribute("data-stat"));
 
-/** The lines of stats that gave way (`MoreStats`): beside the title, then under the tiles. */
-const moreLines = () => screen.queryAllByRole("group", { name: "More stats" });
-
-/** The codenames on the first line of more stats, in order. */
-const moreNames = () => {
-  const [line] = moreLines();
-  return line ? [...line.querySelectorAll("[title] > span:first-child")].map((e) => e.textContent ?? "") : [];
-};
+/** A stat's row on the Live page. */
+const statRow = (id: string) => document.querySelector<HTMLElement>(`[data-testid='live-stats'] [data-stat='${id}']`)!;
 
 const speedsSent = () =>
   vi
@@ -102,136 +93,111 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
   });
 
-  it("shows today's walking time on the DAILY_TOTAL tile", () => {
+  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its name", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
     render(<LivePage />);
-    const tile = screen.getByText("DAILY_TOTAL").closest("[class*='@container']")!;
-    expect(tile).toHaveTextContent("6.20KM");
-    expect(tile).toHaveTextContent("2h 14m");
-    // The time can't break, so on a narrow tile it drops under the km; DESK TIME WALKED's line breaks inside instead.
-    expect(screen.getByText("2h 14m").parentElement).toHaveClass("flex-wrap");
-    const walked = screen.getByText("DESK TIME WALKED").closest("[class*='@container']")!;
-    expect(walked.querySelector(".flex-wrap")).toBeNull();
+    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("6.20 km");
+    expect(reading).toHaveTextContent("2h 14m");
+    const walked = statRow("PC_WALK_SHARE");
+    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent(/of/);
+    expect(within(walked).getByTestId("stat-reading")).not.toHaveTextContent(/of/);
   });
 
-  it("keeps three rows of tiles: ALTITUDE_GAIN, GAIT_TEMPO, then DESK TIME WALKED give way to the line of more stats", () => {
+  it("writes a daily target under DAILY_TOTAL's km, before today's walking time", () => {
     current!.active_program = null;
-    current!.neural.enabled = false;
-    const first = render(<LivePage />);
-    expect(tileNames()).toContain("GAIT_TEMPO");
-    expect(tileNames()).toContain("DESK TIME WALKED");
-    expect(moreNames()).toEqual(["ALTITUDE_GAIN"]);
-    first.unmount();
-    // Neural flow on: one tile too many, and GAIT_TEMPO joins ALTITUDE_GAIN on the line.
-    current!.neural.enabled = true;
-    const second = render(<LivePage />);
-    expect(tileNames()).not.toContain("GAIT_TEMPO");
-    expect(tileNames()).toContain("DESK TIME WALKED");
-    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO"]);
-    second.unmount();
-    // A heart rate sensor's chart (two tiles) with Neural flow off: DESK TIME WALKED keeps its tile.
-    current!.neural.enabled = false;
-    current!.heart_rate.history = [100, 101, 102];
-    const third = render(<LivePage />);
-    expect(tileNames()).toContain("DESK TIME WALKED");
-    expect(tileNames()).toContain("PULSE_RATE");
-    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO"]);
-    third.unmount();
-    // Chart and Neural flow both: DESK TIME WALKED gives way too, and nothing is dropped.
-    current!.neural.enabled = true;
+    current!.session.daily_distance_m = 3_200;
+    current!.session.daily_time_s = 4_740;
+    current!.daily_quota = { ...current!.daily_quota, target_km: 5 };
     render(<LivePage />);
-    expect(tileNames()).not.toContain("DESK TIME WALKED");
-    expect(moreNames()).toEqual(["ALTITUDE_GAIN", "GAIT_TEMPO", "DESK TIME WALKED"]);
-    expect([...tileNames(), ...moreNames()].sort()).toEqual(
-      [
-        "DECK_CYCLES",
-        "DISPLACEMENT",
-        "LOCOMOTION_INC",
-        "GAIT_TEMPO",
-        "METABOLIC_BURN",
-        "DAILY_TOTAL",
-        "NEURAL_FLUIDITY",
-        "LIFETIME_ODOMETER",
-        "DESK TIME WALKED",
-        "PULSE_RATE",
-        "ALTITUDE_GAIN",
-      ].sort(),
-    );
+    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("3.20 km/ 5.0 km · 1h 19m");
+    expect(within(statRow("DAILY")).getByTestId("quota-bar")).toBeInTheDocument();
   });
 
-  it("shows GAIT_TEMPO's value in its tone with its unit in lower case, pin and offline dimming included", () => {
-    current!.active_program = null;
+  it("lists every stat at once, whatever else shows: Neural flow, a heart rate chart, a program card", () => {
+    localStorage.setItem("liveStepMap", "closed");
     current!.neural.enabled = true;
+    current!.heart_rate.history = [100, 101, 102];
+    current!.calls.quiet_now = true;
+    current!.calls.quiet_now_back_kmh = 3.5;
+    render(<LivePage />);
+    expect(statIds()).toEqual([
+      "TIMER",
+      "DISTANCE",
+      "ALTITUDE_GAIN",
+      "STEPS",
+      "CADENCE",
+      "CALORIES",
+      "DAILY",
+      "PC_WALK_SHARE",
+      "ODOMETER",
+      "NEURAL",
+      "HEART_RATE",
+    ]);
+    expect(within(statRow("HEART_RATE")).getByTestId("sparkline")).toBeInTheDocument();
+  });
+
+  it("groups the stats by the time they cover", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const names = (group: string) => [...screen.getByRole("region", { name: group }).querySelectorAll("[data-stat]")].map((e) => e.getAttribute("data-stat"));
+    expect(names("This walk")).toEqual(["TIMER", "DISTANCE", "ALTITUDE_GAIN", "STEPS", "CADENCE", "CALORIES"]);
+    expect(names("Today and all time")).toEqual(["DAILY", "PC_WALK_SHARE", "ODOMETER"]);
+    expect(names("Now")).toEqual(["NEURAL", "HEART_RATE"]);
+  });
+
+  it("leaves no stat of the registry off the page", async () => {
+    const { UNGROUPED } = await import("../live/statGroups");
+    expect(UNGROUPED).toEqual([]);
+  });
+
+  it("drops NEURAL_FLUIDITY while Neural flow is off, and nothing else", () => {
+    current!.active_program = null;
+    current!.neural.enabled = false;
+    render(<LivePage />);
+    expect(statIds()).not.toContain("NEURAL");
+    expect(statIds()).toHaveLength(10);
+  });
+
+  it("shows GAIT_TEMPO's number in white with its unit in lower case, pin and offline dimming included", () => {
+    current!.active_program = null;
     current!.session.cadence_spm = 104;
     current!.hud.widgets = [...current!.hud.widgets.filter((w) => w !== "CADENCE"), "CADENCE"];
     current!.connection.connected = false;
     render(<LivePage />);
-    const line = within(moreLines()[0]).getByText("GAIT_TEMPO").parentElement!;
-    expect(line).toHaveTextContent("GAIT_TEMPO104spm");
-    const value = within(line).getByText("spm").parentElement!;
-    expect(value).toHaveClass("text-neon-cyan", "opacity-45");
-    expect(within(line).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
+    const row = statRow("CADENCE");
+    const reading = within(row).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("104 spm");
+    expect(reading).toHaveClass("opacity-45");
+    expect(reading.querySelector(".font-digital")).toHaveClass("text-white");
+    expect(within(row).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("sits beside the title at 100 % text and under the tiles at a larger text size", () => {
+  it("writes a percentage against its number", () => {
     current!.active_program = null;
     current!.neural.enabled = true;
+    current!.neural.factor = 0.94;
     render(<LivePage />);
-    const [head, foot] = moreLines();
-    expect(head.closest("header")).not.toBeNull();
-    expect(head).toHaveClass("dash-wide-only");
-    expect(foot.closest("header")).toBeNull();
-    expect(foot.parentElement).toHaveClass("dash-compact-only");
+    expect(within(statRow("NEURAL")).getByTestId("stat-reading")).toHaveTextContent(/^94%$/);
   });
 
-  it("goes under the tiles only at a larger text size while a warning holds the header over a program card", () => {
+  it("gives the rows more height while no program card takes the room", () => {
     localStorage.setItem("liveStepMap", "closed");
-    current!.neural.enabled = true;
-    current!.calls.quiet_now = true;
-    current!.calls.quiet_now_back_kmh = 3.5;
-    render(<LivePage />);
-    expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
-    const lines = moreLines();
-    expect(lines).toHaveLength(1);
-    expect(lines[0].closest("header")).toBeNull();
-    expect(lines[0].parentElement).toHaveClass("dash-compact-only");
-  });
-
-  it("goes under the tiles at every text size while a warning holds the header", () => {
+    const first = render(<LivePage />);
+    expect(statRow("TIMER")).toHaveClass("min-h-[31px]");
+    first.unmount();
     current!.active_program = null;
-    current!.neural.enabled = true;
-    current!.calls.quiet_now = true;
-    current!.calls.quiet_now_back_kmh = 3.5;
     render(<LivePage />);
-    const lines = moreLines();
-    expect(lines).toHaveLength(1);
-    expect(lines[0].closest("header")).toBeNull();
-    expect(lines[0].parentElement).not.toHaveClass("dash-compact-only");
+    expect(statRow("TIMER")).toHaveClass("min-h-10");
   });
 
-  it("keeps the nine tiles in their places, as before the line of more stats", () => {
-    current!.active_program = null;
-    current!.neural.enabled = false;
-    render(<LivePage />);
-    expect(tileNames()).toEqual([
-      "DECK_CYCLES",
-      "DISPLACEMENT",
-      "LOCOMOTION_INC",
-      "GAIT_TEMPO",
-      "METABOLIC_BURN",
-      "DAILY_TOTAL",
-      "LIFETIME_ODOMETER",
-      "DESK TIME WALKED",
-      "PULSE_RATE",
-    ]);
-  });
-
-  it("adds no line while STEP_MAP holds the stats' place", () => {
+  it("shows no stat while STEP_MAP holds the stats' place", () => {
     render(<LivePage />);
     expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
-    expect(moreLines()).toHaveLength(0);
+    expect(statIds()).toEqual([]);
   });
 
   it("puts each stat's plain line under its codename", () => {
@@ -250,29 +216,14 @@ describe("Live page STEP_MAP", () => {
 });
 
 describe("Live page ALTITUDE_GAIN", () => {
-  beforeEach(() => {
+  it("shows the metres climbed under the walk's distance", () => {
     current!.active_program = null;
     current!.session.climb_m = 42.7;
-  });
-
-  it("never takes a tile from another stat when the tiles are full", () => {
-    current!.neural.enabled = true;
     render(<LivePage />);
-    expect(tileNames()).not.toContain("ALTITUDE_GAIN");
-    expect(tileNames()).toContain("DESK TIME WALKED");
-    expect(tileNames()).toContain("NEURAL_FLUIDITY");
-    expect(moreNames()).toContain("ALTITUDE_GAIN");
-  });
-
-  it("shows on a line beside the title while GAIT_TEMPO fills the last tile", () => {
-    current!.neural.enabled = false;
-    render(<LivePage />);
-    expect(tileNames()).toContain("GAIT_TEMPO");
-    expect(tileNames()).toContain("DESK TIME WALKED");
-    expect(moreNames()).toEqual(["ALTITUDE_GAIN"]);
-    const line = moreLines()[0].querySelector("[title]")!;
-    expect(line).toHaveAttribute("title", "ALTITUDE_GAIN: metres climbed");
-    expect(line).toHaveTextContent("ALTITUDE_GAIN42m");
+    expect(statIds().indexOf("ALTITUDE_GAIN")).toBe(statIds().indexOf("DISTANCE") + 1);
+    const row = statRow("ALTITUDE_GAIN");
+    expect(within(row).getByText("metres climbed")).toBeInTheDocument();
+    expect(within(row).getByTestId("stat-reading")).toHaveTextContent("42 m");
   });
 });
 
@@ -355,13 +306,6 @@ describe("Live page maintenance banner", () => {
     const header = document.querySelector("header")!;
     expect(header).toHaveTextContent(/Belt service due/);
     expect(header).toHaveTextContent(/off or asleep/);
-  });
-});
-
-describe("Live page tile codenames", () => {
-  it("sizes a codename with its tile, never under 11 px", async () => {
-    const { CODENAME_FIT } = await import("./LivePage");
-    expect(CODENAME_FIT).toMatch(/clamp\(11px,[\d.]+cqw,12px\)/);
   });
 });
 

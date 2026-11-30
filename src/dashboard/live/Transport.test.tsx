@@ -85,6 +85,6 @@ describe("Transport belt buttons", () => {
 
   it("gives the offline line at least the belt buttons' height, so nothing under it jumps", () => {
     show((s) => (s.connection = { ...s.connection, connected: false }));
-    expect(screen.getByText("Connect").closest(".hacker-panel")).toHaveClass("min-h-12");
+    expect(screen.getByText("Connect").closest(".hacker-panel")).toHaveClass("min-h-11");
   });
 });

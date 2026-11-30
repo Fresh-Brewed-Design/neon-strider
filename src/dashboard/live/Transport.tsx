@@ -57,9 +57,9 @@ export function Transport({ s }: { s: AppSnapshot }) {
   if (!connection.connected) {
     const linking = state === "connecting" || state === "scanning";
     return (
-      // At least as tall as the ENGAGE / DUMP row (h-12), so the panels under it stay put when the
+      // At least as tall as the ENGAGE / DUMP row (h-11), so the panels under it stay put when the
       // treadmill links or drops.
-      <Panel className="flex min-h-12 flex-col justify-center gap-1 px-4 py-1.5">
+      <Panel className="flex min-h-11 flex-col justify-center gap-1 px-4 py-1.5">
         {/* The headline keeps 8rem beside the pill; with less room (a large Windows text size) it
             and the button wrap onto lines of their own. */}
         <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -92,7 +92,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
     <div className="flex flex-col gap-2">
       <div className="flex gap-3">
         <NeonButton
-          className="flex h-12 flex-1 flex-col items-center justify-center text-sm"
+          className="flex h-11 flex-1 flex-col items-center justify-center text-sm"
           disabled={control.pending || starting}
           onClick={() => void engage.run(() => dispatch({ type: "toggle_start" }))}
         >
@@ -109,7 +109,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
         </NeonButton>
         <button
           type="button"
-          className={cx(DUMP_BUTTON, "flex h-12 w-32 flex-col items-center justify-center")}
+          className={cx(DUMP_BUTTON, "flex h-11 w-32 flex-col items-center justify-center")}
           disabled={deck.status === "Stopped" || deck.status === "Stopping" || control.pending}
           onClick={() => void control.run(() => dispatch({ type: "stop" }))}
           title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}
