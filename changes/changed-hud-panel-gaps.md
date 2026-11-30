@@ -1,7 +1,6 @@
 - HUD: the empty band between your controls and your program is gone.
 - HUD: the status line under your controls takes room only while it has something to say.
 - HUD: HR keeps room for a heart zone line only while your program has a heart zone or pulse step.
-- HUD: VEL TARGET and TILT TARGET stay side by side up to 125 % text size, their controls level.
 - NEXT reads "skip step" on the HUD and on Live.
 - END reads "pause belt" or "set 3.5" on the HUD and on Live.
 - QUIET reads "set 3.5" while QUIET holds your belt.
