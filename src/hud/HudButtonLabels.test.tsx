@@ -112,10 +112,10 @@ describe("HUD belt buttons", () => {
       s.active_program = { ...structuredClone(mock.active_program!), phase: "resting", paused: false, wait: null };
     });
     expect(engageLabel(resting)).toBe("GO");
-    expect(engageSub(resting)).toBe("next cycle");
+    expect(engageSub(resting)).toBe("start cycle");
     expect(engageTitle(resting)).toBe("End your rest and start your next cycle.");
     // Every line is in the button's room, so it keeps its size.
-    expect(engageSubs(resting)).toContain("next cycle");
+    expect(engageSubs(resting)).toContain("start cycle");
     // A sleeping deck still says to wake it first.
     const asleep = structuredClone(resting);
     asleep.deck.standby = true;
@@ -126,7 +126,7 @@ describe("HUD belt buttons", () => {
     expect([engageLabel(walking), engageSub(walking)]).toEqual(["STASIS", "pause belt"]);
     // The same toggle_start as ENGAGE, in the programs' yellow.
     show(resting);
-    const go = screen.getByRole("button", { name: "GO next cycle" });
+    const go = screen.getByRole("button", { name: "GO start cycle" });
     expect(go).toHaveAttribute("title", "End your rest and start your next cycle.");
     expect(go).toHaveClass("accent-yellow");
     vi.mocked(invoke).mockClear();
@@ -144,9 +144,9 @@ describe("HUD belt buttons", () => {
     // The main button is the program's HOLD, the one pause on the panel.
     expect(screen.getAllByRole("button", { name: "HOLD pause program" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "HOLD pause program" })).toHaveAttribute("title", "Hold your program.");
-    expect(screen.getByRole("button", { name: "NEXT next step" })).toHaveAttribute("title", "Go to your next step.");
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toHaveAttribute("title", "Go to your next step.");
     // END says what your belt does: started on a still belt, it pauses.
-    expect(screen.getByRole("button", { name: "END belt pauses" })).toHaveAttribute("title", "End your program and pause your belt.");
+    expect(screen.getByRole("button", { name: "END pause belt" })).toHaveAttribute("title", "End your program and pause your belt.");
   });
 
   it("send HOLD from the main button as the program's pause", async () => {
@@ -156,7 +156,7 @@ describe("HUD belt buttons", () => {
         s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null, end_back_kmh: 3 };
       }),
     );
-    expect(screen.getByRole("button", { name: "END back to 3.0 km/h" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
+    expect(screen.getByRole("button", { name: "END set 3.0 km/h" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
     vi.mocked(invoke).mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "HOLD pause program" })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });

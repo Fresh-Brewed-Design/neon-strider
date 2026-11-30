@@ -7,7 +7,7 @@ import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
-import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, waitTitle } from "./format";
+import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, waitTitle } from "./format";
 import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
@@ -194,7 +194,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         <CardButton
           tone="yellow"
           word="NEXT"
-          sub="next step"
+          sub={NEXT_SUB}
           disabled={offline || control.pending}
           onClick={() => void control.run(post({ type: "program_skip" }))}
           title={offline ? OFFLINE_TITLE : "Go to your next step."}
@@ -204,7 +204,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           <CardButton
             tone="yellow"
             word="PASS"
-            sub="skip cycle"
+            sub={PASS_SUB}
             disabled={offline || control.pending}
             onClick={() => void control.run(post({ type: "program_pass" }))}
             title={offline ? OFFLINE_TITLE : "Skip one cycle and keep your schedule."}

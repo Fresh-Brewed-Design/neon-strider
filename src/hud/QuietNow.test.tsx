@@ -43,7 +43,7 @@ describe("Quiet now on the HUD", () => {
 
   it("reads as held while Quiet now holds the belt, naming the speed a second press puts back", () => {
     render(<Panel snapshot={snap(true)} />);
-    const button = screen.getByRole("button", { name: "QUIET back 3.5" });
+    const button = screen.getByRole("button", { name: "QUIET set 3.5" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveClass("is-on");
     expect(button).toHaveAttribute("title", "QUIET holds your belt at 2.0 km/h. Press again for 3.5 km/h.");
@@ -106,7 +106,7 @@ describe("QUIET during a call", () => {
       const { container, unmount } = render(<Panel snapshot={s} />);
       const all = swapWordings(container.querySelector(".hud-btn-quiet .swap"));
       unmount();
-      return all.filter((w) => !w?.startsWith("back ") || w === "back 00.0");
+      return all.filter((w) => !w?.startsWith("set ") || w === "set 00.0");
     };
     expect(words(snap(false))).toEqual(words(onCall()));
     expect(words(snap(true))).toEqual(words(onCall()));

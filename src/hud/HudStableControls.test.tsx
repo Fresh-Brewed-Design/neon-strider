@@ -59,7 +59,9 @@ describe("HUD notes never take a line between the controls", () => {
     const note = screen.getByTestId("hud-note");
     const live = note.closest(".hud-program-live");
     expect(live).not.toBeNull();
-    expect(live!.firstElementChild).toBe(note);
+    // Under the status row, which leads the block and takes no room while it has nothing to say.
+    expect(live!.firstElementChild).toBe(screen.getByTestId("hud-status-row"));
+    expect(screen.getByTestId("hud-status-row").nextElementSibling).toBe(note);
     expect(document.querySelector(".hud-program-stack")).toHaveClass("is-reserved");
   });
 
@@ -92,7 +94,7 @@ describe("HUD notes never take a line between the controls", () => {
 describe("RUN PROGRAM buttons", () => {
   it("say the speed a press sets: the first step's, with the unit once in the heading", () => {
     show((s) => (s.active_program = null));
-    expect(screen.getAllByText("start speed km/h")).toHaveLength(1);
+    expect(within(document.querySelector<HTMLElement>(".hud-program-live")!).getAllByText("start speed km/h")).toHaveLength(1);
     expect(screen.queryByText(/km\/h$/, { selector: ".hud-btn-program .hud-btn-sub" })).toBeNull();
     for (const p of mock.programs.slice(0, 6)) {
       expect(screen.getByRole("button", { name: `${p.name} ${firstStepLine(p)}` })).toBeInTheDocument();
@@ -132,8 +134,23 @@ describe("HUD controls keep one place in every program state", () => {
     expect(document.querySelector(".hud-program-run.hud-reserve")).not.toBeNull();
     unmount();
     show((s) => (s.active_program = null));
-    expect(document.querySelector(".hud-program-grid")).not.toHaveClass("hud-reserve");
+    expect(document.querySelector(".hud-program-live .hud-program-grid")).not.toHaveClass("hud-reserve");
     expect(document.querySelector(".hud-program-run.hud-reserve")).not.toBeNull();
+  });
+
+  it("lays a blank grid under the live grid only while the cell is reserved, for the status row's room", () => {
+    const grids = () => document.querySelectorAll(".hud-program-stack > .hud-program-grid.hud-reserve").length;
+    const { unmount } = show((s) => {
+      s.hud.anchor = "bottom_right";
+      s.active_program = null;
+    });
+    expect(grids()).toBe(1);
+    unmount();
+    show((s) => {
+      s.hud.anchor = "top_right";
+      s.active_program = null;
+    });
+    expect(grids()).toBe(0);
   });
 
   it("keeps the programs module's tallest height only while the panel grows upward", () => {
@@ -172,14 +189,35 @@ describe("HUD controls keep one place in every program state", () => {
     expect(screen.getByRole("button", { name: "Minify the HUD" })).toBeDisabled();
   });
 
-  it("keeps room for PULSE_RATE's zone line while a sensor is picked", () => {
-    show((s) => {
+  it("keeps room for PULSE_RATE's zone line only while a running program has a zone or pulse step", () => {
+    const withSensor = (s: AppSnapshot) => {
       s.hud.widgets = ["HEART_RATE", ...s.hud.widgets];
       s.heart_rate.sensor = { id: "watch", name: "Watch" };
       s.heart_rate.zone = null;
       s.heart_rate.cool_down = null;
+    };
+    const zoneRoom = () => document.querySelector(".hud-stat .hud-zone.hud-reserve");
+    // A program with no heart step: no zone line can come, so no empty lines under HR.
+    const plain = show((s) => {
+      withSensor(s);
+      s.active_program!.steps = s.active_program!.steps.map((step) => ({ ...step, zone: undefined, pulse_end: undefined }));
     });
-    expect(document.querySelector(".hud-stat .hud-zone.hud-reserve")).not.toBeNull();
+    expect(zoneRoom()).toBeNull();
+    // The chart's room stays: the chart comes with the sensor's first reading.
+    expect(document.querySelector(".hud-stat.accent-cyan:first-child [data-testid='hud-spark-reserve']")).not.toBeNull();
+    plain.unmount();
+    const none = show((s) => {
+      withSensor(s);
+      s.active_program = null;
+    });
+    expect(zoneRoom()).toBeNull();
+    none.unmount();
+    show((s) => {
+      withSensor(s);
+      const steps = s.active_program!.steps;
+      s.active_program!.steps = [{ ...steps[0], zone: { low_pct: 70, high_pct: 80 } }, ...steps.slice(1)];
+    });
+    expect(zoneRoom()).not.toBeNull();
   });
 
   it("keeps the running strip's program line room with no program", () => {

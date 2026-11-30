@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ActiveProgram, AppSnapshot, Command, HudWidget, ProgramWait, PulseTarget, ZoneBand } from "../ipc";
 import { PLAIN } from "../names";
-import { describePlan, describeTimeLeft, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
+import { describePlan, describeTimeLeft, endSub, endSubs, NEXT_SUB, PASS_SUB, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
 import { LENGTH_PART, nextLineForms, stepLineForms } from "./programLine";
 import { statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
@@ -41,7 +41,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
         {unit && <span className="hud-unit">{unit}</span>}
       </span>
       {spark && <Sparkline data={spark} className="hud-spark" />}
-      {!spark && def.reserveSpark && <span className="hud-spark hud-reserve" aria-hidden="true" data-testid="hud-spark-reserve" />}
+      {!spark && (typeof def.reserveSpark === "function" ? def.reserveSpark(snapshot) : def.reserveSpark) && <span className="hud-spark hud-reserve" aria-hidden="true" data-testid="hud-spark-reserve" />}
       {zone && <ZoneLine zone={zone} />}
       {target && <TargetLine target={target} />}
       {/* Room for a zone or pulse target line that comes and goes with program steps, so the panel keeps its height. */}
@@ -405,8 +405,8 @@ export function EngageButton({
  * the belt slow after the call (Rust takes the call's hold over). Every line
  * shares one cell, so the button keeps its width and nothing beside it moves.
  */
-/** QUIET's plain lines; a press's "back 3.5" holds the room of the deck's top speed. */
-const quietBack = (kmh: number) => `back ${kmh.toFixed(1)}`;
+/** QUIET's plain lines, each a verb and what it acts on; a press's "set 3.5" holds the room of the deck's top speed. */
+const quietBack = (kmh: number) => `set ${kmh.toFixed(1)}`;
 
 function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) {
   const hold = quietHold(snapshot);
@@ -553,14 +553,6 @@ function FitLine({ forms, className, testId, render }: { forms: string[]; classN
   );
 }
 
-/** END's plain line: what happens to your belt. A walking program on a moving belt goes back
- *  to the speed from before it, or pauses the belt when it started on a still one. With no
- *  link END still ends the program, but nothing reaches your belt, so the line says only that. */
-function endSub(a: ActiveProgram | null, moving: boolean, offline = false): string {
-  if (!a || a.phase !== "walking" || !moving || offline) return "end program";
-  return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
-}
-
 /** END's tooltip, the same outcome in a sentence. */
 function endTitle(a: ActiveProgram | null, moving: boolean, offline = false): string {
   if (!a || a.phase !== "walking" || !moving || offline) return "End your program.";
@@ -575,7 +567,8 @@ function endTitle(a: ActiveProgram | null, moving: boolean, offline = false): st
  * `hold`: HOLD / GO shows here, full width, only while the panel has no main button (no
  * CONTROLS); with one, the main button is the program's HOLD and GO.
  * `asleep`: the deck refuses starts, so GO says to wake it first (the press is the same).
- * END discards the program, so it takes magenta; its plain line says what your belt does.
+ * END discards the program, so it takes magenta. The three plain lines share one shape, a verb
+ * and its object: skip step, skip cycle, and what END does to your belt.
  */
 function ProgramActions({
   a,
@@ -597,7 +590,6 @@ function ProgramActions({
 }) {
   const wait = a?.wait ?? null;
   const paused = a?.paused ?? false;
-  const endSubs = ["end program", "belt pauses", `back to ${topKmh.toFixed(1)} km/h`];
   return (
     <div className="hud-auto-actions">
       {hold && (
@@ -625,7 +617,7 @@ function ProgramActions({
       )}
       <SmallButton
         disabled={offline}
-        sub="next step"
+        sub={NEXT_SUB}
         title={offline ? "Treadmill not connected." : "Go to your next step."}
         onClick={() => send({ type: "program_skip" })}
       >
@@ -633,7 +625,7 @@ function ProgramActions({
       </SmallButton>
       <SmallButton
         disabled={offline || a?.repeat_every_minutes == null}
-        sub="skip cycle"
+        sub={PASS_SUB}
         title={
           offline
             ? "Treadmill not connected."
@@ -648,7 +640,7 @@ function ProgramActions({
       <SmallButton
         className="hud-btn-end accent-magenta"
         sub={endSub(a, moving, offline)}
-        subs={endSubs}
+        subs={endSubs(topKmh)}
         title={endTitle(a, moving, offline)}
         onClick={() => send({ type: "program_end" })}
       >
@@ -874,19 +866,22 @@ function ProgramGrid({
  */
 /** `hold`: the panel shows no main button (no CONTROLS), so the card keeps its own HOLD / GO.
  *  `note`: the panel's note, on its own lines at the module's top (`NoteLine`): the program under
- *  it moves down, and while the panel grows upward it takes room the cell already keeps. */
+ *  it moves down, and while the panel grows upward it takes room the cell already keeps.
+ *  `status`: the panel's status row, over the note; the cell keeps its room too (hud.css). */
 export function ProgramsModule({
   snapshot,
   send,
   reserve,
   hold = true,
   note = null,
+  status = null,
 }: {
   snapshot: AppSnapshot;
   send: Send;
   reserve: boolean;
   hold?: boolean;
   note?: PanelNote | null;
+  status?: ReactNode;
 }) {
   const a = snapshot.active_program;
   // HOLD, GO and SKIP act on the walk, which needs the treadmill; END always works.
@@ -898,10 +893,13 @@ export function ProgramsModule({
     <div className={`hud-module hud-program accent-yellow${wait ? " hud-ready" : ""}`} role={wait ? "alert" : undefined}>
       <div className={`hud-program-stack${reserve ? " is-reserved" : ""}`}>
         <RunReserve hold={hold} />
-        {programs.length > 0 && a !== null && <ProgramGrid programs={programs} offline={offline} send={send} reserve />}
+        {/* Unseen under a running program; and while the cell is reserved, under the live grid
+            too, so the cell keeps the status row's room over its tallest shape (hud.css). */}
+        {programs.length > 0 && (a !== null || reserve) && <ProgramGrid programs={programs} offline={offline} send={send} reserve />}
         {/* What shows, with the note over it in the same cell: a note that fits the room the
             cell keeps for its tallest state moves nothing. */}
         <div className="hud-program-live">
+          {status}
           <NoteLine note={note} />
           {a ? (
             <RunLayer
@@ -948,26 +946,32 @@ function OfflineLine({ connection, relink }: { connection: AppSnapshot["connecti
 }
 
 /**
- * The whole panel's status row, between the readings and the controls. It
- * always takes one line, so nothing above or under it moves: the offline (or
- * NO SIGNAL) line first, else the most pressing quiet line (STASIS and its clock, EASY STOP,
- * QUIET // DAMPED, ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, PRESENTING,
- * a folded ATROPHY_WARNING; hud.css shows only the first), else nothing. The panel's note has
- * lines of its own under the controls (`NoteLine`), so it never covers this row.
+ * The whole panel's status row, right under the controls: the offline (or NO SIGNAL) line first,
+ * else the most pressing quiet line (STASIS and its clock, EASY STOP, QUIET // DAMPED,
+ * ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, PRESENTING, a folded ATROPHY_WARNING; hud.css
+ * shows only the first), else nothing. With nothing to say it takes no room (`fold`), so the
+ * panel has no empty band: a line that comes moves only what is under the controls, as the
+ * panel's note does (`NoteLine`). A panel that grows upward keeps the row's room instead, so the
+ * controls over it never move: at the program block's foot when it sits in that block
+ * (`inProgram`, hud.css), else as the row itself, the panel's last (`fold` off).
  */
 export function StatusRow({
   snapshot,
   relink,
-  growsDown = false,
+  fold = true,
+  inProgram = false,
 }: {
   snapshot: AppSnapshot;
   relink: ReturnType<typeof useRelink>;
-  /** Under the controls: the offline line's second line grows down over the program block, not up over a control. */
-  growsDown?: boolean;
+  /** Take no room while there is nothing to say. Off only for a panel that grows upward with no program block. */
+  fold?: boolean;
+  /** At the top of the program block, spanning the panel's width. */
+  inProgram?: boolean;
 }) {
   const quiet = !snapshot.connection.connected || linkState(snapshot.connection).state === "no_data";
   return (
-    <div className={`hud-status-row${growsDown ? " grows-down" : ""}`} data-testid="hud-status-row">
+    // grows-down: the offline line's second line grows down, away from the controls over the row.
+    <div className={`hud-status-row grows-down${fold ? " folds" : ""}${inProgram ? " in-program" : ""}`} data-testid="hud-status-row">
       <div className="hud-status-line">
         {quiet && <OfflineLine connection={snapshot.connection} relink={relink} />}
         <StasisLine snapshot={snapshot} />

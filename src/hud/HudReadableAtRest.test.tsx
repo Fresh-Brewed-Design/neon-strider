@@ -73,24 +73,33 @@ describe("HUD panel at rest", () => {
 });
 
 describe("HUD status row placement", () => {
-  it("sits under the controls with a program block below, its note growing down", () => {
+  it("sits under the controls at the program block's top, taking no room while it has nothing to say", () => {
     show(panel((s) => (s.deck.status = "Running")));
     const row = screen.getByTestId("hud-status-row");
-    expect(row).toHaveClass("grows-down");
+    expect(row).toHaveClass("grows-down", "folds", "in-program");
+    expect(row.parentElement).toHaveClass("hud-program-live");
+    expect(row.parentElement!.firstElementChild).toBe(row);
     const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
     expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("sits above the controls when nothing is under them, its note growing up", () => {
-    show(
+  it("sits under the controls with no program block too, folding only while the panel grows downward", () => {
+    const noPrograms = (anchor: AppSnapshot["hud"]["anchor"]) =>
       panel((s) => {
+        s.hud.anchor = anchor;
         s.hud.widgets = s.hud.widgets.filter((w) => w !== "PROGRAMS");
-      }),
-    );
-    const row = screen.getByTestId("hud-status-row");
-    expect(row).not.toHaveClass("grows-down");
-    const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
-    expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+      });
+    const first = show(noPrograms("top_right"));
+    let row = screen.getByTestId("hud-status-row");
+    const controls = () => document.querySelector(".hud-transport")!.closest(".hud-module")!;
+    expect(controls().compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row).toHaveClass("folds");
+    first.unmount();
+    // In a bottom corner the row keeps its line as the panel's last, so a line that comes moves no control.
+    show(noPrograms("bottom_right"));
+    row = screen.getByTestId("hud-status-row");
+    expect(controls().compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row).not.toHaveClass("folds");
   });
 });
 
@@ -108,7 +117,7 @@ describe("HUD waiting for GO", () => {
     expect(gos[0]).toHaveAttribute("title", "Start your belt and carry on with your program.");
     expect(gos[0]).toHaveClass("hud-btn-go");
     expect(screen.getByText(/cycle 4/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "END end program" })).toBeInTheDocument();
     // The controls keep their layout: Engage reads GO in its own slot, DUMP beside it.
     // The shown word of each button (Engage's other words wait unseen in the same cell).
@@ -171,7 +180,7 @@ describe("HUD controls offline", () => {
     );
     expect(document.querySelector(".hud-panel")).toHaveClass("is-offline");
     expect(document.querySelector(".hud-transport .hud-btn-main")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "END end program" })).toBeEnabled();
   });
 

@@ -46,7 +46,7 @@ export interface StatWidget {
   /** The HUD keeps a zone line's room under the value while true, so a zone step coming or going moves nothing. */
   reserveZone?: (s: AppSnapshot) => boolean;
   /** The HUD keeps the spark chart's room under the value while it has none, so a chart coming or going moves nothing. */
-  reserveSpark?: boolean;
+  reserveSpark?: boolean | ((s: AppSnapshot) => boolean);
 }
 
 /** Speed and incline: one decimal. */
@@ -229,8 +229,12 @@ export const STAT_WIDGETS: StatWidget[] = [
     zone: (s) => s.heart_rate.zone,
     // And a pulse target only while a cool-down step that ends on heart rate runs.
     target: (s) => s.heart_rate.cool_down,
-    // A picked sensor is when a zone or target can show.
-    reserveZone: (s) => s.heart_rate.sensor !== null,
+    // A zone or target line comes and goes only with the steps of a running program that has
+    // one (a heart zone, or a cool-down that ends on the pulse), with a sensor picked. Only then
+    // does the HUD keep the two lines' room; any other walk leaves no empty space under HR.
+    reserveZone: (s) => s.heart_rate.sensor !== null && (s.active_program?.steps.some((step) => step.zone != null || step.pulse_end != null) ?? false),
+    // The chart comes with the sensor's first reading, so a picked sensor keeps its room.
+    reserveSpark: (s) => s.heart_rate.sensor !== null,
   },
 ];
 

@@ -184,18 +184,25 @@ export function HudApp() {
                       ))}
                     </div>
                   )}
-                  {/* The status row sits under the controls when a program block follows them: ENGAGE
-                      comes right after the stats. With nothing under the controls it stays above them. */}
-                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} />}
                   {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
+                  {/* The status row comes right under the controls and takes no room while it has
+                      nothing to say. With no program block under it, a panel that grows upward keeps
+                      its line as the panel's last, so a line that comes never moves a control. */}
+                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} fold={!growsUp} />}
                   {/* The panel's note has lines of its own right under the controls and covers nothing:
                       what is under it moves down. While the panel grows upward it goes in the program
                       block's top instead, into the room that block keeps, so nothing above it moves. */}
                   {!noteInPrograms && <NoteLine note={note} />}
-                  {programsBelow && <StatusRow snapshot={snapshot} relink={relink} growsDown />}
                   {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
                   {widgets.includes("PROGRAMS") && (
-                    <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} hold={!widgets.includes("CONTROLS")} note={noteInPrograms ? note : null} />
+                    <ProgramsModule
+                      snapshot={snapshot}
+                      send={panel.send}
+                      reserve={growsUp}
+                      hold={!widgets.includes("CONTROLS")}
+                      note={noteInPrograms ? note : null}
+                      status={<StatusRow snapshot={snapshot} relink={relink} inProgram />}
+                    />
                   )}
                 </>
               ) : minified ? (

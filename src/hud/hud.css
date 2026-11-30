@@ -420,16 +420,21 @@ body,
   color: var(--hud-ink);
 }
 
-/* The whole panel's status row: always one line between the readings and the
-   controls, so a line or note coming or going moves nothing. Only its first
-   line shows (HudPanel lists them most pressing first); a note covers the row
-   and the readings over it. */
+/* The whole panel's status row: one line right under the controls. Only its first
+   line shows (HudPanel lists them most pressing first). */
 .hud-status-row {
   position: relative;
   height: 30px;
   border-bottom: 1px solid var(--hud-line);
   container: hud-status / inline-size;
 }
+/* Nothing to say: the row takes no room, so the panel has no empty band between the controls and
+   what follows. A line that comes moves only what is under the controls, as the panel's note does. */
+.hud-status-row.folds:has(> .hud-status-line:empty) { display: none; }
+/* In the program block the row spans the panel's width over the block's padding, like the note. */
+.hud-status-row.in-program { margin: -10px -12px 0; }
+/* The note under a showing row sits against the row's rule (the block's 8px gap closed). */
+.hud-program-live > .hud-status-row:not(:has(> .hud-status-line:empty)) + .hud-note-line { margin-top: -8px; }
 /* Nothing to say: the row keeps its height (so nothing under it moves when a line comes) but
    draws no rule, so it doesn't read as an empty box. */
 .hud-status-row:has(> .hud-status-line:empty):not(:has(> .hud-note-pop)) { border-bottom-color: transparent; }
@@ -456,7 +461,7 @@ body,
    NEURAL_FLUIDITY's "/3.5" and ABOVE STRIDE_FIT's "slow to", so the label keeps some room.
    Narrower still (about 190 % and up) the speed stands alone: the label says what it is. */
 /* From about 110 % text size QUIET's and NEURAL_FLUIDITY's lines drop "/ 3.5" and keep the speed
-   with its unit ("2.0 km/h"; QUIET's button says "back 3.5"), and every label closes its letters
+   with its unit ("2.0 km/h"; QUIET's button says "set 3.5"), and every label closes its letters
    up a little, so QUIET // DAMPED and NEURAL_FLUIDITY // 73% stay whole. STRIDE_FIT keeps "limit"
    at every width: the number is the limit, not your belt's speed. */
 @container hud-status (max-width: 279.98px) {
@@ -1034,17 +1039,23 @@ body,
    labels side by side read as two: VEL TARGET KM/H, then TILT TARGET %. */
 .hud-stepper > .hud-label { color: color-mix(in srgb, var(--accent) 75%, var(--hud-dim)); letter-spacing: 0.14em; }
 .hud-stepper > .hud-label > .hud-unit { color: var(--hud-dim); }
+/* One line at every width: a stepper too narrow for "VEL TARGET KM/H" (126px, so from about
+   105 % text size with two side by side) drops the unit, which the VEL and TILT readings carry. */
+.hud-stepper > .hud-label { white-space: nowrap; }
+@container (max-width: 125.98px) {
+  .hud-stepper > .hud-label > .hud-unit { display: none; }
+}
 
 /* "wake deck first" is a letter longer than the longest other line; at 11px it fits their cell. */
 .hud-btn-sub > .is-tight { font-size: 11px; }
 
 .hud-steppers {
   display: grid;
-  /* Side by side while both fit (- 12.0 + needs about 104px), else stacked.
-     min() lets a track shrink to the column when even one 104px stepper is
-     wider than it, as at 225 % text size (the 340 px window lays out about
-     93px there). */
-  grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr));
+  /* Side by side while both fit (- 12.0 + needs about 100px: two 32px buttons and 36px for the
+     number), else stacked: two columns up to 125 % text size, where the 340 px window lays the
+     row out 214px wide. min() lets a track shrink to the column when even one 100px stepper is
+     wider than it, as at 225 % text size (about 93px there). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 1fr));
   gap: 8px;
 }
 
@@ -1086,6 +1097,10 @@ body,
 .hud-program-stack { display: grid; }
 .hud-program-stack > * { grid-area: 1 / 1; min-width: 0; }
 .hud-program-stack:not(.is-reserved) > .hud-reserve { height: 0; overflow: hidden; }
+/* A panel that grows upward also keeps the status row's room in the cell: the row's 30px and 1px
+   rule and the block's 8px gap, less the 10px the row is pulled up into the block's padding. The
+   room sits at the block's foot, so a line that comes moves the program down into it and no control. */
+.hud-program-stack.is-reserved > .hud-reserve { padding-top: 29px; }
 .hud-program-run,
 .hud-program-grid,
 .hud-program-live { display: flex; flex-direction: column; gap: 8px; }

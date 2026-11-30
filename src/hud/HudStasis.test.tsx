@@ -93,7 +93,7 @@ describe("HUD strip", () => {
     // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
     const row = container.querySelector(".hud-strip-row")!;
     expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack accent-yellow"]);
-    expect(screen.getByRole("button", { name: "GO next cycle" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "GO start cycle" })).toBeEnabled();
   });
 
   it("puts a program's rest before a folded ATROPHY_WARNING, and that before today's total", () => {

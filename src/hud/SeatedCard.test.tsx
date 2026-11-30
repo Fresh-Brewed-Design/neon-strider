@@ -36,11 +36,11 @@ describe("SeatedCard", () => {
     const s = seated((x) => (x.seated.program_ids = [3, 1]));
     const { container } = render(<SeatedCard snapshot={s} />);
     const names = (id: number) => s.programs.find((p) => p.id === id)!.name;
-    expect(buttons()).toEqual([names(3), names(1), "SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    expect(buttons()).toEqual([names(3), names(1), "SNOOZE wait 15 min", "ENGAGE start 3.5 km/h"]);
     // The programs share one grid; the two actions share one row under them.
     expect(container.querySelector(".hud-seated-programs")?.children).toHaveLength(2);
     const row = container.querySelector<HTMLElement>(".hud-card-actions")!;
-    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["SNOOZE wait 15 min", "ENGAGE start 3.5 km/h"]);
     expect(screen.getByText("63 min idle")).toBeInTheDocument();
     expect(screen.queryByText(/DISMISS|LATER/)).not.toBeInTheDocument();
   });
@@ -50,7 +50,7 @@ describe("SeatedCard", () => {
     render(<SeatedCard snapshot={s} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: s.programs[0].name })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SNOOZE 15 min" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SNOOZE wait 15 min" })));
     expect(dispatched()).toEqual([
       { command: { type: "seated_engage" } },
       { command: { type: "seated_start", id: s.programs[0].id } },
@@ -60,7 +60,7 @@ describe("SeatedCard", () => {
 
   it("with no programs, still offers ENGAGE", () => {
     render(<SeatedCard snapshot={seated((x) => (x.seated.program_ids = []))} />);
-    expect(buttons()).toEqual(["SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    expect(buttons()).toEqual(["SNOOZE wait 15 min", "ENGAGE start 3.5 km/h"]);
     expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
   });
 

@@ -179,7 +179,7 @@ export function endsRest(snapshot: AppSnapshot): boolean {
 }
 
 /** The main button's plain line while it ends a rest (`endsRest`). */
-const NEXT_CYCLE = "next cycle";
+const NEXT_CYCLE = "start cycle";
 
 /** ENGAGE's plain line on a still belt: the speed a press starts it at. */
 export const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;

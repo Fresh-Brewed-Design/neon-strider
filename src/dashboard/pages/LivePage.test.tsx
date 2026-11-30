@@ -347,7 +347,7 @@ describe("Live page program controls", () => {
     current!.connection = { ...current!.connection, connected: false };
     render(<LivePage />);
     expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
-    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toBeDisabled();
     const end = screen.getByRole("button", { name: "END end program" });
     expect(end).toBeEnabled();
   });

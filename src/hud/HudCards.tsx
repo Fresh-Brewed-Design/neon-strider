@@ -103,7 +103,7 @@ function seatedLine(snapshot: AppSnapshot, programs: number): string | null {
 }
 
 /** SNOOZE's lengths in turn (Rust's 15, 30, then 60 minutes), so the button keeps one size. */
-const SNOOZE_LENGTHS = ["15 min", "30 min", "60 min"];
+const SNOOZE_LENGTHS = ["wait 15 min", "wait 30 min", "wait 60 min"];
 
 /**
  * Belt still too long: a nudge to get up and walk. Persistent like the maintenance
@@ -157,7 +157,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
         {/* SNOOZE over its length, the same two-line shape as ENGAGE beside it, so both fit one row. */}
         <SmallButton
           className="hud-btn-secondary"
-          sub={`${s.snooze_minutes} min`}
+          sub={`wait ${s.snooze_minutes} min`}
           subs={SNOOZE_LENGTHS}
           onClick={() => send({ type: "seated_snooze" })}
         >

@@ -154,19 +154,24 @@ export function waitHeadline(w: ProgramWait): string {
   }
 }
 
+/** NEXT's and PASS's plain lines, the same on the HUD and the Live page. */
+export const NEXT_SUB = "skip step";
+export const PASS_SUB = "skip cycle";
+
 /**
- * END's plain line, as on the HUD: what END does to your belt. A walking program on a moving belt
- * goes back to the speed from before it, or pauses the belt when it started on a still one. Offline,
+ * END's plain line, the same on the HUD and the Live page: what END does to your belt, as a verb
+ * and its object like NEXT's and PASS's lines beside it. A walking program on a moving belt goes
+ * back to the speed from before it, or pauses the belt when it started on a still one. Offline,
  * paused or resting, END only ends the program, so the line promises nothing about the belt.
  */
-export function endSub(a: ActiveProgram, moving: boolean): string {
-  if (a.phase !== "walking" || !moving) return "end program";
-  return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
+export function endSub(a: ActiveProgram | null, moving: boolean, offline = false): string {
+  if (!a || a.phase !== "walking" || !moving || offline) return "end program";
+  return a.end_back_kmh != null ? `set ${a.end_back_kmh.toFixed(1)} km/h` : "pause belt";
 }
 
 /** Every line END can show, so its cell keeps the room of the longest at the deck's top speed. */
 export function endSubs(topKmh: number): string[] {
-  return ["end program", "belt pauses", `back to ${topKmh.toFixed(1)} km/h`];
+  return ["end program", "pause belt", `set ${topKmh.toFixed(1)} km/h`];
 }
 
 /** END's tooltip: the same outcome in a sentence. */

@@ -106,6 +106,6 @@ describe("SNOOZE lengthens (#422)", () => {
   it("says how long this snooze is", () => {
     const s = allDue("seated", (x) => (x.seated.snooze_minutes = 30));
     render(<SeatedCard snapshot={s} />);
-    expect(screen.getByRole("button", { name: "SNOOZE 30 min" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SNOOZE wait 30 min" })).toBeInTheDocument();
   });
 });

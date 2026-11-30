@@ -102,7 +102,7 @@ describe("ActiveProgramCard view switch", () => {
     // Its plain words say it pauses the program, not the belt.
     expect(hold).toHaveAccessibleName("HOLD pause program");
     expect(hold.parentElement!.contains(view)).toBe(false);
-    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: "NEXT next step" }));
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: "NEXT skip step" }));
 
     fireEvent.click(within(view).getByRole("button", { name: /map/i }));
     expect(onToggle).not.toHaveBeenCalled();

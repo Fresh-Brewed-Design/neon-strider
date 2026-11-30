@@ -69,8 +69,18 @@ describe("HUD distance readouts at larger text sizes", () => {
     expect(rule(".hud-auto-actions .hud-btn-sub")).toMatch(/white-space:\s*normal/);
   });
 
+  it("keeps a stepper's label on one line, dropping its unit where the two no longer fit", () => {
+    expect(css).toMatch(/\.hud-stepper > \.hud-label\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/@container \(max-width: 125\.98px\)\s*\{\s*\.hud-stepper > \.hud-label > \.hud-unit\s*\{\s*display:\s*none/);
+  });
+
+  it("folds the status row away while it has nothing to say, and keeps its room in a reserved program cell", () => {
+    expect(css).toMatch(/\.hud-status-row\.folds:has\(> \.hud-status-line:empty\)\s*\{\s*display:\s*none/);
+    expect(css).toMatch(/\.hud-program-stack\.is-reserved > \.hud-reserve\s*\{\s*padding-top:\s*29px/);
+  });
+
   it("lets the steppers shrink to a column narrower than one of them, as at 225 % text size", () => {
-    expect(rule(".hud-steppers")).toMatch(/minmax\(min\(104px,\s*100%\),\s*1fr\)/);
+    expect(rule(".hud-steppers")).toMatch(/minmax\(min\(100px,\s*100%\),\s*1fr\)/);
     expect(rule(".hud-stepper")).toMatch(/min-width:\s*0/);
     const button = rule(".hud-btn-step");
     expect(button).toMatch(/flex:\s*0 1 32px/);
