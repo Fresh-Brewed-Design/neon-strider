@@ -1,1 +1,0 @@
-- The program editor names every step above STRIDE_FIT in one line under the steps. Each of those steps shows its speed in yellow.
