@@ -136,6 +136,8 @@ describe("HUD belt buttons", () => {
 
   it("show GO with resume program while the program is paused", () => {
     show(panel((s) => (s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null })));
+    // The readout heads with PAUSED and the program's name.
+    expect(screen.getByText(`PAUSED · ${mock.active_program!.name}`, { selector: ".hud-readout-head *" })).toBeInTheDocument();
     // The main button reads GO; the program row has no second one.
     const go = screen.getAllByRole("button", { name: "GO resume program" });
     expect(go).toHaveLength(1);

@@ -81,9 +81,9 @@ describe("HUD PASS (#428)", () => {
     expect(label).toHaveClass("hud-pass-label");
   });
 
-  it("reads PROGRAM without a pass", () => {
+  it("heads with the program's name without a pass", () => {
     current = running(30, { phase: "walking", paused: false, wait: null, pass_note: undefined });
     render(<HudApp />);
-    expect(screen.getByText("PROGRAM")).toHaveClass("hud-label");
+    expect(screen.getByText(current!.active_program!.name, { selector: ".hud-readout-head *" })).toHaveClass("hud-program-name");
   });
 });

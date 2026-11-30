@@ -1000,8 +1000,9 @@ body,
 }
 .hud-program-run .hud-auto-readout > .hud-next { display: block; }
 .hud-program-run .hud-auto-readout > .hud-next > .hud-next-part { overflow-wrap: normal; }
-/* The program's name: a small label under the heading, upper case like every other name on the
-   panel. The step and its time left under it are the line to glance at. */
+/* The program's name heads the readout: upper case like every other name on the panel. The
+   step line under it carries the number to glance at, its clock, set larger. */
+.hud-run-time { font-family: var(--hud-font-display); font-size: 15px; color: var(--hud-yellow); }
 .hud-program-name {
   text-transform: uppercase;
   letter-spacing: 0.12em;

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../ipc";
 
@@ -55,7 +55,8 @@ describe("HUD step kind", () => {
 
   it("shows a step with no kind as before", () => {
     current = intervalRound("full", false);
-    render(<HudApp />);
-    expect(screen.getByText("Walk 6/11 · 02:08 left")).toBeInTheDocument();
+    const { container } = render(<HudApp />);
+    const lines = [...container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-run-status")].map((e) => e.textContent);
+    expect(lines).toEqual(["Walk 6/11 · 02:08 left"]);
   });
 });

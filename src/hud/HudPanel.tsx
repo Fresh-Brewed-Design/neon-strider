@@ -11,7 +11,7 @@ import { NotePop, type PanelNote } from "./HudNote";
 import { isMoving, linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
 import { DumpName } from "./DumpName";
-import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, programLabel, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
@@ -34,7 +34,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
     <div className={`hud-stat accent-${def.accent}${def.walk && !isMoving(snapshot.deck) ? " is-still" : ""}`}>
       <span className="hud-label">{def.label}</span>
       <span className="hud-value">
-        <StatValue def={def} snapshot={snapshot} />
+        <StatValue def={def} snapshot={snapshot} start />
         {/* Dropped in a narrow cell (hud.css), where it would wrap and make the cell taller; the bar stays. */}
         {of && <span className="hud-unit hud-quota-of">{of}</span>}
         {unit && <span className="hud-unit">{unit}</span>}
@@ -609,34 +609,33 @@ function RunLayer({
   // need its own height and still be too small to read at 340 px.
   const next = nextStepLine(a);
   const timeLeft = describeTimeLeft(a);
-  // Every line whole, for the tooltip: a line too long for the panel ends in an ellipsis.
-  // After a PASS, the rest's label says what it did (Rust's words).
-  const label = a.pass_note?.label ?? programLabel(a.paused);
-  const lines = [wait ? waitHeadline(wait) : label, a.name, describeActive(a), timeLeft, next].filter(
-    (l): l is string => !!l,
-  );
+  // The heading names the program: its name, PAUSED with it, Rust's words after a PASS, or
+  // while waiting for GO the headline, the one prompt. Every line whole, for the tooltip: a line
+  // too long for the panel ends in an ellipsis.
+  const head = wait ? waitHeadline(wait) : (a.pass_note?.label ?? (a.paused ? `${PROGRAM_LABELS[1]} · ${a.name}` : a.name));
+  const lines = [head, wait ? a.name : null, describeActive(a), timeLeft, next].filter((l): l is string => !!l);
   return (
     <div className="hud-program-run">
       {/* The readout shares its cell with a blank one, so the buttons under it keep their place. */}
       <div className="hud-program-readout">
         <ReadoutReserve tMinus={a.repeat_every_minutes == null} />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
-          {/* Waiting for GO: the headline is the one prompt, in place of the label. Label and
-              headlines share one cell, so the lines under them keep their place (#454). After a
-              PASS the label is Rust's words for what it did, in the same cell. */}
+          {/* Heading forms share one cell, so the lines under them keep their place (#454). */}
           <Swap
             glitch
             className="hud-readout-head"
-            shown={wait ? waitHeadline(wait) : label}
-            all={[...PROGRAM_LABELS, ...PROGRAM_WAITS.map(waitHeadline)]}
+            shown={head}
+            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, ...PROGRAM_WAITS.map(waitHeadline)]}
             align="start"
             variantClass={(w) =>
-              (PROGRAM_LABELS as readonly string[]).includes(w) ? "hud-label" : w === a.pass_note?.label ? "hud-label hud-pass-label" : "hud-ready-headline"
+              w === a.pass_note?.label
+                ? "hud-label hud-pass-label"
+                : (PROGRAM_WAITS.map(waitHeadline) as string[]).includes(w)
+                  ? "hud-ready-headline"
+                  : "hud-label hud-program-name"
             }
           />
-          {/* The step and its time left lead; the name is a small line under the heading. */}
-          <span className="hud-sub hud-program-name">{a.name}</span>
-          <span className="hud-value hud-value-sm hud-run-status">{describeActive(a)}</span>
+          <RunStatus text={describeActive(a)} />
           {timeLeft && (
             <span className="hud-sub hud-t-minus" data-testid="hud-t-minus">
               {timeLeft}
@@ -650,19 +649,38 @@ function RunLayer({
   );
 }
 
+/**
+ * The step line: what the step is, with its clock (time left, the next walk, a pulse target)
+ * set larger, the number to glance at. One line; the readout's tooltip has it whole.
+ */
+function RunStatus({ text }: { text: string }) {
+  const parts = text.split(" · ");
+  return (
+    <span className="hud-sub hud-run-status">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          {/\d+:\d{2}|^pulse/.test(part) ? <span className="hud-run-time">{part}</span> : part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** A no-break space: a blank line that still takes its height. */
 const BLANK = " ";
 
 /**
- * A running program's readout with blank lines: a headline, the name, the step and the next
- * step, plus T-MINUS only for a program that can show it (one that doesn't repeat).
+ * A running program's readout with blank lines: the heading, the step and the next step, plus
+ * T-MINUS only for a program that can show it (one that doesn't repeat).
  */
 function ReadoutReserve({ tMinus = true }: { tMinus?: boolean }) {
   return (
     <div className="hud-auto-readout hud-reserve" aria-hidden="true">
       <span className="hud-ready-headline">{BLANK}</span>
-      <span className="hud-sub">{BLANK}</span>
-      <span className="hud-value hud-value-sm">{BLANK}</span>
+      <span className="hud-sub hud-run-status">
+        <span className="hud-run-time">{BLANK}</span>
+      </span>
       {tMinus && <span className="hud-sub">{BLANK}</span>}
       <span className="hud-sub">{BLANK}</span>
     </div>
