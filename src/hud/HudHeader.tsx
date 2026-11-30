@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { DECODE_FRAME_MS, decodeFrames, useDecode } from "../components/decode";
 import { Swap } from "../components/Swap";
 import { CHIP_SIZERS, type LinkTone, type RelinkView } from "./status";
@@ -60,6 +61,30 @@ function HudTitle({ linkUp }: { linkUp: number }) {
 }
 
 /**
+ * Whether the status has wrapped to its own line under the logo (`main` is the logo and status
+ * row). Measured on layout changes, so the word can sit under the logo's letters when stacked
+ * and right beside minify when not.
+ */
+function useStacked() {
+  const main = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const check = () => {
+      const [brand, status] = [el.firstElementChild, el.lastElementChild] as (HTMLElement | null)[];
+      setStacked(!!brand && !!status && brand !== status && status.offsetTop > brand.offsetTop);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { main, stacked };
+}
+
+/**
  * The panel's top row, also the strips': the link LED, the draggable logo and
  * the link status, which is a relink button while the link is down. It ends
  * with the size button (`toggle`), in the same corner in every view: minify on
@@ -92,29 +117,33 @@ export function HudHeader({
   /** Moves by one on each connect; 0 before the first. */
   linkUp?: number;
 }) {
+  const { main, stacked } = useStacked();
   return (
     <header className="hud-header">
-      {/* One row that wraps by the header's width alone: the logo keeps one spacing and the chip one width in every state. */}
+      {/* Two columns: the logo and the status on the left, minify pinned top right. Where both
+          fit, the status sits at the row's right beside minify; where they don't (a larger text
+          size), the status takes a second line under the logo, lined up with its letters, as a
+          codename's plain line sits under it. Every piece keeps one size in every state, so where
+          it wraps depends on the header's width alone (#420). */}
       <div className="hud-header-row">
-        {/* The LED and the logo stay together: the logo wraps its words beside the LED rather than leave it alone on a line. */}
-        <span className="hud-header-brand">
-          <span className={`hud-led tone-${link.tone}`} />
-          <span
-            className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
-            title="Drag to move the HUD. Double-click to put the HUD back in its corner."
-            {...logo}
-          >
-            <HudTitle linkUp={linkUp} />
-          </span>
-        </span>
-        {/* The status and minify stay together; the SIM tag wraps above them. */}
-        <span className="hud-header-end">
-          {simulated && (
-            <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
-              SIM
+        <div ref={main} className={`hud-header-main${stacked ? " is-stacked" : ""}`}>
+          {/* The LED and the logo stay together: the logo wraps its words beside the LED rather than leave it alone on a line. */}
+          <span className="hud-header-brand">
+            <span className={`hud-led tone-${link.tone}`} />
+            <span
+              className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
+              title="Drag to move the HUD. Double-click to put the HUD back in its corner."
+              {...logo}
+            >
+              <HudTitle linkUp={linkUp} />
             </span>
-          )}
-          <span className="hud-header-live">
+          </span>
+          <span className="hud-header-status">
+            {simulated && (
+              <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
+                SIM
+              </span>
+            )}
             <span className="hud-status-slot">
               {relink?.clickable ? (
                 <button
@@ -123,11 +152,11 @@ export function HudHeader({
                   title={relink.title ?? undefined}
                   onClick={onRelink}
                 >
-                  <Swap shown={link.text} all={linkForms} keep glitch />
+                  <Swap shown={link.text} all={linkForms} keep glitch align={stacked ? "start" : "end"} />
                 </button>
               ) : (
                 <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                  <Swap shown={link.text} all={linkForms} keep glitch />
+                  <Swap shown={link.text} all={linkForms} keep glitch align={stacked ? "start" : "end"} />
                 </span>
               )}
               {CHIP_SIZERS.map((w) => (
@@ -136,20 +165,20 @@ export function HudHeader({
                 </span>
               ))}
             </span>
-            {toggle && (
-              <button
-                type="button"
-                className="hud-btn hud-btn-minify"
-                aria-label={toggle.kind === "minify" ? "Minify the HUD" : "Show the whole HUD"}
-                title={toggle.title}
-                disabled={toggle.disabled}
-                onClick={toggle.onClick}
-              >
-                <ToggleIcon kind={toggle.kind} />
-              </button>
-            )}
           </span>
-        </span>
+        </div>
+        {toggle && (
+          <button
+            type="button"
+            className="hud-btn hud-btn-minify"
+            aria-label={toggle.kind === "minify" ? "Minify the HUD" : "Show the whole HUD"}
+            title={toggle.title}
+            disabled={toggle.disabled}
+            onClick={toggle.onClick}
+          >
+            <ToggleIcon kind={toggle.kind} />
+          </button>
+        )}
       </div>
     </header>
   );

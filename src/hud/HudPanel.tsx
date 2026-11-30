@@ -8,10 +8,10 @@ import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Sparkline } from "../widgets/Sparkline";
 import { targetAccent, targetRange, ZONE_ACCENT, zoneRange } from "../widgets/zone";
 import { NotePop, type PanelNote } from "./HudNote";
-import { linkState, linkView } from "../state/linkStatus";
+import { isMoving, linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
 import { DumpName } from "./DumpName";
-import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, programLabel, dumpTitle, ENGAGE_SUBS, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, offlineText, quietHold, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
@@ -31,10 +31,10 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
   const detail = hasDetail ? def.detail?.(snapshot) : null;
   const quota = def.quota?.(snapshot);
   return (
-    <div className={`hud-stat accent-${def.accent}`}>
+    <div className={`hud-stat accent-${def.accent}${def.walk && !isMoving(snapshot.deck) ? " is-still" : ""}`}>
       <span className="hud-label">{def.label}</span>
       <span className="hud-value">
-        <StatValue def={def} snapshot={snapshot} />
+        <StatValue def={def} snapshot={snapshot} start />
         {/* Dropped in a narrow cell (hud.css), where it would wrap and make the cell taller; the bar stays. */}
         {of && <span className="hud-unit hud-quota-of">{of}</span>}
         {unit && <span className="hud-unit">{unit}</span>}
@@ -93,6 +93,7 @@ function TargetLine({ target }: { target: PulseTarget }) {
 function Stepper({
   name,
   label,
+  unit,
   value,
   hold,
   accent,
@@ -105,6 +106,8 @@ function Stepper({
   name: string;
   /** The label over the stepper, which says it sets the target. */
   label: string;
+  /** The value's unit, after the label like a stat's (KM/H, %). */
+  unit: string;
   value: string;
   /** The value's longest form (the deck's top), so the cell keeps its room. */
   hold: string;
@@ -117,7 +120,9 @@ function Stepper({
   const wheel = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled);
   return (
     <div className={`hud-stepper accent-${accent}`}>
-      <span className="hud-label">{label}</span>
+      <span className="hud-label">
+        {label} <span className="hud-unit">{unit}</span>
+      </span>
       <div className="hud-stepper-row">
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
           −
@@ -322,35 +327,36 @@ export function PresentingLine({ snapshot }: { snapshot: AppSnapshot }) {
 }
 
 /**
- * Engage / Stasis: one `toggle_start` to Rust, the same press as the shortcut.
- * On a strip, where no program card shows, its GO takes the programs' yellow.
+ * Engage / Stasis: one `toggle_start` to Rust, the same press as the shortcut. While a
+ * program walks it is the program's HOLD (`program_pause`), and on a paused program its GO,
+ * both in the programs' yellow: the one pause and resume on the panel (the program card
+ * drops its own HOLD / GO while this button shows). A wait for GO lights it as the card did.
  */
 export function EngageButton({
   snapshot,
   send,
   sub = false,
-  strip = false,
 }: {
   snapshot: AppSnapshot;
   send: Send;
   /** A plain line under the codename (the panel and both strips). */
   sub?: boolean;
-  /** On the still strip or the running strip. */
-  strip?: boolean;
 }) {
-  const go = strip && engageLabel(snapshot) === "GO";
+  const word = engageLabel(snapshot);
+  const program = word === "GO" || word === "HOLD";
+  const wait = word === "GO" && snapshot.active_program?.wait != null;
   return (
     <button
       type="button"
-      className={`hud-btn hud-btn-main${sub ? " hud-btn-stack" : ""} accent-${go ? "yellow" : "cyan"}`}
+      className={`hud-btn hud-btn-main${sub ? " hud-btn-stack" : ""}${wait ? " hud-btn-go" : ""} accent-${program ? "yellow" : "cyan"}`}
       disabled={!snapshot.connection.connected}
       title={engageTitle(snapshot)}
-      onClick={() => void send({ type: "toggle_start" })}
+      onClick={() => void send(engageCommand(snapshot))}
     >
       {/* Every word and line it can take share one cell each, so it keeps one size and DUMP never moves. */}
       <Swap shown={engageLabel(snapshot)} all={ENGAGE_WORDS} glitch />
       {sub && " "}
-      {sub && <Swap glitch className="hud-btn-sub" shown={engageSub(snapshot)} all={ENGAGE_SUBS} tight={[WAKE_FIRST_SUB]} />}
+      {sub && <Swap glitch className="hud-btn-sub" shown={engageSub(snapshot)} all={engageSubs(snapshot)} tight={[WAKE_FIRST_SUB]} />}
     </button>
   );
 }
@@ -376,15 +382,17 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
       ? `QUIET holds your belt at ${quiet} km/h. Press again for ${back} km/h.`
       : hold?.by === "call"
         ? `A call holds your belt at ${quiet} km/h. Press to keep ${quiet} km/h after the call.`
-        : `Ease your belt to ${quiet} km/h.`;
+        : isMoving(snapshot.deck)
+          ? `Ease your belt to ${quiet} km/h.`
+          : "Your belt is still. QUIET slows a moving belt.";
   const sub = hold?.by === "press" ? quietBack(hold.back) : hold?.by === "call" ? "keep slow" : "slow down";
   const subs = ["slow down", "keep slow", quietBack(Math.max(snapshot.deck.max_speed_kmh, hold?.back ?? 0))];
   return (
     <button
       type="button"
-      className={`hud-btn hud-btn-quiet hud-btn-stack accent-yellow${hold ? " is-on" : ""}`}
+      className={`hud-btn hud-btn-quiet hud-btn-stack accent-cyan${hold ? " is-on" : ""}`}
       aria-pressed={hold !== null}
-      disabled={!snapshot.connection.connected}
+      disabled={!snapshot.connection.connected || (hold === null && !isMoving(snapshot.deck))}
       title={title}
       onClick={() => void send({ type: "quiet_now" })}
     >
@@ -424,6 +432,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
         <Stepper
           name="VEL"
           label="VEL TARGET"
+          unit="KM/H"
           accent="cyan"
           disabled={!connection.connected}
           value={deck.target_speed_kmh.toFixed(1)}
@@ -435,6 +444,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
         <Stepper
           name="TILT"
           label="TILT TARGET"
+          unit="%"
           accent="magenta"
           disabled={!connection.connected}
           value={deck.target_incline_pct.toFixed(1)}
@@ -470,51 +480,75 @@ function NextLine({ next }: { next: string }) {
   );
 }
 
+/** END's plain line: what happens to your belt. A walking program on a moving belt goes back
+ *  to the speed from before it, or pauses the belt when it started on a still one. */
+function endSub(a: ActiveProgram | null, moving: boolean): string {
+  if (!a || a.phase !== "walking" || !moving) return "end program";
+  return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
+}
+
+/** END's tooltip, the same outcome in a sentence. */
+function endTitle(a: ActiveProgram | null, moving: boolean): string {
+  if (!a || a.phase !== "walking" || !moving) return "End your program.";
+  return a.end_back_kmh != null
+    ? `End your program and go back to ${a.end_back_kmh.toFixed(1)} km/h.`
+    : "End your program and pause your belt.";
+}
+
 /**
  * HOLD / GO, NEXT, PASS and END. `a` null draws them for the reserve, unlabelled by state.
  * PASS keeps its slot on a program that does not repeat (greyed out), so the row never changes.
- * `asleep`: the deck refuses starts, so GO's tooltip says to wake it first (the press is the same).
- * `wakeLine`: GO also carries "wake deck first" as its plain line, only when no ENGAGE on the panel
- * already says it, so the words show once.
+ * `hold`: HOLD / GO shows here, full width, only while the panel has no main button (no
+ * CONTROLS); with one, the main button is the program's HOLD and GO.
+ * `asleep`: the deck refuses starts, so GO says to wake it first (the press is the same).
+ * END discards the program, so it takes magenta; its plain line says what your belt does.
  */
 function ProgramActions({
   a,
   offline,
   asleep = false,
-  wakeLine = false,
+  hold = true,
+  moving = false,
+  topKmh = 0,
   send,
 }: {
   a: ActiveProgram | null;
   offline: boolean;
   asleep?: boolean;
-  wakeLine?: boolean;
+  hold?: boolean;
+  moving?: boolean;
+  /** The deck's top speed, so END's longest line keeps its room. */
+  topKmh?: number;
   send: Send;
 }) {
   const wait = a?.wait ?? null;
   const paused = a?.paused ?? false;
+  const endSubs = ["end program", "belt pauses", `back to ${topKmh.toFixed(1)} km/h`];
   return (
     <div className="hud-auto-actions">
-      <SmallButton
-        className={wait ? "hud-btn-go" : undefined}
-        disabled={offline}
-        sub={paused && asleep && wakeLine ? WAKE_FIRST_SUB : wait ? "start belt" : paused ? "resume program" : "pause program"}
-        subs={HOLD_SUBS}
-        tight={[WAKE_FIRST_SUB]}
-        title={
-          offline
-            ? "Treadmill not connected."
-            : paused && asleep
-              ? WAKE_FIRST
-              : wait
-              ? "Start your belt and carry on with your program."
-              : paused
-                ? "Resume your program."
-                : "Hold your program."
-        }
-        onClick={() => send({ type: paused ? "program_resume" : "program_pause" })}
-      >
-        <Swap shown={paused ? "GO" : "HOLD"} all={HOLD_WORDS} glitch />
-      </SmallButton>
+      {hold && (
+        <SmallButton
+          className={`hud-btn-hold${wait ? " hud-btn-go" : ""}`}
+          disabled={offline}
+          sub={paused && asleep ? WAKE_FIRST_SUB : wait ? "start belt" : paused ? "resume program" : "pause program"}
+          subs={HOLD_SUBS}
+          tight={[WAKE_FIRST_SUB]}
+          title={
+            offline
+              ? "Treadmill not connected."
+              : paused && asleep
+                ? WAKE_FIRST
+                : wait
+                ? "Start your belt and carry on with your program."
+                : paused
+                  ? "Resume your program."
+                  : "Hold your program."
+          }
+          onClick={() => send({ type: paused ? "program_resume" : "program_pause" })}
+        >
+          <Swap shown={paused ? "GO" : "HOLD"} all={HOLD_WORDS} glitch />
+        </SmallButton>
+      )}
       <SmallButton
         disabled={offline}
         sub="next step"
@@ -537,15 +571,37 @@ function ProgramActions({
       >
         PASS
       </SmallButton>
-      <SmallButton sub="end program" title="End your program." onClick={() => send({ type: "program_end" })}>
+      <SmallButton
+        className="hud-btn-end accent-magenta"
+        sub={endSub(a, moving)}
+        subs={endSubs}
+        title={endTitle(a, moving)}
+        onClick={() => send({ type: "program_end" })}
+      >
         END
       </SmallButton>
     </div>
   );
 }
 
-/** The running program: what it does now over its four buttons. */
-function RunLayer({ a, offline, asleep, wakeLine, send }: { a: ActiveProgram; offline: boolean; asleep: boolean; wakeLine: boolean; send: Send }) {
+/** The running program: what it does now over its buttons. */
+function RunLayer({
+  a,
+  offline,
+  asleep,
+  hold,
+  moving,
+  topKmh,
+  send,
+}: {
+  a: ActiveProgram;
+  offline: boolean;
+  asleep: boolean;
+  hold: boolean;
+  moving: boolean;
+  topKmh: number;
+  send: Send;
+}) {
   // Waiting for GO: the next step would start a still belt, so nothing moves
   // until GO (Rust says why in `wait`).
   const wait = a.wait;
@@ -553,33 +609,33 @@ function RunLayer({ a, offline, asleep, wakeLine, send }: { a: ActiveProgram; of
   // need its own height and still be too small to read at 340 px.
   const next = nextStepLine(a);
   const timeLeft = describeTimeLeft(a);
-  // Every line whole, for the tooltip: a larger text size may cut one short.
-  // After a PASS, the rest's label says what it did (Rust's words).
-  const label = a.pass_note?.label ?? programLabel(a.paused);
-  const lines = [wait ? waitHeadline(wait) : label, a.name, describeActive(a), timeLeft, next].filter(
-    (l): l is string => !!l,
-  );
+  // The heading names the program: its name, PAUSED with it, Rust's words after a PASS, or
+  // while waiting for GO the headline, the one prompt. Every line whole, for the tooltip: a line
+  // too long for the panel ends in an ellipsis.
+  const head = wait ? waitHeadline(wait) : (a.pass_note?.label ?? (a.paused ? `${PROGRAM_LABELS[1]} · ${a.name}` : a.name));
+  const lines = [head, wait ? a.name : null, describeActive(a), timeLeft, next].filter((l): l is string => !!l);
   return (
     <div className="hud-program-run">
       {/* The readout shares its cell with a blank one, so the buttons under it keep their place. */}
       <div className="hud-program-readout">
-        <ReadoutReserve />
+        <ReadoutReserve tMinus={a.repeat_every_minutes == null} />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
-          {/* Waiting for GO: the headline is the one prompt, in place of the label. Label and
-              headlines share one cell, so the lines under them keep their place (#454). After a
-              PASS the label is Rust's words for what it did, in the same cell. */}
+          {/* Heading forms share one cell, so the lines under them keep their place (#454). */}
           <Swap
             glitch
             className="hud-readout-head"
-            shown={wait ? waitHeadline(wait) : label}
-            all={[...PROGRAM_LABELS, ...PROGRAM_WAITS.map(waitHeadline)]}
+            shown={head}
+            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, ...PROGRAM_WAITS.map(waitHeadline)]}
             align="start"
             variantClass={(w) =>
-              (PROGRAM_LABELS as readonly string[]).includes(w) ? "hud-label" : w === a.pass_note?.label ? "hud-label hud-pass-label" : "hud-ready-headline"
+              w === a.pass_note?.label
+                ? "hud-label hud-pass-label"
+                : (PROGRAM_WAITS.map(waitHeadline) as string[]).includes(w)
+                  ? "hud-ready-headline"
+                  : "hud-label hud-program-name"
             }
           />
-          <span className="hud-value hud-value-sm">{a.name}</span>
-          <span className="hud-sub hud-run-status">{describeActive(a)}</span>
+          <RunStatus text={describeActive(a)} />
           {timeLeft && (
             <span className="hud-sub hud-t-minus" data-testid="hud-t-minus">
               {timeLeft}
@@ -588,37 +644,59 @@ function RunLayer({ a, offline, asleep, wakeLine, send }: { a: ActiveProgram; of
           {next && <NextLine next={next} />}
         </div>
       </div>
-      <ProgramActions a={a} offline={offline} asleep={asleep} wakeLine={wakeLine} send={send} />
+      <ProgramActions a={a} offline={offline} asleep={asleep} hold={hold} moving={moving} topKmh={topKmh} send={send} />
     </div>
   );
 }
 
-/** A no-break space: a blank line that still takes its height. */
-const BLANK = "\u00a0";
+/**
+ * The step line: what the step is, with its clock (time left, the next walk, a pulse target)
+ * set larger, the number to glance at. One line; the readout's tooltip has it whole.
+ */
+function RunStatus({ text }: { text: string }) {
+  const parts = text.split(" · ");
+  return (
+    <span className="hud-sub hud-run-status">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          {/\d+:\d{2}|^pulse/.test(part) ? <span className="hud-run-time">{part}</span> : part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
 
-/** A running program's readout with blank lines: a headline, the name and its three lines. */
-function ReadoutReserve() {
+/** A no-break space: a blank line that still takes its height. */
+const BLANK = " ";
+
+/**
+ * A running program's readout with blank lines: the heading, the step and the next step, plus
+ * T-MINUS only for a program that can show it (one that doesn't repeat).
+ */
+function ReadoutReserve({ tMinus = true }: { tMinus?: boolean }) {
   return (
     <div className="hud-auto-readout hud-reserve" aria-hidden="true">
       <span className="hud-ready-headline">{BLANK}</span>
-      <span className="hud-value hud-value-sm">{BLANK}</span>
-      <span className="hud-sub">{BLANK}</span>
-      <span className="hud-sub">{BLANK}</span>
+      <span className="hud-sub hud-run-status">
+        <span className="hud-run-time">{BLANK}</span>
+      </span>
+      {tMinus && <span className="hud-sub">{BLANK}</span>}
       <span className="hud-sub">{BLANK}</span>
     </div>
   );
 }
 
 /**
- * A blank running program over its four buttons. Laid unseen under whatever
+ * A blank running program over its buttons. Laid unseen under whatever
  * the module shows, so the module is never shorter than a running program and
  * nothing moves when one starts, waits, rests or ends.
  */
-function RunReserve() {
+function RunReserve({ hold }: { hold: boolean }) {
   return (
     <div className="hud-program-run hud-reserve" aria-hidden="true" inert>
       <ReadoutReserve />
-      <ProgramActions a={null} offline send={() => Promise.resolve(false)} />
+      <ProgramActions a={null} offline hold={hold} send={() => Promise.resolve(false)} />
     </div>
   );
 }
@@ -638,7 +716,10 @@ function ProgramGrid({
 }) {
   return (
     <div className={`hud-program-grid${reserve ? " hud-reserve" : ""}`} aria-hidden={reserve || undefined} inert={reserve || undefined}>
-      <span className="hud-label">RUN PROGRAM</span>
+      <div className="hud-program-head">
+        <span className="hud-label">RUN PROGRAM</span>
+        <span className="hud-plain">{FIRST_STEP_HEAD}</span>
+      </div>
       <div className="hud-programs">
         {programs.slice(0, 6).map((p) => (
           <button
@@ -667,8 +748,8 @@ function ProgramGrid({
  * or ends. In a top corner the module sits under every other control, so the
  * cell takes only what shows and the panel's foot may move.
  */
-/** `wakeLine`: no ENGAGE on the panel, so GO says "wake deck first" itself while the deck sleeps. */
-export function ProgramsModule({ snapshot, send, reserve, wakeLine = true }: { snapshot: AppSnapshot; send: Send; reserve: boolean; wakeLine?: boolean }) {
+/** `hold`: the panel shows no main button (no CONTROLS), so the card keeps its own HOLD / GO. */
+export function ProgramsModule({ snapshot, send, reserve, hold = true }: { snapshot: AppSnapshot; send: Send; reserve: boolean; hold?: boolean }) {
   const a = snapshot.active_program;
   // HOLD, GO and SKIP act on the walk, which needs the treadmill; END always works.
   const offline = !snapshot.connection.connected;
@@ -678,9 +759,19 @@ export function ProgramsModule({ snapshot, send, reserve, wakeLine = true }: { s
   return (
     <div className={`hud-module hud-program accent-yellow${wait ? " hud-ready" : ""}`} role={wait ? "alert" : undefined}>
       <div className={`hud-program-stack${reserve ? " is-reserved" : ""}`}>
-        <RunReserve />
+        <RunReserve hold={hold} />
         {programs.length > 0 && <ProgramGrid programs={programs} offline={offline} send={send} reserve={a !== null} />}
-        {a && <RunLayer a={a} offline={offline} asleep={deckAsleep(snapshot)} wakeLine={wakeLine} send={send} />}
+        {a && (
+          <RunLayer
+            a={a}
+            offline={offline}
+            asleep={deckAsleep(snapshot)}
+            hold={hold}
+            moving={isMoving(snapshot.deck)}
+            topKmh={snapshot.deck.max_speed_kmh}
+            send={send}
+          />
+        )}
       </div>
     </div>
   );

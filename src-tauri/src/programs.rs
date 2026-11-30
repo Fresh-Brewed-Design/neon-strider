@@ -443,6 +443,13 @@ pub struct ActiveProgram {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pass_note: Option<PassNote>,
+    /// END on a walking program: the speed it puts back on a moving belt, the
+    /// one the belt ran before the program (`restore_previous`). None while
+    /// resting, and when the program started on a still belt (END then pauses
+    /// a moving belt). For END's plain line only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub end_back_kmh: Option<f32>,
 }
 
 /// What a PASS did, for the HUD's label slot and the Live program card.
@@ -2185,6 +2192,10 @@ impl OrchestratorState {
                 .passed
                 .filter(|_| run.phase == ProgramPhase::Resting)
                 .map(|(first, last)| PassNote::new(first, last)),
+            end_back_kmh: match run.phase {
+                ProgramPhase::Walking => run.previous.moving.map(|i| i.speed),
+                ProgramPhase::Resting => None,
+            },
         })
     }
 
@@ -2655,6 +2666,23 @@ mod tests {
                 incline: 2
             }
         );
+    }
+
+    #[test]
+    fn end_back_kmh_is_the_speed_end_puts_back() {
+        let mut s = state();
+        moving(&mut s, 3.0, 2);
+        let t0 = Instant::now();
+        s.run_program(1, t0).unwrap();
+        assert_eq!(s.active_program().unwrap().end_back_kmh, Some(3.0));
+        assert!(s.end_program(true, t0));
+        assert_eq!(manual(&s).speed, 3.0);
+
+        // Started on a still belt: END has no speed to put back.
+        let mut s = state();
+        s.last_status = MachineStatus::Stopped;
+        s.run_program(1, t0).unwrap();
+        assert_eq!(s.active_program().unwrap().end_back_kmh, None);
     }
 
     #[test]

@@ -37,7 +37,9 @@ describe("HUD distance readouts at larger text sizes", () => {
   it("sizes stat values to their own cell, so a long value can't push its neighbour off the panel", () => {
     expect(rule(".hud-stat")).toMatch(/container-type:\s*inline-size/);
     const value = rule(".hud-stat .hud-value");
-    expect(value).toMatch(/flex-wrap:\s*wrap/);
+    // Value and unit share one line; only a very narrow cell lets the unit wrap.
+    expect(value).toMatch(/flex-wrap:\s*nowrap/);
+    expect(css).toMatch(/@container \(max-width: 129\.98px\) \{ \.hud-stat \.hud-value \{ flex-wrap: wrap; \} \}/);
     expect(value).toMatch(/font-size:\s*clamp\(\s*\d+px\s*,\s*[\d.]+cqi\s*,\s*22px\s*\)/);
   });
 
@@ -121,31 +123,30 @@ describe("HUD controls share one right edge", () => {
 // The header's right-hand group (SIM tag, link status, minify) was wider than its own box (the minify
 // button's negative margin stuck out 6 px) and, with the SIM tag at 340 px and 175 % text size, wider
 // than the header (#231).
-describe("HUD header end group at 340 px", () => {
-  it("shrinks to the header and wraps instead of overflowing", () => {
-    const end = rule(".hud-header-end");
-    expect(end).not.toBe("");
-    // Right to left with lines stacking upward: minify and status share the
-    // bottom line, the SIM tag wraps above them.
-    expect(end).toMatch(/flex-direction:\s*row-reverse/);
-    expect(end).toMatch(/flex-wrap:\s*wrap-reverse/);
-    expect(rule(".hud-header-end > .hud-sim-tag")).toMatch(/order:\s*1/);
-    expect(rule(".hud-header-end > .hud-header-live")).toMatch(/order:\s*0/);
-    // Status and minify share a line; the button may wrap under the status,
-    // at the right edge, and the status word stays on one line (#420).
-    expect(rule(".hud-header-live")).toMatch(/flex-wrap:\s*wrap/);
-    expect(rule(".hud-header-live")).toMatch(/justify-content:\s*flex-end/);
-    const status = rule(".hud-status-slot > .hud-status");
-    expect(status).toMatch(/white-space:\s*nowrap/);
-    expect(status).not.toMatch(/anywhere|break-all|break-word/);
-    expect(end).toMatch(/min-width:\s*0/);
-    expect(end).toMatch(/max-width:\s*100%/);
+describe("HUD header at 340 px", () => {
+  it("keeps minify in its own column and lets the status wrap under the logo, never past the header", () => {
+    const row = rule(".hud-header-row");
+    expect(row).toMatch(/display:\s*flex/);
+    expect(row).not.toMatch(/flex-wrap:\s*wrap/);
+    const main = rule(".hud-header-main");
+    expect(main).toMatch(/flex-wrap:\s*wrap/);
+    expect(main).toMatch(/justify-content:\s*space-between/);
+    expect(main).toMatch(/min-width:\s*0/);
+    const status = rule(".hud-header-status");
+    expect(status).toMatch(/min-width:\s*0/);
+    expect(status).toMatch(/max-width:\s*100%/);
+    // Stacked, the status starts under the logo's letters (the LED's 7px and its 8px gap).
+    expect(rule(".hud-header-main.is-stacked > .hud-header-status")).toMatch(/padding-left:\s*15px/);
+    expect(rule(".hud-header-main.is-stacked .hud-status-slot")).toMatch(/justify-items:\s*start/);
+    const word = rule(".hud-status-slot > .hud-status");
+    expect(word).toMatch(/white-space:\s*nowrap/);
+    expect(word).not.toMatch(/anywhere|break-all|break-word/);
   });
 
-  it("keeps negative margins off the children, so they stay inside the group's box", () => {
+  it("keeps negative margins off the children, so they stay inside the header's box", () => {
     expect(rule(".hud-relink")).not.toMatch(/margin:[^;]*-\d+px\s+-\d+px/);
     expect(rule(".hud-btn.hud-btn-minify")).toMatch(/margin:\s*-4px 0;/);
-    expect(css).toMatch(/\.hud-header-end:has\(\.hud-btn-minify\)\s*\{\s*margin-right:\s*-6px/);
+    expect(rule(".hud-header-row > .hud-btn.hud-btn-minify")).toMatch(/margin:\s*-4px -6px -4px 0;/);
   });
 });
 
@@ -199,7 +200,7 @@ describe("HUD header keeps one height whatever the chip reads", () => {
 
   it("keeps the LED with the logo, so neither takes a line alone", () => {
     expect(rule(".hud-header-brand")).toMatch(/display:\s*inline-flex/);
-    expect(rule(".hud-header-row")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".hud-header-main")).toMatch(/flex-wrap:\s*wrap/);
   });
 });
 

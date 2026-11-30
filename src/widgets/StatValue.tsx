@@ -4,12 +4,14 @@ import type { StatWidget } from "./registry";
 
 /**
  * A stat's value in a cell that keeps the room of its longest form (`hold`), so the unit beside
- * it never moves. The value sits against its unit, as on any readout; with no unit it sits at
- * the start, under or after its label.
+ * it never moves. By default the value sits against its unit, as on any readout; with no unit
+ * it sits at the start, under or after its label. `start` sets every value at the start of its
+ * cell, the HUD panel's one rule: each number lines up with its label, and the room a longer
+ * value would take sits between the number and its unit, which keeps its place.
  */
-export function StatValue({ def, snapshot }: { def: StatWidget; snapshot: AppSnapshot }) {
+export function StatValue({ def, snapshot, start = false }: { def: StatWidget; snapshot: AppSnapshot; start?: boolean }) {
   const { value, unit } = def.read(snapshot);
-  return <Swap shown={value} all={def.hold ? [def.hold(snapshot)] : []} align={unit ? "end" : "start"} />;
+  return <Swap shown={value} all={def.hold ? [def.hold(snapshot)] : []} align={unit && !start ? "end" : "start"} />;
 }
 
 /** A stat's detail line (today's walking time), keeping the room of its longest form (`detailHold`). */

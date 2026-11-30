@@ -63,8 +63,10 @@ describe("HUD notes never take a line between the controls", () => {
 });
 
 describe("RUN PROGRAM buttons", () => {
-  it("say the speed a press sets: the first step's", () => {
+  it("say the speed a press sets: the first step's, with the unit once in the heading", () => {
     show((s) => (s.active_program = null));
+    expect(screen.getAllByText("start speed km/h")).toHaveLength(1);
+    expect(screen.queryByText(/km\/h$/, { selector: ".hud-btn-program .hud-btn-sub" })).toBeNull();
     for (const p of mock.programs.slice(0, 6)) {
       expect(screen.getByRole("button", { name: `${p.name} ${firstStepLine(p)}` })).toBeInTheDocument();
     }
@@ -73,9 +75,9 @@ describe("RUN PROGRAM buttons", () => {
   it("reads still for a program whose first step stands", () => {
     const p = structuredClone(mock.programs[0]);
     p.steps = [{ ...p.steps[0], speed_kmh: 0 }];
-    expect(firstStepLine(p)).toBe("starts still");
+    expect(firstStepLine(p)).toBe("still");
     p.steps = [{ ...p.steps[0], speed_kmh: 3 }];
-    expect(firstStepLine(p)).toBe("starts 3.0 km/h");
+    expect(firstStepLine(p)).toBe("3.0");
   });
 });
 
@@ -116,7 +118,7 @@ describe("HUD controls keep one place in every program state", () => {
     expect(document.querySelector(".hud-program-stack")).not.toHaveClass("is-reserved");
   });
 
-  it("gives STASIS and HOLD every wording they take, so their size never changes", () => {
+  it("gives the main button every wording it takes, HOLD and GO included, so its size never changes", () => {
     const words = (patch: (s: AppSnapshot) => void) => {
       const { unmount } = show(patch);
       const engage = document.querySelector(".hud-transport .hud-btn-main");
@@ -132,7 +134,9 @@ describe("HUD controls keep one place in every program state", () => {
     };
     const a = words(running);
     expect(a.engage).toEqual([...ENGAGE_WORDS]);
-    expect(a.holdSub).toEqual(["pause program", "resume program", "start belt", "wake deck first"]);
+    expect(a.engageSub).toEqual(expect.arrayContaining(["pause belt", "pause program", "resume program", "start belt", "wake deck first"]));
+    // The card leaves HOLD / GO to the main button while the panel shows it.
+    expect(a.hold).toEqual([]);
     expect(words(waiting)).toEqual(a);
   });
 

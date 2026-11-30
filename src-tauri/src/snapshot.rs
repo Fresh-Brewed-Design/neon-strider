@@ -159,6 +159,7 @@ fn deck_snapshot(state: &OrchestratorState, max_incline_level: u8) -> DeckSnapsh
         speed_kmh: state.to_physical_speed(state.hardware_speed),
         raw_speed_kmh: state.hardware_speed,
         target_speed_kmh: target_speed,
+        engage_speed_kmh: state.snap_speed(state.engage_start_speed()),
         incline_level: state.hardware_incline,
         incline_pct: incline_pct(state.hardware_incline, state),
         target_incline_level: target_incline,
@@ -875,6 +876,24 @@ mod tests {
         // Engage starts it at that speed.
         state.trigger_action(crate::engine::DeckAction::Start);
         assert_eq!(state.manual_intent.map(|m| m.speed), Some(3.5));
+    }
+
+    #[test]
+    fn engage_speed_is_the_speed_engage_starts_at() {
+        let mut state = ended_on_a_still_belt();
+        assert_eq!(snap(&state, 0.0, 15).deck.engage_speed_kmh, 3.5);
+        // No speed left by a program: Engage starts at the floor, not at the 0.0 shown.
+        state.engage_speed = None;
+        state.manual_intent = None;
+        let floor = state.min_physical_speed();
+        let shown = snap(&state, 0.0, 15).deck.engage_speed_kmh;
+        assert!(
+            (shown - state.snap_speed(floor)).abs() < 0.01,
+            "{shown} vs {floor}"
+        );
+        state.trigger_action(crate::engine::DeckAction::Start);
+        let started = state.manual_intent.map(|m| m.speed).unwrap_or_default();
+        assert!((started - shown).abs() < 0.01, "{started} vs {shown}");
     }
 
     #[test]

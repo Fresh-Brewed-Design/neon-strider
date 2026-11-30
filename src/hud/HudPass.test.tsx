@@ -42,8 +42,8 @@ describe("HUD PASS (#428)", () => {
     const { container } = render(<HudApp />);
     const row = container.querySelector(".hud-program-run:not(.hud-reserve) .hud-auto-actions")!;
     const names = [...row.querySelectorAll("button")].map((b) => b.textContent ?? "");
-    expect(names.map((n) => n.split(" ")[0]).slice(1)).toEqual(["NEXT", "PASS", "END"]);
-    expect(names[0]).toMatch(/^HOLD/);
+    // HOLD is the main button's while the panel shows CONTROLS.
+    expect(names.map((n) => n.split(" ")[0])).toEqual(["NEXT", "PASS", "END"]);
     const pass = passButton();
     expect(pass).toBeEnabled();
     expect(pass).toHaveAttribute("title", "Skip one cycle and keep your schedule.");
@@ -64,7 +64,7 @@ describe("HUD PASS (#428)", () => {
     current = running(null);
     const { container } = render(<HudApp />);
     const reserve = container.querySelector(".hud-program-run.hud-reserve .hud-auto-actions")!;
-    expect(reserve.querySelectorAll("button")).toHaveLength(4);
+    expect(reserve.querySelectorAll("button")).toHaveLength(3);
   });
 
   it("names the cycles passed in the label slot during the rest", () => {
@@ -81,9 +81,9 @@ describe("HUD PASS (#428)", () => {
     expect(label).toHaveClass("hud-pass-label");
   });
 
-  it("reads PROGRAM without a pass", () => {
+  it("heads with the program's name without a pass", () => {
     current = running(30, { phase: "walking", paused: false, wait: null, pass_note: undefined });
     render(<HudApp />);
-    expect(screen.getByText("PROGRAM")).toHaveClass("hud-label");
+    expect(screen.getByText(current!.active_program!.name, { selector: ".hud-readout-head *" })).toHaveClass("hud-program-name");
   });
 });
