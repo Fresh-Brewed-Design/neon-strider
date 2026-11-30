@@ -249,7 +249,8 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           >
             <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
           </SmallButton>
-          <SmallButton className="hud-btn-secondary" title="Keep your belt paused." onClick={() => send({ type: "eye_break_stay_still" })}>
+          {/* A plain line like the button beside it, so the two names share a baseline. */}
+          <SmallButton className="hud-btn-secondary" sub="keep belt paused" title="Keep your belt paused." onClick={() => send({ type: "eye_break_stay_still" })}>
             STAY STILL
           </SmallButton>
         </div>

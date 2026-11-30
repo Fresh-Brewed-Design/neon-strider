@@ -157,7 +157,8 @@ describe("EyeBreakCard", () => {
     expect(screen.queryByRole("button", { name: "SKIP BREAK" })).toBeNull();
     expect(screen.getByText("Your belt stays paused until you press RE‑JACK.")).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "RE-JACK resume belt" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "STAY STILL" })));
+    // STAY STILL has a plain line like RE-JACK's, so the two names share a baseline.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "STAY STILL keep belt paused" })));
     expect(sent()).toEqual([
       { command: { type: "eye_break_resume" } },
       { command: { type: "eye_break_stay_still" } },

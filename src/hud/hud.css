@@ -1641,10 +1641,9 @@ body,
   border-left-width: 4px;
   background: color-mix(in srgb, var(--accent) 7%, var(--hud-bg));
 }
-/* The resume card's row (one row from about 140 % text size down, `.hud-card-transport`): STAY
-   STILL keeps the width of its words; GO (or RE-JACK) takes what is left, its plain line wrapping
-   inside it where the row is short of room. STAY STILL takes GO's height, so the pair reads as
-   one row. */
+/* The resume card's row (`.hud-card-transport`): on two rows (about 130 % text size and up, below)
+   STAY STILL keeps the width of its words and GO (or RE-JACK) takes what is left; on one row the
+   two share it in step (the 211px query below). STAY STILL takes GO's height. */
 .hud-eyebreak-actions > .hud-btn { flex: 0 1 auto; }
 .hud-card-actions.hud-eyebreak-actions > .hud-btn-secondary { flex-shrink: 0; height: auto; min-height: 44px; }
 /* Narrower (about 140 % text size and up) each takes its own row, and STAY STILL may break at its
@@ -1752,6 +1751,19 @@ body,
 @container hud-card (min-width: 200px) {
   .hud-card-actions.hud-card-transport,
   .hud-seated .hud-card-actions { flex-wrap: nowrap; }
+}
+/* The resume card's pair shares a row only where both fit their narrowest: GO's 88px (RE-JACK)
+   plus the 12px gap plus STAY STILL's 111px (its name, kept whole) is 211px. Narrower, each takes
+   its own row as above. */
+@container hud-card (max-width: 210.98px) {
+  .hud-card-actions.hud-eyebreak-actions { flex-wrap: wrap; }
+}
+/* On one row the two grow and shrink in step from the width of their words, so both plain lines
+   fit on one line or both wrap: STAY STILL kept its words' width and left GO 69px at 125 % text
+   size, where GO's line took two lines and the names sat 9px apart. Each also sets its name at
+   the top, so names and first plain lines share their baselines whatever the lines do. */
+@container hud-card (min-width: 211px) {
+  .hud-card-actions.hud-eyebreak-actions > .hud-btn { flex: 1 1 auto; min-width: min-content; justify-content: flex-start; }
 }
 .hud-seated .hud-card-actions .hud-btn { padding-left: 6px; padding-right: 6px; }
 
