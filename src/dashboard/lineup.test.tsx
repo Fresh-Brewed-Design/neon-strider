@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { ButtonRow, LINEUP_ITEM, Lineup, ROW_BUTTON } from "./lineup";
 
 describe("Lineup", () => {

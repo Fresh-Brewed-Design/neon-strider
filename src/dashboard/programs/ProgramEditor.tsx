@@ -92,7 +92,7 @@ function UnitLabel({ name, unit, className }: { name: string; unit: string; clas
 
 function StepCell({ label, unit, children }: { label: string; unit?: string; children: ReactNode }) {
   return (
-    <div className="program-step-cell flex min-w-0 flex-col gap-1">
+    <div className="program-step-cell min-w-0">
       {unit ? <UnitLabel className="program-step-cell-label" name={label} unit={unit} /> : <Label className="program-step-cell-label">{label}</Label>}
       {children}
     </div>
@@ -246,10 +246,13 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         <FieldErrors id={`${ids}-name`} lines={[errors.name]} indent={false} />
       </div>
 
-      {/* Narrow (a large Windows text size), each step wraps its fields under its kind, each
-          with its own name, in place of the column names (index.css, .program-steps). */}
-      <div className="program-steps flex flex-col gap-2">
-        <div className="program-step-head grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] items-end gap-2">
+      {/* One grid: the column names and every step's row take its columns (subgrid), so each
+          field sits under its name by construction. Narrow (a large Windows text size), each step
+          wraps its fields under its kind, each with its own name, in place of the column names
+          (index.css, .program-steps). */}
+      <div className="program-steps">
+      <div className="program-step-grid grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] gap-2">
+        <div className="program-step-head col-span-full grid grid-cols-subgrid items-end">
           <span />
           <Label>Kind</Label>
           <Label>Minutes</Label>
@@ -263,8 +266,8 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           const rowId = `${ids}-step${i}`;
           const rust = rustStep?.step === i + 1 ? rustStep.text : undefined;
           return (
-          <div key={i} className="flex flex-col gap-1.5">
-          <div className="program-step-row grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] items-center gap-2">
+          <div key={i} className="col-span-full grid grid-cols-subgrid gap-y-1.5 [&>*]:col-span-full">
+          <div className="program-step-row grid grid-cols-subgrid items-center">
             <span className="w-8 font-digital text-xs text-white/60">{i + 1}</span>
             <select
               className={cx(input, "program-step-kind px-1")}
@@ -360,9 +363,9 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           </div>
           );
         })}
-        {fitLine && <span className="font-mono text-[11px] text-neon-yellow">{fitLine}</span>}
+        {fitLine && <span className="col-span-full font-mono text-[11px] text-neon-yellow">{fitLine}</span>}
         <GhostButton
-          className="flex items-center gap-1.5 self-start border border-white/20"
+          className="col-span-full flex items-center gap-1.5 justify-self-start border border-white/20"
           disabled={d.steps.length >= SETTING_LIMITS.program_steps}
           onClick={() =>
             setD({
@@ -374,6 +377,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         >
           <Plus size={14} /> Add step
         </GhostButton>
+      </div>
       </div>
 
       <Hint>A step&apos;s kind names the step on the HUD, the Live page and the tray menu.</Hint>
