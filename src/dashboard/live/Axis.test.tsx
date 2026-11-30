@@ -83,9 +83,9 @@ describe("slider access", () => {
     expect(screen.getByRole("slider", { name: "Tilt target" })).toBeDisabled();
   });
 
-  it("shows the unit in lower case beside the upper-case TARGET label", () => {
+  it("shows the unit once, in lower case beside the reading", () => {
     speedAxis(() => {});
-    expect(screen.getByText("km/h", { selector: "span.normal-case" })).toBeInTheDocument();
+    expect(screen.getAllByText("km/h")).toHaveLength(1);
   });
 });
 
@@ -119,11 +119,14 @@ describe("STRIDE_FIT mark on the speed slider", () => {
   });
 
   // #10 of the review: the label added a row and moved STASIS, DUMP and all below.
-  it("names the mark in the caption row, so the slider adds no row for it", () => {
+  it("names the mark beside the pin, so the slider keeps its whole row and adds none", () => {
     axis({ value: 3.5, label: "FIT 3.5", title: "STRIDE_FIT 3.5 km/h" });
-    const label = screen.getByText("FIT 3.5");
+    const label = screen.getByTestId("slider-mark-label");
+    expect(label).toHaveTextContent("FIT 3.5");
     expect(label).toHaveAttribute("title", "STRIDE_FIT 3.5 km/h");
-    expect(label.parentElement).toHaveTextContent(/^Set target/);
+    expect(label.nextElementSibling).toContainElement(screen.getByRole("button", { name: /HUD/ }));
+    // The slider's row is the slider and its target alone.
+    expect(screen.getByTestId("axis-target").parentElement!.children).toHaveLength(2);
     // The slider is its track row alone.
     expect(screen.getByRole("slider").closest(".group")!.children).toHaveLength(1);
   });
@@ -165,12 +168,14 @@ describe("Axis status", () => {
   });
 });
 
-describe("target caption and presets", () => {
-  it("says the slider sets the target, with the target beside the words", () => {
+describe("target and presets", () => {
+  it("ends the slider's row with the target the slider sets, in the axis colour", () => {
     speedAxis(() => {}, 3.5);
-    const caption = screen.getByText("Set target").parentElement!.parentElement!;
-    expect(caption).toHaveTextContent("3.5");
-    expect(caption.nextElementSibling?.contains(screen.getByRole("slider"))).toBe(true);
+    const target = screen.getByTestId("axis-target");
+    expect(target).toHaveTextContent("3.5");
+    expect(target).toHaveAttribute("title", "Velocity target");
+    expect(target).toHaveClass("text-neon-cyan");
+    expect(target.parentElement!.contains(screen.getByRole("slider"))).toBe(true);
   });
 
   it("marks the preset the target is on as pressed, and no other", () => {

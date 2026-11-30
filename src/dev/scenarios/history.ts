@@ -1,4 +1,5 @@
-// History: a few weeks of fake walks and their samples. With ?heart=on, every
+// History: a few weeks of fake walks and their samples, some of them run by a
+// program (one with a 40-character name, one row joining two). With ?heart=on, every
 // other walk was saved with a watch linked. ?nohistory: nothing walked yet, so
 // History shows its empty state (no walks, an empty week, DESK_SYNC and WALL_CLOCK).
 // ?longhistory: three walks a day for 14 months, so History lists the newest
@@ -35,15 +36,33 @@ function mockSessions(): MockSession[] {
         strava_id: d % 4 === 0 ? "123" : null, neural_heat: 0, neural_ticks: 0, last_hardware_time: dur,
         avg_heart_rate: heartWalks && d % 2 === 0 ? 104 + (d % 9) : null,
         max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
-        program_name: null,
+        program_name: mockProgram(d),
         avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
         // ALTITUDE_GAIN at the walk's 4 % average incline.
         climb_m: dist * 0.04,
       });
     }
   }
+  // Two days back, a short Brisk walk 5 minutes after the Workday walk, so History joins them
+  // into one row that shows both programs.
+  const first = out.find((s) => s.program_name === "Workday" && Date.now() - s.start_time < 3 * day);
+  if (first) {
+    const start = first.end_time + 5 * 60_000;
+    out.push({ ...first, id: id++, start_time: start, end_time: start + 600_000, duration_seconds: 600, program_name: "Brisk" });
+  }
   return out.sort((a, b) => a.start_time - b.start_time);
 }
+
+/** A program the walk `d` days back ran: walks with and without one, two at once, and a 40-character name. */
+function mockProgram(d: number): string | null {
+  if (d === 8) return LONG_PROGRAM;
+  if (d % 6 === 3) return "Brisk + VO2 max";
+  if (d % 3 === 2) return "Workday";
+  return null;
+}
+
+/** A program name at the 40-character limit (`SETTING_LIMITS.program_name_chars`). */
+export const LONG_PROGRAM = "Lunchtime hill climb with long cooldowns";
 
 function mockSamples(sessionId: number) {
   // Walks saved with heart rate (?heart=on) get a pulse that follows the speed,

@@ -45,6 +45,7 @@ import { speedDrift } from "./speeddrift";
 import { speedSpark } from "./speedspark";
 import { stasis } from "./stasis";
 import { stasisClock } from "./stasisclock";
+import { stepMap } from "./stepmap";
 import { strava } from "./strava";
 import { stravaToday } from "./stravatoday";
 import { strideFit } from "./stridefit";
@@ -115,6 +116,7 @@ export const SCENARIOS: Scenario[] = [
   hudMotion,
   // After platform: the keys follow ?mac.
   shortcuts,
+  stepMap,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

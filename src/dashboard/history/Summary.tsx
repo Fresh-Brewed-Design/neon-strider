@@ -3,6 +3,7 @@ import type { Change, WeeklySummary, WeekStats } from "../../ipc";
 import { Joined, Label, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration } from "../../format";
+import { ProgramTag } from "./ProgramTag";
 import { formatChange, formatDeskDays } from "./weekly";
 
 /**
@@ -69,7 +70,8 @@ export interface Totals {
 }
 
 /**
- * Totals of every saved walk in the time frame or day, summed by Rust, under the name of that range.
+ * Totals of every saved walk in the time frame or day, summed by Rust, under the name of that range;
+ * narrowed to one program, the page sums the listed walks of that program instead.
  * `picker` (the time frame tabs) sits in its heading row, on the block it changes; until Rust's
  * totals arrive (`null`) the values read `--` and the tabs stay where they are.
  */
@@ -77,11 +79,17 @@ export function TotalsPanel({
   totals,
   heading,
   picker,
+  program = null,
+  note = null,
 }: {
   /** The range the totals cover, as the page names it ("Last 7 days"). */
   heading: string;
   picker?: ReactNode;
   totals: Totals | null;
+  /** The program History is narrowed to, tagged beside the heading. */
+  program?: string | null;
+  /** A plain line under the heading, such as which walks the totals count. */
+  note?: string | null;
 }) {
   const t = totals;
   return (
@@ -89,8 +97,12 @@ export function TotalsPanel({
     // Windows text size wraps them onto more rows.
     <Panel className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-3 p-3">
       <div className="col-span-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <Label className="text-neon-cyan">{heading}</Label>
+        <span className="flex min-w-0 items-center gap-2">
+          <Label className="shrink-0 text-neon-cyan">{heading}</Label>
+          {program && <ProgramTag name={program} />}
+        </span>
         {picker}
+        {note && <p className="basis-full font-mono text-[11px] text-white/60">{note}</p>}
       </div>
       <SummaryStat label="Distance" value={t ? (t.meters / 1000).toFixed(1) : "--"} unit="km" />
       <SummaryStat label="Time" value={t ? formatDuration(t.seconds) : "--"} />
