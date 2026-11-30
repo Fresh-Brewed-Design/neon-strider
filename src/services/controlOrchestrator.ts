@@ -65,30 +65,45 @@ export function configFromSettings(s: Settings, treadmill: string | null = null)
 }
 
 let started = false;
+/** The treadmill the store's points were loaded for (points are kept per treadmill). */
+let pointsTreadmill: string | null = null;
+/** Loads run one after another, so a later load is never overwritten by an earlier one. */
+let loading: Promise<void> = Promise.resolve();
+/** Set while a load from Rust lands in the store: it is not a change to send back. */
+let applyingLoad = false;
+
+/** Load every setting from Rust into the store, after any load still running. Never pushed back. */
+export function loadSettings(): Promise<void> {
+  loading = loading
+    .then(() => invoke<Partial<RustConfig>>("get_rust_config"))
+    .then((config) => {
+      pointsTreadmill = config.calibration_treadmill ?? null;
+      const store = useTreadmillStore.getState();
+      applyingLoad = true;
+      try {
+        store.hydrateSettings(settingsFromConfig(config, store));
+      } finally {
+        applyingLoad = false;
+      }
+    })
+    .catch((e) => console.error("[settings] load from Rust failed", e));
+  return loading;
+}
 
 export function startSettingsSync(): void {
   if (started) return;
   started = true;
-  // The treadmill the store's points were loaded for (points are kept per treadmill).
-  let pointsTreadmill: string | null = null;
 
   useTreadmillStore.subscribe((state, prev) => {
     // Loading from Rust is not a change to send back.
-    if (!state.isHydrated || !prev.isHydrated) return;
+    if (applyingLoad || !state.isHydrated || !prev.isHydrated) return;
     if (!SETTINGS_KEYS.some((k) => state[k] !== prev[k])) return;
     invoke("sync_orchestrator_config", { config: configFromSettings(state, pointsTreadmill) }).catch((e) =>
       console.error("[settings] sync to Rust failed", e),
     );
   });
 
-  // Loads run one after another, so a later load is never overwritten by an earlier one.
-  let loading = invoke<Partial<RustConfig>>("get_rust_config")
-    .then((config) => {
-      pointsTreadmill = config.calibration_treadmill ?? null;
-      const store = useTreadmillStore.getState();
-      store.hydrateSettings(settingsFromConfig(config, store));
-    })
-    .catch((e) => console.error("[settings] load from Rust failed", e));
+  void loadSettings();
 
   // Rust changes the points by itself (a run's save, UNDO, START FRESH, another
   // treadmill connecting): when it says so, load them, so the next push carries

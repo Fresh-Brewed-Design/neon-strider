@@ -790,7 +790,7 @@ pub fn open_connect_dialog(app: &tauri::AppHandle) {
             crate::util::now_ms(),
         ));
     }
-    crate::dashboard::show_dashboard(app);
+    crate::dashboard::show_dashboard(app, crate::dashboard::OpenFrom::HudConnect);
 }
 
 /// When the dashboard was last asked to open its connect dialog.

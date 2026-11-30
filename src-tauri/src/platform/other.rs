@@ -22,6 +22,9 @@ pub const WORDS: super::Words = super::Words {
 
 pub fn app_started(_app: &tauri::AppHandle) {}
 
+/// Nothing to tell: no WebView2 here.
+pub fn set_webview_visible(_window: &tauri::WebviewWindow, _visible: bool) {}
+
 pub fn prepare_popup_window(_window: &tauri::WebviewWindow) {}
 
 /// No permission to ask for here: Windows lets desktop apps use Bluetooth and

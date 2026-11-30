@@ -57,6 +57,15 @@ export function useAppState<T>(selector: (s: AppSnapshot) => T): T | null {
   return useSyncExternalStore(subscribe, () => (current ? selector(current) : null));
 }
 
+/**
+ * Fetch the whole snapshot now and publish it. Rust sends nothing to a hidden
+ * window, so the dashboard calls this before it shows again (#523).
+ */
+export async function refreshAppSnapshot(): Promise<void> {
+  start();
+  publish(await getSnapshot());
+}
+
 /** Latest snapshot for non-React code, or null until the first one arrives. */
 export function getAppSnapshot(): AppSnapshot | null {
   return current;

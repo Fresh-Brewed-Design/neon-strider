@@ -31,7 +31,11 @@ nothing to a hidden window; `src/state/mergeAppState.ts` keeps the cold parts be
 (`snapshot/tray_menu.rs`: a pure model built from the snapshot, updated in place by the emitter)
 sends the HUD's own `Command`s for the belt and programs, so it adds no path that moves the belt,
 and Hide HUD hides the HUD window until shown again or a card appears; the windows are created
-and placed by `dashboard.rs` and `hud.rs` (`display.rs` turns Tauri's monitors into `placement`
+and placed by `dashboard.rs` and `hud.rs` (the dashboard is built hidden 3 s after startup and
+lives as long as the app, #523: a close hides it, the page unmounts while hidden, and an open
+places it, has the page mount afresh (`src/dashboard/windowLife.ts`) and shows it once the page
+sends `Command::DashboardReady`; the tray click rule is `dashboard::tray_click_opens`; each open
+logs its time to shown and to first paint) (`display.rs` turns Tauri's monitors into `placement`
 geometry); `hooks.rs` holds what the global input hooks record and the shortcuts they fire.
 Shortcuts are a setting (`shortcuts.rs`, System -> Shortcuts, `snapshot.shortcuts`): each
 `hooks::Shortcut` has up to two keys (`KeyCombo`: the `KeyboardEvent.code` plus modifiers) or
@@ -153,8 +157,10 @@ Quiet now (`calls.rs`, #345; the HUD's QUIET in CONTROLS, the tray's QUIET NOW, 
   and sends commands with `dispatch` from `src/ipc`.
 - **Settings and small UI state**: `src/store/treadmillStore.ts` composed from slices in
   `src/store/slices/` (`settings`, `history`, `ui`). Types in `src/store/types.ts`.
-- **Services** (`src/services/`): `startServices.ts` (main window only), `controlOrchestrator.ts`
-  (`startSettingsSync`: hydrates settings from Rust config and pushes changes back),
+- **Services** (`src/services/`): `startServices.ts` (main window only, once per app run since
+  the window lives as long as the app; before each open it reloads the snapshot and the settings),
+  `controlOrchestrator.ts`
+  (`startSettingsSync`: hydrates settings from Rust config and pushes changes back; `loadSettings` loads again without pushing),
   `sessionCoordinator.ts` (`startHistoryRefresh`: history refresh),
   `sessionMergeSetting.ts` (persisted setting; Rust reads the same key for Strava grouping), and `db/repositories/*`
   (thin wrappers over Rust `invoke` DB commands; rows validated with Zod schemas in `db/schema.ts`).
@@ -184,7 +190,7 @@ OS-specific code goes only in `src-tauri/src/platform/` (`mod.rs` is the interfa
 the Windows implementation, `macos.rs` the macOS one with its pure key tables in `macos_keys.rs`,
 `other.rs` the stand-in for every other OS). It covers the input
 hooks, whether another instance of the app runs (its single-instance mutex), session lock, display power (`display_off`, for `LIGHTS_OUT` in `snapshot/lights_out.rs`),
-which apps use the microphone, the cursor and mouse button, the PC's idle time, and the BLE peripheral (the GHOST_POD running pod,
+which apps use the microphone, the cursor and mouse button, the PC's idle time, telling WebView2 a hidden window is hidden (`set_webview_visible`, with a low memory target while hidden), and the BLE peripheral (the GHOST_POD running pod,
 WinRT `GattServiceProvider`, one per service). The rest of
 the code calls `platform::...` and never the OS directly; new code must not import `windows::`,
 `objc2` (or other OS APIs) outside `platform/`. macOS (docs/macos.md, #33) is a menu bar app:

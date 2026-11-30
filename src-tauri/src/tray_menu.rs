@@ -720,7 +720,9 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         match action {
-            TrayAction::OpenDashboard => crate::dashboard::show_dashboard(&app),
+            TrayAction::OpenDashboard => {
+                crate::dashboard::show_dashboard(&app, crate::dashboard::OpenFrom::TrayMenu)
+            }
             TrayAction::ToggleHud => {
                 let show = !crate::hud::shown(&app);
                 crate::hud::set_shown(&app, show);

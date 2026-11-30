@@ -682,7 +682,7 @@ pub fn init(app: &AppHandle) {
         rt.whats_new = whats_new;
     });
     if open_dashboard {
-        crate::dashboard::show_dashboard(app);
+        crate::dashboard::show_dashboard(app, crate::dashboard::OpenFrom::WhatsNewAtStartup);
     }
 }
 
@@ -1153,7 +1153,7 @@ pub fn hud_card(app: &AppHandle, open: bool) -> Result<(), String> {
     }
     if open {
         with(|rt| rt.show_notes_at_ms = Some(crate::util::now_ms()));
-        crate::dashboard::show_dashboard(app);
+        crate::dashboard::show_dashboard(app, crate::dashboard::OpenFrom::HudUpdateNotes);
     }
     Ok(())
 }

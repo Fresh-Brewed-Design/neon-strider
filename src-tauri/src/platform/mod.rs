@@ -214,6 +214,14 @@ pub fn prepare_popup_window(window: &tauri::WebviewWindow) {
     imp::prepare_popup_window(window);
 }
 
+/// Tell the window's web view whether it shows (#523). Hiding a window does
+/// not tell WebView2: told, a hidden one stops drawing and animating, slows
+/// its timers and reports the page hidden. On macOS WebKit sees it from the
+/// window, so there it does nothing.
+pub fn set_webview_visible(window: &tauri::WebviewWindow, visible: bool) {
+    imp::set_webview_visible(window, visible);
+}
+
 /// Install the keyboard and mouse hooks on a thread of their own, for the life
 /// of the app. Call once, before the event loop starts.
 pub fn install_input_hooks() {

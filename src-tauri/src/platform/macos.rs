@@ -542,6 +542,9 @@ pub fn remember_hud_window(window: &tauri::WebviewWindow) {
     });
 }
 
+/// WebKit stops drawing a hidden window's page by itself.
+pub fn set_webview_visible(_window: &tauri::WebviewWindow, _visible: bool) {}
+
 /// The dashboard opens on the Space in use, over a full-screen app too, like
 /// a menu bar dropdown.
 pub fn prepare_popup_window(window: &tauri::WebviewWindow) {
