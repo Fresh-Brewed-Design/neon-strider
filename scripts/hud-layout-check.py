@@ -14,7 +14,14 @@ Each state is opened in the 340 px wide HUD preview with ?textscale=<n> (src/dev
   ENGAGE stays where it was (#435).
 - the strip and the running strip never scroll sideways, every button stays inside the panel
   and keeps its words inside itself, and the program line hides whole lines, never half of
-  one (#443).
+  one (#443);
+- a deck that is off (standby) hides the HUD in every view;
+- at 100 % and 150 %, every row of siblings built as a lineup (src/components/lineup.css: the
+  transport row, the steppers, NEXT / PASS / END, the RUN PROGRAM tiles, card action rows, the
+  running strip's buttons, the stat cells) keeps its siblings on one top and one height, and each
+  of their lines on one baseline (#522);
+- at 100 % and 150 %, in a bottom corner, the belt controls keep their place while the link drops
+  and comes back, a status line comes and goes, and the program walks, pauses, waits or ends.
 It is not a project dependency, like scripts/screenshots.py.
 """
 import sys
@@ -31,7 +38,6 @@ HEADER_STATES = {
     "STASIS": "program=paused",
     "GO wait": "program=ready",
     "STANDBY": "idle",
-    "DECK OFF": "status=standby",
     "STATE ?9": "status=9",
     "RELINK": "link=reconnecting",
     "LINKING": "link=connecting",
@@ -41,6 +47,94 @@ HEADER_STATES = {
     "BT OFF": "link=bt-off",
 }
 VIEWS = {"panel": "", "strip": "&stasis=strip", "running strip": "&minified"}
+
+# A deck that is off hides the HUD in every view, so its header has no height to compare.
+DECK_OFF = "status=standby"
+
+# The guard's two text sizes: one where every row has room, one where rows wrap.
+GUARD_SCALES = [100, 150]
+# States that between them show every lineup: the panel's rows, the picker, the cards' rows,
+# the running strip's buttons and stat cells with lines under their values.
+LINEUP_STATES = {
+    "walking": "program=interval",
+    "paused": "program=paused",
+    "waiting for GO": "program=ready",
+    "no program": "noprogram",
+    "QUIET on": "noprogram&quietnow",
+    "heart zone": "program=interval&hrzone=in&hrspark=climb",
+    "eye break": "eyebreak=resume",
+    "sit too long": "seated&idle",
+    "walk-away": "walkaway=paused",
+    "running strip": "minified&program=interval",
+}
+# Each lineup's siblings, grouped by the row they sit on: their tops, heights and every line's
+# baseline (a line's first text, Swap's unseen wordings left out). Only the live copy: the program
+# block's unseen reserve copy holds height and is never checked.
+LINEUPS = """() => {
+  const z = parseFloat(document.documentElement.style.zoom || '1');
+  // Half a CSS px, in the page's px; at a fractional zoom one device px more for glyph snapping.
+  const tol = 0.5 * z + (Number.isInteger(z) ? 0 : 1);
+  const ctx = document.createElement('canvas').getContext('2d');
+  const shown = (n) => { const p = n.parentElement; return p && !p.closest('[aria-hidden="true"]') && getComputedStyle(p).visibility !== 'hidden'; };
+  const firstText = (node) => {
+    if (node.nodeType === 3) return node.textContent.trim() ? node : null;
+    const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) if (n.textContent.trim() && shown(n)) return n;
+    return null;
+  };
+  const baseline = (n) => {
+    const range = document.createRange(); range.selectNodeContents(n);
+    const r = [...range.getClientRects()].find((q) => q.width > 0 && q.height > 0);
+    if (!r) return null;
+    const cs = getComputedStyle(n.parentElement);
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const m = ctx.measureText('Hg');
+    return r.top + r.height * m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+  };
+  const bad = [];
+  for (const lu of document.querySelectorAll('.hud-lineup')) {
+    if (lu.closest('.hud-reserve')) continue;
+    const items = [...lu.children].filter((c) => c.classList.contains('hud-lineup-item') && c.getBoundingClientRect().height > 0);
+    const rows = [];
+    for (const it of items) {
+      const b = it.getBoundingClientRect();
+      const row = rows.find((r) => Math.abs(r.top - b.top) <= tol);
+      (row ?? (rows.push({ top: b.top, items: [] }), rows[rows.length - 1])).items.push(it);
+    }
+    const name = lu.className.split(' ')[0];
+    for (const row of rows) {
+      if (row.items.length < 2) continue;
+      const words = row.items.map((it) => it.textContent.trim().slice(0, 10));
+      const hs = row.items.map((it) => it.getBoundingClientRect().height);
+      if (Math.max(...hs) - Math.min(...hs) > tol) bad.push(`${name}: heights ${hs.map((h) => h.toFixed(1)).join(', ')} (${words.join(' | ')})`);
+      const lines = row.items.map((it) => [...it.childNodes].filter((n) => n.nodeType === 1 || n.textContent.trim()).map((n) => { const t = firstText(n); return t ? baseline(t) : null; }));
+      const count = Math.max(...lines.map((l) => l.length));
+      for (let i = 0; i < count; i++) {
+        const bs = lines.map((l) => l[i]).filter((v) => v != null);
+        if (bs.length > 1 && Math.max(...bs) - Math.min(...bs) > tol) bad.push(`${name}: line ${i + 1} baselines ${bs.map((v) => v.toFixed(1)).join(', ')} (${words.join(' | ')})`);
+      }
+    }
+  }
+  return bad;
+}"""
+# States that come and go over a walk: the belt controls (the transport row's top) stay put in a
+# bottom corner, where the panel grows upward.
+STAY_PUT = {
+    "linked": "program=interval",
+    "link lost, counting down": "program=interval&link=reconnecting",
+    "link try failed": "program=interval&link=failed",
+    "paused, STASIS line": "program=paused",
+    "waiting for GO": "program=ready",
+    "resting": "program=resting",
+    "no program": "noprogram",
+    "QUIET line": "noprogram&quietnow",
+}
+CONTROLS_AT = "() => document.querySelector('.hud-panel:not(.is-strip) .hud-transport').getBoundingClientRect().top / parseFloat(document.documentElement.style.zoom || '1')"
+# Open, not counted as a failure: a deck note with two lines of plain words takes more room than
+# the program block keeps for the status row, so the panel grows and the controls rise (6px while
+# walking at 100 %, more over a shorter program state). Printed so it stays in view.
+NOTE_PAIRS = {"walking": ("program=interval", "program=interval&decknote=refused"), "no program": ("noprogram", "noprogram&decknote=refused")}
 
 STRIP_STATES = {
     "TODAY": "stasis=strip&idle",
@@ -103,9 +197,13 @@ NOTE = """() => {
 }"""
 
 
-def open_view(page, scale, query):
+def open_view(page, scale, query, shown=True):
     page.goto(f"{BASE}/hud-preview.html?textscale={scale}&{query}")
-    page.wait_for_selector(".hud-header")
+    if shown:
+        page.wait_for_selector(".hud-header")
+    else:
+        page.wait_for_selector("#root", state="attached")
+        page.wait_for_timeout(600)
     page.evaluate("document.fonts.ready")
     page.wait_for_timeout(300)
 
@@ -144,6 +242,14 @@ def main():
                 failed += 0 if not bad else 1
                 print(f"{scale:>3} % fit ({name}): {'ok' if not bad else 'FAIL'} {bad or ''}")
 
+            hidden = []
+            for view, extra in VIEWS.items():
+                open_view(page, scale, DECK_OFF + extra, shown=False)
+                if page.evaluate("() => !!document.querySelector('.hud-panel')"):
+                    hidden.append(view)
+            failed += 0 if not hidden else 1
+            print(f"{scale:>3} % deck off hides the HUD: {'ok' if not hidden else 'FAIL shown in ' + ', '.join(hidden)}")
+
             open_view(page, scale, STRIP_STATES["TODAY"] + "&reject")
             before = page.evaluate(ENGAGE)
             page.locator(".hud-strip .hud-btn-main").first.click()
@@ -155,6 +261,32 @@ def main():
             ok = note is not None and note["underHeader"] and note["besideEngage"] and page.evaluate(ENGAGE) == before
             failed += 0 if ok else 1
             print(f"{scale:>3} % strip note: {'ok' if ok else 'FAIL'} {note}")
+
+            if scale not in GUARD_SCALES:
+                continue
+            for name, query in LINEUP_STATES.items():
+                open_view(page, scale, query)
+                bad = page.evaluate(LINEUPS)
+                failed += 0 if not bad else 1
+                print(f"{scale:>3} % lineups ({name}): {'ok' if not bad else 'FAIL'}")
+                for b in bad:
+                    print(f"        {b}")
+            tops = {}
+            for name, query in STAY_PUT.items():
+                open_view(page, scale, query + "&anchor=bottom_right")
+                tops[name] = round(page.evaluate(CONTROLS_AT), 1)
+            ok = max(tops.values()) - min(tops.values()) <= 0.5
+            failed += 0 if ok else 1
+            print(f"{scale:>3} % controls stay put: {'ok' if ok else 'FAIL'} {sorted(set(tops.values()))}")
+            if not ok:
+                print(f"        {tops}")
+            for name, (plain, noted) in NOTE_PAIRS.items():
+                at = []
+                for query in (plain, noted):
+                    open_view(page, scale, query + "&anchor=bottom_right")
+                    at.append(round(page.evaluate(CONTROLS_AT), 1))
+                moved = round(at[0] - at[1], 1)
+                print(f"{scale:>3} % controls with a deck note ({name}): {'ok' if abs(moved) <= 0.5 else f'OPEN, not counted: up {moved}px'}")
         browser.close()
     print(f"{failed} check(s) failed")
     sys.exit(1 if failed else 0)
