@@ -1,5 +1,130 @@
 # Changelog
 
+## 2.9.0 (2026-11-30)
+
+### Changed
+
+- A press of ENGAGE during a program's rest now starts your next cycle at its speed.
+- HUD: at 100 % text size, STASIS, DUMP and QUIET share one row at one height, with no wrapped lines.
+- HUD: VEL TARGET and TILT TARGET take their stepper's colour, so the two labels read apart.
+- HUD: a stat's unit stays beside its number at every text size up to 225 %.
+- HUD: a program's step clock is never cut. A narrow HUD puts the clock on a line of its own.
+- HUD: NEON STRIDER no longer runs into the minify button at 225 %.
+- HUD: with your treadmill offline the reason shows whole. At large text sizes CONNECT moves under the reason.
+- HUD: RETRY NOW shows only after a failed try. CONNECT shows before any.
+- HUD: with no link, every control that needs one dims the same way. END says "end program".
+- HUD: NO SIGNAL dims the readings like the other link states.
+- HUD: QUIET, NEURAL_FLUIDITY and ABOVE STRIDE_FIT keep their reading on the status row.
+- HUD: a wait for GO drops "// PRESS GO" when the headline is too long for your HUD.
+- HUD: the STASIS clock says PAUSED only for a pause you made on your belt.
+- HUD: cards put their text at full width with one row of buttons under the text.
+- HUD: the update card names NOTES and says Install sits with your release notes.
+- HUD: ENGAGE and your program buttons dim while your deck sleeps. The wake line comes first.
+- HUD: the walk-away card's RE-JACK and DUMP look like the panel's and sit on one row.
+- HUD: a heart rate zone appearing mid-walk no longer moves your controls. The range reads "133–152 BPM".
+- HUD: the eye-break countdown is the largest thing on its card. SHUTTER // CLOSE fits one line.
+- HUD: seconds read "30 s" on every card and toast.
+- HUD: program names show as saved, like "Workday". T-MINUS gets its plain line.
+- HUD: a deck that adjusted your target shows a yellow note. A refusal stays red.
+- HUD: LIGHTS_OUT's toast says DECK ASLEEP and gets its plain line. A start at your treadmill reads "POST-MEAL // GO".
+- Live's main button is HOLD while a program walks, as on the HUD. The program card drops its own HOLD and GO there.
+- A program waiting for GO shows one lit GO on Live, with one line under it.
+- The program card's NEXT, PASS and END say what they do. END says what your belt does next.
+- Offline, the program card dims and only END stays on.
+- STEP_MAP's legend shows the program's highest speed and tilt.
+- The FIT mark on the speed slider no longer moves the buttons under it.
+- The calibration offer on Live sits above a running program, so STEP_MAP stays in view.
+- Programs name Edit, Copy and Delete on each row. Delete is magenta.
+- The program editor names its % column TILT. Its end-of-program note is two short lines.
+- GROUND_TRUTH lists no speeds until your belt loop is saved, and says so beside LOOP_LENGTH.
+- GROUND_TRUTH shows one result row after a run, with CLOSE as the main button.
+- GROUND_TRUTH counts calibrated speeds ("2 of 6 calibrated"). STRIDE_FIT moved under the points.
+- While GROUND_TRUTH holds your dashboard on top, its panel is outlined and scrolled into view. UNPIN is now UNLOCK.
+- Live, Programs and History write units in lower case ("1.72 km", "5.0%"). Tilt presets show one decimal.
+- NEXT and PASS are yellow program buttons on Live and Programs, as on the HUD. END matches the HUD's outline.
+- Offline, Live dims the program card and STEP_MAP. Both say your treadmill is offline.
+- Programs shows the same NO_CARRIER line with CONNECT.
+- The calibration offer is a GROUND_TRUTH card with its buttons underneath. NOT NOW hides the card until the next start. Don't ask again stops the offer for your treadmill.
+- Live no longer scrolls while the calibration offer shows.
+- FIT_TO_DECK sits with each program's other buttons.
+- History puts each walk on one line. A walk's Strava state shows only when uploaded, saved, uploading or failed.
+- History drops the year from this year's dates.
+- A walk saved for Strava gets OPEN FOLDER and MARK AS ON STRAVA buttons.
+- The HUD page lists each stat's HUD label in one column, with one short line per option.
+- Workday's and VO2 max's notes have new words. Unedited copies pick them up.
+- HUD: a note about a press gets lines of its own right under your controls. It covers nothing. The program section moves down for it.
+- HUD: ENGAGE's timeout note now sits under ENGAGE.
+- HUD: units read in lower case on toasts, cards and notes, like "1.72 km · 3.2 km/h" and "63 min idle".
+- HUD: DECK_REFUSED and DECK_ADJUSTED name only what your press changed, with an arrow: "0.6 → 0.8 km/h".
+- HUD: a program's step line drops its least useful parts before anything is cut. The clock never goes.
+- HUD: a step's length reads "5 min", not a clock. Step codes are in capitals, plain words in lower case.
+- HUD: a wait for GO never adds "// PRESS GO". The filled GO says it.
+- HUD: the wait after a 0 km/h step reads STILL STEP DONE.
+- HUD: the sit-too-long card is shorter. Its programs sit two to a row, then SNOOZE and ENGAGE share one row.
+- HUD: the eye-break card turns yellow while it pauses your belt. GO and STAY STILL share one row.
+- HUD: the service card's button reads MARK SERVICED. The update card's reads NOT NOW.
+- HUD: presenting reads PRESENTING // CARDS DELAYED.
+- HUD: SCANNING and LINKING are cyan. "Link lost." and its RELINK box are red.
+- HUD: NEURAL_FLUIDITY and the LOCKED heart rate zone word are no longer green. Last week's change is dim.
+- HUD: QUIET and NEURAL_FLUIDITY show one speed format, "2.0 / 3.5 km/h". Their labels stay whole.
+- HUD: ABOVE STRIDE_FIT says "limit 4.5", so the number reads as your stride's limit.
+- HUD: ENGAGE dims while your belt winds down. Its tooltip says why.
+- HUD: NO SIGNAL dims every control that needs your treadmill and says "No data from your treadmill."
+- HUD: the still strip shows TODAY's unit. A program's rest shows its name as saved over "next walk".
+- HUD: strip numbers start at their label's edge.
+- HUD: a start at your treadmill reads "POST-MEAL // GO" with "started at your treadmill" under it.
+- HUD: the rest warning reads "Workday in 30 s", with SKIP REST right under it.
+- HUD: the walk-away card reads "You locked your PC. Your walk is kept."
+- HUD: LIGHTS_OUT's line reads "Your belt stops when your display turns off."
+- System, Treadmill and Shortcuts: incline settings and shortcuts now say TILT. Speeds show one decimal, such as 12.0 km/h.
+- System, Calibration: the fastest walk question and START FRESH sit under POINTS. The tap run shows STOP and END RUN. END RUN leaves your belt going.
+- System, Calibration: a run's result says plainly how far your belt is from what your treadmill shows.
+- System, Calibration: KEEP NEW, which deletes the old points, is now the magenta button. RESTORE is the cyan one.
+- System, Calibration: the target list is TARGET_LIST. Walk and sweep speeds move on with NEXT.
+- First-connect calibration card: DISMISS replaces SKIP.
+- System, Strava: the upload-now button is UPLINK TODAY, also on History. DAILY_UPLINK is only the daily switch.
+- System, Strava: AUTO-SYNC shows PAUSED when Strava pauses it. A Strava error toast goes once the Strava section shows the same line.
+- Success lines now carry a cyan tick. Work in progress is grey. Busy chips such as UPLOADING are cyan.
+- System, Desk: settings sit in four groups with headings. Times read min and s.
+- System, Maintenance: the last service date also shows as "Thu, Oct 22".
+- Connect dialog: one height in every state. A failed scan names SCAN AGAIN.
+- System, Strava: SYNC NOW, SAVE FOR STRAVA and DAILY_UPLINK sit right under your account.
+- System, Strava: the template fields fold away under TEMPLATE FIELDS.
+- System, Strava: a paused auto-sync says why once, under AUTO-SYNC, with RETRY NOW beside it.
+- System, Strava: a failed auto-sync raises no toast while the Strava settings are open.
+- System, Strava: with no account linked you see only what works without one.
+- System, Strava: one reason sits beside CONNECT ACCOUNT.
+- System, Strava: the daily rollup is now DAILY_UPLINK, one Strava activity per day.
+- System, Updates: an offer reads UPDATE READY once.
+- System, Updates: release notes never show an empty version heading.
+- System, Updates: INSTALLS BY ITSELF WHEN IDLE reads as a quiet status line.
+- System, Maintenance: MARK SERVICED sits beside the service bar, with ODOMETER last.
+- System: the step-counter note shows once, in Diagnostics.
+- System: FOOTFALL and DEADMAN_SWITCH show COUNTING while your treadmill counts steps.
+- System: each codename sits on its own line, with its plain meaning under it.
+- System: HEART_LINK and GHOST_POD read OFF while switched off.
+- System, Heart rate: an unset max heart rate shows an empty field with the age-30 estimate as a hint.
+- System, Diagnostics: the recording line is cyan and POLL_RATE says ms.
+- System, Diagnostics: FORGET ALL sits by DECK_PROFILE, so it plainly clears speeds and incline levels together.
+- System: "Hold cards while presenting" is now "Delay cards while presenting".
+- Connect dialog: the dashboard's fonts, a cyan scan and one way to close.
+- Connect dialog: the empty-scan hint names SCAN AGAIN.
+
+### Fixed
+
+- A program waiting for GO keeps its next step's length whole on your HUD at large text sizes.
+- The Live card names the waiting step the way your HUD does, with its length in minutes.
+- QUIET's status line is cyan and shows its speed in km/h where it fits.
+- The eye-break card keeps one colour through every phase: yellow when it pauses your belt, cyan when it leaves your belt alone.
+- The eye-break card's GO and STAY STILL share one row on the right.
+- A start your treadmill ignored now names the button to press again.
+- LOCKED ON TOP is cyan, as a window state.
+- The GROUND_TRUTH tap run says SHOWN and REAL for the two speeds.
+- DON'T ASK AGAIN and NOT NOW look the same as their neighbours.
+- GO after a program's rest now starts your belt on the first press.
+- Neon Strider sends a start again when your paused treadmill misses one.
+- HUD: a note about a press no longer covers TILT TARGET. It opens over the program section under the controls.
+
 ## 2.8.0 (2026-11-30)
 
 ### Changed
