@@ -6,3 +6,4 @@
 - HUD: every stat's number lines up with its label. Each unit keeps its place as digits come and go.
 - HUD: while your belt is still, the last walk's stats dim and QUIET turns off. STANDBY is cyan, so yellow means a program or a warning.
 - HUD: the status line sits under the controls, so ENGAGE comes right after your stats.
+- HUD: your treadmill's state sits on its own line under NEON STRIDER, lined up with its letters. Minify stays at the top right.
