@@ -119,12 +119,14 @@ describe("STRIDE_FIT mark on the speed slider", () => {
   });
 
   // #10 of the review: the label added a row and moved STASIS, DUMP and all below.
-  it("names the mark in the slider's own row, so the slider adds no row for it", () => {
+  it("names the mark beside the pin, so the slider keeps its whole row and adds none", () => {
     axis({ value: 3.5, label: "FIT 3.5", title: "STRIDE_FIT 3.5 km/h" });
-    const label = screen.getByText("FIT 3.5");
+    const label = screen.getByTestId("slider-mark-label");
+    expect(label).toHaveTextContent("FIT 3.5");
     expect(label).toHaveAttribute("title", "STRIDE_FIT 3.5 km/h");
-    expect(label.parentElement!.contains(screen.getByRole("slider"))).toBe(true);
-    expect(label.nextElementSibling).toBe(screen.getByTestId("axis-target"));
+    expect(label.nextElementSibling).toContainElement(screen.getByRole("button", { name: /HUD/ }));
+    // The slider's row is the slider and its target alone.
+    expect(screen.getByTestId("axis-target").parentElement!.children).toHaveLength(2);
     // The slider is its track row alone.
     expect(screen.getByRole("slider").closest(".group")!.children).toHaveLength(1);
   });

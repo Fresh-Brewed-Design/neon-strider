@@ -96,7 +96,7 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
   });
 
-  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its share", () => {
+  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its name", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
@@ -105,9 +105,20 @@ describe("Live page STEP_MAP", () => {
     expect(reading).toHaveTextContent("6.20 km");
     expect(reading).toHaveTextContent("2h 14m");
     const walked = statRow("PC_WALK_SHARE");
-    // Its plain line is under its name, so its hours go under the share, as DAILY_TOTAL's time does.
+    // The hours can break, so they take the line under the name and the plain line goes to the tooltip.
+    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent(/of/);
+    expect(within(walked).getByTestId("stat-reading")).not.toHaveTextContent(/of/);
+    expect(walked).toHaveAttribute("title", expect.stringMatching(/^DESK TIME WALKED: PC time spent walking · .+ of /));
+    expect(within(walked).queryByText("PC time spent walking")).toBeNull();
+  });
+
+  it("keeps DESK TIME WALKED's plain line under its name until desk time is measured", () => {
+    current!.active_program = null;
+    current!.pc_walk_share = { ...current!.pc_walk_share, active_s: 0, walked_s: 0 };
+    render(<LivePage />);
+    const walked = statRow("PC_WALK_SHARE");
     expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent("PC time spent walking");
-    expect(within(walked).getByTestId("stat-reading")).toHaveTextContent(/of/);
+    expect(walked).not.toHaveAttribute("title");
   });
 
   it("writes a daily target under DAILY_TOTAL's km, before today's walking time", () => {
@@ -288,8 +299,8 @@ describe("Live page STASIS clock", () => {
     render(<LivePage />);
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
     expect(clock).toHaveAttribute("title", "Time since your belt paused.");
-    // In Velocity's title row, beside its pin.
-    const row = clock.parentElement!;
+    // In Velocity's title row, beside its pin (in a box that lets it give way when the row is short).
+    const row = clock.parentElement!.parentElement!.parentElement!;
     expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(row.parentElement).toHaveTextContent(/^Velocity/);
     expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();

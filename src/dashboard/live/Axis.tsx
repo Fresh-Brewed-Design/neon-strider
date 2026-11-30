@@ -109,6 +109,12 @@ export function Axis({
     void sent.run(async () => onSet(snapped));
   };
 
+  const markLabel = mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
+    <span data-testid="slider-mark-label" title={mark.title} className="mr-1.5 shrink-0 whitespace-nowrap font-mono text-[11px] leading-none text-neon-yellow">
+      {mark.label}
+    </span>
+  );
+
   // A preset the deck skips is left out.
   const shown = presets.filter((p) => p >= min - 1e-6 && p <= max + 1e-6 && Math.abs(snap(p) - p) < 1e-6);
   // In a narrow panel (two side by side at a large Windows text size) six presets take two rows of three.
@@ -121,13 +127,30 @@ export function Axis({
       {/* Four rows, 6 px apart: name, reading, target slider, presets. The slider's target sits at
           the slider's end, so the card needs no caption row and the stats keep the page's height. */}
       <div className="flex flex-col gap-1.5 px-2.5 py-2 @max-[14rem]:px-2">
-        <div className="flex items-center justify-between gap-x-2">
+        {/* The chart and the status give way to the mark's label and the pin when the row is short (a
+            paused belt with STRIDE_FIT set, or 150 % text). Each keeps its 8 px spacing inside a
+            box that can shrink to nothing, so a hidden one leaves no gap behind to push the pin out. */}
+        <div className="flex items-center justify-between">
           <Label>{title}</Label>
           {/* In the title row, a row the pin already makes 24 px tall, so the chart costs the panel
               no height. Same height and stroke as PULSE_RATE's chart. */}
-          {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />}
-          <div className="flex min-w-0 items-center gap-x-2">
-            {status}
+          {spark && (
+            <span className="flex min-w-0 flex-1 overflow-hidden">
+              <span className="flex w-full pl-2">
+                <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />
+              </span>
+            </span>
+          )}
+          <div className="flex min-w-0 items-center pl-2">
+            {status && (
+              <span className="flex min-w-0 overflow-hidden">
+                <span className="flex min-w-0 pr-2">{status}</span>
+              </span>
+            )}
+            {/* A mark's label (fit 4.5 km/h) sits beside the pin, in the mark's yellow, so a mark set or
+                cleared adds no row and the slider keeps its whole row (beside the slider it left a
+                90 px track at 150 % text). */}
+            {markLabel}
             <PinToggle widget={pin.widget} pinned={pin.pinned} />
           </div>
         </div>
@@ -155,9 +178,7 @@ export function Axis({
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
 
-        {/* The slider sets the target, which the big reading only follows; the target's number ends its row.
-            A mark's label (fit 4.5 km/h) sits in the same row, in the mark's yellow, so a mark set or
-            cleared adds no row and nothing under the slider moves. */}
+        {/* The slider sets the target, which the big reading only follows; the target's number ends its row. */}
         <div className={cx("flex items-start gap-2", disabled && "opacity-30")}>
           <StylizedSlider
             min={min}
@@ -170,15 +191,6 @@ export function Axis({
             label={`${title} target`}
             disabled={disabled}
           />
-          {mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
-            <span
-              data-testid="slider-mark-label"
-              title={mark.title}
-              className="shrink-0 whitespace-nowrap font-mono text-[11px] leading-5 text-neon-yellow"
-            >
-              {mark.label}
-            </span>
-          )}
           <span
             data-testid="axis-target"
             title={`${title} target`}

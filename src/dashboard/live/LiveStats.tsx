@@ -2,7 +2,7 @@ import type { AppSnapshot, HudWidget } from "../../ipc";
 import { QuotaBar } from "../../widgets/QuotaBar";
 import { Sparkline } from "../../widgets/Sparkline";
 import { StatValue } from "../../widgets/StatValue";
-import { statWidget, type StatWidget } from "../../widgets/registry";
+import { statTitle, statWidget, type StatWidget } from "../../widgets/registry";
 import { Codename, Label, Panel, PlainLine } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { PinToggle } from "./PinToggle";
@@ -40,14 +40,23 @@ function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapsho
   const detail = w.detail?.(s) ?? null;
   const quota = w.quota?.(s);
   const offline = !s.connection.connected;
-  // A stat with no plain line has its detail as the line under its name.
-  const under = w.plain ?? detail;
-  // Under the number: a daily target ("/ 5.0 km") and then the stat's detail (today's walking time).
-  const beside = [of && unit ? `${of}${unitText(unit)}` : null, w.plain ? detail : null].filter(Boolean).join(" · ");
+  // A detail that can break (DESK TIME WALKED's "2h 10m of 5h 40m", about 97 px) takes the line under
+  // the name, and the plain line moves to the row's tooltip: beside a reading and the pin, the plain
+  // line (about 139 px) and that detail need more than a column's 257 px at 760 px, so the plain line
+  // wrapped and the row grew. A detail that cannot break (today's walking time, about 40 px) fits
+  // under the number. With no detail yet, the plain line stays.
+  const detailUnder = detail !== null && detail.includes(" ");
+  const under = detailUnder || !w.plain ? detail : w.plain;
+  // Under the number: a daily target ("/ 5.0 km") and then an unbreakable detail.
+  const beside = [of && unit ? `${of}${unitText(unit)}` : null, w.plain && !detailUnder ? detail : null].filter(Boolean).join(" · ");
   return (
     // 31 px: the codename and plain line (27 px) with 4 px between rows, which fits every stat under
     // a program card at 760x600. With no program card the rows take 40 px of the room it leaves.
-    <div data-stat={w.id} className={cx("group relative flex flex-col justify-center", roomy ? "min-h-10" : "min-h-[31px]")}>
+    <div
+      data-stat={w.id}
+      title={detailUnder && w.plain ? `${statTitle(w)} · ${detail}` : undefined}
+      className={cx("group relative flex flex-col justify-center", roomy ? "min-h-10" : "min-h-[31px]")}
+    >
       <div className="flex items-center gap-x-2">
         <div className="min-w-0">
           <Label className="block text-[11px] leading-[14px] tracking-[0.12em] text-white/75 [overflow-wrap:anywhere]">
