@@ -157,6 +157,9 @@ describe("T-MINUS wrapping", () => {
   });
 });
 
+/** The line with its no-break spaces as plain ones, to read it as words. */
+const spaced = (text: string) => text.replace(/\u00a0/g, " ");
+
 describe("program distance", () => {
   const step = (speed_kmh: number, duration_minutes: number | null) => ({ duration_minutes, speed_kmh, incline_pct: 0 });
   const prog = (steps: Program["steps"], repeat_every_minutes: number | null = null): Program => ({ id: 9, name: "T", steps, repeat_every_minutes });
@@ -164,12 +167,19 @@ describe("program distance", () => {
   it("sums speed times minutes over every step", () => {
     const p = prog([step(4, 15), step(6, 30)]);
     expect(passDistanceKm(p)).toBeCloseTo(4, 6);
-    expect(describeProgram(p)).toBe("45 min · 2 steps · ≈4.0 km");
+    expect(spaced(describeProgram(p))).toBe("45 min · 2 steps · ≈4.0 km");
     expect(describePlan(p).split("\n").pop()).toBe("About 4.0 km a pass at the program's speeds.");
   });
 
   it("counts one cycle of a repeating program", () => {
-    expect(describeProgram(workday)).toBe("5 min every 30 min · 3.0 km/h · 5.0% · ≈0.3 km a cycle");
+    expect(spaced(describeProgram(workday))).toBe("5 min every 30 min · 3.0 km/h · 5.0% · ≈0.3 km a cycle");
+    // Each part's own spaces are no-break, so a wrapped line moves a part whole.
+    expect(describeProgram(workday).split(" · ")).toEqual([
+      "5\u00a0min\u00a0every\u00a030\u00a0min",
+      "3.0\u00a0km/h",
+      "5.0%",
+      "≈0.3\u00a0km\u00a0a\u00a0cycle",
+    ]);
     expect(describePlan(workday).split("\n").pop()).toBe("About 0.3 km each cycle at the program's speeds.");
   });
 

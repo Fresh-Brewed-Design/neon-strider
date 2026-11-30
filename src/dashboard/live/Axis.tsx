@@ -146,7 +146,8 @@ export function Axis({
               color={hex}
               className={hold.length > 3 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
             />
-            <span className="pb-1 font-mono text-xs text-white/60">{unit}</span>
+            {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
+            <span className={cx("pb-1 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 @max-[14rem]:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
@@ -167,7 +168,8 @@ export function Axis({
             <span>
               <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
                 <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
-              </span>{" "}
+              </span>
+              {unit !== "%" && " "}
               <span className="normal-case">{unit}</span>
             </span>
           </div>

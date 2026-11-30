@@ -17,6 +17,7 @@ export const PLAIN = {
   LIFETIME_ODOMETER: "all-time distance",
   PULSE_RATE: "heart rate",
   GAIT_TEMPO: "steps per minute",
+  "DESK TIME WALKED": "PC time spent walking",
   OCULAR_IMPLANT: "eye break",
   DESK_SYNC: "desk days walked",
   WALL_CLOCK: "walks by hour",

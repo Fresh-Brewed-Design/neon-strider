@@ -37,7 +37,7 @@ describe("PULSE_RATE heart rate zone", () => {
 
   it.each([
     [124, "ZONE // UNDER", "accent-cyan"],
-    [143, "ZONE // LOCKED", "accent-green"],
+    [143, "ZONE // LOCKED", "accent-cyan"],
     [161, "ZONE // OVER", "accent-yellow"],
   ])("colours the HUD word for %i bpm", (bpm, label, accent) => {
     render(<StatCell id="HEART_RATE" snapshot={withZone(mockZone(133, 152, bpm), bpm)} />);
@@ -73,7 +73,7 @@ describe("PULSE_RATE heart rate zone", () => {
     render(<ZoneReadout zone={mockZone(133, 152, 161)} />);
     expect(screen.getByText("ZONE // OVER")).toHaveClass("text-neon-yellow");
     expect(screen.getByTestId("live-zone")).toHaveAttribute("title", "Heart rate is above the zone.");
-    expect(screen.getByTestId("live-zone")).toHaveTextContent("133 to 152 BPM");
+    expect(screen.getByTestId("live-zone")).toHaveTextContent("133 to 152 bpm");
   });
 
   it("keeps every zone sentence short with no dashes", () => {

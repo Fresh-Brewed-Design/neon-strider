@@ -36,7 +36,10 @@ function distanceLabel(p: Program): string | null {
   return text === "0.0" ? null : `≈${text}${NBSP}km`;
 }
 
-/** One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5%". */
+/**
+ * One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5.0%". Each part's spaces are
+ * no-break, so where the line wraps a part moves whole and never leaves a word of it alone.
+ */
 export function describeProgram(p: Program): string {
   if (p.steps.length === 0) return "No steps";
   const total = p.steps.reduce((sum, s) => sum + (s.duration_minutes ?? 0), 0);
@@ -44,16 +47,23 @@ export function describeProgram(p: Program): string {
   const first = p.steps[0];
   const pace =
     p.steps.length === 1
-      ? `${first.speed_kmh.toFixed(1)} km/h · ${first.incline_pct.toFixed(1)}%`
-      : `${p.steps.length} steps`;
+      ? [`${first.speed_kmh.toFixed(1)} km/h`, `${first.incline_pct.toFixed(1)}%`]
+      : [`${p.steps.length} steps`];
 
   const length = openEnded ? (p.steps.length === 1 ? "Continuous" : `${num(total)} min, then continuous`) : `${num(total)} min`;
   const repeat = p.repeat_every_minutes != null ? ` every ${num(p.repeat_every_minutes)} min` : "";
-  const zone = p.steps.some((s) => s.zone) ? " · heart zone" : "";
-  const pulse = p.steps.some((s) => s.pulse_end) ? " · pulse end" : "";
   const km = distanceLabel(p);
-  const distance = km ? ` · ${km}${p.repeat_every_minutes != null ? " a cycle" : ""}` : "";
-  return `${length}${repeat} · ${pace}${distance}${zone}${pulse}`;
+  const parts = [
+    `${length}${repeat}`,
+    ...pace,
+    km ? `${km}${p.repeat_every_minutes != null ? " a cycle" : ""}` : null,
+    p.steps.some((s) => s.zone) ? "heart zone" : null,
+    p.steps.some((s) => s.pulse_end) ? "pulse end" : null,
+  ];
+  return parts
+    .filter((part): part is string => part !== null)
+    .map((part) => part.replace(/ /g, NBSP))
+    .join(" · ");
 }
 
 /** A walking step follows one that holds the belt still (0 km/h). */
@@ -93,6 +103,14 @@ export function describePlan(p: Program): string {
 
 /** Every reason a program waits for GO. */
 export const PROGRAM_WAITS: readonly ProgramWait[] = ["rest_complete", "hold_complete", "belt_still"];
+
+/**
+ * The Live card's headline while a program waits for GO, e.g. "REST COMPLETE": the filled GO
+ * under it already asks for the press, so it drops the HUD's "// PRESS GO".
+ */
+export function waitTitle(w: ProgramWait): string {
+  return waitHeadline(w).replace(/ \/\/ PRESS GO$/, "");
+}
 
 /** The HUD headline while a program waits for GO, e.g. "REST COMPLETE // PRESS GO". */
 export function waitHeadline(w: ProgramWait): string {

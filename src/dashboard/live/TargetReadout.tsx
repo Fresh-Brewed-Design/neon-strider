@@ -18,7 +18,7 @@ export function TargetReadout({ target }: { target: PulseTarget }) {
     >
       <span className={cx("font-bold", tone)}>{target.label}</span>
       <span className="ml-2 text-white/60">
-        {targetRange(target)} <span className="text-white/60">BPM</span>
+        {targetRange(target)} <span className="text-white/60">bpm</span>
       </span>
       <span className="sr-only">{target.message}</span>
     </span>

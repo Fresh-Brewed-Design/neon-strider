@@ -50,7 +50,8 @@ function Chart({ c }: { c: StepChart }) {
   );
 }
 
-function Row({ row }: { row: PlanRow }) {
+function Row({ row, offline }: { row: PlanRow; offline: boolean }) {
+  // Offline, no step is running for sure: the current row loses its yellow with the rest.
   const current = row.state === "current";
   return (
     <li
@@ -58,7 +59,7 @@ function Row({ row }: { row: PlanRow }) {
       aria-current={current ? "step" : undefined}
       className={cx(
         "step-map-row grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_6.5rem_3.5rem_6rem] items-center gap-2 rounded px-1.5 font-mono text-[11px] leading-4",
-        current ? "bg-neon-yellow/10 text-neon-yellow" : row.state === "done" ? "text-white/50" : "text-white/70",
+        current && !offline ? "bg-neon-yellow/10 text-neon-yellow" : current ? "bg-white/5 text-white/70" : row.state === "done" ? "text-white/50" : "text-white/70",
       )}
     >
       <span>{current ? "▶" : row.number != null ? String(row.number).padStart(2, "0") : ""}</span>
@@ -83,9 +84,10 @@ function Row({ row }: { row: PlanRow }) {
  * and incline chart with a "you are here" line. It takes the stats' place and
  * the height left on the page (at least three list rows: the step before, the current one and
  * the next), so the page still fits 760x600; the list scrolls inside it. `readout` sits in its header (the Live
- * page's time and distances), so those stay in view while the map is open.
+ * page's time and distances), so those stay in view while the map is open. `offline`: no treadmill
+ * is linked, so the map is the last state it sent: it dims and its heading says OFFLINE.
  */
-export function StepMap({ a, readout }: { a: ActiveProgram; readout?: ReactNode }) {
+export function StepMap({ a, readout, offline = false }: { a: ActiveProgram; readout?: ReactNode; offline?: boolean }) {
   const rows = planRows(a);
   const listRef = useRef<HTMLOListElement>(null);
   const currentKey = rows.find((r) => r.state === "current")?.key;
@@ -104,11 +106,11 @@ export function StepMap({ a, readout }: { a: ActiveProgram; readout?: ReactNode 
   return (
     <Panel className="flex min-h-min flex-1 basis-0 flex-col gap-1.5 px-3 py-2">
       <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 font-mono text-[11px]">
-        <Label className="text-neon-yellow/80">STEP_MAP</Label>
-        {repeat != null && <Joined className="text-white/60" text={`Cycle ${a.cycle} · repeats every ${num(repeat)} min`} />}
+        <Label className={offline ? "text-white/60" : "text-neon-yellow/80"}>{offline ? "STEP_MAP // OFFLINE" : "STEP_MAP"}</Label>
+        {repeat != null && <Joined className={cx("text-white/60", offline && "opacity-45")} text={`Cycle ${a.cycle} · repeats every ${num(repeat)} min`} />}
         {readout}
       </div>
-      <div className="relative shrink-0">
+      <div className={cx("relative shrink-0", offline && "opacity-45")}>
         <Chart c={chart} />
         {/* The chart's legend: each line's colour with the program's highest step, on the chart
             itself. The axes keep headroom above it, so their tops are not the program's. */}
@@ -125,10 +127,10 @@ export function StepMap({ a, readout }: { a: ActiveProgram; readout?: ReactNode 
       </div>
       {/* The list's box keeps three rows of height however short the page is; the list scrolls
           inside it, so its length never adds to the panel's own minimum. */}
-      <div className="relative min-h-12 flex-1">
+      <div className={cx("relative min-h-12 flex-1", offline && "opacity-45")}>
         <ol ref={listRef} aria-label="Program steps" className="step-map-list absolute inset-0 overflow-y-auto">
           {rows.map((r) => (
-            <Row key={r.key} row={r} />
+            <Row key={r.key} row={r} offline={offline} />
           ))}
         </ol>
       </div>

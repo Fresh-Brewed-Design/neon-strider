@@ -81,10 +81,19 @@ const invalid = (error: string | undefined, id: string) =>
   error ? { "aria-invalid": true as const, "aria-describedby": id } : {};
 
 /** One of a step's number fields; its name shows beside it only when the column names can't (narrow). */
-function StepCell({ label, children }: { label: string; children: ReactNode }) {
+/** A column name with its unit in lower case after it ("SPEED km/h"): units are never capitals off the HUD. */
+function UnitLabel({ name, unit, className }: { name: string; unit: string; className?: string }) {
+  return (
+    <Label className={className}>
+      {name} <span className="normal-case tracking-normal">{unit}</span>
+    </Label>
+  );
+}
+
+function StepCell({ label, unit, children }: { label: string; unit?: string; children: ReactNode }) {
   return (
     <div className="program-step-cell flex min-w-0 flex-col gap-1">
-      <Label className="program-step-cell-label">{label}</Label>
+      {unit ? <UnitLabel className="program-step-cell-label" name={label} unit={unit} /> : <Label className="program-step-cell-label">{label}</Label>}
       {children}
     </div>
   );
@@ -244,8 +253,8 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           <span />
           <Label>Kind</Label>
           <Label>Minutes</Label>
-          <Label>Speed km/h</Label>
-          <Label>Tilt %</Label>
+          <UnitLabel name="Speed" unit="km/h" />
+          <UnitLabel name="Tilt" unit="%" />
           <Label className="tracking-normal">Zone</Label>
           <span />
         </div>
@@ -282,7 +291,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onChange={(ev) => patchStep(i, { minutes: ev.target.value })}
               />
             </StepCell>
-            <StepCell label="Speed km/h">
+            <StepCell label="Speed" unit="km/h">
               <input
                 className={cx(input, aboveFit.includes(i + 1) && "text-neon-yellow!")}
                 title={aboveFit.includes(i + 1) && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
@@ -294,7 +303,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
               />
             </StepCell>
-            <StepCell label="Tilt %">
+            <StepCell label="Tilt" unit="%">
               <input
                 className={input}
                 inputMode="decimal"

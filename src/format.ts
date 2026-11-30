@@ -64,6 +64,17 @@ export function dayKey(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** A date as "Fri, Nov 27", with the year only outside the current one ("Mon, Dec 29, 2025"). */
+export function formatDate(ms: number, nowMs: number = Date.now()): string {
+  const sameYear = new Date(ms).getFullYear() === new Date(nowMs).getFullYear();
+  return new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** A time of day as "1:15 PM" (or the PC's own format), with no seconds. */
+export function formatTimeOfDay(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
 /** "Today", "Yesterday" or a dated heading. Days are compared as local calendar dates, so a 23 or 25 hour day around a clock change does not shift the label. */
 export function formatDayHeading(ms: number, nowMs: number = Date.now()): string {
   const now = new Date(nowMs);
@@ -72,5 +83,5 @@ export function formatDayHeading(ms: number, nowMs: number = Date.now()): string
   const key = dayKey(ms);
   if (key === today) return "Today";
   if (key === yesterday) return "Yesterday";
-  return new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  return formatDate(ms, nowMs);
 }

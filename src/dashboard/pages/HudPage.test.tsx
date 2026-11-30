@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
-import { joinedLine } from "../../test/joined";
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -23,30 +22,33 @@ beforeEach(() => {
 describe("HUD page minify shortcut", () => {
   it("names the minify shortcut and where to change it", () => {
     render(<HudPage />);
-    expect(
-      screen.getByText("Alt+Insert shrinks the HUD to a strip and back. Change the key in System, CORE, Shortcuts."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Alt+Insert shrinks the HUD to a strip and back.")).toBeInTheDocument();
+    expect(screen.getByText("Set the key in System, CORE, Shortcuts.")).toBeInTheDocument();
   });
 
   it("says Off while it has no key", () => {
     const minify = current!.shortcuts.list.find((v) => v.shortcut === "toggle_minified")!;
     minify.keys = [];
     render(<HudPage />);
-    expect(screen.getByText("The minify shortcut is off. Set a key in System, CORE, Shortcuts.")).toBeInTheDocument();
+    expect(screen.getByText("The minify shortcut is off.")).toBeInTheDocument();
   });
 });
 
 describe("HUD page widget rows", () => {
-  it("reads 'plain meaning · HUD: SHORT' in both lists", () => {
+  it("puts each stat's HUD label in one right-hand column, with HUD said once per list", () => {
     current!.hud.widgets = ["VELOCITY", "CONTROLS"];
     render(<HudPage />);
-    // Pinned.
-    // "HUD: VEL" never breaks between its words.
-    expect(screen.getByText(joinedLine("belt speed · HUD: VEL")).textContent).toBe("belt speed · HUD:\u00a0VEL");
-    // Available.
-    expect(screen.getByText(joinedLine("incline · HUD: TILT"))).toBeInTheDocument();
-    expect(screen.getByText(joinedLine("walk time · HUD: TIME"))).toBeInTheDocument();
-    expect(screen.getByText("HUD: WALKED")).toBeInTheDocument();
+    // HUD heads the column in each list, and no row repeats it.
+    expect(screen.getAllByText("HUD").filter((e) => e.tagName === "SPAN")).toHaveLength(2);
+    expect(screen.queryByText(/HUD:/)).toBeNull();
+    const shorts = screen.getAllByTestId("hud-short").map((e) => e.textContent);
+    // Pinned: VELOCITY's VEL, and the CONTROLS module shows as itself with no label.
+    expect(shorts.slice(0, 2)).toEqual(["VEL", ""]);
+    expect(shorts).toContain("TILT");
+    expect(shorts).toContain("WALKED");
+    // The plain line keeps its own line under the name.
+    expect(screen.getByText("belt speed")).toBeInTheDocument();
+    expect(screen.getByText("PC time spent walking")).toBeInTheDocument();
   });
 });
 
@@ -71,7 +73,7 @@ describe("HUD page pickers with the keyboard", () => {
 
   it("sends the next idle mode on ArrowDown and the last on End", async () => {
     render(<HudPage />);
-    const full = screen.getByRole("radio", { name: "Show everything" });
+    const full = screen.getByRole("radio", { name: /^Show everything/ });
     await act(async () => fireEvent.keyDown(full, { key: "ArrowDown" }));
     await act(async () => fireEvent.keyDown(full, { key: "End" }));
     expect(dispatched()).toEqual([

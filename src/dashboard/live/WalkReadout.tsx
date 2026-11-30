@@ -32,7 +32,7 @@ export function WalkReadout({ s }: { s: AppSnapshot }) {
               <StatValue def={w} snapshot={s} />
             </span>
             {of && <span className="text-white/60"> {of}</span>}
-            {unit && <span className="text-white/60"> {unit}</span>}
+            {unit && <span className="text-white/60"> {unit.toLowerCase()}</span>}
             {/* Today's walking time ends the line, so nothing after it moves as it grows. */}
             {detail && <span className="text-white/60"> · {detail}</span>}
             {/* Under the reading, out of the flow, so the header keeps its height. */}

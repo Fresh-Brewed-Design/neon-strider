@@ -7,7 +7,7 @@ import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
-import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, waitHeadline } from "./format";
+import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, waitTitle } from "./format";
 import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
@@ -66,15 +66,14 @@ const PROGRAM_LABELS = ["Program running", "Program paused"];
 const OFFLINE_TITLE = "Treadmill not connected.";
 
 /**
- * The card's buttons, as the HUD draws them: outlined, a codename over its plain line. Grey for
- * NEXT and PASS, the programs' yellow for HOLD and GO (filled while the program waits for GO), and
- * magenta for END, which discards the program.
+ * The card's buttons, as the HUD draws them: a 1px outline at 60 % over an 8 % fill, a codename
+ * over its plain line. The programs' yellow for HOLD, GO, NEXT and PASS, which act on the program
+ * (GO filled while the program waits for it), and magenta for END, which discards the program.
  */
 const CARD_TONE = {
-  grey: "border-white/20 text-white/85 enabled:hover:border-white/40 enabled:hover:bg-white/5 enabled:hover:text-white",
-  yellow: "border-neon-yellow/60 text-neon-yellow enabled:hover:bg-neon-yellow/15",
+  yellow: "border-neon-yellow/60 bg-neon-yellow/[0.08] text-neon-yellow enabled:hover:bg-neon-yellow/20",
   go: "border-neon-yellow bg-neon-yellow text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] enabled:hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]",
-  magenta: "border-neon-magenta/60 text-neon-magenta enabled:hover:bg-neon-magenta/15",
+  magenta: "border-neon-magenta/60 bg-neon-magenta/[0.08] text-neon-magenta enabled:hover:bg-neon-magenta/20",
 } as const;
 
 function CardButton({
@@ -148,16 +147,21 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         offline && "border-white/10 bg-transparent",
       )}
     >
-      {/* Offline, the program's state is the last your treadmill sent: it recedes as the stats do. */}
+      {/* Offline, the program's state is the last your treadmill sent: it recedes as the stats do,
+          and its label says so in place of RUNNING. */}
       <div className={cx("min-w-0 flex-1 basis-32", offline && "opacity-45")} data-testid="program-head">
-        {wait ? (
-          <div role="alert" className="break-words font-digital text-xs font-bold tracking-wider text-neon-yellow">{waitHeadline(wait)}</div>
+        {wait && !offline ? (
+          <div role="alert" className="break-words font-digital text-xs font-bold tracking-wider text-neon-yellow">{waitTitle(wait)}</div>
         ) : (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="program-label-line">
-            <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">
-              <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
-            </Label>
-            {a.phase === "walking" && (
+            {offline ? (
+              <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em]">Treadmill offline</Label>
+            ) : (
+              <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">
+                <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
+              </Label>
+            )}
+            {a.phase === "walking" && !offline && (
               <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">
                 {a.speed_kmh.toFixed(1)}{" "}km/h · {a.incline_pct.toFixed(1)}%
               </span>
@@ -188,7 +192,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           />
         )}
         <CardButton
-          tone="grey"
+          tone="yellow"
           word="NEXT"
           sub="next step"
           disabled={offline || control.pending}
@@ -198,7 +202,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         {/* PASS: only a repeating program has a cycle to sit out. */}
         {a.repeat_every_minutes != null && (
           <CardButton
-            tone="grey"
+            tone="yellow"
             word="PASS"
             sub="skip cycle"
             disabled={offline || control.pending}
