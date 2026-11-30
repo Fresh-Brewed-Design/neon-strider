@@ -3,7 +3,7 @@
 - HUD: HR keeps room for a heart zone line only while your program has a heart zone or pulse step.
 - HUD: VEL TARGET and TILT TARGET stay side by side, one line each, up to 125 % text size.
 - NEXT reads "skip step" on the HUD and on Live.
-- END reads "pause belt" or "set 3.5 km/h" on the HUD and on Live.
+- END reads "pause belt" or "set 3.5" on the HUD and on Live.
 - QUIET reads "set 3.5" while QUIET holds your belt.
 - GO reads "start cycle" during a program rest.
 - SNOOZE reads "wait 15 min" on the sit-too-long card.

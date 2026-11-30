@@ -156,7 +156,7 @@ describe("HUD belt buttons", () => {
         s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null, end_back_kmh: 3 };
       }),
     );
-    expect(screen.getByRole("button", { name: "END set 3.0 km/h" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
+    expect(screen.getByRole("button", { name: "END set 3.0" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
     vi.mocked(invoke).mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "HOLD pause program" })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });

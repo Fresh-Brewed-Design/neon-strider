@@ -203,12 +203,12 @@ export const PASS_SUB = "skip cycle";
  */
 export function endSub(a: ActiveProgram | null, moving: boolean, offline = false): string {
   if (!a || a.phase !== "walking" || !moving || offline) return "end program";
-  return a.end_back_kmh != null ? `set ${a.end_back_kmh.toFixed(1)} km/h` : "pause belt";
+  return a.end_back_kmh != null ? `set ${a.end_back_kmh.toFixed(1)}` : "pause belt";
 }
 
 /** Every line END can show, so its cell keeps the room of the longest at the deck's top speed. */
 export function endSubs(topKmh: number): string[] {
-  return ["end program", "pause belt", `set ${topKmh.toFixed(1)} km/h`];
+  return ["end program", "pause belt", `set ${topKmh.toFixed(1)}`];
 }
 
 /** END's tooltip: the same outcome in a sentence. */

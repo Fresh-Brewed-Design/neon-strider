@@ -56,13 +56,13 @@ describe("waiting for GO", () => {
 
   it("says what END does to your belt, and nothing about your belt when it can't know", () => {
     const back = { ...active, end_back_kmh: 3.5 };
-    expect(endSub(back, true)).toBe("set 3.5 km/h");
+    expect(endSub(back, true)).toBe("set 3.5");
     expect(endTitle(back, true)).toBe("End your program and go back to 3.5 km/h.");
     expect(endSub({ ...active, end_back_kmh: undefined }, true)).toBe("pause belt");
     // Offline or with the belt still (paused, resting), END only ends the program.
     expect(endSub(back, false)).toBe("end program");
     expect(endTitle(back, false)).toBe("End your program.");
-    expect(endSubs(12)).toEqual(["end program", "pause belt", "set 12.0 km/h"]);
+    expect(endSubs(12)).toEqual(["end program", "pause belt", "set 12.0"]);
   });
 
   it("describes the walk that is waiting as the HUD does, its length a length", () => {
