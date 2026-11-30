@@ -22,3 +22,4 @@
 - HUD: a stat spanning both columns shows its number at the size of its neighbours.
 - HUD: the STASIS clock and QUIET's speed sit level with their labels.
 - HUD: a program rest on the strip takes two lines, so ENGAGE keeps its place.
+- HUD: the header takes one line in every state at 100 % text size.

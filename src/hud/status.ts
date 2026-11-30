@@ -1,7 +1,7 @@
 import type { AppSnapshot, ConnectionSnapshot, MachineStatus } from "../ipc";
 import { stasisClock } from "../format";
 import { PLAIN } from "../names";
-import { isMoving, linkState, linkView, linkViews } from "../state/linkStatus";
+import { isMoving, linkState, linkView } from "../state/linkStatus";
 
 /** live: cyan; idle: quiet cyan; busy: cyan link work (scanning, linking); down: red (link lost or failed); warn: yellow. */
 export type LinkTone = "live" | "idle" | "busy" | "down" | "warn";
@@ -43,16 +43,6 @@ export function linkLabel(s: AppSnapshot): { text: string; tone: LinkTone } {
   // Standby: off or asleep, and it refuses starts.
   if (s.deck.standby) return { text: DECK_OFF, tone: "warn" };
   return DECK_WORDS[s.deck.status] ?? DECK_WORDS.Stopped;
-}
-
-/**
- * Every word the header's status can show (#454), from the same lookups as
- * `linkLabel`, so its cell keeps the room of the longest and the logo and
- * minify button never move. Counts are zeros: every digit has the same cell.
- */
-export function linkLabelForms(s: AppSnapshot): string[] {
-  const linkWords = linkViews(s.connection, s.platform.settings).map((v) => v.hudLabel);
-  return [...Object.values(DECK_WORDS).map((w) => w.text), DECK_OFF, unknownStatus(0), RELINK_PENDING, ...linkWords];
 }
 
 

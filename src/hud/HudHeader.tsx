@@ -94,7 +94,6 @@ function useStacked() {
  */
 export function HudHeader({
   link,
-  linkForms = [],
   relink,
   onRelink,
   logo,
@@ -104,8 +103,6 @@ export function HudHeader({
   linkUp = 0,
 }: {
   link: { text: string; tone: LinkTone };
-  /** Every word the status can show (`linkLabelForms`), so it keeps the room of the longest. */
-  linkForms?: readonly string[];
   relink: RelinkView | null;
   onRelink: () => void;
   logo: ReturnType<typeof useLogoDrag>;
@@ -154,11 +151,11 @@ export function HudHeader({
                   aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
                   onClick={onRelink}
                 >
-                  <Swap shown={link.text} all={linkForms} keep glitch align={stacked ? "start" : "end"} />
+                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
                 </button>
               ) : (
                 <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                  <Swap shown={link.text} all={linkForms} keep glitch align={stacked ? "start" : "end"} />
+                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
                 </span>
               )}
               {CHIP_SIZERS.map((w) => (
