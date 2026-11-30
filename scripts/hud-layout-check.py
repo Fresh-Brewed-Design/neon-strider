@@ -21,7 +21,8 @@ Each state is opened in the 340 px wide HUD preview with ?textscale=<n> (src/dev
   running strip's buttons, the stat cells) keeps its siblings on one top and one height, each of
   their lines on one baseline, and every sibling's words inside it (#522);
 - at 100 % and 150 %, in a bottom corner, the belt controls keep their place while the link drops
-  and comes back, a status line comes and goes, and the program walks, pauses, waits or ends.
+  and comes back, a status line comes and goes, and the program walks, pauses, waits or ends;
+  and in a bottom and a top corner they keep it when a deck note shows.
 It is not a project dependency, like scripts/screenshots.py.
 """
 import sys
@@ -134,10 +135,14 @@ STAY_PUT = {
     "QUIET line": "noprogram&quietnow",
 }
 CONTROLS_AT = "() => document.querySelector('.hud-panel:not(.is-strip) .hud-transport').getBoundingClientRect().top / parseFloat(document.documentElement.style.zoom || '1')"
-# Open, not counted as a failure: a deck note with two lines of plain words takes more room than
-# the program block keeps for the status row, so the panel grows and the controls rise (6px while
-# walking at 100 %, more over a shorter program state). Printed so it stays in view.
-NOTE_PAIRS = {"walking": ("program=interval", "program=interval&decknote=refused"), "no program": ("noprogram", "noprogram&decknote=refused")}
+# A deck note is one line in the status row's place, so the belt controls stay where they are when
+# it comes, in either corner (#522). Each state without the note, then with it.
+NOTE_PAIRS = {
+    "walking": ("program=interval", "program=interval&decknote=refused"),
+    "waiting for GO": ("program=ready", "program=ready&decknote=adjusted"),
+    "no program": ("noprogram", "noprogram&decknote=refused"),
+}
+NOTE_CORNERS = ["bottom_right", "top_left"]
 
 STRIP_STATES = {
     "TODAY": "stasis=strip&idle",
@@ -283,13 +288,15 @@ def main():
             print(f"{scale:>3} % controls stay put: {'ok' if ok else 'FAIL'} {sorted(set(tops.values()))}")
             if not ok:
                 print(f"        {tops}")
-            for name, (plain, noted) in NOTE_PAIRS.items():
-                at = []
-                for query in (plain, noted):
-                    open_view(page, scale, query + "&anchor=bottom_right")
-                    at.append(round(page.evaluate(CONTROLS_AT), 1))
-                moved = round(at[0] - at[1], 1)
-                print(f"{scale:>3} % controls with a deck note ({name}): {'ok' if abs(moved) <= 0.5 else f'OPEN, not counted: up {moved}px'}")
+            for corner in NOTE_CORNERS:
+                for name, (plain, noted) in NOTE_PAIRS.items():
+                    at = []
+                    for query in (plain, noted):
+                        open_view(page, scale, f"{query}&anchor={corner}")
+                        at.append(round(page.evaluate(CONTROLS_AT), 1))
+                    ok = abs(at[0] - at[1]) <= 0.5
+                    failed += 0 if ok else 1
+                    print(f"{scale:>3} % controls with a deck note ({name}, {corner}): {'ok' if ok else 'FAIL'} {at}")
         browser.close()
     print(f"{failed} check(s) failed")
     sys.exit(1 if failed else 0)

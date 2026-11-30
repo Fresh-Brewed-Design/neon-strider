@@ -7,7 +7,7 @@ import { QuotaBar } from "../widgets/QuotaBar";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Sparkline } from "../widgets/Sparkline";
 import { targetAccent, targetRange, ZONE_ACCENT, zoneSpan } from "../widgets/zone";
-import { NoteLine, type PanelNote } from "./HudNote";
+import { NoteRow, type PanelNote } from "./HudNote";
 import { isMoving, linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
 import { DumpName } from "./DumpName";
@@ -899,22 +899,19 @@ function ProgramGrid({
  * cell takes only what shows and the panel's foot may move.
  */
 /** `hold`: the panel shows no main button (no CONTROLS), so the card keeps its own HOLD / GO.
- *  `note`: the panel's note, on its own lines at the module's top (`NoteLine`): the program under
- *  it moves down, and while the panel grows upward it takes room the cell already keeps.
- *  `status`: the panel's status row, over the note; the cell keeps its room too (hud.css). */
+ *  `status`: the panel's status row, which also carries the panel's note; the cell keeps its room
+ *  (hud.css). */
 export function ProgramsModule({
   snapshot,
   send,
   reserve,
   hold = true,
-  note = null,
   status = null,
 }: {
   snapshot: AppSnapshot;
   send: Send;
   reserve: boolean;
   hold?: boolean;
-  note?: PanelNote | null;
   status?: ReactNode;
 }) {
   const a = snapshot.active_program;
@@ -930,11 +927,9 @@ export function ProgramsModule({
         {/* Unseen under a running program; and while the cell is reserved, under the live grid
             too, so the cell keeps the status row's room over its tallest shape (hud.css). */}
         {programs.length > 0 && (a !== null || reserve) && <ProgramGrid programs={programs} offline={offline} send={send} reserve />}
-        {/* What shows, with the note over it in the same cell: a note that fits the room the
-            cell keeps for its tallest state moves nothing. */}
+        {/* What shows, with the status row (and the note in it) over it in the same cell. */}
         <div className="hud-program-live">
           {status}
-          <NoteLine note={note} />
           {a ? (
             <RunLayer
               a={a}
@@ -980,20 +975,24 @@ function OfflineLine({ connection, relink }: { connection: AppSnapshot["connecti
  * (unless the header's link label covers it),
  * else the most pressing quiet line (STASIS and its clock, EASY STOP, QUIET // DAMPED,
  * ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, PRESENTING, a folded ATROPHY_WARNING; hud.css
- * shows only the first), else nothing. With nothing to say it takes no room (`fold`), so the
- * panel has no empty band: a line that comes moves only what is under the controls, as the
- * panel's note does (`NoteLine`). A panel that grows upward keeps the row's room instead, so the
+ * shows only the first), else nothing. The panel's note goes ahead of them all while it shows
+ * (`NoteRow`, one line). With nothing to say the row takes no room (`fold`), so the panel has no
+ * empty band: a line that comes moves only what is under the controls. A panel that grows upward
+ * keeps the row's room instead, so the
  * controls over it never move: at the program block's foot when it sits in that block
  * (`inProgram`, hud.css), else as the row itself, the panel's last (`fold` off).
  */
 export function StatusRow({
   snapshot,
   relink,
+  note = null,
   fold = true,
   inProgram = false,
 }: {
   snapshot: AppSnapshot;
   relink: ReturnType<typeof useRelink>;
+  /** The panel's note: while it shows it is the row's line, ahead of every other (`NoteRow`). */
+  note?: PanelNote | null;
   /** Take no room while there is nothing to say. Off only for a panel that grows upward with no program block. */
   fold?: boolean;
   /** At the top of the program block, spanning the panel's width. */
@@ -1006,6 +1005,7 @@ export function StatusRow({
     // grows-down: the offline line's second line grows down, away from the controls over the row.
     <div className={`hud-status-row grows-down${fold ? " folds" : ""}${inProgram ? " in-program" : ""}`} data-testid="hud-status-row">
       <div className="hud-status-line">
+        <NoteRow note={note} />
         {quiet && <OfflineLine connection={snapshot.connection} relink={relink} />}
         <StasisLine snapshot={snapshot} />
         <EasyStopLine snapshot={snapshot} />

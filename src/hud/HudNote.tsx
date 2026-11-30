@@ -18,19 +18,45 @@ export interface PanelNote {
   tone?: "warn";
 }
 
+/** The whole note as one sentence run: the themed line, then Rust's plain words. */
+const noteWhole = (note: PanelNote) => (note.detail ? `${note.text}. ${note.detail}` : note.text);
+
+/** A themed line's code: the words before its " // " ("DECK_REFUSED", "SYS"), or the line itself. */
+const noteCode = (text: string) => text.split(" // ")[0];
+
 /**
- * The whole panel's one note (a refused press, a deck reply, a start that failed) on lines of
- * its own, under the controls: it covers nothing, and nothing above it moves when it comes or
- * goes. The program block under it moves down meanwhile, or, while the panel grows upward, takes
- * it into the room it already keeps (HudPanel's `ProgramsModule`). The themed line, then Rust's
- * plain words under it when it has some.
+ * The whole panel's one note (a refused press, a deck reply, a start that failed) in the status
+ * row's place, right under the controls (`StatusRow`): one line, so it fits the room the panel
+ * keeps for that row and no control moves when it comes or goes. The line is the themed line
+ * whole where it fits, else its code alone (cut at the code, never mid-word); the whole note, with
+ * Rust's plain words, is its tooltip and what a screen reader reads.
  */
-export function NoteLine({ note }: { note: PanelNote | null }) {
+export function NoteRow({ note }: { note: PanelNote | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  const text = note?.text ?? null;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The themed line laid out whole on one line, unseen: wider than the row, the code shows.
+    const check = () => setFits(el.scrollWidth <= el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
   if (!note) return null;
+  const whole = noteWhole(note);
   return (
-    <div className={`hud-note hud-note-line${note.tone === "warn" ? " is-warn" : ""}`} role="alert" data-testid="hud-note">
-      <span className="hud-note-text">{note.text}</span>
-      {note.detail && <span className="hud-note-detail">{note.detail}</span>}
+    <div className={`hud-note hud-note-row${note.tone === "warn" ? " is-warn" : ""}`} role="alert" data-testid="hud-note" title={whole}>
+      <span className="hud-note-text" aria-hidden="true">
+        {fits ? note.text : noteCode(note.text)}
+      </span>
+      <span className="hud-sr-only">{whole}</span>
+      <span ref={ref} className="hud-note-measure" aria-hidden="true">
+        {note.text}
+      </span>
     </div>
   );
 }

@@ -371,26 +371,30 @@ body,
   border-top-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
   border-left-color: var(--hud-yellow);
 }
-/* The whole panel's note on lines of its own under the controls (NoteLine): in the flow, so it
-   covers nothing. At the program block's top it spans the panel's width, flush under the status
-   row; the program under it moves down (or takes room the block already keeps). */
-.hud-note.hud-note-line {
+/* The whole panel's note as the status row's line (NoteRow): one line in the row's own room, so
+   no control moves; the measure under it says whether the themed line fits whole. */
+.hud-status-row .hud-status-line > .hud-note.hud-note-row {
+  position: relative;
+  height: 100%;
   margin: 0;
-  padding: 6px 12px;
+  padding: 0 12px 0 9px;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
   background: #0b0609;
   border-left: 3px solid #ff4d5e;
-  border-bottom: 1px solid color-mix(in srgb, #ff4d5e 55%, transparent);
 }
-.hud-note.hud-note-line.is-warn {
-  color: var(--hud-yellow);
-  background: #0b0a04;
-  border-left-color: var(--hud-yellow);
-  border-bottom-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
+.hud-note.hud-note-row.is-warn { color: var(--hud-yellow); background: #0b0a04; border-left-color: var(--hud-yellow); }
+.hud-note-row > .hud-note-text { white-space: nowrap; overflow: hidden; }
+.hud-note-row > .hud-note-measure { left: 9px; }
+/* Read out, not shown. */
+.hud-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.hud-program-live > .hud-note-line { margin: -10px -12px 0; }
 
 /* A deck reply's one-line form: the themed line alone, so it covers no
    reading. The plain words stay for screen readers (HudNote). */
@@ -434,8 +438,6 @@ body,
 .hud-status-row.folds:has(> .hud-status-line:empty) { display: none; }
 /* In the program block the row spans the panel's width over the block's padding, like the note. */
 .hud-status-row.in-program { margin: -10px -12px 0; }
-/* The note under a showing row sits against the row's rule (the block's 8px gap closed). */
-.hud-program-live > .hud-status-row:not(:has(> .hud-status-line:empty)) + .hud-note-line { margin-top: -8px; }
 /* Nothing to say: the row keeps its height (so nothing under it moves when a line comes) but
    draws no rule, so it doesn't read as an empty box. */
 .hud-status-row:has(> .hud-status-line:empty):not(:has(> .hud-note-pop)) { border-bottom-color: transparent; }

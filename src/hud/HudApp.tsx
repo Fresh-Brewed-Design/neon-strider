@@ -7,7 +7,7 @@ import { useProgramTones } from "./programTones";
 import { useLinkUp, useStepSweep } from "./hudMotion";
 import { StepSweep } from "./StepSweep";
 import { HudHeader, type HeaderToggle } from "./HudHeader";
-import { NoteLine, type PanelNote } from "./HudNote";
+import { type PanelNote } from "./HudNote";
 import { hotkeyTitle } from "./shortcutLabel";
 import { Controls, ProgramsModule, StatCell, StatusRow } from "./HudPanel";
 import { RunStripRow, StripRow } from "./HudStrip";
@@ -65,8 +65,6 @@ export function HudApp() {
   // A program block shows under the controls (a running program or a saved one to start).
   const programsBelow =
     widgets.includes("PROGRAMS") && snapshot !== null && (snapshot.active_program !== null || snapshot.programs.length > 0);
-  // A panel that grows upward keeps the program block's tallest height: the note goes in there.
-  const noteInPrograms = programsBelow && growsUp;
   // "wake deck first" shows once: on the panel's ENGAGE when there is one (the strips always
   // have it), else on the program card's GO, else on the program toast.
   const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
@@ -187,11 +185,9 @@ export function HudApp() {
                   {/* The status row comes right under the controls and takes no room while it has
                       nothing to say. With no program block under it, a panel that grows upward keeps
                       its line as the panel's last, so a line that comes never moves a control. */}
-                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} fold={!growsUp} />}
-                  {/* The panel's note has lines of its own right under the controls and covers nothing:
-                      what is under it moves down. While the panel grows upward it goes in the program
-                      block's top instead, into the room that block keeps, so nothing above it moves. */}
-                  {!noteInPrograms && <NoteLine note={note} />}
+                  {/* The panel's note is the row's line while it shows, one line, so it takes only the
+                      row's room: right under the controls, where the press was. */}
+                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />}
                   {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
                   {widgets.includes("PROGRAMS") && (
                     <ProgramsModule
@@ -199,8 +195,7 @@ export function HudApp() {
                       send={panel.send}
                       reserve={growsUp}
                       hold={!widgets.includes("CONTROLS")}
-                      note={noteInPrograms ? note : null}
-                      status={<StatusRow snapshot={snapshot} relink={relink} inProgram />}
+                      status={<StatusRow snapshot={snapshot} relink={relink} note={note} inProgram />}
                     />
                   )}
                 </>

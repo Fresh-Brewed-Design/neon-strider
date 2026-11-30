@@ -32,26 +32,32 @@ function show(patch: (s: AppSnapshot) => void = () => {}) {
 }
 
 describe("HUD notes never take a line between the controls", () => {
-  it("shows the deck's reply with Rust's plain words on lines of its own under the controls", () => {
+  it("shows the deck's reply as the status row's one line, right under the controls", () => {
     show((s) => {
       s.hud.anchor = "top_left";
       s.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
       s.deck.target_note_hint = "Your treadmill turned down 3.5 km/h. Pick another speed.";
     });
     const note = screen.getByTestId("hud-note");
-    expect(note).toHaveTextContent(/^DECK_REFUSED \/\/ 3\.5\skm\/h/);
-    expect(note).toHaveTextContent("Your treadmill turned down 3.5 km/h. Pick another speed.");
-    // In the flow, covering nothing: not in the status row, not drawn over anything.
-    expect(within(screen.getByTestId("hud-status-row")).queryByTestId("hud-note")).toBeNull();
-    expect(note).toHaveClass("hud-note-line");
-    // Right after the controls: the status row and the program block under it move down for it.
+    const whole = "DECK_REFUSED // 3.5\u00a0km/h. Your treadmill turned down 3.5 km/h. Pick another speed.";
+    // One line in the row's own room: the themed line shows, the whole note is the tooltip and is read out.
+    expect(note).toHaveClass("hud-note-row");
+    expect(note.querySelector(".hud-note-text")).toHaveTextContent(/^DECK_REFUSED \/\/ 3\.5\skm\/h$/);
+    expect(note).toHaveAttribute("title", whole);
+    expect(note.querySelector(".hud-sr-only")?.textContent).toBe(whole);
+    expect(note.querySelector(".hud-note-detail")).toBeNull();
+    // The row's line, ahead of any quiet line; the row leads the program block right after the controls.
+    const row = screen.getByTestId("hud-status-row");
+    expect(note.parentElement?.firstElementChild).toBe(note);
+    expect(row.contains(note)).toBe(true);
     const controls = document.querySelector(".hud-controls")!;
-    expect(controls.nextElementSibling).toBe(note);
+    expect(controls.nextElementSibling?.contains(row)).toBe(true);
+    expect(row.closest(".hud-program-live")?.firstElementChild).toBe(row);
     // Nothing sits between the transport row and the steppers.
     expect(controls.querySelector(".hud-note")).toBeNull();
   });
 
-  it("puts the note in the program block's top while the panel grows upward, so nothing above it moves", () => {
+  it("puts the note in the status row at the program block's top while the panel grows upward", () => {
     show((s) => {
       s.hud.anchor = "bottom_right";
       s.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
@@ -59,13 +65,12 @@ describe("HUD notes never take a line between the controls", () => {
     const note = screen.getByTestId("hud-note");
     const live = note.closest(".hud-program-live");
     expect(live).not.toBeNull();
-    // Under the status row, which leads the block and takes no room while it has nothing to say.
     expect(live!.firstElementChild).toBe(screen.getByTestId("hud-status-row"));
-    expect(screen.getByTestId("hud-status-row").nextElementSibling).toBe(note);
+    expect(screen.getByTestId("hud-status-row").contains(note)).toBe(true);
     expect(document.querySelector(".hud-program-stack")).toHaveClass("is-reserved");
   });
 
-  it("puts the note at the panel's foot, under the controls, with no program block", () => {
+  it("puts the note in the status row under the controls with no program block", () => {
     show((s) => {
       s.programs = [];
       s.active_program = null;
@@ -73,8 +78,8 @@ describe("HUD notes never take a line between the controls", () => {
     });
     const note = screen.getByTestId("hud-note");
     const controls = document.querySelector(".hud-controls")!;
-    expect(controls.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(note.nextElementSibling).toBeNull();
+    expect(controls.nextElementSibling).toBe(screen.getByTestId("hud-status-row"));
+    expect(screen.getByTestId("hud-status-row").contains(note)).toBe(true);
   });
 
   it("keeps the status row while nothing shows in it", () => {
