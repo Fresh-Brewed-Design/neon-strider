@@ -274,7 +274,7 @@ export function offlineText(connection: AppSnapshot["connection"]): string {
     case "no_data":
       return NO_SIGNAL_LINE;
     case "adapter_unavailable":
-      return "Bluetooth is off.";
+      return "Bluetooth off.";
     case "failed":
       return OFFLINE;
     default:

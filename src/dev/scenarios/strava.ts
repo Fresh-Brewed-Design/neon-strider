@@ -18,7 +18,7 @@ function previewTemplate(template: string, fallback: string): string {
 
 const stravaFlag = params.get("strava");
 const INACTIVE_MESSAGE =
-  "Strava turned off your API app because you need a Strava subscription. Subscribe, then reactivate your API app at strava.com/settings/api. Or use Save for Strava.";
+  "Strava turned off your API app because you need a Strava subscription. Subscribe, then reactivate your API app at strava.com/settings/api. Or press SAVE FOR STRAVA.";
 const OFFLINE_MESSAGE = "Can't reach Strava. Check your internet connection.";
 const LOGIN_STORAGE_MESSAGE = "The Strava login could not be saved securely in Windows Credential Manager.";
 const PAUSED: Partial<StravaSnapshot> = {

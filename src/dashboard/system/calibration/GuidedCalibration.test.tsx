@@ -190,7 +190,7 @@ describe("GuidedCalibration", () => {
     for (const gone of ["SAVE POINT", "AVERAGE IN", "Discard"]) expect(screen.queryByText(gone)).toBeNull();
     // The point is saved: no STOP, one result row, and CLOSE is the way on.
     expect(screen.queryByText("STOP")).toBeNull();
-    expect(screen.getAllByText("TRUE_VELOCITY")).toHaveLength(1);
+    expect(screen.getAllByText("REAL")).toHaveLength(1);
     expect(screen.getAllByText("PASSES")).toHaveLength(1);
     expect(screen.getByText("TAP AGAIN")).toBeTruthy();
     expect(screen.getByText("CLOSE").className).toContain("border-neon-cyan");
@@ -419,7 +419,7 @@ describe("GuidedCalibration Close", () => {
     renderOpen();
     expect(screen.getAllByText("Press SAVE to list the speeds to RUN.")).toHaveLength(1);
     // The 3.0 km/h point stays (it can be deleted); the four empty speeds wait for the loop.
-    expect(screen.getAllByText("VELOCITY")).toHaveLength(1);
+    expect(screen.getAllByText("SPEED")).toHaveLength(1);
     expect(screen.queryByText("Uncalibrated")).toBeNull();
     expect(screen.queryByText("RUN")).toBeNull();
     expect(screen.queryByText("ADD RUN")).toBeNull();
@@ -451,14 +451,14 @@ describe("GuidedCalibration Close", () => {
     current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
     renderOpen();
     const panel = screen.getByTestId("ground-truth");
-    expect(panel.className).toContain("border-neon-yellow");
+    expect(panel.className).toContain("border-neon-cyan");
     expect(screen.getByText("LOCKED ON TOP")).toBeTruthy();
     expect(scroll.mock.contexts).toContain(panel);
   });
 
   it("leaves the panel unmarked with no guided task", () => {
     renderOpen();
-    expect(screen.getByTestId("ground-truth").className).not.toContain("border-neon-yellow");
+    expect(screen.getByTestId("ground-truth").className).not.toContain("border-neon-cyan");
     expect(screen.queryByText("LOCKED ON TOP")).toBeNull();
   });
 });

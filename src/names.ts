@@ -39,7 +39,7 @@ export const PLAIN = {
   "NO SIGNAL": "no data from your treadmill",
   DAILY_UPLINK: "one Strava activity per day",
   "T-MINUS": "program time left",
-  LIGHTS_OUT: "stop when your display turns off",
+  LIGHTS_OUT: "display-off stop",
 } as const;
 
 export type Codename = keyof typeof PLAIN;

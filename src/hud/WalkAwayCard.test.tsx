@@ -55,17 +55,17 @@ describe("WalkAwayCard", () => {
     const deck_steps = { count: 2318, moves: 40, live: true, still_s: 600 };
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "idle", idle_minutes: 10, steps_input: true, deck_steps };
     const { unmount } = render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No footsteps or input for 10 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps or input for 10 min\./)).toBeInTheDocument();
     unmount();
     s.walkaway = { ...s.walkaway, card: "paused" };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No footsteps, keyboard or mouse input for 10 minutes\./)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps, keyboard or mouse input for 10 min\. Your walk is kept\./)).toBeInTheDocument();
   });
 
   it("keeps the idle minutes on an idle warning", () => {
     const s = structuredClone(mock);
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "idle", idle_minutes: 10 };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No input for 10 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/No input for 10 min\./)).toBeInTheDocument();
   });
 });

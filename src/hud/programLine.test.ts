@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram } from "../ipc";
+import { describeActive } from "../dashboard/programs/format";
 import { lengthText, nextLineForms, stepLineForms } from "./programLine";
 
 const { snapshot: mock } = await import("../dev/mockBackend");
@@ -35,6 +36,22 @@ describe("HUD step line", () => {
     expect(forms[0]).toBe(`NEXT // WALK · 5${NBSP}min · cycle${NBSP}4`);
     expect(forms).toContain(`NEXT // WALK · 5${NBSP}min`);
     expect(forms.join()).not.toMatch(/05:00|Next:/);
+  });
+
+  it("drops the cycle, the place and the code's count before the length, which every form keeps", () => {
+    const forms = stepLineForms(run({ kind: undefined, wait: "hold_complete", seconds_remaining: 120, step_index: 1, step_count: 3, cycle: 2 }));
+    expect(forms).toEqual([
+      `NEXT // STEP${NBSP}2/3 · 2${NBSP}min · cycle${NBSP}2`,
+      `NEXT // STEP${NBSP}2/3 · 2${NBSP}min`,
+      `NEXT // STEP · 2${NBSP}min`,
+      `NEXT · 2${NBSP}min`,
+    ]);
+    for (const f of forms) expect(f).toContain(`2${NBSP}min`);
+  });
+
+  it("reads a wait the same on the Live card as the HUD's longest form", () => {
+    const a = run({ wait: "rest_complete", seconds_remaining: 300, cycle: 4 });
+    expect(describeActive(a)).toBe(stepLineForms(a)[0]);
   });
 
   it("says a length in minutes and seconds", () => {

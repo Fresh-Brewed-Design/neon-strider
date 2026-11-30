@@ -17,7 +17,37 @@ export const STEP_KINDS: readonly { value: StepKind; code: string }[] = [
 
 const NBSP = "\u00a0";
 
-const kindCode = (k: StepKind) => STEP_KINDS.find((x) => x.value === k)?.code ?? k;
+/** A length, not a countdown (rule 16): "5 min", "30 s", "1 min 30 s". */
+export function lengthText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}${NBSP}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r === 0 ? `${m}${NBSP}min` : `${m}${NBSP}min ${r}${NBSP}s`;
+}
+
+/**
+ * A walking step's parts for the step line on the HUD and the Live card: its code in capitals
+ * (Rust's kind label counted within its kind, else its number in the program), its place in the
+ * program when the code is a kind, and the cycle. No-break spaces keep each part whole.
+ */
+export function stepParts(a: ActiveProgram): { code: string; place: string | null; cycle: string | null } {
+  const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : null;
+  const code = a.kind ? a.kind.label.replace(/ /g, NBSP) : position ? `STEP${NBSP}${position}` : "STEP";
+  const place = a.kind && position ? `step${NBSP}${position}` : null;
+  const cycle = a.cycle > 1 ? `cycle${NBSP}${a.cycle}` : null;
+  return { code, place, cycle };
+}
+
+/** A wait for GO's parts, one form on both surfaces: NEXT // the step it starts, its place, its
+ *  length (a length, not a clock), the cycle. "NEXT // WALK \u00b7 5 min \u00b7 cycle 4". */
+export function waitParts(a: ActiveProgram): [string, string | null, string | null, string | null] {
+  const { code, place, cycle } = stepParts(a);
+  const length = a.seconds_remaining != null ? lengthText(a.seconds_remaining) : null;
+  return [`NEXT // ${code}`, place, length, cycle];
+}
+
+const kindCode =(k: StepKind) => STEP_KINDS.find((x) => x.value === k)?.code ?? k;
 
 /**
  * Kilometres one pass of the program walks (one cycle, when it repeats), from the saved
@@ -152,6 +182,7 @@ export function endTitle(a: ActiveProgram, moving: boolean): string {
  * A step with a kind leads with Rust's label, counted within the kind, and keeps the step
  * number after it: "INTERVAL 3/5 · step 6/11 · 02:08 left". A cool-down past its minutes,
  * waiting on the pulse, says so in place of the time: "COOL_DOWN · step 5/5 · pulse to 114".
+ * A wait for GO is the HUD's line: "NEXT // WALK · 5 min · cycle 4".
  */
 export function describeActive(a: ActiveProgram): string {
   const left =
@@ -160,19 +191,19 @@ export function describeActive(a: ActiveProgram): string {
       : a.seconds_remaining != null
         ? `${formatClock(a.seconds_remaining)} left`
         : null;
-  // The plain clock, for a rest and a wait for GO.
+  // The plain clock, for a rest.
   const clock = a.seconds_remaining != null ? formatClock(a.seconds_remaining) : null;
   if (a.phase === "resting") return clock ? `Rest · next walk in ${clock}` : "Rest";
+  // A wait for GO reads as the HUD's line does: "NEXT // WALK · 5 min · cycle 4".
+  if (a.wait) return waitParts(a).filter((p): p is string => p !== null).join(" · ");
   const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : "";
   const cycle = a.cycle > 1 ? ` · cycle ${a.cycle}` : "";
   if (a.kind) {
     // No-break spaces keep "INTERVAL 3/5" and "step 6/11" whole when a narrow HUD wraps the line.
     const step = `${a.kind.label.replace(/ /g, NBSP)}${position ? ` · step${NBSP}${position}` : ""}`;
-    if (a.wait) return `Next: ${step}${clock ? ` · ${clock}` : ""}${cycle}`;
     return `${step}${left ? ` · ${left}` : ""}${cycle}`;
   }
   const step = position ? ` ${position}` : "";
-  if (a.wait) return `Next: walk${step}${clock ? ` · ${clock}` : ""}${cycle}`;
   return `Walk${step}${left ? ` · ${left}` : ""}${cycle}`;
 }
 

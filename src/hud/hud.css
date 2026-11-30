@@ -455,17 +455,23 @@ body,
 /* A narrow row (a large text size) keeps the reading and drops its words: QUIET's and
    NEURAL_FLUIDITY's "/3.5" and ABOVE STRIDE_FIT's "slow to", so the label keeps some room.
    Narrower still (about 190 % and up) the speed stands alone: the label says what it is. */
-/* From about 110 % text size QUIET's and NEURAL_FLUIDITY's lines keep the number alone (QUIET's
-   button says "back 3.5"), and every label closes its letters up a little, so QUIET // DAMPED and
-   NEURAL_FLUIDITY // 73% stay whole. STRIDE_FIT keeps "limit" at every width: the number is the
-   limit, not your belt's speed. */
+/* From about 110 % text size QUIET's and NEURAL_FLUIDITY's lines drop "/ 3.5" and keep the speed
+   with its unit ("2.0 km/h"; QUIET's button says "back 3.5"), and every label closes its letters
+   up a little, so QUIET // DAMPED and NEURAL_FLUIDITY // 73% stay whole. STRIDE_FIT keeps "limit"
+   at every width: the number is the limit, not your belt's speed. */
 @container hud-status (max-width: 279.98px) {
-  .hud-speed-of > .hud-unit { display: none; }
+  .hud-speed-of > .hud-back { display: none; }
   .hud-status-row .hud-status-line .hud-label { letter-spacing: 0.08em; }
 }
-/* A narrow row keeps the numbers and drops the unit. */
-@container hud-status (max-width: 239.98px) {
+/* A narrower row keeps the numbers and drops the unit, each line where its label and "2.0 km/h"
+   no longer fit side by side (measured with the labels closed up): NEURAL_FLUIDITY's and
+   ABOVE STRIDE_FIT's longer labels from about 115 % text size, QUIET's from about 140 %. */
+@container hud-status (max-width: 263.98px) {
+  .hud-neural .hud-speed-of > .hud-unit-kmh,
   .hud-stride-speed > .hud-unit-kmh { display: none; }
+}
+@container hud-status (max-width: 213.98px) {
+  .hud-quiet .hud-speed-of > .hud-unit-kmh { display: none; }
 }
 @container hud-status (max-width: 150px) {
   .hud-drift-speed > .hud-unit { display: none; }
@@ -1138,6 +1144,8 @@ body,
 .hud-run-sep { white-space: pre; }
 .hud-run-part { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hud-run-part:first-child { flex-shrink: 1; }
+/* A wait's length ("5 min") is never cut; the parts around it shrink first. */
+.hud-run-part.is-length { flex-shrink: 0; }
 .hud-run-part.is-time { flex-shrink: 0; display: flex; align-items: baseline; min-width: 0; max-width: 100%; }
 .hud-run-part.is-time > .hud-run-words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hud-run-part.is-time > .hud-run-time { line-height: 1; }
@@ -1150,7 +1158,7 @@ body,
   .hud-program-run .hud-auto-readout > .hud-run-status { --lines: 2; flex-wrap: wrap; align-content: flex-start; }
   .hud-run-status > .hud-run-part.is-time { order: -1; flex-basis: 100%; }
   .hud-run-status > .hud-run-part.is-time > .hud-run-sep { display: none; }
-  .hud-run-status > .hud-run-part:not(.is-time) + .hud-run-part:not(.is-time) { flex-shrink: 1000; }
+  .hud-run-status > .hud-run-part:not(.is-time) + .hud-run-part:not(.is-time, .is-length) { flex-shrink: 1000; }
 }
 
 /* Running program: name and status on top, the four controls on their own
@@ -1557,11 +1565,22 @@ body,
   background: color-mix(in srgb, var(--hud-yellow) 7%, var(--hud-bg));
 }
 
-/* Eye-break card: yellow while it acts on your belt (the break, its wait, the resume), cyan for
-   the heads-up; stacked like the sit-too-long card. */
+/* Eye-break card: yellow in every phase when the break pauses your belt, cyan in every phase when
+   it leaves your belt alone (`breakPausesBelt`); stacked like the sit-too-long card. */
 .hud-eyebreak {
   border-left-width: 4px;
   background: color-mix(in srgb, var(--accent) 7%, var(--hud-bg));
+}
+/* The resume card's row (one row from about 140 % text size down, `.hud-card-transport`): STAY
+   STILL keeps the width of its words; GO (or RE-JACK) takes what is left, its plain line wrapping
+   inside it where the row is short of room. STAY STILL takes GO's height, so the pair reads as
+   one row. */
+.hud-eyebreak-actions > .hud-btn { flex: 0 1 auto; }
+.hud-card-actions.hud-eyebreak-actions > .hud-btn-secondary { flex-shrink: 0; height: auto; min-height: 44px; }
+/* Narrower (about 140 % text size and up) each takes its own row, and STAY STILL may break at its
+   space rather than run past the card. */
+@container hud-card (max-width: 199.98px) {
+  .hud-card-actions.hud-eyebreak-actions > .hud-btn-secondary { white-space: normal; }
 }
 
 /* The countdown is the largest thing on the card: the number to glance at. */

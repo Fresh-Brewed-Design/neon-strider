@@ -3,9 +3,9 @@ import { useAction, useBackendAction } from "../../../components/useAction";
 import { dispatch } from "../../../ipc";
 import { useAppSnapshot } from "../../../state/useAppState";
 import { useTreadmillStore } from "../../../store/treadmillStore";
-import { Hint, Label, NeonButton } from "../../ui";
+import { Hint, Label, NeonButton, SecondaryButton } from "../../ui";
 import { dayTimeText } from "../dates";
-import { OutlineButton, Section, Toggle } from "../fields";
+import { Section, Toggle } from "../fields";
 import { Markdown } from "./Markdown";
 import { autoInstallTag, formatPublished, installConfirmText, installProgress, updateBusy } from "./updates";
 
@@ -103,11 +103,11 @@ export function UpdatesSection() {
             {u.dismissed && <Hint>Update put off for a day.</Hint>}
             {autoTag && <Hint role="status">{autoTag}</Hint>}
             {!u.dismissed && (
-              <OutlineButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
+              <SecondaryButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
                 Not now
-              </OutlineButton>
+              </SecondaryButton>
             )}
-            <NeonButton className="px-4 py-2" disabled={busy} onClick={startInstall}>
+            <NeonButton className="px-3 py-1.5" disabled={busy} onClick={startInstall}>
               Install
             </NeonButton>
           </div>

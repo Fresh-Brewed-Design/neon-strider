@@ -2198,20 +2198,14 @@ impl OrchestratorState {
                 log::info!(
                     "Deck took a different target: asked speed byte {asked_speed}, incline {asked_incline}; got {speed}, {incline}"
                 );
+                // The heading names what the deck took, so it stays on one line; the plain
+                // words under it give both numbers (`deck_note_hint`).
                 let mut parts = vec![];
                 if speed != asked_speed {
-                    parts.push(format!(
-                        "{:.1} \u{2192} {:.1}\u{a0}km/h",
-                        kmh(asked_speed),
-                        kmh(speed)
-                    ));
+                    parts.push(format!("{:.1}\u{a0}km/h", kmh(speed)));
                 }
                 if incline != asked_incline {
-                    parts.push(format!(
-                        "TILT {:.1} \u{2192} {:.1}%",
-                        tilt(asked_incline),
-                        tilt(incline)
-                    ));
+                    parts.push(format!("TILT {:.1}%", tilt(incline)));
                 }
                 Some(format!("DECK_ADJUSTED // {}", parts.join(" \u{b7} ")))
             }

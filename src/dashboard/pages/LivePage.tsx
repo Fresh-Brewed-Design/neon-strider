@@ -194,7 +194,7 @@ function strideFitMark(deck: DeckSnapshot) {
     value: fit,
     // Lower case with its unit, as the HUD's STRIDE_FIT line says it.
     label: `fit ${fit.toFixed(1)} km/h`,
-    title: `STRIDE_FIT: your stride fits your deck up to ${fit.toFixed(1)} km/h.`,
+    title: `Your stride fits your treadmill up to ${fit.toFixed(1)} km/h.`,
   };
 }
 

@@ -22,7 +22,7 @@ export const belt: Scenario = {
       snapshot.deck.target_note_hint = "Your treadmill turned down 3.5 km/h. Pick another speed.";
     }
     if (deckNoteFlag === "adjusted") {
-      snapshot.deck.target_note = "DECK_ADJUSTED // 0.6 \u2192 0.8\u00a0km/h";
+      snapshot.deck.target_note = "DECK_ADJUSTED // 0.8\u00a0km/h";
       snapshot.deck.target_note_hint = "Your treadmill took 0.8 km/h in place of 0.6 km/h. Its slowest speed is 0.8 km/h.";
     }
   },

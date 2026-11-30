@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ActiveProgram, AppSnapshot, Command, HudWidget, ProgramWait, PulseTarget, ZoneBand } from "../ipc";
 import { PLAIN } from "../names";
 import { describePlan, describeTimeLeft, PROGRAM_WAITS, waitHeadline } from "../dashboard/programs/format";
-import { nextLineForms, stepLineForms } from "./programLine";
+import { LENGTH_PART, nextLineForms, stepLineForms } from "./programLine";
 import { statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
 import { StatDetail, StatValue } from "../widgets/StatValue";
@@ -257,7 +257,7 @@ export function QuietNowLine({ snapshot }: { snapshot: AppSnapshot }) {
   const back = hold.back;
   return (
     <div
-      className="hud-quiet accent-yellow"
+      className="hud-quiet accent-cyan"
       data-testid="hud-quiet"
       title={hold.by === "call" ? `After a call, your belt goes back to ${back.toFixed(1)} km/h.` : `QUIET puts ${back.toFixed(1)} km/h back.`}
     >
@@ -499,8 +499,9 @@ const HOLD_SUBS = ["pause program", "resume program", "start belt", WAKE_FIRST_S
 
 /** Whether `el` or anything in it is cut: wider than its box (an ellipsis, or text past its edge). */
 function isCut(el: HTMLElement): boolean {
-  if (el.scrollWidth > el.clientWidth + 1) return true;
-  return Array.from(el.querySelectorAll<HTMLElement>("*")).some((c) => c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1);
+  // Any overflow at all: a part a fraction of a pixel short of room already ends in an ellipsis.
+  if (el.scrollWidth > el.clientWidth) return true;
+  return Array.from(el.querySelectorAll<HTMLElement>("*")).some((c) => c.clientWidth > 0 && c.scrollWidth > c.clientWidth);
 }
 
 /**
@@ -511,27 +512,39 @@ function isCut(el: HTMLElement): boolean {
 function FitLine({ forms, className, testId, render }: { forms: string[]; className: string; testId?: string; render: (text: string) => ReactNode }) {
   const box = useRef<HTMLSpanElement>(null);
   const key = forms.join("|");
-  const [fit, setFit] = useState({ key, pick: 0 });
+  // `round` counts each fresh start, so starting again from the longest form checks again even
+  // when the longest was already the one shown.
+  const [fit, setFit] = useState({ key, pick: 0, round: 0 });
   const pick = fit.key === key ? fit.pick : 0;
   // A cut line steps down one form; the next render checks again, until a form shows whole.
   useLayoutEffect(() => {
     const el = box.current;
     const step = () => {
-      if (el && pick < forms.length - 1 && isCut(el)) setFit({ key, pick: pick + 1 });
+      if (el && pick < forms.length - 1 && isCut(el)) setFit((f) => ({ key, pick: pick + 1, round: f.round }));
     };
     step();
-  }, [pick, key, forms.length]);
+  }, [pick, key, forms.length, fit.round]);
+  // A new width, or a font that loads late and widens the text, starts again from the longest form.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    let width = el.clientWidth;
-    const ro = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      setFit({ key, pick: 0 });
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (!el) return;
+    const again = () => setFit((f) => ({ key, pick: 0, round: f.round + 1 }));
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      let width = el.clientWidth;
+      ro = new ResizeObserver(() => {
+        if (el.clientWidth === width) return;
+        width = el.clientWidth;
+        again();
+      });
+      ro.observe(el);
+    }
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    fonts?.addEventListener?.("loadingdone", again);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", again);
+    };
   }, [key]);
   return (
     <span ref={box} className={className} data-testid={testId}>
@@ -729,8 +742,9 @@ function RunStatus({ text }: { text: string }) {
         const sep = i > 0 && <span className="hud-run-sep">{" · "}</span>;
         const n = glanceNumber(part);
         if (!n || n.index === undefined) {
+          // A wait's length ("5 min") is never cut: the parts around it give way first.
           return (
-            <span key={i} className="hud-run-part">
+            <span key={i} className={`hud-run-part${LENGTH_PART.test(part) ? " is-length" : ""}`}>
               {sep}
               {part}
             </span>

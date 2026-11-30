@@ -1,17 +1,14 @@
 import type { ActiveProgram } from "../ipc";
 import { formatClock } from "../format";
 import { nextStepLine } from "../dashboard/programs/stepMap";
+import { lengthText, stepParts, waitParts } from "../dashboard/programs/format";
+
+export { lengthText };
 
 const NBSP = "\u00a0";
 
-/** A length, not a countdown (rule 16): "5 min", "30 s", "1 min 30 s". */
-export function lengthText(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s}${NBSP}s`;
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return r === 0 ? `${m}${NBSP}min` : `${m}${NBSP}min ${r}${NBSP}s`;
-}
+/** A length as `lengthText` writes it, so the step line can keep it whole. */
+export const LENGTH_PART = /^\d+\u00a0(min|s)( \d+\u00a0s)?$/;
 
 /** Every subset of `parts` that keeps the ones in `keep`, longest first: what gives way first comes last in `drop`. */
 function dropInTurn(parts: (string | null)[], drop: number[]): string[] {
@@ -37,22 +34,27 @@ function dropInTurn(parts: (string | null)[], drop: number[]): string[] {
  * for GO names the step it waits to start (NEXT // ...), with the step's length as a length.
  *
  * Drops, in order: the cycle, the step's place in the program, "left", then the step's code,
- * so the clock (or the pulse target) stands alone last.
+ * so the clock (or the pulse target, or a wait's length) stands alone last.
  */
 export function stepLineForms(a: ActiveProgram): string[] {
-  const cycle = a.cycle > 1 ? `cycle${NBSP}${a.cycle}` : null;
   if (a.phase === "resting") {
     const clock = a.seconds_remaining != null ? formatClock(a.seconds_remaining) : null;
     if (!clock) return ["CYCLE_REST"];
     return [...dropInTurn(["CYCLE_REST", `next walk in ${clock}`], [0]), clock];
   }
-  const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : null;
-  // The step's code: Rust's kind label counted within its kind, else its number in the program.
-  const code = a.kind ? a.kind.label.replace(/ /g, NBSP) : position ? `STEP${NBSP}${position}` : "STEP";
-  const place = a.kind && position ? `step${NBSP}${position}` : null;
+  const { code, place, cycle } = stepParts(a);
   if (a.wait) {
-    const length = a.seconds_remaining != null ? lengthText(a.seconds_remaining) : null;
-    return dropInTurn([`NEXT // ${code}`, place, length, cycle], [3, 1]);
+    // The same parts as the Live card's line (`waitParts`), so both surfaces read one way.
+    const parts = waitParts(a);
+    const length = parts[2];
+    const forms = dropInTurn(parts, [3, 1]);
+    // The length is never cut: past the cycle and the place, the code's count goes
+    // ("STEP 2/3" to "STEP"), then the code, so "NEXT · 5 min" stands last.
+    if (length) {
+      const bare = code.replace(/\u00a0\d+\/\d+$/, "");
+      for (const f of [`NEXT // ${bare} · ${length}`, `NEXT · ${length}`]) if (!forms.includes(f)) forms.push(f);
+    }
+    return forms;
   }
   if (a.pulse_to_bpm != null) {
     const pulse = `pulse${NBSP}to${NBSP}${a.pulse_to_bpm}`;

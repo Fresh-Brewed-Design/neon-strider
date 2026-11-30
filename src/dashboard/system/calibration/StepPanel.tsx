@@ -101,7 +101,7 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
         <Readout label="STEPS" value={String(steps.steps)} />
         <Readout label="CADENCE" value={steps.cadence_spm === null ? "--" : `${steps.cadence_spm.toFixed(0)} /min`} />
         <Readout label="STRIDE" value={steps.stride_cm === null ? "--" : `${steps.stride_cm.toFixed(1)} cm`} />
-        <Readout label="CHRONO" value={chrono(steps.elapsed_s)} />
+        <Readout label="TIME" value={chrono(steps.elapsed_s)} />
       </div>
       <button
         type="button"
@@ -170,7 +170,7 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
         <Readout label="STEPS" value={String(steps.steps)} />
         <Readout label="CADENCE" value={steps.cadence_spm === null ? "--" : `${steps.cadence_spm.toFixed(0)} /min`} />
         <Readout label="STRIDE" value={steps.stride_cm === null ? "--" : `${steps.stride_cm.toFixed(1)} cm`} />
-        <Readout label="CHRONO" value={chrono(steps.elapsed_s)} />
+        <Readout label="TIME" value={chrono(steps.elapsed_s)} />
       </div>
       <div
         className="h-1.5 overflow-hidden rounded bg-white/10"

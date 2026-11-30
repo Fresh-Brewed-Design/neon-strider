@@ -16,12 +16,13 @@ import type { Scenario } from "./types";
 const engageFlag = params.get("engage");
 const engageTimeout = engageFlag === "timeout";
 const goTimeout = engageFlag === "go";
-const START_NO_RESPONSE =
-  "Your treadmill didn't respond. Wake its screen with its power button or remote. Then try again.";
+/** Rust's `start_no_response`: it names the button to press again. */
+const startNoResponse = (press: StartPress) =>
+  `Your treadmill didn't respond. Wake its screen with its power button or remote. Then press ${press === "program_go" ? "GO" : "ENGAGE"}.`;
 const startFailed = (at_ms: number, press: StartPress = "engage") => ({
   start_press: press,
-  start_result: { ok: false, message: START_NO_RESPONSE, at_ms },
-  last_error: { message: START_NO_RESPONSE, at_ms },
+  start_result: { ok: false, message: startNoResponse(press), at_ms },
+  last_error: { message: startNoResponse(press), at_ms },
 });
 const statusFlag = params.get("status");
 const START_SPINNING_DOWN = "Your belt is still stopping. Press ENGAGE once it stops.";

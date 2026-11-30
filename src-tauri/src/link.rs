@@ -306,9 +306,20 @@ pub fn derive(i: &Inputs) -> LinkState {
 /// The handshake plus the deck's 3 s countdown take about 4 s; 8 s is twice that.
 pub const START_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Shown under Engage (and in the HUD) when the deck never answered.
+/// Shown under Engage (and in the HUD) when the deck never answered. It names
+/// the button to press again: GO for a program's GO, ENGAGE for every other start.
 const START_NO_RESPONSE: &str =
-    "Your treadmill didn't respond. Wake its screen with its power button or remote. Then try again.";
+    "Your treadmill didn't respond. Wake its screen with its power button or remote. Then press ENGAGE.";
+const START_NO_RESPONSE_GO: &str =
+    "Your treadmill didn't respond. Wake its screen with its power button or remote. Then press GO.";
+
+/// The no-answer message for the press that asked for the start.
+fn start_no_response(press: StartPress) -> &'static str {
+    match press {
+        StartPress::ProgramGo => START_NO_RESPONSE_GO,
+        StartPress::Engage | StartPress::SeatedEngage => START_NO_RESPONSE,
+    }
+}
 
 /// Shown under Engage (and in the HUD) for a start asked for while the deck
 /// winds the belt down after a stop: it refuses starts until the belt is still.
@@ -644,13 +655,14 @@ pub fn start_timed_out(status: crate::protocol::MachineStatus, unknown_code: Opt
         quiet_s.map_or("never".to_string(), |s| format!("{} s ago", s))
     );
     let at_ms = now_ms();
+    let message = start_no_response(l.start_press);
     l.start_result = Some(StartResult {
         ok: false,
-        message: START_NO_RESPONSE.to_string(),
+        message: message.to_string(),
         at_ms,
     });
     l.last_error = Some(LastError {
-        message: START_NO_RESPONSE.to_string(),
+        message: message.to_string(),
         at_ms,
     });
 }
@@ -1065,6 +1077,13 @@ mod tests {
         // Late is still a start, not a failure.
         assert_eq!(start_check(s(20), Running), StartCheck::Started);
         assert!(START_NO_RESPONSE.starts_with("Your treadmill didn't respond."));
+    }
+
+    #[test]
+    fn no_answer_names_the_button_to_press_again() {
+        assert!(start_no_response(StartPress::Engage).ends_with("Then press ENGAGE."));
+        assert!(start_no_response(StartPress::SeatedEngage).ends_with("Then press ENGAGE."));
+        assert!(start_no_response(StartPress::ProgramGo).ends_with("Then press GO."));
     }
 
     #[test]

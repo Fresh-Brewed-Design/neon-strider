@@ -7,7 +7,7 @@ import { formatDuration } from "../format";
 import { PLAIN } from "../names";
 import { formatChange, formatDeskDays } from "../dashboard/history/weekly";
 import { describePlan, finishClock } from "../dashboard/programs/format";
-import { startOf } from "../state/linkStatus";
+import { isMoving, startOf } from "../state/linkStatus";
 import { deckAsleep, RESUME_WORDS, resumeWord, startLine, WAKE_FIRST } from "./status";
 import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
@@ -96,8 +96,8 @@ function seatedLine(snapshot: AppSnapshot, programs: number): string | null {
   const queued = snapshot.programs.find((p) => p.id === snapshot.seated.pending_program_id);
   if (queued) return `${queued.name} starts when your treadmill is on.`;
   // Only an unlinked treadmill queues a program; one linked but asleep refuses every start.
-  if (!snapshot.connection.connected && programs > 0) return "Treadmill off. Turn on your treadmill or queue a program.";
-  if (!snapshot.connection.connected) return "Treadmill off. Turn on your treadmill to engage.";
+  if (!snapshot.connection.connected && programs > 0) return "Treadmill offline. Turn on your treadmill or queue a program.";
+  if (!snapshot.connection.connected) return "Treadmill offline. Turn on your treadmill to engage.";
   if (snapshot.deck.standby) return WAKE_FIRST;
   return null;
 }
@@ -212,20 +212,35 @@ function breakLine(e: AppSnapshot["eye_break"]): string | null {
   return e.holds_belt ? "Your belt is paused." : null;
 }
 
+/**
+ * Whether this break pauses your belt, for the card's one colour in every phase: yellow (with a
+ * yellow SKIP BREAK) when it does, cyan when it leaves your belt alone. A heads-up pauses it when
+ * "Pause the belt" is on, your belt walks and the break isn't set for a program's rest; a wait for
+ * the walk to end always does; the break and the resume card while it holds your belt.
+ */
+function breakPausesBelt(snapshot: AppSnapshot): boolean {
+  const e = snapshot.eye_break;
+  if (e.phase === "waiting") return true;
+  if (e.phase === "upcoming") return e.pause_belt && !e.at_rest && isMoving(snapshot.deck);
+  return e.holds_belt;
+}
+
 export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
   const e = snapshot.eye_break;
+  const accent = breakPausesBelt(snapshot) ? "yellow" : "cyan";
   if (e.phase === "complete") {
     const resume = resumeLook(snapshot);
     return (
-      <div className="hud-toast hud-card hud-eyebreak accent-yellow" role="alert">
+      <div className={`hud-toast hud-card hud-eyebreak accent-${accent}`} role="alert">
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // RECALIBRATED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
           <span className="hud-sub">Your belt stays paused until you press {unbroken(resumeWord(snapshot))}.</span>
         </div>
-        {/* One row: GO (or RE-JACK) as the panel draws it, word, line and colour, then STAY STILL. */}
-        <div className="hud-card-actions hud-card-transport">
+        {/* One row at the right: GO (or RE-JACK) as the panel draws it, word, line and colour,
+            then STAY STILL sized to its words (hud.css). */}
+        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions">
           <SmallButton
             className={`accent-${resume.accent}`}
             sub={resume.sub}
@@ -244,8 +259,6 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
   }
   const onBreak = e.phase === "break";
   const line = onBreak ? breakLine(e) : null;
-  // The heads-up only informs (cyan); the break and the wait for it act on your belt (yellow).
-  const accent = e.phase === "upcoming" ? "cyan" : "yellow";
   return (
     <div className={`hud-toast hud-card hud-eyebreak accent-${accent}`} role="alert">
       {onBreak ? (
@@ -342,7 +355,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING in ${w.pause_in_s} s`} keep align="start" />
           <span className="hud-sub">
-            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
+            {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes}\u00a0min. Move your mouse or press STAY to keep walking.`}
           </span>
         </div>
         <div className="hud-card-actions">
@@ -355,7 +368,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const why =
     w.reason === "lock"
       ? `You locked your ${snapshot.platform.computer}.`
-      : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
+      : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes}\u00a0min.`;
   const resume = resumeLook(snapshot);
   return (
     <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">

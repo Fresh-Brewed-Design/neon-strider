@@ -67,13 +67,13 @@ describe("SeatedCard", () => {
   it("with the treadmill off, ENGAGE waits and the line says why; programs can still be queued", () => {
     render(<SeatedCard snapshot={seated(offline)} />);
     expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeDisabled();
-    expect(screen.getByText("Treadmill off. Turn on your treadmill or queue a program.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill offline. Turn on your treadmill or queue a program.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: mock.programs[0].name })).toBeEnabled();
   });
 
   it("with the treadmill off and no programs, says to switch it on", () => {
     render(<SeatedCard snapshot={seated((x) => (offline(x), (x.seated.program_ids = [])))} />);
-    expect(screen.getByText("Treadmill off. Turn on your treadmill to engage.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill offline. Turn on your treadmill to engage.")).toBeInTheDocument();
   });
 
   it("says nothing extra while linked", () => {

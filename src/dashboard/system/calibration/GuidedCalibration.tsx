@@ -76,7 +76,7 @@ type Walk = "sweep" | "guide" | null;
  * known, while no run or walk is open. Until the loop is saved only saved
  * points list (no speed can RUN), and BELT_LOOP says why beside its field.
  * While GROUND_TRUTH holds the dashboard on top (`snapshot.guided_task`), the
- * panel is outlined in yellow and scrolled into view, so the pin's reason shows.
+ * panel is outlined in cyan and scrolled into view, so the pin's reason shows.
  */
 export function GuidedCalibration() {
   const snap = useAppSnapshot();
@@ -168,11 +168,11 @@ export function GuidedCalibration() {
     <div
       ref={rootRef}
       data-testid="ground-truth"
-      // The frame is always there (clear until the pin), so the pin's yellow mark moves nothing.
+      // The frame is always there (clear until the pin), so the pin's cyan mark moves nothing.
       // The negative side margins keep the content lined up with the other sections.
       className={cx(
         "-mx-3 scroll-mt-2 space-y-3 rounded-lg border px-3 py-2",
-        held ? "border-neon-yellow/60" : "border-transparent",
+        held ? "border-neon-cyan/60" : "border-transparent",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-3">
@@ -181,7 +181,7 @@ export function GuidedCalibration() {
           <PlainLine text={PLAIN.GROUND_TRUTH} />
         </div>
         {held && (
-          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-yellow" title="GROUND_TRUTH keeps your dashboard open and on top.">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-cyan" title="GROUND_TRUTH keeps your dashboard open and on top.">
             LOCKED ON TOP
           </span>
         )}
@@ -203,7 +203,7 @@ export function GuidedCalibration() {
       {!collapsed && <>
       {run && (
         <div ref={activeRef} className="hacker-panel scroll-mt-2 rounded-lg border-neon-cyan/30 bg-white/[0.02] p-3">
-          <Readout label="VELOCITY" value={`${(ranKmh ?? run.target_kmh).toFixed(1)} km/h`} className="text-neon-cyan" />
+          <Readout label="SPEED" value={`${(ranKmh ?? run.target_kmh).toFixed(1)} km/h`} className="text-neon-cyan" />
           <RunPanel
             run={run}
             limits={cal.limits}
@@ -252,7 +252,7 @@ export function GuidedCalibration() {
           <div key={row.targetKmh} className="hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-                <Readout label="VELOCITY" value={`${row.targetKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
+                <Readout label="SPEED" value={`${row.targetKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
                 {row.point ? (
                   <>
                     <Readout label="STRIDE" value={`${row.point.stride_length_cm.toFixed(1)} cm`} className="text-white" />
@@ -588,14 +588,14 @@ function RunPanel({
       {/* While tapping, the live readings. Once measured, the result row below holds them. */}
       {listening && (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
-          <Readout label="DECK_NOW" value={`${rawKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
+          <Readout label="SHOWN" value={`${rawKmh.toFixed(1)} km/h`} className="text-white" />
           <Readout
-            label="TRUE_VELOCITY"
+            label="REAL"
             value={run.measured_kmh === null ? "--" : `${run.measured_kmh.toFixed(2)} km/h`}
             className="text-neon-cyan"
           />
           <Readout label="PASSES" value={String(run.passes)} className="text-white" />
-          <Readout label="CHRONO" value={chrono(run.elapsed_s)} className="text-white" />
+          <Readout label="TIME" value={chrono(run.elapsed_s)} className="text-white" />
         </div>
       )}
 
@@ -660,7 +660,7 @@ function RunPanel({
             {deckVerdict(r.point.speed, r.real_kmh, r.reported_kmh, run.saved ? "saved" : "undone")}
           </div>
           <div className="flex flex-wrap gap-4 rounded border border-white/5 bg-white/5 p-2">
-            <Readout label="TRUE_VELOCITY" value={`${r.real_kmh.toFixed(2)} km/h`} className="text-neon-cyan" />
+            <Readout label="REAL" value={`${r.real_kmh.toFixed(2)} km/h`} className="text-neon-cyan" />
             <Readout label="SHOWN" value={`${r.reported_kmh.toFixed(2)} km/h`} className="text-white" />
             <Readout label="FACTOR" value={`${r.point.distance_scale.toFixed(3)}x`} className="text-white" />
             <Readout label="PASSES" value={String(run.passes)} className="text-white" />

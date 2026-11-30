@@ -63,9 +63,9 @@ describe("waiting for GO", () => {
     expect(endSubs(12)).toEqual(["end program", "belt pauses", "back to 12.0 km/h"]);
   });
 
-  it("describes the walk that is waiting, not one that is under way", () => {
+  it("describes the walk that is waiting as the HUD does, its length a length", () => {
     expect(describeActive(active)).toBe("Walk · 05:00 left · cycle 2");
-    expect(describeActive({ ...active, paused: true, wait: "rest_complete" })).toBe("Next: walk · 05:00 · cycle 2");
+    expect(describeActive({ ...active, paused: true, wait: "rest_complete" })).toBe("NEXT // STEP · 5\u00a0min · cycle\u00a02");
   });
 });
 
@@ -81,7 +81,9 @@ describe("step kinds", () => {
 
   it("leads with the kind and keeps the step number", () => {
     expect(describeActive(interval)).toBe("INTERVAL\u00a03/5 · step\u00a06/11 · 02:08 left");
-    expect(describeActive({ ...interval, paused: true, wait: "hold_complete" })).toBe("Next: INTERVAL\u00a03/5 · step\u00a06/11 · 02:08");
+    expect(describeActive({ ...interval, paused: true, wait: "hold_complete" })).toBe(
+      "NEXT // INTERVAL\u00a03/5 · step\u00a06/11 · 2\u00a0min 8\u00a0s",
+    );
   });
 
   it("shows a one-step program by its kind alone", () => {

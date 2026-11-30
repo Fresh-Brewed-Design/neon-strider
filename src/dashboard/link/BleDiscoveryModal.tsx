@@ -119,7 +119,8 @@ export function BleDiscoveryModal({
                     <div className="flex flex-col gap-1">
                       <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Scan failed</p>
                       <p className="font-mono text-xs text-white/60 break-words">{withoutTryAgain(scanError)}</p>
-                      <p className="font-mono text-xs text-white/60">Then press SCAN AGAIN.</p>
+                      {/* The reason asks nothing of you, so the action stands as its own sentence. */}
+                      <p className="font-mono text-xs text-white/60">Press SCAN AGAIN.</p>
                     </div>
                   ) : scanned ? (
                     <div className="flex flex-col gap-1">

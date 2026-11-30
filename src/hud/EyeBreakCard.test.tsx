@@ -106,16 +106,35 @@ describe("EyeBreakCard", () => {
     expect(container.querySelectorAll(".hud-toast-body > .hud-sub")).toHaveLength(1);
   });
 
-  it("is yellow while it acts on your belt and cyan for the heads-up", () => {
+  it("is yellow in every phase of a break that pauses your belt", () => {
+    // The mock's belt walks and "Pause the belt" is on.
+    const card = (c: HTMLElement) => c.querySelector(".hud-eyebreak");
     const { container, rerender } = render(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48 })} />);
-    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-cyan");
+    expect(card(container)).toHaveClass("accent-yellow");
+    rerender(<EyeBreakCard snapshot={withEye({ phase: "waiting", remaining_s: 492 })} />);
+    expect(card(container)).toHaveClass("accent-yellow");
     rerender(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, holds_belt: true })} />);
-    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-yellow");
+    expect(card(container)).toHaveClass("accent-yellow");
     rerender(<EyeBreakCard snapshot={withEye({ phase: "complete", holds_belt: true })} />);
-    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-yellow");
+    expect(card(container)).toHaveClass("accent-yellow");
     // RE-JACK and STAY STILL share one action row.
     expect(container.querySelectorAll(".hud-card-actions")).toHaveLength(1);
     expect(container.querySelector(".hud-card-actions")?.children).toHaveLength(2);
+  });
+
+  it("is cyan in every phase of a break that leaves your belt alone", () => {
+    const card = (c: HTMLElement) => c.querySelector(".hud-eyebreak");
+    // Set for a program's rest, with "Pause the belt" off, or with your belt still.
+    const { container, rerender } = render(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48, at_rest: true })} />);
+    expect(card(container)).toHaveClass("accent-cyan");
+    rerender(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48, pause_belt: false })} />);
+    expect(card(container)).toHaveClass("accent-cyan");
+    const still = withEye({ phase: "upcoming", remaining_s: 48 });
+    Object.assign(still.deck, { status: "Stopped", speed_kmh: 0 });
+    rerender(<EyeBreakCard snapshot={still} />);
+    expect(card(container)).toHaveClass("accent-cyan");
+    rerender(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, holds_belt: false })} />);
+    expect(card(container)).toHaveClass("accent-cyan");
   });
 
   it("says to look away when there is no guided step", () => {

@@ -27,7 +27,7 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
       type="button"
       onClick={onOpen}
       title={`Open ${name}.`}
-      className="font-bold text-neon-yellow underline decoration-neon-yellow/50 underline-offset-2 hover:decoration-neon-yellow"
+      className="font-bold text-neon-cyan underline decoration-neon-cyan/50 underline-offset-2 hover:decoration-neon-cyan"
     >
       {name}
     </button>
@@ -38,9 +38,9 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
   return (
     <div
       role="status"
-      className="rounded border border-neon-yellow/40 bg-neon-yellow/10 px-2.5 py-2 shadow-[0_0_10px_rgba(255,243,0,0.2)]"
+      className="rounded border border-neon-cyan/40 bg-neon-cyan/10 px-2.5 py-2 shadow-[0_0_10px_rgba(0,243,255,0.2)]"
     >
-      <div className="flex items-center gap-1.5 text-neon-yellow">
+      <div className="flex items-center gap-1.5 text-neon-cyan">
         <Pin size={12} className="shrink-0" />
         <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]">LOCKED ON TOP</span>
       </div>
@@ -55,7 +55,7 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
         onClick={() => void unpin.run(post({ type: "guided_task_cancel" }))}
         disabled={unpin.pending}
         title="Let your dashboard hide when you click away."
-        className="mt-1.5 w-full rounded border border-neon-yellow/50 px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-neon-yellow transition-colors hover:bg-neon-yellow/15 disabled:opacity-50"
+        className="mt-1.5 w-full rounded border border-neon-cyan/50 px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-50"
       >
         UNLOCK
       </button>

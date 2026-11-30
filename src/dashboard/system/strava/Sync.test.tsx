@@ -50,6 +50,8 @@ describe("Strava paused auto-sync", () => {
       </>,
     );
     expect(screen.getAllByText(new RegExp(REASON.slice(0, 30)))).toHaveLength(1);
+    // The PAUSED tag says so: the note starts at the reason.
+    expect(screen.getByRole("alert").textContent?.startsWith(REASON)).toBe(true);
     expect(screen.getByRole("button", { name: "Open Strava API settings" })).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Retry now" })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "strava_retry_now" } });

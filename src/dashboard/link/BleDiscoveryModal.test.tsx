@@ -71,7 +71,7 @@ describe("BleDiscoveryModal", () => {
       />,
     );
     expect(screen.getByText("Could not reach your treadmill.")).toBeInTheDocument();
-    expect(screen.getByText("Then press SCAN AGAIN.")).toBeInTheDocument();
+    expect(screen.getByText("Press SCAN AGAIN.")).toBeInTheDocument();
   });
   it("closes on Escape", () => {
     const onClose = open();

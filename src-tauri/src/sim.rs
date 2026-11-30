@@ -2343,7 +2343,10 @@ mod tests {
         r.set_speed(5.0);
         r.run(2.0);
         let note = r.state.current_target_note().expect("a note");
-        assert!(note.contains("5.0") && note.contains("4.0"), "{note}");
+        assert!(
+            note.ends_with("4.0\u{a0}km/h") && !note.contains("5.0"),
+            "the heading names what the deck took: {note}"
+        );
         let hint = r.state.current_target_note_hint().expect("plain words");
         assert!(hint.ends_with("Its top speed is 4.0 km/h."), "{hint}");
         r.run(20.0);
@@ -2629,10 +2632,7 @@ mod tests {
         });
         let note = r.state.current_target_note().expect("a note");
         let (a, b) = (r.state.incline_pct(3), r.state.incline_pct(4));
-        assert_eq!(
-            note,
-            format!("DECK_ADJUSTED // TILT {a:.1} \u{2192} {b:.1}%")
-        );
+        assert_eq!(note, format!("DECK_ADJUSTED // TILT {b:.1}%"));
         assert_eq!(
             r.state.current_target_note_hint().as_deref(),
             Some(format!("Your treadmill took tilt {b:.1}% in place of {a:.1}%.").as_str())
