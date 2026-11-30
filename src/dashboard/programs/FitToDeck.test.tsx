@@ -46,6 +46,14 @@ describe("FIT_TO_DECK", () => {
     expect(screen.getByText(OFFER.summary)).toBeInTheDocument();
   });
 
+  it("sits with the card's other actions, its plain line under the codename", () => {
+    show([OFFER]);
+    const button = screen.getByRole("button", { name: /FIT_TO_DECK/ });
+    expect(button).toHaveTextContent(/^FIT_TO_DECK\s*fit your stride$/);
+    // The same row as Edit, Copy and Delete, not alone under the text.
+    expect(button.parentElement).toContainElement(screen.getByRole("button", { name: "Edit Interval walk" }));
+  });
+
   it("is hidden while Rust offers none", () => {
     show([]);
     expect(screen.queryByText("FIT_TO_DECK")).toBeNull();

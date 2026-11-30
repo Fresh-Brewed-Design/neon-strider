@@ -20,6 +20,7 @@ import { readPref, writePref } from "../localPrefs";
 import { StatusPill } from "../StatusPill";
 import { MaintenanceBanner } from "../system/MaintenanceBanner";
 import { CalibrateOffer } from "../system/calibration/CalibrateOffer";
+import { useCalibrateOfferShown } from "../system/calibration/offerNotNow";
 import { Codename, Label, Page, Panel, PlainLine, Waiting } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 
@@ -36,6 +37,22 @@ const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
  */
 export const CODENAME_FIT =
   "min-w-0 text-[length:clamp(11px,7.5cqw,12px)] tracking-[0.12em] [overflow-wrap:anywhere]";
+
+/**
+ * A tile's number colour away from the HUD: white, except today's green and tilt's and climb's
+ * magenta. Cyan is for live values on the HUD and yellow for programs and warnings only.
+ */
+function valueTone(accent: keyof typeof TONE_TEXT): string {
+  return accent === "green" || accent === "magenta" ? TONE_TEXT[accent] : "text-white";
+}
+
+/**
+ * A stat's unit away from the HUD: lower case ("km", "kcal", "bpm"). The registry's capitals are
+ * the HUD stat cells' labels, the one place units stay in capitals.
+ */
+function liveUnit(unit: string): string {
+  return unit.toLowerCase();
+}
 
 /** Stat tiles the Live page fits under the controls: three rows of three. */
 const LIVE_STAT_CELLS = 9;
@@ -175,8 +192,9 @@ function strideFitMark(deck: DeckSnapshot) {
   if (fit === null || fit === undefined) return null;
   return {
     value: fit,
-    label: `FIT ${fit.toFixed(1)}`,
-    title: `STRIDE_FIT: your stride fits your deck up to ${fit.toFixed(1)} km/h.`,
+    // Lower case with its unit, as the HUD's STRIDE_FIT line says it.
+    label: `fit ${fit.toFixed(1)} km/h`,
+    title: `Your stride fits your treadmill up to ${fit.toFixed(1)} km/h.`,
   };
 }
 
@@ -188,7 +206,8 @@ type NoteFrom = "speed" | "tilt";
 
 /**
  * The Live page. `onCalibrate` opens System, Calibration from the first-connect offer, which
- * shows here in the stats' place, under the controls, so its arrival and SKIP never move them.
+ * shows here in the place of the stats or STEP_MAP, under the controls and the program card, so
+ * its arrival and NOT NOW never move them and the page still fits 760x600 without scrolling.
  */
 export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   const s = useAppSnapshot();
@@ -197,6 +216,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   // the control. A press on the control that already shows a note keeps it.
   const [sent, setSent] = useState<{ from: NoteFrom; before: string | null } | null>(null);
   const [mapOpen, setMapOpen] = useState(() => readPref(STEP_MAP_PREF) !== "closed");
+  const offerShown = useCalibrateOfferShown();
   const toggleMap = () => {
     writePref(STEP_MAP_PREF, mapOpen ? "closed" : "open");
     setMapOpen(!mapOpen);
@@ -264,7 +284,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             max={Math.max(deck.max_incline_pct, deck.incline_offset_pct + 0.1)}
             step={Math.max(Math.abs(deck.incline_pct_per_level), 0.1)}
             presets={tiltPresets(deck)}
-            formatPreset={(v) => `${Math.round(v * 10) / 10}%`}
+            formatPreset={(v) => `${v.toFixed(1)}%`}
             disabled={offline}
             onSet={(pct) => {
               sentFrom("tilt");
@@ -281,15 +301,15 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
 
         <Transport s={s} />
 
-        <ActiveProgramCard stepMap={{ open: mapOpen, onToggle: toggleMap }} />
+        <ActiveProgramCard mainHold stepMap={{ open: mapOpen, onToggle: toggleMap }} />
 
-        {/* The first-connect offer stands in the stats' place (compact, no taller than them), so its
-            arrival and SKIP move nothing above it and the page keeps its height; the stats or
-            STEP_MAP come back at SKIP. */}
-        {onCalibrate && s.calibration.offer ? (
+        {/* The offer stands in the place of the stats or STEP_MAP (no taller than them), so its
+            arrival and NOT NOW move nothing above it; they come back once it goes. Above the
+            program card it would push the page past 600 px. */}
+        {onCalibrate && offerShown ? (
           <CalibrateOffer compact onCalibrate={onCalibrate} />
         ) : s.active_program && mapOpen ? (
-          <StepMap a={s.active_program} readout={<WalkReadout s={s} />} />
+          <StepMap a={s.active_program} readout={<WalkReadout s={s} />} offline={offline} />
         ) : (
           // At most three tiles a row (each a third of the row, less the two 0.375rem gaps), as at
           // 100 %; under 8.5rem a tile (DISPLACEMENT at 11 px and the pin) would not fit, so a large Windows
@@ -327,10 +347,12 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   </div>
                   {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
                   <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
-                    <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
-                      <StatValue def={w} snapshot={s} />
+                    {/* The HUD panel's rule: the number starts at its label's edge, and the room a
+                        longer value takes sits between the number and its unit (#454). */}
+                    <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", valueTone(w.accent))}>
+                      <StatValue def={w} snapshot={s} start />
                       {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
-                      {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}
+                      {unit && <span className={cx("font-mono text-xs text-white/60", unit !== "%" && "ml-1")}>{liveUnit(unit)}</span>}
                     </span>
                     {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[w.accent])} />}
                     {/* Last on its row, so nothing beside it moves as it grows (#454). */}

@@ -4,9 +4,9 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../../components/useAction";
 import { SETTING_LIMITS, type MuteMode, type StravaSnapshot } from "../../../ipc";
-import { GhostButton, Hint, Label } from "../../ui";
+import { Hint, Label } from "../../ui";
 import { cx, post } from "../../util";
-import { ChoiceGroup, INPUT_CLASS } from "../fields";
+import { ChoiceGroup, INPUT_CLASS, OutlineButton } from "../fields";
 import { TemplateEditor } from "./TemplateEditor";
 
 const MUTE_CHOICES: { value: MuteMode; label: string; hint: string }[] = [
@@ -18,13 +18,14 @@ const MUTE_CHOICES: { value: MuteMode; label: string; hint: string }[] = [
 /**
  * What every upload carries: the shoe, whether it is muted from the feed, and the
  * title and description templates. Rust applies them; this only edits the settings
- * and asks Rust to render a sample.
+ * and asks Rust to render a sample. Shoes and the feed need a linked account; the
+ * templates also name the file Save for Strava writes, so they always show.
  */
 export function UploadOptions({ strava }: { strava: StravaSnapshot }) {
   return (
     <div className="flex flex-col gap-4 border-t border-white/10 pt-4">
-      <GearPicker strava={strava} />
-      <MuteChoice strava={strava} />
+      {strava.connected && <GearPicker strava={strava} />}
+      {strava.connected && <MuteChoice strava={strava} />}
       <TemplateEditor strava={strava} />
     </div>
   );
@@ -60,7 +61,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
               </option>
             ))}
           </select>
-          <GhostButton
+          <OutlineButton
             aria-label="Refresh shoes"
             disabled={!strava.connected || loading}
             onClick={() => void refresh.run(post({ type: "strava_refresh_gear" }))}
@@ -68,7 +69,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
           >
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
             <Either on={loading} yes="Loading…" no="Refresh" glitch />
-          </GhostButton>
+          </OutlineButton>
         </div>
       </div>
       <ActionStatus

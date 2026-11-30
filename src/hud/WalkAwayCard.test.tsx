@@ -24,12 +24,13 @@ describe("WalkAwayCard", () => {
     };
     s.active_program = null;
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/Press RE-JACK when you are back/)).toBeInTheDocument();
+    // RE-JACK never breaks at its hyphen (U+2011).
+    expect(screen.getByText(/Your walk is kept\./)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "DUMP end walk" }),
     ).toHaveAttribute("title", "Stop your belt and end your session.");
     await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "RE-JACK" })),
+      fireEvent.click(screen.getByRole("button", { name: "RE-JACK resume belt" })),
     );
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "DUMP end walk" })),
@@ -45,8 +46,8 @@ describe("WalkAwayCard", () => {
     s.walkaway = { ...s.walkaway, card: "paused", reason: "lock", idle_minutes: 10 };
     s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByRole("button", { name: "GO" })).toBeInTheDocument();
-    expect(screen.getByText(/Press GO when you are back\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "GO resume program" })).toHaveClass("accent-yellow");
+    expect(screen.getByText(/Your walk is kept\./)).toBeInTheDocument();
   });
 
   it("names the steps when the treadmill's steps count as input (FOOTFALL)", () => {
@@ -54,17 +55,17 @@ describe("WalkAwayCard", () => {
     const deck_steps = { count: 2318, moves: 40, live: true, still_s: 600 };
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "idle", idle_minutes: 10, steps_input: true, deck_steps };
     const { unmount } = render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No footsteps or input for 10 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps or input for 10 min\./)).toBeInTheDocument();
     unmount();
     s.walkaway = { ...s.walkaway, card: "paused" };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No footsteps, keyboard or mouse input for 10 minutes\./)).toBeInTheDocument();
+    expect(screen.getByText(/No footsteps, keyboard or mouse input for 10 min\. Your walk is kept\./)).toBeInTheDocument();
   });
 
   it("keeps the idle minutes on an idle warning", () => {
     const s = structuredClone(mock);
     s.walkaway = { ...s.walkaway, card: "warning", pause_in_s: 30, reason: "idle", idle_minutes: 10 };
     render(<WalkAwayCard snapshot={s} />);
-    expect(screen.getByText(/No input for 10 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/No input for 10 min\./)).toBeInTheDocument();
   });
 });

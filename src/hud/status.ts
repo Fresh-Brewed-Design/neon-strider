@@ -3,7 +3,8 @@ import { stasisClock } from "../format";
 import { PLAIN } from "../names";
 import { isMoving, linkState, linkView, linkViews } from "../state/linkStatus";
 
-export type LinkTone = "live" | "idle" | "down" | "warn";
+/** live: cyan; idle: quiet cyan; busy: cyan link work (scanning, linking); down: red (link lost or failed); warn: yellow. */
+export type LinkTone = "live" | "idle" | "busy" | "down" | "warn";
 
 /** The header's word for each belt state while the link is up. */
 const DECK_WORDS: Record<MachineStatus, { text: string; tone: LinkTone }> = {
@@ -18,12 +19,22 @@ const unknownStatus = (code: number) => `STATE ?${code}`;
 /** The word while a relink click waits for the link to move. */
 export const RELINK_PENDING = "LINKING…";
 
+/**
+ * The colour of the link's words while it is down or quiet, the header chip's and the status
+ * row's alike. Red only for a link lost or failed (RELINK counts down after a drop). Scanning and
+ * linking are work under way, in cyan. NO SIGNAL is a warning: linked, but quiet.
+ */
+export function linkDownTone(c: ConnectionSnapshot): LinkTone {
+  const state = linkState(c).state;
+  return state === "scanning" || state === "connecting" ? "busy" : state === "no_data" ? "warn" : "down";
+}
+
 /** The HUD header's status word and LED colour. */
 export function linkLabel(s: AppSnapshot): { text: string; tone: LinkTone } {
   const state = linkState(s.connection).state;
   if (!s.connection.connected || state === "no_data") {
     const v = linkView(s.connection, s.platform.settings);
-    return { text: v.hudLabel, tone: v.tone === "problem" ? "down" : "warn" };
+    return { text: v.hudLabel, tone: linkDownTone(s.connection) };
   }
   if (s.deck.unknown_status_code !== null) {
     // A status byte we don't know (screen off?): don't claim STANDBY.
@@ -62,6 +73,14 @@ export const dumpSub = (s: AppSnapshot) => (s.easy_stop.easing ? DUMP_SUBS[1] : 
 export function stasisClockOf(s: AppSnapshot): string | null {
   const p = s.deck.paused_for_s;
   return s.connection.connected && s.deck.status === "Paused" && p !== null ? stasisClock(p) : null;
+}
+
+/**
+ * The belt's pause is the whole story: no program holds or waits for GO. Only then does the
+ * STASIS clock add PAUSED; a held or waiting program says so on its own card.
+ */
+export function beltPauseOnly(s: AppSnapshot): boolean {
+  return !s.active_program?.paused && !s.active_program?.wait;
 }
 
 /** What the header's link label does when clicked. */
@@ -122,6 +141,15 @@ export const WAKE_FIRST_SUB = "wake deck first";
 export const WAKE_FIRST = "Wake your deck first from your treadmill console or remote.";
 
 /**
+ * ENGAGE's reason while the belt winds down after a stop: your treadmill refuses a start until the
+ * belt is still (Rust's `link::START_SPINNING_DOWN`, the same words), so ENGAGE is off meanwhile.
+ */
+export const SPINNING_DOWN = "Your belt is still stopping. Press ENGAGE once it stops.";
+
+/** The belt winds down after a stop: your treadmill refuses a start until it is still. */
+export const spinningDown = (snapshot: AppSnapshot) => snapshot.connection.connected && snapshot.deck.status === "Stopping";
+
+/**
  * The deck is linked but asleep or off (standby): it refuses every start and the app can't wake it,
  * so a start button says so before the press. A press still sends what it always does.
  */
@@ -142,13 +170,24 @@ export function holdsProgram(snapshot: AppSnapshot): boolean {
   return isMoving(snapshot.deck) && a?.phase === "walking" && !a.paused;
 }
 
+/**
+ * A program rests on a still belt: the main button is GO, which ends the rest and starts the next
+ * cycle at its first step's speed (Rust's `toggle_start` is SKIP REST here).
+ */
+export function endsRest(snapshot: AppSnapshot): boolean {
+  return !isMoving(snapshot.deck) && snapshot.active_program?.phase === "resting";
+}
+
+/** The main button's plain line while it ends a rest (`endsRest`). */
+const NEXT_CYCLE = "next cycle";
+
 /** ENGAGE's plain line on a still belt: the speed a press starts it at. */
-const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;
+export const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;
 
 /** Every plain line under the main button (`engageSub`), so it keeps one size in every state. */
 export function engageSubs(snapshot: AppSnapshot): string[] {
   const top = Math.max(snapshot.deck.max_speed_kmh, snapshot.deck.engage_speed_kmh);
-  return [startLine(top), "pause belt", "pause program", "resume belt", "resume program", "start belt", "starting", WAKE_FIRST_SUB];
+  return [startLine(top), "pause belt", "pause program", "resume belt", "resume program", "start belt", NEXT_CYCLE, "starting", WAKE_FIRST_SUB];
 }
 
 /** What the main button sends: the program's pause while it holds one (`holdsProgram`), else Engage/Stasis. */
@@ -163,7 +202,8 @@ export function engageLabel(snapshot: AppSnapshot): string {
   if (moving) return holdsProgram(snapshot) ? "HOLD" : "STASIS";
   if (connection.start_pending) return "WAKING…";
   // On a paused program the main button is its GO (Rust resumes the program).
-  if (resumeWord(snapshot) === "GO") return "GO";
+  // During a rest it ends the rest: GO for the next cycle.
+  if (resumeWord(snapshot) === "GO" || endsRest(snapshot)) return "GO";
   return deck.status === "Paused" ? "RE-JACK" : "ENGAGE";
 }
 
@@ -176,6 +216,7 @@ export function engageSub(snapshot: AppSnapshot): string {
   // On a paused program the main button is its GO: it resumes the program, and
   // after a wait for GO it starts the belt (the program card's GO says the same).
   if (resumeWord(snapshot) === "GO") return snapshot.active_program?.wait ? "start belt" : "resume program";
+  if (endsRest(snapshot)) return NEXT_CYCLE;
   return deck.status === "Paused" ? "resume belt" : startLine(deck.engage_speed_kmh);
 }
 
@@ -184,9 +225,11 @@ export function engageTitle(snapshot: AppSnapshot): string {
   const { deck, connection } = snapshot;
   if (isMoving(deck)) return holdsProgram(snapshot) ? "Hold your program." : "Pause your belt.";
   if (connection.start_pending) return "Waiting for your treadmill to start.";
+  if (spinningDown(snapshot)) return SPINNING_DOWN;
   if (deckAsleep(snapshot)) return WAKE_FIRST;
   const a = snapshot.active_program;
   if (a?.phase === "walking" && a.paused) return a.wait ? "Start your belt and carry on with your program." : "Resume your program.";
+  if (endsRest(snapshot)) return "End your rest and start your next cycle.";
   return deck.status === "Paused" ? "Resume your belt." : "Start your belt.";
 }
 
@@ -211,10 +254,14 @@ export function firstStepLine(p: AppSnapshot["programs"][number]): string {
 /** RUN PROGRAM's plain line beside its heading: what the number on each button is. */
 export const FIRST_STEP_HEAD = "start speed km/h";
 
+/** A plain line as a sentence: "treadmill offline" reads "Treadmill offline.". */
+const sentence = (plain: string) => `${plain.charAt(0).toUpperCase()}${plain.slice(1)}.`;
 /** NO_CARRIER's plain line as a sentence: "Treadmill offline." */
-const OFFLINE = `${PLAIN.NO_CARRIER.charAt(0).toUpperCase()}${PLAIN.NO_CARRIER.slice(1)}.`;
+const OFFLINE = sentence(PLAIN.NO_CARRIER);
+/** NO SIGNAL's plain line as a sentence: linked, but your treadmill sends nothing. */
+export const NO_SIGNAL_LINE = sentence(PLAIN["NO SIGNAL"]);
 
-/** The status row's words while no treadmill is linked: the link state in a few words, in the header chip's names. */
+/** The status row's words while no treadmill is linked (or NO SIGNAL): the link state in a few words, in the header chip's names. */
 export function offlineText(connection: AppSnapshot["connection"]): string {
   const l = linkState(connection);
   switch (l.state) {
@@ -223,9 +270,11 @@ export function offlineText(connection: AppSnapshot["connection"]): string {
     case "connecting":
       return `Linking, try ${l.attempt} of ${l.of}.`;
     case "reconnecting":
-      return `Link lost. RELINK ${l.next_retry_s}S.`;
+      return `Link lost. RELINK in ${l.next_retry_s} s.`;
+    case "no_data":
+      return NO_SIGNAL_LINE;
     case "adapter_unavailable":
-      return "Bluetooth is off.";
+      return "Bluetooth off.";
     case "failed":
       return OFFLINE;
     default:

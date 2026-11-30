@@ -151,6 +151,26 @@ export function NeonButton({
   );
 }
 
+/**
+ * A card's secondary action beside a NeonButton: the same display face and size, outlined in
+ * grey (style rules 5 and 18), so NOT NOW and DON'T ASK AGAIN look the same everywhere.
+ */
+export function SecondaryButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cx(
+        "rounded border border-white/20 px-3 py-1.5 font-digital text-xs font-bold uppercase tracking-[0.15em] text-white/85",
+        "transition-colors hover:border-white/40 hover:bg-white/5 disabled:cursor-default disabled:opacity-30",
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Small borderless control for secondary actions. */
 export function GhostButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (

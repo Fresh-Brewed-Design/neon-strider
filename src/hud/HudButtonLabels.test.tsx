@@ -8,7 +8,7 @@ vi.mock("../state/useAppState", () => ({ useAppSnapshot: () => current }));
 
 const { snapshot: mock } = await import("../dev/mockBackend");
 const { HudApp } = await import("./HudApp");
-const { engageSub, engageTitle } = await import("./status");
+const { engageLabel, engageSub, engageSubs, engageTitle } = await import("./status");
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -106,6 +106,34 @@ describe("HUD belt buttons", () => {
     expect(engageTitle(waiting)).toBe("Start your belt and carry on with your program.");
   });
 
+  it("show GO for the next cycle while a program rests on a still belt", async () => {
+    const resting = panel((s) => {
+      s.deck.status = "Paused";
+      s.active_program = { ...structuredClone(mock.active_program!), phase: "resting", paused: false, wait: null };
+    });
+    expect(engageLabel(resting)).toBe("GO");
+    expect(engageSub(resting)).toBe("next cycle");
+    expect(engageTitle(resting)).toBe("End your rest and start your next cycle.");
+    // Every line is in the button's room, so it keeps its size.
+    expect(engageSubs(resting)).toContain("next cycle");
+    // A sleeping deck still says to wake it first.
+    const asleep = structuredClone(resting);
+    asleep.deck.standby = true;
+    expect(engageSub(asleep)).toBe("wake deck first");
+    // A rest that carries on a walk by hand: the press pauses the belt, as before.
+    const walking = structuredClone(resting);
+    walking.deck.status = "Running";
+    expect([engageLabel(walking), engageSub(walking)]).toEqual(["STASIS", "pause belt"]);
+    // The same toggle_start as ENGAGE, in the programs' yellow.
+    show(resting);
+    const go = screen.getByRole("button", { name: "GO next cycle" });
+    expect(go).toHaveAttribute("title", "End your rest and start your next cycle.");
+    expect(go).toHaveClass("accent-yellow");
+    vi.mocked(invoke).mockClear();
+    await act(async () => fireEvent.click(go));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "toggle_start" } });
+  });
+
   it("label the running program's buttons and give them tooltips", () => {
     show(
       panel((s) => {
@@ -167,13 +195,16 @@ describe("HUD program list offline", () => {
   it("says why the program buttons are off and offers RETRY NOW while RELINK counts down", async () => {
     vi.mocked(invoke).mockClear();
     show(offline({ state: "reconnecting", attempt: 1, next_retry_s: 9 }));
-    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK 9S.");
+    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK in 9 s.");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "RETRY NOW" })));
     expect(dispatched()).toEqual([{ command: { type: "connect_now" } }]);
   });
 
-  it("offers CONNECT once the retries gave up", () => {
-    show(offline({ state: "failed" }));
+  it("offers RETRY NOW once a try failed, and CONNECT before any", () => {
+    const { unmount } = show(offline({ state: "failed" }));
+    expect(screen.getByRole("button", { name: "RETRY NOW" })).toBeInTheDocument();
+    unmount();
+    show(offline({ state: "adapter_unavailable" }));
     expect(screen.getByRole("button", { name: "CONNECT" })).toBeInTheDocument();
   });
 

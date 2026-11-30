@@ -37,25 +37,24 @@ function useTodayLight(lit: boolean): [boolean, () => void] {
   return [pulse, () => setPulse(false)];
 }
 
-/** Walked days among the recent days the PC was used, from Rust's desk-day count. */
+/**
+ * Walked days among the recent days the PC was used, from Rust's desk-day count: the day marks
+ * and one short line say it once (no separate big count).
+ */
 export function DeskSyncPanel({ sync }: { sync: DeskSync }) {
   const [pulse, endPulse] = useTodayLight(sync.today_lit);
   const lastIndex = sync.days.length - 1;
   return (
-    // A wide gap keeps the grey plain line under DESK_SYNC apart from the grey sentence beside it.
+    // A wide gap keeps the grey plain line under DESK_SYNC apart from the line beside it.
     <Panel className="flex flex-wrap items-center gap-x-6 gap-y-2 p-3">
       <div className="shrink-0">
         <Label>DESK_SYNC</Label>
         <PlainLine text={PLAIN.DESK_SYNC} />
-        <div className="flex items-baseline gap-1">
-          <span className="font-digital text-xl text-neon-cyan">{sync.walked}</span>
-          <span className="font-mono text-xs text-white/60">/ {sync.desk_days}</span>
-        </div>
       </div>
-      {/* The sentence keeps 10rem beside the count; with less room (a large Windows text size)
+      {/* The line keeps 10rem beside the title; with less room (a large Windows text size)
           the day marks wrap under it. */}
       <p
-        className="min-w-0 flex-1 basis-40 font-mono text-xs leading-snug text-white/60"
+        className="min-w-0 flex-1 basis-40 text-pretty font-mono text-xs leading-snug text-white/85"
         title="A desk day is a day you used the PC. Days away from the PC don't count."
       >
         {deskSyncText(sync)}

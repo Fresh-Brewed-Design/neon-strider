@@ -10,7 +10,7 @@ const MOVING_WITHIN_S = 3;
 /** The Diagnostics line for the deck's own step counter. */
 export function deckStepsText(r: DeckStepsReading): string {
   if (r.count === null) return "No step count from your treadmill yet.";
-  const head = `Deck step count ${r.count}`;
+  const head = `Treadmill step count ${r.count}`;
   if (r.still_s === null) {
     return r.moves > 0 ? `${head}, moved ${r.moves} times while walking.` : `${head}, not moved while walking.`;
   }

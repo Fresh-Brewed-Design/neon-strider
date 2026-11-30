@@ -5,8 +5,9 @@ import { inclineSummary, profileSummary } from "../../state/deckSpeeds";
 import { isMoving } from "../../state/linkStatus";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { GhostButton, Hint, Label } from "../ui";
-import { Toggle } from "./fields";
+import { PLAIN } from "../../names";
+import { Hint, Label, PlainLine } from "../ui";
+import { OutlineButton, Toggle } from "./fields";
 
 /** System -> Diagnostics: what DECK_PROFILE learned from the deck's replies, and FORGET. */
 export function DeckProfile() {
@@ -22,29 +23,34 @@ export function DeckProfile() {
       title: "Forget DECK_PROFILE",
       confirmLabel: "Forget",
       tone: "danger",
-      message: "The controls offer every speed and incline level again until your treadmill answers new targets.",
+      message: "The controls offer every speed and tilt level again until your treadmill answers new targets.",
       onConfirm: () => void forget.run(() => dispatch({ type: "deck_profile_forget" })),
     });
 
   return (
     <div>
-      <Label className="mb-1 block">DECK_PROFILE</Label>
-      <Hint>DECK_PROFILE learns your treadmill's speeds and incline levels from its replies while you walk.</Hint>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <div>
+          <Label>DECK_PROFILE</Label>
+          <PlainLine text={PLAIN.DECK_PROFILE} />
+        </div>
+        {(profile.learned > 0 || profile.learned_levels > 0) && (
+          <OutlineButton danger onClick={ask} disabled={forget.pending} aria-label="Forget DECK_PROFILE speeds and tilt levels">
+            Forget all
+          </OutlineButton>
+        )}
+      </div>
+      <Hint>DECK_PROFILE learns your treadmill's speeds and tilt levels from its replies while you walk.</Hint>
+      <div className="mt-2 flex flex-col gap-1">
         <span className="font-mono text-[11px] text-white/70">{profileSummary(profile)}</span>
         <span className="font-mono text-[11px] text-white/70">{inclineSummary(profile)}</span>
-        {(profile.learned > 0 || profile.learned_levels > 0) && (
-          <GhostButton onClick={ask} disabled={forget.pending}>
-            Forget
-          </GhostButton>
-        )}
       </div>
       <ActionStatus pending={forget.pending} error={forget.error && `Could not forget: ${forget.error}`} className="mt-1" />
       <div className="mt-3">
         <Toggle
-          label="DECK_SWEEP: Sweep your deck's speeds and incline levels"
-          description="A moving belt steps through each speed and incline level not yet learned."
-          hint="The sweep goes up to Top speed and Highest incline level, then back."
+          label="DECK_SWEEP: Sweep your treadmill's speeds and tilt levels"
+          description="A moving belt steps through each speed and tilt level not yet learned."
+          hint="DECK_SWEEP goes up to Top speed and Highest tilt level, then back."
           checked={profile.sweep_enabled}
           onChange={(on) => void toggle.run(() => dispatch({ type: "deck_profile_sweep_set", on }))}
         />
@@ -55,40 +61,40 @@ export function DeckProfile() {
         />
         {profile.sweep_enabled && (
           <>
-            <Hint className="mt-1">DECK_SWEEP ends at once when your belt stops or a speed, incline or program changes.</Hint>
+            <Hint className="mt-1">DECK_SWEEP ends at once when your belt stops. A new speed, tilt or program ends DECK_SWEEP too.</Hint>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               {profile.sweep ? (
                 <>
                   <span className="font-mono text-[11px] text-white/70">
                     {profile.sweep.level == null
                       ? `${profile.sweep.done} / ${profile.sweep.total} speeds, now ${profile.sweep.kmh.toFixed(1)} km/h`
-                      : `${profile.sweep.done} / ${profile.sweep.total} incline levels, now level ${profile.sweep.level}`}
+                      : `${profile.sweep.done} / ${profile.sweep.total} tilt levels, now level ${profile.sweep.level}`}
                   </span>
-                  <GhostButton
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_stop" }))}
                     disabled={sweep.pending}
                   >
                     Stop sweep
-                  </GhostButton>
+                  </OutlineButton>
                 </>
               ) : (
                 <>
-                  <GhostButton
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_start" }))}
                     disabled={sweep.pending || !running}
                   >
                     Sweep speeds
-                  </GhostButton>
-                  <GhostButton
+                  </OutlineButton>
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_incline_start" }))}
                     disabled={sweep.pending || !running}
                   >
-                    Sweep incline levels
-                  </GhostButton>
+                    Sweep tilt levels
+                  </OutlineButton>
                 </>
               )}
               {!profile.sweep && !running && (
-                <span className="text-xs text-white/60">Start your belt to sweep its speeds or incline levels.</span>
+                <span className="font-mono text-xs text-white/60">Press ENGAGE to sweep your treadmill's speeds or tilt levels.</span>
               )}
             </div>
             <ActionStatus pending={sweep.pending} error={sweep.error && `Could not sweep: ${sweep.error}`} className="mt-1" />

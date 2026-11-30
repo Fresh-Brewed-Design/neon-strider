@@ -1,0 +1,12 @@
+- Live, Programs and History write units in lower case ("1.72 km", "5.0%"). Tilt presets show one decimal.
+- NEXT and PASS are yellow program buttons on Live and Programs, as on the HUD. END matches the HUD's outline.
+- Offline, Live dims the program card and STEP_MAP. Both say your treadmill is offline.
+- Programs shows the same NO_CARRIER line with CONNECT.
+- The calibration offer is a GROUND_TRUTH card with its buttons underneath. NOT NOW hides the card until the next start. Don't ask again stops the offer for your treadmill.
+- Live no longer scrolls while the calibration offer shows.
+- FIT_TO_DECK sits with each program's other buttons.
+- History puts each walk on one line. A walk's Strava state shows only when uploaded, saved, uploading or failed.
+- History drops the year from this year's dates.
+- A walk saved for Strava gets OPEN FOLDER and MARK AS ON STRAVA buttons.
+- The HUD page lists each stat's HUD label in one column, with one short line per option.
+- Workday's and VO2 max's notes have new words. Unedited copies pick them up.

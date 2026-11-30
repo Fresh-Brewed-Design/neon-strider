@@ -25,28 +25,32 @@ beforeEach(() => vi.mocked(invoke).mockClear());
 describe("SeatedCard", () => {
   it("says the belt has been idle; only the plain line under ATROPHY_WARNING names sitting", () => {
     const { container } = render(<SeatedCard snapshot={seated()} />);
-    expect(screen.getByText("63 MIN IDLE")).toBeInTheDocument();
+    expect(screen.getByText("63 min idle")).toBeInTheDocument();
     expect(screen.getByText("ATROPHY_WARNING")).toBeInTheDocument();
     // The card's name and its plain line are Fresh Brewed Design's (#392).
     screen.getByText("sit-too-long reminder").remove();
     expect(container.textContent).not.toMatch(/seat|sitting|\bsit\b|\bsat\b/i);
   });
 
-  it("puts ENGAGE first, then the programs in the configured order, then one way to hide it", () => {
+  it("puts the programs in the configured order, then one action row: SNOOZE, then ENGAGE with its plain line", () => {
     const s = seated((x) => (x.seated.program_ids = [3, 1]));
-    render(<SeatedCard snapshot={s} />);
+    const { container } = render(<SeatedCard snapshot={s} />);
     const names = (id: number) => s.programs.find((p) => p.id === id)!.name;
-    expect(buttons()).toEqual(["ENGAGE", names(3), names(1), "SNOOZE 15 MIN"]);
-    expect(screen.getByText("63 MIN IDLE")).toBeInTheDocument();
+    expect(buttons()).toEqual([names(3), names(1), "SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    // The programs share one grid; the two actions share one row under them.
+    expect(container.querySelector(".hud-seated-programs")?.children).toHaveLength(2);
+    const row = container.querySelector<HTMLElement>(".hud-card-actions")!;
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    expect(screen.getByText("63 min idle")).toBeInTheDocument();
     expect(screen.queryByText(/DISMISS|LATER/)).not.toBeInTheDocument();
   });
 
   it("each button sends one command, ENGAGE its own", async () => {
     const s = seated();
     render(<SeatedCard snapshot={s} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: s.programs[0].name })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SNOOZE 15 MIN" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SNOOZE 15 min" })));
     expect(dispatched()).toEqual([
       { command: { type: "seated_engage" } },
       { command: { type: "seated_start", id: s.programs[0].id } },
@@ -56,20 +60,20 @@ describe("SeatedCard", () => {
 
   it("with no programs, still offers ENGAGE", () => {
     render(<SeatedCard snapshot={seated((x) => (x.seated.program_ids = []))} />);
-    expect(buttons()).toEqual(["ENGAGE", "SNOOZE 15 MIN"]);
-    expect(screen.getByRole("button", { name: "ENGAGE" })).toBeEnabled();
+    expect(buttons()).toEqual(["SNOOZE 15 min", "ENGAGE start 3.5 km/h"]);
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
   });
 
   it("with the treadmill off, ENGAGE waits and the line says why; programs can still be queued", () => {
     render(<SeatedCard snapshot={seated(offline)} />);
-    expect(screen.getByRole("button", { name: "ENGAGE" })).toBeDisabled();
-    expect(screen.getByText("Treadmill off. Turn on your treadmill or queue a program.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeDisabled();
+    expect(screen.getByText("Treadmill offline. Turn on your treadmill or queue a program.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: mock.programs[0].name })).toBeEnabled();
   });
 
   it("with the treadmill off and no programs, says to switch it on", () => {
     render(<SeatedCard snapshot={seated((x) => (offline(x), (x.seated.program_ids = [])))} />);
-    expect(screen.getByText("Treadmill off. Turn on your treadmill to engage.")).toBeInTheDocument();
+    expect(screen.getByText("Treadmill offline. Turn on your treadmill to engage.")).toBeInTheDocument();
   });
 
   it("says nothing extra while linked", () => {
@@ -108,7 +112,7 @@ describe("SeatedCard", () => {
     expect(screen.getAllByText(wake)).toHaveLength(1);
     // The card's line says it for every button: none repeats it under its own name.
     expect(screen.queryByText("wake deck first")).not.toBeInTheDocument();
-    const engage = screen.getByRole("button", { name: "ENGAGE" });
+    const engage = screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" });
     expect(engage).toBeEnabled();
     expect(engage).toHaveAttribute("title", wake);
     for (const id of s.seated.program_ids) {
@@ -129,7 +133,7 @@ describe("SeatedCard", () => {
     vi.mocked(invoke).mockRejectedValueOnce("The treadmill is offline");
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     render(<SeatedCard snapshot={seated()} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })));
     expect(screen.getByText("SYS // THE TREADMILL IS OFFLINE")).toBeInTheDocument();
   });
 

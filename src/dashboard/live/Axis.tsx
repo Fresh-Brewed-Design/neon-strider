@@ -146,19 +146,30 @@ export function Axis({
               color={hex}
               className={hold.length > 3 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
             />
-            <span className="pb-1 font-mono text-xs text-white/60">{unit}</span>
+            {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
+            <span className={cx("pb-1 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 @max-[14rem]:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
 
         {/* The slider's own caption: it sets the target, which the big reading only follows. */}
         <div className={cx("flex flex-col gap-1", disabled && "opacity-30")}>
+          {/* A mark's label (FIT 4.5) sits in the caption, in the mark's yellow, so a mark set or
+              cleared adds no row and nothing under the slider moves. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[11px] uppercase leading-none tracking-[0.15em] text-white/60">
-            <span>Set target</span>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span>Set target</span>
+              {mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
+                <span data-testid="slider-mark-label" title={mark.title} className="normal-case tracking-normal text-neon-yellow">
+                  {mark.label}
+                </span>
+              )}
+            </span>
             <span>
               <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
                 <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
-              </span>{" "}
+              </span>
+              {unit !== "%" && " "}
               <span className="normal-case">{unit}</span>
             </span>
           </div>

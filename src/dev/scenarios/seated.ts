@@ -24,7 +24,8 @@ export const seated: Scenario = {
     const seatedFlags = new Set((params.get("seated") ?? "").split(","));
     if (params.has("seated")) {
       Object.assign(snapshot.seated, { show_card: true, seated_minutes: 63 });
-      if (seatedFlags.has("off") || seatedFlags.has("queued")) snapshot.connection.connected = false;
+      // Unlinked as the real app reports it: the link state too, so the header reads NO_CARRIER.
+      if (seatedFlags.has("off") || seatedFlags.has("queued")) Object.assign(snapshot.connection, { connected: false, link: { state: "idle" } });
       if (seatedFlags.has("queued")) snapshot.seated.pending_program_id = 2;
       if (seatedFlags.has("long")) {
         ["Long afternoon recovery walk", "Standing desk intervals", "Post-lunch"].forEach((name, i) => {

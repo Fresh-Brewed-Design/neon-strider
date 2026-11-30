@@ -20,7 +20,7 @@ export function mockPulseTarget(target: number, bpm: number | null, holdS: numbe
     return {
       target_bpm: target,
       down,
-      label: `PULSE // HOLD ${holdS}S`,
+      label: `PULSE // LOW ${holdS}\u00a0s`,
       message: "Heart rate is at the pulse target and needs to hold there for 30 s.",
       hold_s: holdS,
     };

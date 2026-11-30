@@ -39,3 +39,11 @@ describe("Strava account", () => {
     expect(dispatched()).toEqual([{ type: "strava_disconnect" }]);
   });
 });
+
+describe("Strava account bar", () => {
+  it("names the athlete once, since the section's LINKED chip already says it is linked", () => {
+    render(<Linked />);
+    expect(screen.getByText("Runner")).toBeInTheDocument();
+    expect(screen.queryByText(/Account linked/i)).toBeNull();
+  });
+});

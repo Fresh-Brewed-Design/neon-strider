@@ -18,6 +18,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { HudPage } from "./pages/HudPage";
 import { SystemPage } from "./pages/SystemPage";
 import { CalibrateOffer } from "./system/calibration/CalibrateOffer";
+import { STRAVA_TOAST_ID, stravaOnScreen } from "./system/strava/onScreen";
 import { showSystemSection } from "./system/systemTabs";
 import { UpdateDot } from "./system/updates/UpdateDot";
 import { showUpdateBadge } from "./system/updates/updates";
@@ -45,7 +46,8 @@ function readPage(): PageId {
 /**
  * Raises a toast for results that land while their button may be off screen
  * (auto-sync failing in the background). The inline message stays where the
- * button is; this is the supplement.
+ * button is; this is the supplement, so it stays quiet while System -> Strava
+ * shows (the line is under AUTO-SYNC there).
  */
 function BackgroundToasts() {
   const result = useAppState((s) => s.strava.last_result);
@@ -58,7 +60,7 @@ function BackgroundToasts() {
     }
     if (at === seen.current) return;
     seen.current = at;
-    if (result && !result.ok) toast.error(result.message, { id: "strava-result", duration: 8000 });
+    if (result && !result.ok && !stravaOnScreen()) toast.error(result.message, { id: STRAVA_TOAST_ID, duration: 8000 });
   }, [result]);
   return null;
 }
@@ -159,7 +161,7 @@ export function DashboardApp() {
 
         <div className="dash-rail-foot mt-auto flex flex-col gap-1 border-t border-white/5 p-2">
           <div className="dash-wide-only empty:hidden">
-            <GuidedPinMarker />
+            <GuidedPinMarker onOpen={openCalibration} />
           </div>
           <button
             type="button"
@@ -188,7 +190,7 @@ export function DashboardApp() {
       <main className="flex min-w-0 flex-1 flex-col">
         {/* With the rail at icons only, the guided task's marker sits over the page instead. */}
         <div className="dash-compact-only shrink-0 px-3 pt-2">
-          <GuidedPinMarker />
+          <GuidedPinMarker onOpen={openCalibration} />
         </div>
         {/* The first-connect calibration offer heads every page but System, where calibration
             lives, and Live, which shows it under the controls so they never move. */}
@@ -200,7 +202,8 @@ export function DashboardApp() {
         </div>
       </main>
 
-      <Toaster position="bottom-right" theme="dark" expand={false} richColors />
+      {/* Toasts use the mono face like every other body line (style rule 18). */}
+      <Toaster position="bottom-right" theme="dark" expand={false} richColors toastOptions={{ className: "font-mono text-xs" }} />
       <BackgroundToasts />
       <WhatsNewDialog />
       <ConfirmDialog />

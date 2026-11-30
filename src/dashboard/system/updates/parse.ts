@@ -64,6 +64,33 @@ export function parseBlocks(markdown: string): Block[] {
   return blocks;
 }
 
+/**
+ * The blocks a release note shows. A heading with no text under it before the
+ * next heading of its level or above (or the end) is left out, so a version or
+ * a group never prints empty. With `shownVersion`, a leading `vX.Y.Z` heading
+ * for that version is left out too, where the card's own title names it.
+ */
+export function noteBlocks(markdown: string, shownVersion?: string): Block[] {
+  let blocks = parseBlocks(markdown);
+  const first = blocks[0];
+  const bare = (v: string) => v.trim().replace(/^v/i, "");
+  if (shownVersion && first?.kind === "heading" && bare(first.text) === bare(shownVersion)) {
+    blocks = blocks.slice(1);
+  }
+  return blocks.filter((b, i) => {
+    if (b.kind !== "heading") return true;
+    for (const next of blocks.slice(i + 1)) {
+      // A deeper heading counts only once text follows it.
+      if (next.kind === "heading") {
+        if (next.level <= b.level) return false;
+        continue;
+      }
+      return next.kind !== "rule";
+    }
+    return false;
+  });
+}
+
 /** Split one line into plain, **bold** and `code` runs. */
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];

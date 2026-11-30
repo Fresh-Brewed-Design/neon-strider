@@ -41,11 +41,17 @@ describe("ghostPod", () => {
   it("reports the watts only while a watch reads power", () => {
     const on = { status: "connected" as const, power_enabled: true };
     expect(ghostPodPowerReading(pod({ ...on, power_watches: 1, power_w: 135 }))).toBe(
-      "A watch reads power: sending 135 W.",
+      "A watch reads power. GHOST_POD sends 135 W.",
     );
     expect(ghostPodPowerReading(pod({ ...on, power_watches: 0 }))).toMatch(/^No watch reads power yet/);
     expect(ghostPodPowerReading(pod({ ...on, power_enabled: false }))).toBeNull();
     expect(ghostPodPowerReading(pod({ ...on, enabled: false }))).toBeNull();
     expect(ghostPodPowerReading(pod({ ...on, status: "error" }))).toBeNull();
+  });
+});
+
+describe("ghostPodPill while off", () => {
+  it("reads OFF, never the treadmill's NO_CARRIER", () => {
+    expect(ghostPodPill(pod({ enabled: false, status: "off", label: "NO_CARRIER" }))).toBe("GHOST_POD // OFF");
   });
 });

@@ -80,7 +80,7 @@ export const update: Scenario = {
     if (updateFlag === "failed") {
       snapshot.update.status = {
         state: "failed",
-        message: "Can't reach GitHub. Check the internet connection, then try again.",
+        message: "Can't reach GitHub. Check your internet connection.",
       };
     }
     if (updateFlag === "whatsnew") {
@@ -97,7 +97,7 @@ export const update: Scenario = {
         const at_ms = Date.now();
         snapshot.update.last_checked_ms = at_ms;
         if (updateFlag === "failed") {
-          const message = "Can't reach GitHub. Check the internet connection, then try again.";
+          const message = "Can't reach GitHub. Check your internet connection.";
           snapshot.update.status = { state: "failed", message };
           snapshot.update.last_result = { ok: false, message, at_ms };
         } else if (updateFlag === "available" || updateFlag === "tomorrow" || snapshot.update.offer) {

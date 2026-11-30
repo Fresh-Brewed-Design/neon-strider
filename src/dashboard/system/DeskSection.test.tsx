@@ -54,3 +54,31 @@ describe("System -> Desk status lines", () => {
     expect(toggle.closest("div")!.parentElement).toHaveTextContent("Treadmill not connected");
   });
 });
+
+describe("System -> Desk groups", () => {
+  it("groups the settings under headings, with a divider only between groups", () => {
+    render(<DeskSection />);
+    const groups = screen.getAllByRole("group");
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Sitting less",
+      "Breaks and tones",
+      "Walking away",
+      "Screens and calls",
+    ]);
+    expect(groups[0]).not.toHaveClass("border-t");
+    for (const g of groups.slice(1)) expect(g).toHaveClass("border-t");
+  });
+
+  it("says LIGHTS_OUT's line in one sentence", () => {
+    render(<DeskSection />);
+    expect(screen.getByText("Your belt stops when your display turns off.")).toBeInTheDocument();
+  });
+
+  it("gives minutes and seconds as min and s", () => {
+    current!.seated = { ...current!.seated, enabled: true };
+    render(<DeskSection />);
+    expect(screen.getByText(/Walking for 2 min or being away from the PC for 15 min starts the count again/)).toBeInTheDocument();
+    expect(screen.getByText("min of PC use")).toBeInTheDocument();
+    expect(screen.queryByText(/\bminutes of\b/)).toBeNull();
+  });
+});

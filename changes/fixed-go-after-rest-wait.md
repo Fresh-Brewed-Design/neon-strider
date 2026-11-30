@@ -1,0 +1,2 @@
+- GO after a program's rest now starts your belt on the first press.
+- Neon Strider sends a start again when your paused treadmill misses one.

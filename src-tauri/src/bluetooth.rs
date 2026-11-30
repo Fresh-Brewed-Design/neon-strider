@@ -442,7 +442,7 @@ pub(crate) async fn spawn_protocol_worker(app: tauri::AppHandle, deck: DeckLink)
             let actionable = matches!(toast, crate::programs::ProgramToast::RestEndingSoon(_));
             crate::hud::toast(
                 &app,
-                serde_json::json!({ "type": "AUTOMATION", "message": toast.message(), "isActionable": actionable }),
+                serde_json::json!({ "type": "AUTOMATION", "message": toast.message(), "plain": toast.plain(), "isActionable": actionable }),
             );
         }
         if let Some(packet) = packet {

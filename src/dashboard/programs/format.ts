@@ -17,7 +17,37 @@ export const STEP_KINDS: readonly { value: StepKind; code: string }[] = [
 
 const NBSP = "\u00a0";
 
-const kindCode = (k: StepKind) => STEP_KINDS.find((x) => x.value === k)?.code ?? k;
+/** A length, not a countdown (rule 16): "5 min", "30 s", "1 min 30 s". */
+export function lengthText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}${NBSP}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r === 0 ? `${m}${NBSP}min` : `${m}${NBSP}min ${r}${NBSP}s`;
+}
+
+/**
+ * A walking step's parts for the step line on the HUD and the Live card: its code in capitals
+ * (Rust's kind label counted within its kind, else its number in the program), its place in the
+ * program when the code is a kind, and the cycle. No-break spaces keep each part whole.
+ */
+export function stepParts(a: ActiveProgram): { code: string; place: string | null; cycle: string | null } {
+  const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : null;
+  const code = a.kind ? a.kind.label.replace(/ /g, NBSP) : position ? `STEP${NBSP}${position}` : "STEP";
+  const place = a.kind && position ? `step${NBSP}${position}` : null;
+  const cycle = a.cycle > 1 ? `cycle${NBSP}${a.cycle}` : null;
+  return { code, place, cycle };
+}
+
+/** A wait for GO's parts, one form on both surfaces: NEXT // the step it starts, its place, its
+ *  length (a length, not a clock), the cycle. "NEXT // WALK \u00b7 5 min \u00b7 cycle 4". */
+export function waitParts(a: ActiveProgram): [string, string | null, string | null, string | null] {
+  const { code, place, cycle } = stepParts(a);
+  const length = a.seconds_remaining != null ? lengthText(a.seconds_remaining) : null;
+  return [`NEXT // ${code}`, place, length, cycle];
+}
+
+const kindCode =(k: StepKind) => STEP_KINDS.find((x) => x.value === k)?.code ?? k;
 
 /**
  * Kilometres one pass of the program walks (one cycle, when it repeats), from the saved
@@ -36,7 +66,10 @@ function distanceLabel(p: Program): string | null {
   return text === "0.0" ? null : `≈${text}${NBSP}km`;
 }
 
-/** One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5%". */
+/**
+ * One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5.0%". Each part's spaces are
+ * no-break, so where the line wraps a part moves whole and never leaves a word of it alone.
+ */
 export function describeProgram(p: Program): string {
   if (p.steps.length === 0) return "No steps";
   const total = p.steps.reduce((sum, s) => sum + (s.duration_minutes ?? 0), 0);
@@ -44,16 +77,23 @@ export function describeProgram(p: Program): string {
   const first = p.steps[0];
   const pace =
     p.steps.length === 1
-      ? `${first.speed_kmh.toFixed(1)} km/h · ${num(first.incline_pct)}%`
-      : `${p.steps.length} steps`;
+      ? [`${first.speed_kmh.toFixed(1)} km/h`, `${first.incline_pct.toFixed(1)}%`]
+      : [`${p.steps.length} steps`];
 
   const length = openEnded ? (p.steps.length === 1 ? "Continuous" : `${num(total)} min, then continuous`) : `${num(total)} min`;
   const repeat = p.repeat_every_minutes != null ? ` every ${num(p.repeat_every_minutes)} min` : "";
-  const zone = p.steps.some((s) => s.zone) ? " · heart zone" : "";
-  const pulse = p.steps.some((s) => s.pulse_end) ? " · pulse end" : "";
   const km = distanceLabel(p);
-  const distance = km ? ` · ${km}${p.repeat_every_minutes != null ? " a cycle" : ""}` : "";
-  return `${length}${repeat} · ${pace}${distance}${zone}${pulse}`;
+  const parts = [
+    `${length}${repeat}`,
+    ...pace,
+    km ? `${km}${p.repeat_every_minutes != null ? " a cycle" : ""}` : null,
+    p.steps.some((s) => s.zone) ? "heart zone" : null,
+    p.steps.some((s) => s.pulse_end) ? "pulse end" : null,
+  ];
+  return parts
+    .filter((part): part is string => part !== null)
+    .map((part) => part.replace(/ /g, NBSP))
+    .join(" · ");
 }
 
 /** A walking step follows one that holds the belt still (0 km/h). */
@@ -73,7 +113,7 @@ export function describePlan(p: Program): string {
     const zone = st.zone ? `, heart zone ${num(st.zone.low_pct)} to ${num(st.zone.high_pct)} % of max` : "";
     const pulse = st.pulse_end ? `, then on until heart rate is down to ${num(st.pulse_end.below_pct)} % of max` : "";
     const kind = st.kind ? `${kindCode(st.kind)} ` : "";
-    lines.push(`${prefix}${kind}${time} at ${st.speed_kmh.toFixed(1)} km/h, ${num(st.incline_pct)}% incline${zone}${pulse}`);
+    lines.push(`${prefix}${kind}${time} at ${st.speed_kmh.toFixed(1)} km/h, ${st.incline_pct.toFixed(1)}% tilt${zone}${pulse}`);
   });
   if (walksAfterAHold(p)) {
     lines.push("After a 0 km/h step, your belt waits for GO before it moves.");
@@ -94,28 +134,47 @@ export function describePlan(p: Program): string {
 /** Every reason a program waits for GO. */
 export const PROGRAM_WAITS: readonly ProgramWait[] = ["rest_complete", "hold_complete", "belt_still"];
 
+/**
+ * The Live card's headline while a program waits for GO, e.g. "REST COMPLETE": the filled GO
+ * under it already asks for the press, so it drops the HUD's "// PRESS GO".
+ */
+export function waitTitle(w: ProgramWait): string {
+  return waitHeadline(w).replace(/ \/\/ PRESS GO$/, "");
+}
+
 /** The HUD headline while a program waits for GO, e.g. "REST COMPLETE // PRESS GO". */
 export function waitHeadline(w: ProgramWait): string {
   switch (w) {
     case "rest_complete":
       return "REST COMPLETE // PRESS GO";
     case "hold_complete":
-      return "HOLD COMPLETE // PRESS GO";
+      return "STILL STEP DONE // PRESS GO";
     case "belt_still":
       return "BELT STILL // PRESS GO";
   }
 }
 
-/** Why the program is waiting, in plain words. */
-export function waitReason(w: ProgramWait): string {
-  switch (w) {
-    case "rest_complete":
-      return "Rest over. GO starts your belt.";
-    case "hold_complete":
-      return "Hold over. GO starts your belt.";
-    case "belt_still":
-      return "Belt found still. GO carries on.";
-  }
+/**
+ * END's plain line, as on the HUD: what END does to your belt. A walking program on a moving belt
+ * goes back to the speed from before it, or pauses the belt when it started on a still one. Offline,
+ * paused or resting, END only ends the program, so the line promises nothing about the belt.
+ */
+export function endSub(a: ActiveProgram, moving: boolean): string {
+  if (a.phase !== "walking" || !moving) return "end program";
+  return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
+}
+
+/** Every line END can show, so its cell keeps the room of the longest at the deck's top speed. */
+export function endSubs(topKmh: number): string[] {
+  return ["end program", "belt pauses", `back to ${topKmh.toFixed(1)} km/h`];
+}
+
+/** END's tooltip: the same outcome in a sentence. */
+export function endTitle(a: ActiveProgram, moving: boolean): string {
+  if (a.phase !== "walking" || !moving) return "End your program.";
+  return a.end_back_kmh != null
+    ? `End your program and go back to ${a.end_back_kmh.toFixed(1)} km/h.`
+    : "End your program and pause your belt.";
 }
 
 /**
@@ -123,6 +182,7 @@ export function waitReason(w: ProgramWait): string {
  * A step with a kind leads with Rust's label, counted within the kind, and keeps the step
  * number after it: "INTERVAL 3/5 · step 6/11 · 02:08 left". A cool-down past its minutes,
  * waiting on the pulse, says so in place of the time: "COOL_DOWN · step 5/5 · pulse to 114".
+ * A wait for GO is the HUD's line: "NEXT // WALK · 5 min · cycle 4".
  */
 export function describeActive(a: ActiveProgram): string {
   const left =
@@ -131,19 +191,19 @@ export function describeActive(a: ActiveProgram): string {
       : a.seconds_remaining != null
         ? `${formatClock(a.seconds_remaining)} left`
         : null;
-  // The plain clock, for a rest and a wait for GO.
+  // The plain clock, for a rest.
   const clock = a.seconds_remaining != null ? formatClock(a.seconds_remaining) : null;
   if (a.phase === "resting") return clock ? `Rest · next walk in ${clock}` : "Rest";
+  // A wait for GO reads as the HUD's line does: "NEXT // WALK · 5 min · cycle 4".
+  if (a.wait) return waitParts(a).filter((p): p is string => p !== null).join(" · ");
   const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : "";
   const cycle = a.cycle > 1 ? ` · cycle ${a.cycle}` : "";
   if (a.kind) {
     // No-break spaces keep "INTERVAL 3/5" and "step 6/11" whole when a narrow HUD wraps the line.
     const step = `${a.kind.label.replace(/ /g, NBSP)}${position ? ` · step${NBSP}${position}` : ""}`;
-    if (a.wait) return `Next: ${step}${clock ? ` · ${clock}` : ""}${cycle}`;
     return `${step}${left ? ` · ${left}` : ""}${cycle}`;
   }
   const step = position ? ` ${position}` : "";
-  if (a.wait) return `Next: walk${step}${clock ? ` · ${clock}` : ""}${cycle}`;
   return `Walk${step}${left ? ` · ${left}` : ""}${cycle}`;
 }
 

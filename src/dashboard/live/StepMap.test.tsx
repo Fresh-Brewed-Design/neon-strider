@@ -32,7 +32,7 @@ describe("STEP_MAP", () => {
     expect(rows[5]).toHaveTextContent("INTERVAL 3/5");
     expect(rows[5]).toHaveTextContent("3 min");
     expect(rows[5]).toHaveTextContent("6.0 km/h");
-    expect(rows[5]).toHaveTextContent("5%");
+    expect(rows[5]).toHaveTextContent("5.0%");
   });
 
   it("shows the cycle, the rest between cycles and a heart zone", () => {
@@ -49,10 +49,10 @@ describe("STEP_MAP", () => {
     expect(rows[1]).toHaveTextContent("HR 85-95%");
   });
 
-  it("draws the chart with a legend of the axis tops", () => {
+  it("draws the chart with a legend of the highest step, not the axis tops", () => {
     render(<StepMap a={intervalRound()} />);
     expect(screen.getByRole("img", { name: /speed and incline/i })).toBeInTheDocument();
-    expect(screen.getByText("Max 6.6 km/h")).toBeInTheDocument();
-    expect(screen.getByText("Max 8.0%")).toBeInTheDocument();
+    expect(screen.getByText("Max 6.0 km/h")).toBeInTheDocument();
+    expect(screen.getByText("Max 5.0%")).toBeInTheDocument();
   });
 });

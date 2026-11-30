@@ -39,16 +39,17 @@ describe("System -> Treadmill DEADMAN_SWITCH", () => {
     expect(screen.getByRole("switch", { name: NAME })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("says whether the connected treadmill's step counter counts", () => {
+  it("tags a counting treadmill and leaves a quiet one to Diagnostics", () => {
     current!.connection.connected = true;
     current!.footfall_stop.live = false;
     const { rerender } = render(<FootfallStopSetting />);
-    expect(screen.getByText("Your treadmill's step counter has counted nothing since connecting.")).toBeInTheDocument();
+    expect(screen.queryByText("Counting")).toBeNull();
+    expect(screen.queryByText(/step counter/)).toBeNull();
     current!.footfall_stop.live = true;
     rerender(<FootfallStopSetting />);
-    expect(screen.getByText("Your treadmill's step counter is counting.")).toBeInTheDocument();
+    expect(screen.getByText("Counting")).toBeInTheDocument();
     current!.connection.connected = false;
     rerender(<FootfallStopSetting />);
-    expect(screen.queryByText(/step counter (is|has)/)).toBeNull();
+    expect(screen.queryByText("Counting")).toBeNull();
   });
 });
