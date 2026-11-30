@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The HUD's own sheet, then the shared one it imports (Swap's cells, #454).
-const css = ["src/hud/hud.css", "src/components/swap.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
+const css = ["src/hud/hud.css", "src/components/swap.css", "src/components/lineup.css"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
 /** The body of the first rule whose selector list names `selector`, alone or beside others (`.a, .b`). */
 const rule = (selector: string) => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -36,7 +36,9 @@ describe("HUD CSS at larger text sizes", () => {
 // readout has to fit a narrower column without cutting digits.
 describe("HUD distance readouts at larger text sizes", () => {
   it("sizes stat values to their own cell, so a long value can't push its neighbour off the panel", () => {
-    expect(rule(".hud-stat")).toMatch(/container-type:\s*inline-size/);
+    // The value's line is the size reference; the cell itself is a lineup item, which a container can't be.
+    expect(rule(".hud-stat-line")).toMatch(/container-type:\s*inline-size/);
+    expect(rule(".hud-stat")).not.toMatch(/container-type/);
     const value = rule(".hud-stat .hud-value");
     // Value and unit share one line at every text size: a narrow cell shrinks the number instead.
     expect(value).toMatch(/flex-wrap:\s*nowrap/);
@@ -59,19 +61,22 @@ describe("HUD distance readouts at larger text sizes", () => {
   });
 
   it("wraps the program buttons and steppers rather than pushing them past the panel", () => {
-    expect(rule(".hud-auto-actions")).toMatch(/flex-wrap:\s*wrap/);
+    // One a row by default, two then three as the program block widens.
+    expect(rule(".hud-auto-actions")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container \(min-width: 111px\) \{\s*\.hud-auto-actions \{ grid-template-columns: repeat\(2, minmax\(min-content, 1fr\)\); \}/);
+    expect(css).toMatch(/@container \(min-width: 174px\) \{\s*\.hud-auto-actions \{ grid-template-columns: repeat\(3, minmax\(min-content, 1fr\)\); \}/);
     expect(rule(".hud-steppers")).toMatch(/repeat\(auto-fit/);
   });
 
-  it("caps a program button at the row's width and wraps its line, as END does at 225 % text size", () => {
-    // min-content: each button keeps its longest word whole, and the three share the row equally.
-    expect(css).toMatch(/\.hud-auto-actions \.hud-btn\s*\{[^}]*min-width:\s*min\(min-content,\s*100%\)/);
+  it("wraps a program button's line inside it, as END does at 225 % text size", () => {
     expect(rule(".hud-auto-actions .hud-btn-sub")).toMatch(/white-space:\s*normal/);
   });
 
-  it("keeps a stepper's label on one line, dropping its unit where the two no longer fit", () => {
-    expect(css).toMatch(/\.hud-stepper > \.hud-label\s*\{[^}]*white-space:\s*nowrap/);
-    expect(css).toMatch(/@container \(max-width: 125\.98px\)\s*\{\s*\.hud-stepper > \.hud-label > \.hud-unit\s*\{\s*display:\s*none/);
+  // A stepper's label keeps its unit at every size: a label that wraps makes both label lines
+  // taller (the steppers are a lineup), so the controls under them stay level.
+  it("lets a stepper's label wrap with its unit, never dropping it", () => {
+    expect(css).not.toMatch(/\.hud-stepper > \.hud-label\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).not.toMatch(/\.hud-stepper > \.hud-label > \.hud-unit\s*\{\s*display:\s*none/);
   });
 
   it("folds the status row away while it has nothing to say, and keeps its room in a reserved program cell", () => {
@@ -118,17 +123,18 @@ describe("HUD distance readouts at larger text sizes", () => {
 // 6 CSS px past the steppers' right edge.
 describe("HUD controls share one right edge", () => {
   it("wraps DUMP under STASIS when the two don't fit side by side", () => {
-    expect(rule(".hud-transport")).toMatch(/flex-wrap:\s*wrap/);
-    const main = css.match(/\.hud-transport \.hud-btn-main\s*\{([^}]*)\}/)?.[1] ?? "";
-    // Never narrower than its longest word; its width comes from the row, not its words, so DUMP
+    // One a row by default; DUMP and QUIET side by side from 161px; STASIS beside DUMP from 205px;
+    // all three from 262px. STASIS takes the spare width, never less than its longest line, so DUMP
     // and QUIET sit at one x in every state.
-    expect(main).toMatch(/min-width:\s*min-content/);
-    expect(main).toMatch(/flex:\s*\d+ 1 0/);
+    expect(rule(".hud-transport")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container hud-controls \(min-width: 205px\) \{\s*\.hud-transport \{ grid-template-columns: minmax\(min-content, 1fr\) auto; \}/);
+    expect(css).toMatch(/@container hud-controls \(min-width: 262px\) \{\s*\.hud-transport \{ grid-template-columns: minmax\(min-content, 1fr\) auto auto; \}/);
   });
 
-  it("lets DUMP grow into the row instead of holding a fixed width", () => {
-    const stop = css.match(/\.hud-transport \.hud-btn-stop\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(stop).toMatch(/flex:\s*1 0 72px/);
+  it("keeps DUMP 72px or the width of its longest line, whichever is wider", () => {
+    const stop = rule(".hud-btn-stop");
+    expect(stop).toMatch(/min-width:\s*72px/);
+    expect(stop).not.toMatch(/(^|[\s;])width:/);
   });
 });
 
@@ -286,15 +292,15 @@ describe("HUD program picker at larger text sizes", () => {
   it("lets columns shrink and drops to one column instead of overflowing", () => {
     const cols = rule(".hud-programs");
     expect(cols).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*\d+px\),\s*1fr\)\)/);
-    expect(rule(".hud-programs .hud-btn.hud-btn-program")).toMatch(/min-width:\s*0/);
+    expect(rule(".hud-programs .hud-btn-program")).toMatch(/min-width:\s*0/);
     expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/max-width:\s*100%/);
   });
 
-  // A wrapped name made its tile taller and the centred name sat 8.6px lower than its
-  // neighbour's at 125 %; .hud-btn.hud-btn-stack's centring came later and won.
-  it("keeps names and speeds on shared baselines along a row, every row one height", () => {
-    expect(rule(".hud-programs")).toMatch(/grid-auto-rows:\s*1fr/);
-    expect(rule(".hud-programs .hud-btn.hud-btn-program")).toMatch(/justify-content:\s*space-between/);
+  // A wrapped name centred in its own tile sat 8.6px lower than its neighbour's at 125 %. The tiles
+  // are a lineup: every name line is as tall as the tallest, then a speed line.
+  it("keeps names and speeds on shared lines, every row one height", () => {
+    expect(rule(".hud-programs")).toMatch(/grid-auto-rows:\s*1fr auto/);
+    expect(css).not.toMatch(/\.hud-btn-program[^{]*\{[^}]*justify-content:\s*space-between/);
   });
 });
 
@@ -308,17 +314,40 @@ describe("HUD strips fit the narrowest row", () => {
 
   // At 72px "end walk" wrapped and DUMP stood 54.8px beside HOLD's 44px at 100 %.
   it("sizes the running strip's DUMP to its longest plain line, never past the row", () => {
-    const dump = rule(".hud-run-strip .hud-btn-stop");
-    expect(dump).toMatch(/width:\s*auto/);
-    expect(dump).toMatch(/max-width:\s*100%/);
+    expect(rule(".hud-run-strip .hud-btn-stop")).toMatch(/max-width:\s*100%/);
+    expect(rule(".hud-btn-stop")).toMatch(/min-width:\s*72px/);
   });
 
-  it("lets the running strip's STASIS shrink to the strip", () => {
-    expect(rule(".hud-run-strip .hud-btn-main")).toMatch(/min-width:\s*min\(max-content, 100%\)/);
+  it("puts the running strip's DUMP under STASIS where the two don't fit side by side", () => {
+    expect(rule(".hud-run-strip .hud-strip-row.hud-lineup")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container hud-run \(min-width: 213px\) \{\s*\.hud-run-strip \.hud-strip-row\.hud-lineup \{ grid-template-columns: minmax\(min-content, 1fr\) auto; \}/);
   });
 
   it("gives the program line whole lines only", () => {
     expect(rule(".hud-run-program")).toMatch(/gap:\s*0 8px/);
     expect(rule(".hud-run-program .hud-label")).toMatch(/line-height:\s*calc\(1\.35 \* 12px\)/);
+  });
+});
+
+// Siblings share their row's lines (lineup.css, #522): names on one line, plain lines on the next.
+describe("HUD lineup", () => {
+  it("lays each sibling over the row's lines with subgrid, on their baselines", () => {
+    const item = rule(".hud-lineup > .hud-lineup-item");
+    expect(item).toMatch(/grid-template-rows:\s*subgrid/);
+    expect(item).toMatch(/grid-row:\s*span var\(--lines, 2\)/);
+    expect(item).toMatch(/align-items:\s*baseline/);
+    expect(rule(".hud-lineup")).toMatch(/display:\s*grid/);
+  });
+
+  it("never centres a stacked button's lines on their own, nor holds them with a min-height", () => {
+    const stack = rule(".hud-btn.hud-btn-stack");
+    expect(stack).not.toMatch(/min-height/);
+    expect(stack).not.toMatch(/justify-content:\s*center/);
+    expect(css).not.toMatch(/\.hud-eyebreak-actions[^{]*\{[^}]*min-height/);
+  });
+
+  it("keeps a lineup item free of containment, which would cut it off the row's lines", () => {
+    for (const sel of [".hud-stat", ".hud-stepper"]) expect(rule(sel), sel).not.toMatch(/container-type/);
+    expect(rule(".hud-stepper-row")).toMatch(/container-type:\s*inline-size/);
   });
 });

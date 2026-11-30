@@ -424,6 +424,13 @@ never switches grammar to carry it.
   wording, from the same formatter or lookup as the shown text, and puts digits in cells as wide as
   the font's widest digit (Orbitron has no tabular figures). Stats give their longest form as
   `hold` in the widget registry. No set widths for it.
+- Siblings in a row share the row's grid lines (subgrid); never centre each sibling's content
+  independently. On the HUD a row of buttons with plain lines, steppers, tiles or stat cells is a
+  `.hud-lineup` and each sibling a `.hud-lineup-item` (`src/components/lineup.css`): names sit on
+  one line and plain lines on the next by construction, so a line that wraps in one sibling makes
+  that line taller for all of them, and no blank line, min-height or tuned size is needed to keep
+  them level. A lineup item can't be a size container (containment cuts it off the row's lines):
+  put `container-type` on a child.
 - No native dialogs (`alert`, `confirm`, `prompt`, or OS message boxes): confirmations use the
   store's `confirm` (`ConfirmDialog`) and results show under the control via `<ActionStatus>`;
   eslint enforces it.
