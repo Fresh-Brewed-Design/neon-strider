@@ -17,7 +17,8 @@ import {
   kindPatch,
   rustStepError,
   pulseSummary,
-  strideFitFlag,
+  aboveStrideFit,
+  strideFitLine,
   withZoneUnit,
   zoneSummary,
   type Draft,
@@ -109,8 +110,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
   const deck = useAppState((snap) => snap.deck);
   const maxBpm = useAppState((snap) => snap.heart_rate.max_bpm) || FALLBACK_MAX_BPM;
   const inclineTrim = useAppState((snap) => snap.heart_rate.incline_trim) ?? false;
-  // STRIDE_FIT (System, Calibration): steps above it get a one-line flag, nothing more.
+  // STRIDE_FIT (System, Calibration): steps above it get a yellow speed and one line under the list, nothing more.
   const strideFit = useAppState((snap) => snap.deck.stride_fit_kmh) ?? null;
+  const aboveFit = d.steps.flatMap((s, i) => (aboveStrideFit(s.speed, strideFit) ? [i + 1] : []));
+  const fitLine = strideFitLine(aboveFit, strideFit);
   const range = deck ? { min: deck.min_speed_kmh, max: deck.max_speed_kmh } : null;
   const errors = draftErrors(d, range, maxBpm, tried);
   const places = tried ? errorPlaces(errors) : null;
@@ -281,7 +284,8 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
             </StepCell>
             <StepCell label="Speed km/h">
               <input
-                className={input}
+                className={cx(input, aboveFit.includes(i + 1) && "text-neon-yellow!")}
+                title={aboveFit.includes(i + 1) && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
                 inputMode="decimal"
                 aria-label={`Step ${i + 1} speed in km/h`}
                 value={s.speed}
@@ -331,7 +335,6 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               onChange={(patch) => patchStep(i, patch)}
             />
           )}
-          <StrideFitFlag text={strideFitFlag(s.speed, strideFit)} />
           {s.zone && (
             <ZoneRow
               step={s}
@@ -347,6 +350,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           </div>
           );
         })}
+        {fitLine && <span className="font-mono text-[11px] text-neon-yellow">{fitLine}</span>}
         <GhostButton
           className="flex items-center gap-1.5 self-start"
           disabled={d.steps.length >= SETTING_LIMITS.program_steps}
@@ -497,17 +501,6 @@ function PulseRow({
     </div>
     <FieldErrors id={errorId} lines={[error]} />
     </>
-  );
-}
-
-/** STRIDE_FIT's one-line flag under a step, lined up with the step's fields. */
-function StrideFitFlag({ text }: { text: string | null }) {
-  if (text === null) return null;
-  return (
-    <div className="grid grid-cols-[2rem_1fr] items-center gap-2">
-      <span />
-      <span className="font-mono text-[11px] text-neon-yellow">{text}</span>
-    </div>
   );
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.4 (2026-11-30)
+
+### Changed
+
+- The program editor names every step above STRIDE_FIT in one line under the steps. Each of those steps shows its speed in yellow.
+
 ## 2.7.3 (2026-11-29)
 
 ### Changed
