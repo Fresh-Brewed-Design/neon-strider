@@ -866,6 +866,20 @@ body,
   .hud-stat .hud-value { gap: 3px; font-size: clamp(11px, 18cqi, 15px); }
   .hud-stat .hud-value > .hud-unit { font-size: 11px; letter-spacing: 0.04em; }
 }
+/* An odd last cell spans both columns, so its own width would set its number larger than its
+   neighbours' (22px beside 21.2px at 100 % text size, and its baseline 1px lower). It takes the
+   size a half-width cell gets instead, by the same two rules as above: a half cell's width is
+   half its own less 12.5px (the 12px padding each side of the 1px rule between two cells), so
+   the narrow rule (a half cell under 90px) holds while it is under 205px. Only a cell wider
+   than 156.5px spans two columns (the grid drops to one column under 181px, where every cell
+   is at most 156px inside its padding). */
+@container (min-width: 156.5px) and (max-width: 204.98px) {
+  .hud-stat:last-child:nth-child(odd) .hud-value { font-size: clamp(11px, calc((50cqi - 12.5px) * 0.18), 15px); }
+  .hud-stat:last-child:nth-child(odd) .hud-value > .hud-unit { font-size: 11px; letter-spacing: 0.04em; }
+}
+@container (min-width: 205px) {
+  .hud-stat:last-child:nth-child(odd) .hud-value { font-size: clamp(15px, calc((50cqi - 12.5px) * 0.17), 22px); }
+}
 /* A stat of the last walk while the belt is still: dimmed, so the next action outranks it. */
 .hud-stat.is-still .hud-value { opacity: 0.55; text-shadow: none; }
 
