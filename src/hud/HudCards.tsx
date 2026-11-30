@@ -8,7 +8,7 @@ import { PLAIN } from "../names";
 import { formatChange, formatDeskDays } from "../dashboard/history/weekly";
 import { describePlan, finishClock } from "../dashboard/programs/format";
 import { startOf } from "../state/linkStatus";
-import { deckAsleep, RESUME_WORDS, resumeWord, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
+import { deckAsleep, RESUME_WORDS, resumeWord, WAKE_FIRST } from "./status";
 import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
 import { DumpName } from "./DumpName";
@@ -111,7 +111,8 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
   const line = seatedLine(snapshot, programs.length);
   // Only a start this card's own ENGAGE made: a failed Engage or GO elsewhere shows under that control.
   const note = error ?? startOf(snapshot, "seated_engage").failure;
-  // Linked but asleep: every button here is refused until the deck wakes, so each says so before the press.
+  // Linked but asleep: every button here is refused until the deck wakes. The card's one line
+  // says so once (`seatedLine`), and each button's tooltip repeats it; the buttons carry no line of their own.
   const asleep = deckAsleep(snapshot);
   return (
     <div className="hud-toast hud-seated accent-yellow" role="alert">
@@ -122,14 +123,12 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       <button
         type="button"
-        className={`hud-btn hud-seated-engage accent-cyan${asleep ? " is-asleep" : ""}`}
+        className="hud-btn hud-seated-engage accent-cyan"
         disabled={!snapshot.connection.connected}
         title={asleep ? WAKE_FIRST : "Start a plain walk, the same as Engage."}
         onClick={() => void send({ type: "seated_engage" })}
       >
         ENGAGE
-        {asleep && " "}
-        {asleep && <span className="hud-btn-sub">{WAKE_FIRST_SUB}</span>}
       </button>
       {programs.length > 0 && (
         <div className="hud-seated-programs">
@@ -137,14 +136,12 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
             <button
               key={p.id}
               type="button"
-              className={`hud-btn hud-btn-program${p.id === s.pending_program_id ? " is-queued" : ""}${asleep ? " is-asleep" : ""}`}
+              className={`hud-btn hud-btn-program${p.id === s.pending_program_id ? " is-queued" : ""}`}
               aria-pressed={p.id === s.pending_program_id}
               title={asleep ? `${p.name}: ${WAKE_FIRST}` : describePlan(p)}
               onClick={() => send({ type: "seated_start", id: p.id })}
             >
               {p.name}
-              {asleep && " "}
-              {asleep && <span className="hud-btn-sub">{WAKE_FIRST_SUB}</span>}
             </button>
           ))}
         </div>

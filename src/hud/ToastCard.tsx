@@ -7,8 +7,11 @@ import { useHudSend } from "./useHudSend";
 import { deckAsleep, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import type { Toast } from "./useToasts";
 
-/** One transient notification: a speed or tilt readout with a bar, or a message. */
-export function ToastCard({ toast, snapshot }: { toast: Toast; snapshot: AppSnapshot | null }) {
+/**
+ * One transient notification: a speed or tilt readout with a bar, or a message. `wakeLine`: no
+ * start button on the panel says "wake deck first", so a program toast may say it (default on).
+ */
+export function ToastCard({ toast, snapshot, wakeLine = true }: { toast: Toast; snapshot: AppSnapshot | null; wakeLine?: boolean }) {
   const { send, error } = useHudSend();
   if (toast.type === "VELOCITY" || toast.type === "ELEVATION") {
     const isSpeed = toast.type === "VELOCITY";
@@ -34,7 +37,7 @@ export function ToastCard({ toast, snapshot }: { toast: Toast; snapshot: AppSnap
   const accent = toast.type === "AUTOMATION" ? "yellow" : "cyan";
   // A program toast (the next walk in 30 s, a wait for GO) while the deck is asleep: the walk
   // can't start until the deck wakes, so the toast says so in the start buttons' words.
-  const wake = toast.type === "AUTOMATION" && snapshot !== null && deckAsleep(snapshot);
+  const wake = wakeLine && toast.type === "AUTOMATION" && snapshot !== null && deckAsleep(snapshot);
   return (
     <div className={`hud-toast accent-${accent}`}>
       <div className="hud-toast-body">

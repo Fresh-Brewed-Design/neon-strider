@@ -62,6 +62,10 @@ export function HudApp() {
   // The program card's headline is the one prompt while it shows.
   const promptOnProgramCard = full && wait !== null && widgets.includes("PROGRAMS");
   const hasPanel = snapshot !== null && widgets.length > 0 && view !== "hidden";
+  // "wake deck first" shows once: on the panel's ENGAGE when there is one (the strips always
+  // have it), else on the program card's GO, else on the program toast.
+  const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
+  const goOnPanel = hasPanel && full && widgets.includes("PROGRAMS") && snapshot?.active_program?.paused === true;
   // A toast is redundant while the panel already shows the same thing live
   // (the running strip shows speed; the still strip shows neither). The
   // header shows the belt's state and the link in every view of the panel.
@@ -167,7 +171,7 @@ export function HudApp() {
                   )}
                   <StatusRow snapshot={snapshot} relink={relink} note={note} />
                   {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
-                  {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} />}
+                  {widgets.includes("PROGRAMS") && <ProgramsModule snapshot={snapshot} send={panel.send} reserve={growsUp} wakeLine={!engageOnPanel} />}
                 </>
               ) : minified ? (
                 <RunStripRow snapshot={snapshot} send={panel.send} note={note} />
@@ -183,7 +187,7 @@ export function HudApp() {
         {toasts.length > 0 && (
           <div className="hud-toasts">
             {toasts.map((t) => (
-              <ToastCard key={t.key} toast={t} snapshot={snapshot} />
+              <ToastCard key={t.key} toast={t} snapshot={snapshot} wakeLine={!engageOnPanel && !goOnPanel} />
             ))}
           </div>
         )}

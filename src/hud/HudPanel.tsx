@@ -473,9 +473,23 @@ function NextLine({ next }: { next: string }) {
 /**
  * HOLD / GO, NEXT, PASS and END. `a` null draws them for the reserve, unlabelled by state.
  * PASS keeps its slot on a program that does not repeat (greyed out), so the row never changes.
- * `asleep`: the deck refuses starts, so GO says to wake it first (the press is the same).
+ * `asleep`: the deck refuses starts, so GO's tooltip says to wake it first (the press is the same).
+ * `wakeLine`: GO also carries "wake deck first" as its plain line, only when no ENGAGE on the panel
+ * already says it, so the words show once.
  */
-function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram | null; offline: boolean; asleep?: boolean; send: Send }) {
+function ProgramActions({
+  a,
+  offline,
+  asleep = false,
+  wakeLine = false,
+  send,
+}: {
+  a: ActiveProgram | null;
+  offline: boolean;
+  asleep?: boolean;
+  wakeLine?: boolean;
+  send: Send;
+}) {
   const wait = a?.wait ?? null;
   const paused = a?.paused ?? false;
   return (
@@ -483,7 +497,7 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
       <SmallButton
         className={wait ? "hud-btn-go" : undefined}
         disabled={offline}
-        sub={paused && asleep ? WAKE_FIRST_SUB : wait ? "start belt" : paused ? "resume program" : "pause program"}
+        sub={paused && asleep && wakeLine ? WAKE_FIRST_SUB : wait ? "start belt" : paused ? "resume program" : "pause program"}
         subs={HOLD_SUBS}
         tight={[WAKE_FIRST_SUB]}
         title={
@@ -531,7 +545,7 @@ function ProgramActions({ a, offline, asleep = false, send }: { a: ActiveProgram
 }
 
 /** The running program: what it does now over its four buttons. */
-function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boolean; asleep: boolean; send: Send }) {
+function RunLayer({ a, offline, asleep, wakeLine, send }: { a: ActiveProgram; offline: boolean; asleep: boolean; wakeLine: boolean; send: Send }) {
   // Waiting for GO: the next step would start a still belt, so nothing moves
   // until GO (Rust says why in `wait`).
   const wait = a.wait;
@@ -574,7 +588,7 @@ function RunLayer({ a, offline, asleep, send }: { a: ActiveProgram; offline: boo
           {next && <NextLine next={next} />}
         </div>
       </div>
-      <ProgramActions a={a} offline={offline} asleep={asleep} send={send} />
+      <ProgramActions a={a} offline={offline} asleep={asleep} wakeLine={wakeLine} send={send} />
     </div>
   );
 }
@@ -653,7 +667,8 @@ function ProgramGrid({
  * or ends. In a top corner the module sits under every other control, so the
  * cell takes only what shows and the panel's foot may move.
  */
-export function ProgramsModule({ snapshot, send, reserve }: { snapshot: AppSnapshot; send: Send; reserve: boolean }) {
+/** `wakeLine`: no ENGAGE on the panel, so GO says "wake deck first" itself while the deck sleeps. */
+export function ProgramsModule({ snapshot, send, reserve, wakeLine = true }: { snapshot: AppSnapshot; send: Send; reserve: boolean; wakeLine?: boolean }) {
   const a = snapshot.active_program;
   // HOLD, GO and SKIP act on the walk, which needs the treadmill; END always works.
   const offline = !snapshot.connection.connected;
@@ -665,7 +680,7 @@ export function ProgramsModule({ snapshot, send, reserve }: { snapshot: AppSnaps
       <div className={`hud-program-stack${reserve ? " is-reserved" : ""}`}>
         <RunReserve />
         {programs.length > 0 && <ProgramGrid programs={programs} offline={offline} send={send} reserve={a !== null} />}
-        {a && <RunLayer a={a} offline={offline} asleep={deckAsleep(snapshot)} send={send} />}
+        {a && <RunLayer a={a} offline={offline} asleep={deckAsleep(snapshot)} wakeLine={wakeLine} send={send} />}
       </div>
     </div>
   );
