@@ -390,8 +390,15 @@ the default.
   sets the hold again until GO (or Engage, which is GO on a paused program). A start at the
   treadmill is a press too: on a paused or waiting program it is GO (`watch_for_deck_start`:
   the deck reported the belt still since the pause, then moving for `DECK_GO_DEBOUNCE`, with
-  no app start in flight), and during a rest it becomes a manual walk. A pause at the treadmill on a
-  walking program pauses the program with it (`notice_deck_pause`), so GO resumes the step. NEXT (`program_skip`) is a press and
+  no app start in flight), and during a rest it becomes a manual walk. The app's own main start
+  control during a rest on a still belt (`toggle_start`: the HUD's main button, GO with "next
+  cycle" there, the Alt start shortcut, the tray's Engage) ends the rest instead: it is SKIP REST
+  (`skip_program`), so the next cycle starts at its first step's speed; on a moving belt it
+  pauses as ever, and Start (the cards' RESUME) is unchanged. A pause at the treadmill on a
+  walking program pauses the program with it (`notice_deck_pause`), so GO resumes the step. A
+  start the user asked for that a paused deck lets go by is sent again while its start watch
+  waits (`start_requested_at`, `control_packet`'s Paused arm, up to `link::START_TIMEOUT`), as a
+  stopped deck gets it again. NEXT (`program_skip`) is a press and
   may start the belt; a step between two moving speeds stays automatic. PASS (`pass_program`,
   `Command::ProgramPass`, #428) sits out one cycle of a repeating program and rests until the next
   cycle's usual time (`ProgramRun::cycle_s`, wall-clock seconds since the cycle was due); it never

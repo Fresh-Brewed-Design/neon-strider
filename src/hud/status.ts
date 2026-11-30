@@ -142,13 +142,24 @@ export function holdsProgram(snapshot: AppSnapshot): boolean {
   return isMoving(snapshot.deck) && a?.phase === "walking" && !a.paused;
 }
 
+/**
+ * A program rests on a still belt: the main button is GO, which ends the rest and starts the next
+ * cycle at its first step's speed (Rust's `toggle_start` is SKIP REST here).
+ */
+export function endsRest(snapshot: AppSnapshot): boolean {
+  return !isMoving(snapshot.deck) && snapshot.active_program?.phase === "resting";
+}
+
+/** The main button's plain line while it ends a rest (`endsRest`). */
+const NEXT_CYCLE = "next cycle";
+
 /** ENGAGE's plain line on a still belt: the speed a press starts it at. */
 const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;
 
 /** Every plain line under the main button (`engageSub`), so it keeps one size in every state. */
 export function engageSubs(snapshot: AppSnapshot): string[] {
   const top = Math.max(snapshot.deck.max_speed_kmh, snapshot.deck.engage_speed_kmh);
-  return [startLine(top), "pause belt", "pause program", "resume belt", "resume program", "start belt", "starting", WAKE_FIRST_SUB];
+  return [startLine(top), "pause belt", "pause program", "resume belt", "resume program", "start belt", NEXT_CYCLE, "starting", WAKE_FIRST_SUB];
 }
 
 /** What the main button sends: the program's pause while it holds one (`holdsProgram`), else Engage/Stasis. */
@@ -163,7 +174,8 @@ export function engageLabel(snapshot: AppSnapshot): string {
   if (moving) return holdsProgram(snapshot) ? "HOLD" : "STASIS";
   if (connection.start_pending) return "WAKING…";
   // On a paused program the main button is its GO (Rust resumes the program).
-  if (resumeWord(snapshot) === "GO") return "GO";
+  // During a rest it ends the rest: GO for the next cycle.
+  if (resumeWord(snapshot) === "GO" || endsRest(snapshot)) return "GO";
   return deck.status === "Paused" ? "RE-JACK" : "ENGAGE";
 }
 
@@ -176,6 +188,7 @@ export function engageSub(snapshot: AppSnapshot): string {
   // On a paused program the main button is its GO: it resumes the program, and
   // after a wait for GO it starts the belt (the program card's GO says the same).
   if (resumeWord(snapshot) === "GO") return snapshot.active_program?.wait ? "start belt" : "resume program";
+  if (endsRest(snapshot)) return NEXT_CYCLE;
   return deck.status === "Paused" ? "resume belt" : startLine(deck.engage_speed_kmh);
 }
 
@@ -187,6 +200,7 @@ export function engageTitle(snapshot: AppSnapshot): string {
   if (deckAsleep(snapshot)) return WAKE_FIRST;
   const a = snapshot.active_program;
   if (a?.phase === "walking" && a.paused) return a.wait ? "Start your belt and carry on with your program." : "Resume your program.";
+  if (endsRest(snapshot)) return "End your rest and start your next cycle.";
   return deck.status === "Paused" ? "Resume your belt." : "Start your belt.";
 }
 

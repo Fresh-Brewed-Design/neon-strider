@@ -1828,6 +1828,13 @@ impl OrchestratorState {
             DeckAction::ToggleStart => {
                 if self.last_status.is_moving() {
                     self.do_pause();
+                } else if self.program_resting() {
+                    // The main start control during a rest ends it: the next
+                    // cycle starts at its first step's speed, as SKIP REST does.
+                    log::info!("Engage during a program's rest: starting the next cycle");
+                    if let Err(e) = self.skip_program(now) {
+                        log::warn!("Engage during a rest: {}", e);
+                    }
                 } else {
                     self.start_or_go(now);
                 }

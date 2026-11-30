@@ -1536,6 +1536,40 @@ mod tests {
         assert_eq!(r.controls_since(mark, Control::Start), 2);
     }
 
+    /// ENGAGE during a rest (`toggle_start`: the HUD's main button, the Alt
+    /// start shortcut, the tray's Engage) ends the rest early: the next cycle
+    /// starts at its step's speed, as SKIP REST does, not a walk by hand.
+    #[test]
+    fn engage_during_a_rest_starts_the_next_cycle_at_its_speed() {
+        let mut r = Rig::new();
+        r.run(1.0);
+        r.run_program(WORKDAY);
+        r.run(5.0 * 60.0 + 20.0);
+        assert_eq!(r.program().phase, ProgramPhase::Resting);
+        assert_eq!(r.deck.status_code(), 10, "the rest pauses the belt");
+        r.run(4.0 * 60.0);
+        let mark = r.mark();
+        r.press(DeckAction::ToggleStart);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        let a = r.program();
+        assert_eq!(
+            (a.phase, a.cycle, a.paused, a.wait),
+            (ProgramPhase::Walking, 2, false, None)
+        );
+        // Straight at the step's speed: no walk by hand at the floor first.
+        let bytes = target_bytes_since(&r, mark);
+        assert!(bytes.iter().all(|b| *b == 30), "{bytes:?}");
+        assert_eq!(r.controls_since(mark, Control::Start), 1);
+        // The step counts from here, and the press is a pause once moving.
+        r.run(60.0);
+        let left = r.program().seconds_remaining.unwrap();
+        assert!(left < 5 * 60 - 50, "{left} s left");
+        r.press(DeckAction::ToggleStart);
+        r.run(3.0);
+        assert_eq!(r.deck.status_code(), 10);
+    }
+
     /// PASS (#428) mid-walk on the simulated deck: the belt the program
     /// started pauses as at a cycle's end, the next cycle comes at its usual
     /// time and waits for GO, and nothing in between starts the belt.

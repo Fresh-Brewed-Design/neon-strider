@@ -76,7 +76,7 @@ describe("HUD strip", () => {
     expect(cell.querySelector(".hud-stat-detail")).toBeNull();
   });
 
-  it("shows a program's rest and its countdown in the total's place, Engage where it was", () => {
+  it("shows a program's rest and its countdown in the total's place, GO for the next cycle where Engage was", () => {
     const { container } = show(
       still("strip", (s) => {
         s.active_program = { ...structuredClone(mock.active_program!), name: "Workday", phase: "resting", seconds_remaining: 1294, paused: false, wait: null };
@@ -87,10 +87,11 @@ describe("HUD strip", () => {
     expect(rest).toHaveTextContent("21:34");
     expect(rest).toHaveAttribute("title", "Workday · Rest · next walk in 21:34");
     expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
-    // The rest takes the total's cell, so the row keeps its shape and Engage its slot.
+    // The rest takes the total's cell, so the row keeps its shape and the main button its slot.
+    // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
     const row = container.querySelector(".hud-strip-row")!;
-    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack accent-cyan"]);
-    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
+    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack accent-yellow"]);
+    expect(screen.getByRole("button", { name: "GO next cycle" })).toBeEnabled();
   });
 
   it("puts a program's rest before a folded ATROPHY_WARNING, and that before today's total", () => {
