@@ -49,3 +49,9 @@ describe("ghostPod", () => {
     expect(ghostPodPowerReading(pod({ ...on, status: "error" }))).toBeNull();
   });
 });
+
+describe("ghostPodPill while off", () => {
+  it("reads OFF, never the treadmill's NO_CARRIER", () => {
+    expect(ghostPodPill(pod({ enabled: false, status: "off", label: "NO_CARRIER" }))).toBe("GHOST_POD // OFF");
+  });
+});

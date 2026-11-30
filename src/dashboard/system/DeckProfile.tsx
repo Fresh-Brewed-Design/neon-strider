@@ -5,8 +5,8 @@ import { inclineSummary, profileSummary } from "../../state/deckSpeeds";
 import { isMoving } from "../../state/linkStatus";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { GhostButton, Hint, Label } from "../ui";
-import { Toggle } from "./fields";
+import { Hint, Label } from "../ui";
+import { OutlineButton, Toggle } from "./fields";
 
 /** System -> Diagnostics: what DECK_PROFILE learned from the deck's replies, and FORGET. */
 export function DeckProfile() {
@@ -28,16 +28,18 @@ export function DeckProfile() {
 
   return (
     <div>
-      <Label className="mb-1 block">DECK_PROFILE</Label>
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <Label>DECK_PROFILE</Label>
+        {(profile.learned > 0 || profile.learned_levels > 0) && (
+          <OutlineButton danger onClick={ask} disabled={forget.pending} aria-label="Forget DECK_PROFILE speeds and incline levels">
+            Forget all
+          </OutlineButton>
+        )}
+      </div>
       <Hint>DECK_PROFILE learns your treadmill's speeds and incline levels from its replies while you walk.</Hint>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      <div className="mt-2 flex flex-col gap-1">
         <span className="font-mono text-[11px] text-white/70">{profileSummary(profile)}</span>
         <span className="font-mono text-[11px] text-white/70">{inclineSummary(profile)}</span>
-        {(profile.learned > 0 || profile.learned_levels > 0) && (
-          <GhostButton onClick={ask} disabled={forget.pending}>
-            Forget
-          </GhostButton>
-        )}
       </div>
       <ActionStatus pending={forget.pending} error={forget.error && `Could not forget: ${forget.error}`} className="mt-1" />
       <div className="mt-3">
@@ -64,27 +66,27 @@ export function DeckProfile() {
                       ? `${profile.sweep.done} / ${profile.sweep.total} speeds, now ${profile.sweep.kmh.toFixed(1)} km/h`
                       : `${profile.sweep.done} / ${profile.sweep.total} incline levels, now level ${profile.sweep.level}`}
                   </span>
-                  <GhostButton
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_stop" }))}
                     disabled={sweep.pending}
                   >
                     Stop sweep
-                  </GhostButton>
+                  </OutlineButton>
                 </>
               ) : (
                 <>
-                  <GhostButton
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_start" }))}
                     disabled={sweep.pending || !running}
                   >
                     Sweep speeds
-                  </GhostButton>
-                  <GhostButton
+                  </OutlineButton>
+                  <OutlineButton
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_incline_start" }))}
                     disabled={sweep.pending || !running}
                   >
                     Sweep incline levels
-                  </GhostButton>
+                  </OutlineButton>
                 </>
               )}
               {!profile.sweep && !running && (

@@ -39,7 +39,6 @@ export function LabsSection() {
       id="sys-labs"
       title="Labs"
       description="Labs features stay off until you switch them on."
-      status={<StatusPill tone={tone} label={ghostPodPill(pod)} title={pod.message} />}
     >
       <div>
         <Toggle
@@ -49,6 +48,9 @@ export function LabsSection() {
           checked={pod.enabled}
           onChange={(on) => void change.run(() => dispatch({ type: "ghost_pod_set", on }))}
         />
+        <div className="mt-1.5">
+          <StatusPill tone={tone} label={ghostPodPill(pod)} title={pod.message} />
+        </div>
         {change.pending || change.error ? (
           <ActionStatus
             pending={change.pending}

@@ -18,6 +18,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { HudPage } from "./pages/HudPage";
 import { SystemPage } from "./pages/SystemPage";
 import { CalibrateOffer } from "./system/calibration/CalibrateOffer";
+import { stravaOnScreen } from "./system/strava/onScreen";
 import { showSystemSection } from "./system/systemTabs";
 import { UpdateDot } from "./system/updates/UpdateDot";
 import { showUpdateBadge } from "./system/updates/updates";
@@ -45,7 +46,8 @@ function readPage(): PageId {
 /**
  * Raises a toast for results that land while their button may be off screen
  * (auto-sync failing in the background). The inline message stays where the
- * button is; this is the supplement.
+ * button is; this is the supplement, so it stays quiet while System -> Strava
+ * shows (the line is under AUTO-SYNC there).
  */
 function BackgroundToasts() {
   const result = useAppState((s) => s.strava.last_result);
@@ -58,7 +60,7 @@ function BackgroundToasts() {
     }
     if (at === seen.current) return;
     seen.current = at;
-    if (result && !result.ok) toast.error(result.message, { id: "strava-result", duration: 8000 });
+    if (result && !result.ok && !stravaOnScreen()) toast.error(result.message, { id: "strava-result", duration: 8000 });
   }, [result]);
   return null;
 }

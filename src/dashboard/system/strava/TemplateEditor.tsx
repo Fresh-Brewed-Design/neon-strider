@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Either } from "../../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { SETTING_LIMITS, TEMPLATE_FIELDS, type StravaSnapshot } from "../../../ipc";
 import { useTreadmillStore } from "../../../store/treadmillStore";
-import { GhostButton, Hint, Label } from "../../ui";
+import { Hint, Label } from "../../ui";
 import { cx, post } from "../../util";
-import { INPUT_CLASS } from "../fields";
+import { INPUT_CLASS, OutlineButton } from "../fields";
 
 type Preview = { title: string; rollup_title: string; description: string };
 
@@ -60,9 +61,9 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <Label>Title and description</Label>
-        <GhostButton onClick={reset} disabled={saving.pending}>
+        <OutlineButton danger onClick={reset} disabled={saving.pending}>
           <Either on={saving.pending} yes="Saving…" no="Reset to default" glitch />
-        </GhostButton>
+        </OutlineButton>
       </div>
       <ActionStatus pending={saving.pending && "Saving…"} error={saving.error} done={saving.done} />
 
@@ -79,7 +80,7 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
       </label>
       {strava.daily_rollup && (
         <label className="block">
-          <span className="font-mono text-xs text-white/60">Daily rollup title</span>
+          <span className="font-mono text-xs text-white/60">DAILY_UPLINK title</span>
           <input
             type="text"
             maxLength={SETTING_LIMITS.title_template_chars}
@@ -102,20 +103,7 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
         />
       </label>
 
-      <div className="flex flex-col gap-1">
-        <Hint>Template fields:</Hint>
-        <dl aria-label="Template fields" className="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-[11px] leading-relaxed">
-          {TEMPLATE_FIELDS.map((f) => (
-            <div key={f.name} className="contents">
-              <dt className="select-text text-cyan-300/80">{`{${f.name}}`}</dt>
-              <dd className="min-w-0 break-words text-white/60">{f.about}</dd>
-            </div>
-          ))}
-        </dl>
-        <Hint>A field with no value for a walk is left out with its label and one separator.</Hint>
-        <Hint>Anything else in braces stays as typed.</Hint>
-        <Hint>Titles stop at {SETTING_LIMITS.title_chars} characters.</Hint>
-      </div>
+      <TemplateFields />
 
       <div
         aria-label="Preview from a sample walk"
@@ -132,6 +120,41 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
           <div className="mt-1 text-white/35">…</div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The template fields, behind a disclosure: eighteen rows would bury the rest of the section. */
+function TemplateFields() {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? panel : undefined}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-fit items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
+      >
+        {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+        Template fields
+      </button>
+      {open && (
+        <div id={panel} className="flex flex-col gap-1">
+          <dl aria-label="Template fields" className="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-[11px] leading-relaxed">
+            {TEMPLATE_FIELDS.map((f) => (
+              <div key={f.name} className="contents">
+                <dt className="select-text text-cyan-300/80">{`{${f.name}}`}</dt>
+                <dd className="min-w-0 break-words text-white/60">{f.about}</dd>
+              </div>
+            ))}
+          </dl>
+          <Hint>A field with no value for a walk is left out with its label and one separator.</Hint>
+          <Hint>Anything else in braces stays as typed.</Hint>
+          <Hint>Titles stop at {SETTING_LIMITS.title_chars} characters.</Hint>
+        </div>
+      )}
     </div>
   );
 }

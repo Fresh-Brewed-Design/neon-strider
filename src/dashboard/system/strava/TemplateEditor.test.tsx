@@ -20,6 +20,8 @@ const strava = {
 describe("TemplateEditor help", () => {
   it("lists every template field Rust renders, with what it shows", () => {
     const { container } = render(<TemplateEditor strava={strava} />);
+    expect(container.querySelector('dl[aria-label="Template fields"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Template fields" }));
     const list = container.querySelector<HTMLElement>('dl[aria-label="Template fields"]');
     if (!list) throw new Error("no field list");
     const terms = within(list).getAllByRole("term").map((t) => t.textContent);

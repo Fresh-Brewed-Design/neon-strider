@@ -16,9 +16,12 @@ export function ghostPodTone(p: GhostPodSnapshot): StatusTone {
   }
 }
 
-/** `GHOST_POD // LINKED`, from Rust's deck-voice label. */
+/**
+ * `GHOST_POD // LINKED`, from Rust's deck-voice label. Switched off it reads
+ * OFF: NO_CARRIER is only the treadmill's.
+ */
 export function ghostPodPill(p: GhostPodSnapshot): string {
-  return `GHOST_POD // ${p.label}`;
+  return `GHOST_POD // ${!p.enabled || p.status === "off" ? "OFF" : p.label}`;
 }
 
 /** What the pod sends now, while a watch reads it. */

@@ -42,7 +42,7 @@ export function WhatsNewDialog() {
         </>
       }
     >
-      <Markdown text={whatsNew.notes} />
+      <Markdown text={whatsNew.notes} shownVersion={whatsNew.version} />
     </DialogFrame>
   );
 }

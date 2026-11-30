@@ -2,11 +2,11 @@ import { SETTING_LIMITS as L } from "../../ipc";
 import { deckLimitOffer, limitsText, snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { GhostButton, Hint } from "../ui";
+import { Hint } from "../ui";
 import { EasyStartSetting } from "./EasyStartSetting";
 import { FootfallStopSetting } from "./FootfallStopSetting";
 import { EasyStopSetting } from "./EasyStopSetting";
-import { NumberField, Section, SliderField } from "./fields";
+import { NumberField, OutlineButton, Section, SliderField } from "./fields";
 
 /** Speed and incline limits, incline scaling and body weight. Saved by Rust as part of its config. */
 export function TreadmillSection() {
@@ -29,7 +29,7 @@ export function TreadmillSection() {
       {deck && offer && (
         <div className="flex flex-wrap items-center gap-3">
           <Hint>DECK_PROFILE saw your treadmill run {limitsText(deck.profile)}, inside your speed limits.</Hint>
-          <GhostButton onClick={() => updateSettings(offer)}>Use deck limits</GhostButton>
+          <OutlineButton onClick={() => updateSettings(offer)}>Use deck limits</OutlineButton>
         </div>
       )}
       <div className="grid grid-cols-2 gap-4">
@@ -41,7 +41,7 @@ export function TreadmillSection() {
           max={L.min_speed_kmh.max}
           step={0.1}
           value={minSpeed}
-          hint="Slowest speed is the lowest the controls request, never below your deck's own floor."
+          hint="Never below your deck's own floor."
           onCommit={(v) => updateSettings({ minSpeed: Math.min(v, maxSpeed) })}
         />
         <NumberField
@@ -51,7 +51,7 @@ export function TreadmillSection() {
           max={L.max_speed_kmh.max}
           step={0.5}
           value={maxSpeed}
-          hint="Top speed is the highest the controls request, never above your deck's own top speed."
+          hint="Never above your deck's own top speed."
           snap={(v) => snapToDeck(v, deck, "hw_kmh")}
           onCommit={(v) => updateSettings({ maxSpeed: v })}
         />
@@ -61,7 +61,7 @@ export function TreadmillSection() {
           min={L.max_incline_level.min}
           max={L.max_incline_level.max}
           value={maxIncline}
-          hint="Highest incline level is your treadmill's top step, never above your deck's own top level."
+          hint="Never above your deck's own top level."
           snap={(v) => snapToLevel(v, deck)}
           onCommit={(v) => updateSettings({ maxIncline: v })}
         />
@@ -72,7 +72,7 @@ export function TreadmillSection() {
           max={L.body_mass_kg.max}
           step={0.5}
           value={bodyMassKg}
-          hint="Body weight is used to estimate calories burned and kept on your computer."
+          hint="Used for calories burned and kept on your computer."
           onCommit={(v) => updateSettings({ bodyMassKg: v })}
         />
       </div>
