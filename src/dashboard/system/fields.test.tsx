@@ -111,3 +111,23 @@ describe("NumberField decimals", () => {
     expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("12.0");
   });
 });
+
+describe("Toggle lines", () => {
+  it("puts the switch on the codename's line and opens More in rows below it", () => {
+    render(<Toggle label="EASE_IN: Easy start" description="Belt starts slowly." hint="More facts." checked onChange={() => {}} />);
+    const grid = screen.getByTestId("toggle");
+    const sw = screen.getByRole("switch");
+    // The switch takes the grid's second column on its first line, the codename's.
+    expect(sw.style.gridRow).toBe("1");
+    expect(sw.style.gridColumn).toBe("2");
+    const code = screen.getByText("EASE_IN");
+    // The codename is a row of the toggle's own grid, not inside a block centred beside the switch.
+    expect(code.parentElement!.classList.contains("contents")).toBe(true);
+    expect(code.parentElement!.parentElement).toBe(grid);
+    fireEvent.click(screen.getByRole("button", { name: /more/i }));
+    expect(screen.getByText("More facts.")).toBeInTheDocument();
+    // Opening More adds lines under the label; the switch keeps its place.
+    expect(sw.style.gridRow).toBe("1");
+    expect(code.compareDocumentPosition(screen.getByText("More facts.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

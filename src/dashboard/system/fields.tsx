@@ -50,10 +50,10 @@ export function Section({
 }
 
 /** A setting's title: the codename line, any tag after it, and its plain line under it. */
-export function CodenameLabel({ label, tag }: { label: string; tag?: ReactNode }) {
+export function CodenameLabel({ label, tag, className }: { label: string; tag?: ReactNode; className?: string }) {
   const { code, plain } = splitCodename(label);
   return (
-    <div>
+    <div className={className}>
       <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
         {code}
         {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
@@ -138,20 +138,24 @@ export function Toggle({
 }) {
   const more = [hint ?? []].flat();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <CodenameLabel label={label} tag={tag} />
-        {description && <Hint>{description}</Hint>}
-        {more.length > 0 && <More lines={more} label={label} />}
-      </div>
+    // One grid: the label's lines (codename, plain line, description, More) down the first column,
+    // each a row of its own, and the switch on the codename's line. Opening More adds rows below,
+    // so the switch never moves.
+    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 [&>*]:col-start-1 [&>*]:min-w-0 [&>.contents>*]:col-start-1 [&>.contents>*]:min-w-0">
+      <CodenameLabel label={label} tag={tag} className="contents" />
+      {description && <Hint>{description}</Hint>}
+      {more.length > 0 && <More lines={more} label={label} />}
+      {/* Centred on the codename's 16 px line: the 20 px switch overhangs it by 2 px each way
+          (-my-0.5) rather than growing it. */}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
+        style={{ gridColumn: 2, gridRow: 1 }}
         className={cx(
-          "relative h-5 w-10 shrink-0 rounded-full transition-colors",
+          "relative -my-0.5 h-5 w-10 self-center rounded-full transition-colors",
           checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
         )}
       >
