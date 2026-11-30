@@ -151,3 +151,56 @@ describe("DAILY_UPLINK on History", () => {
     expect(screen.queryByTestId("daily-uplink")).toBeNull();
   });
 });
+
+describe("History program filter", () => {
+  function programWalks(list: Session[]) {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "history_sessions") return list;
+      if (cmd === "history_stats") return stats(list[list.length - 1]?.start_time ?? null);
+      return null;
+    });
+    return show();
+  }
+  // Hours apart, so History never joins them into one row.
+  const at = (id: number, daysAgo: number, program_name: string | null): Session => ({
+    ...walk(id, now.getTime() - daysAgo * DAY - id * 3_600_000),
+    program_name,
+  });
+
+  it("is offered only while a walk in History ran a program", async () => {
+    programWalks([at(1, 1, null)]);
+    await screen.findByText("1200");
+    expect(screen.queryByRole("combobox", { name: "Show walks of one program" })).toBeNull();
+  });
+
+  it("narrows the list and totals to one program, and one control clears it", async () => {
+    programWalks([at(3, 1, "Workday + Brisk"), at(2, 2, "Brisk"), at(1, 3, null)]);
+    const select = await screen.findByRole("combobox", { name: "Show walks of one program" });
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["All walks", "Brisk", "Workday"]);
+    // Rust's totals until a program is chosen.
+    expect(screen.getByText("1200")).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: "Workday" } });
+    // One walk of 2.0 km in 30 min: the totals are the listed Workday walks'.
+    const distance = () => screen.getByText("Distance").parentElement?.textContent;
+    await waitFor(() => expect(distance()).toBe("Distance2.0km"));
+    expect(screen.queryByText("1200")).toBeNull();
+    expect(screen.getAllByTitle("Workday").length).toBeGreaterThan(1);
+    expect(screen.queryAllByTitle("Brisk")).toHaveLength(1);
+
+    fireEvent.change(select, { target: { value: "Brisk" } });
+    await waitFor(() => expect(distance()).toBe("Distance4.0km"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear program filter" }));
+    expect(await screen.findByText("1200")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear program filter" })).toBeNull();
+  });
+
+  it("names the program when none of its walks fall in the time frame", async () => {
+    programWalks([at(2, 1, null), at(1, 20, "Workday")]);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Show walks of one program" }), {
+      target: { value: "Workday" },
+    });
+    expect(await screen.findByText("No Workday walks in the chosen time frame.")).toBeInTheDocument();
+  });
+});

@@ -12,7 +12,8 @@ import { DailyUplink } from "../DailyUplink";
 import { useDailyUplink } from "../dailyUplinkText";
 import { Calendar } from "../history/Calendar";
 import { DeskSyncPanel } from "../history/DeskSync";
-import { groupByDay, RANGES, todayKey, visibleSessions, type Range } from "../history/sessions";
+import { ClearFilter, ProgramFilter } from "../history/Filters";
+import { groupByDay, programsIn, RANGES, todayKey, totalsOf, visibleSessions, withProgram, type Range } from "../history/sessions";
 import { SessionRow } from "../history/SessionRow";
 import { TotalsPanel, WeeklyPanel } from "../history/Summary";
 import { TcxModal } from "../history/TcxModal";
@@ -51,6 +52,8 @@ export function HistoryPage() {
   const [reloads, setReloads] = useState(0);
   const [range, setRange] = useState<Range>("7d");
   const [day, setDay] = useState<string | null>(null);
+  // The program the list is narrowed to: view state, like the open page or the chosen day.
+  const [pickedProgram, setProgram] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [tcx, setTcx] = useState<{ session: MergedSession; text: string } | null>(null);
   const exportAction = useAction();
@@ -63,7 +66,17 @@ export function HistoryPage() {
   // Newest first.
   const sessions = useMemo(() => (raw ? mergeSessions(raw, thresholdMinutes).reverse() : null), [raw, thresholdMinutes]);
   const byDay = useMemo(() => new Map((stats?.meters_by_day ?? []).map((d) => [d.day, d.meters])), [stats]);
-  const visible = useMemo(() => visibleSessions(sessions ?? [], range, day), [sessions, range, day]);
+  // The programs the listed walks ran; a name stays offered while any walk still holds it.
+  const programs = useMemo(() => programsIn(sessions ?? []), [sessions]);
+  const program = pickedProgram !== null && programs.includes(pickedProgram) ? pickedProgram : null;
+  const visible = useMemo(
+    () => withProgram(visibleSessions(sessions ?? [], range, day), program),
+    [sessions, range, day, program],
+  );
+  // Rust sums every walk of a time frame; narrowed to a program, the totals are the listed walks'.
+  const totals = program ? totalsOf(visible) : (stats?.totals ?? null);
+  const totalsNote =
+    program && walks.olderToLoad ? `Totals count the walks listed back to ${monthName(walks.loadedFrom)}.` : null;
   const groups = useMemo(() => groupByDay(visible), [visible]);
 
   const inspect = async (session: MergedSession, row: number) => {
@@ -170,19 +183,20 @@ export function HistoryPage() {
           </Panel>
         )}
 
-        {!nothingYet && <TotalsPanel heading={totalsHeading} totals={stats?.totals ?? null} picker={picker} />}
+        {!nothingYet && (
+          <TotalsPanel heading={totalsHeading} totals={totals} picker={picker} program={program} note={totalsNote} />
+        )}
 
         {!nothingYet && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Label>Sessions · {rangeLabel}</Label>
-          {day && (
-            <button
-              type="button"
-              onClick={() => setDay(null)}
-              className="font-mono text-[11px] text-neon-cyan hover:underline"
-            >
-              Clear day filter
-            </button>
+          {/* The program select keeps a set width whatever its names; a large text size wraps the clear controls under it. */}
+          {(day || programs.length > 0) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              {day && <ClearFilter label="Clear day filter" onClick={() => setDay(null)} />}
+              {programs.length > 0 && <ProgramFilter names={programs} value={program} onChange={setProgram} />}
+              {program && <ClearFilter label="Clear program filter" onClick={() => setProgram(null)} />}
+            </div>
           )}
         </div>
         )}
@@ -192,7 +206,9 @@ export function HistoryPage() {
         ) : !sessions || walks.dayLoading ? (
           <p className="py-6 text-center font-mono text-xs text-white/60">Loading sessions…</p>
         ) : nothingYet ? null : groups.length === 0 ? (
-          <p className="py-6 text-center font-mono text-xs text-white/60">No sessions in the chosen time frame.</p>
+          <p className="py-6 text-center font-mono text-xs text-white/60">
+            {program ? `No ${program} walks in the chosen time frame.` : "No sessions in the chosen time frame."}
+          </p>
         ) : (
           groups.map((g) => (
             <section key={g.key} className="flex flex-col gap-1.5">

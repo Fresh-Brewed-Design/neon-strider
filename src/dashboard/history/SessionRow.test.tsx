@@ -229,3 +229,27 @@ describe("SessionRow delete while recording", () => {
     expect(del.title).toBe(del.getAttribute("aria-label"));
   });
 });
+
+describe("SessionRow programs", () => {
+  const LONG = "Lunchtime hill climb with long cooldowns";
+
+  it("tags each program the walk ran once, with its name as saved", () => {
+    row(walk({ program_name: "Workday + Brisk" }));
+    expect(screen.getByTitle("Workday").textContent).toBe("Workday");
+    expect(screen.getByTitle("Brisk").textContent).toBe("Brisk");
+    expect(screen.getByTitle("Workday").className).toContain("text-neon-yellow");
+    expect(screen.getByTitle("Workday").className).not.toContain("uppercase");
+  });
+
+  it("shows no tag for a walk with no program", () => {
+    const { container } = row(walk());
+    expect(container.querySelector(".text-neon-yellow")).toBeNull();
+  });
+
+  it("cuts a long name short with the whole name in its tooltip", () => {
+    row(walk({ program_name: LONG }));
+    const tag = screen.getByTitle(LONG);
+    expect(tag.textContent).toBe(LONG);
+    expect(tag.className).toContain("truncate");
+  });
+});

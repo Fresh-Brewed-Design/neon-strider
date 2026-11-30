@@ -18,3 +18,23 @@ describe("TotalsPanel ALTITUDE_GAIN", () => {
     expect(container.textContent).not.toMatch(/Climbed/);
   });
 });
+
+describe("TotalsPanel program filter", () => {
+  it("tags the heading with the program as saved, with a note when given", () => {
+    render(
+      <TotalsPanel
+        heading="Last 30 days"
+        totals={totals(0)}
+        program="Workday"
+        note="Totals count the walks listed back to September 2026."
+      />,
+    );
+    expect(screen.getByTitle("Workday").textContent).toBe("Workday");
+    expect(screen.getByText("Totals count the walks listed back to September 2026.")).toBeTruthy();
+  });
+
+  it("shows no tag with no program chosen", () => {
+    const { container } = render(<TotalsPanel heading="Last 30 days" totals={totals(0)} />);
+    expect(container.querySelector("[title]")).toBeNull();
+  });
+});

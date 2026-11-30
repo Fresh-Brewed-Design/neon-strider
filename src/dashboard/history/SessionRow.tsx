@@ -20,6 +20,8 @@ import type { MergedSession } from "../../services/sessionMerge";
 import { GhostButton, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration, km } from "../../format";
+import { programNames } from "../../services/programNames";
+import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
 
@@ -158,6 +160,7 @@ export function SessionRow({
     UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
   const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
+  const programs = programNames(s.program_name);
   const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
   const rawDelta =
@@ -189,6 +192,16 @@ export function SessionRow({
             <Stat value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
             {/* ALTITUDE_GAIN, only for a walk that went uphill. */}
             {s.climb_m > 0 && <Stat value={climbM(s.climb_m)} unit="m climbed" tone={TONE_TEXT.magenta} />}
+            {/* The programs the walk ran, last, in the room the stats leave; a tag wraps under the
+                one before it, and only a name longer than the room is cut short. 4rem: room for a
+                short name like "Brisk" before the tags go under the stats. */}
+            {programs.length > 0 && (
+              <span className="flex min-w-[4rem] flex-[1_1_0] flex-wrap gap-1 self-center">
+                {programs.map((name) => (
+                  <ProgramTag key={name} name={name} />
+                ))}
+              </span>
+            )}
           </span>
           {s.mergedIds.length > 1 && (
             <span
