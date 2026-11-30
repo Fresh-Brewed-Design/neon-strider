@@ -172,8 +172,11 @@ describe("HUD program list offline", () => {
     expect(dispatched()).toEqual([{ command: { type: "connect_now" } }]);
   });
 
-  it("offers CONNECT once the retries gave up", () => {
-    show(offline({ state: "failed" }));
+  it("offers RETRY NOW once a try failed, and CONNECT before any", () => {
+    const { unmount } = show(offline({ state: "failed" }));
+    expect(screen.getByRole("button", { name: "RETRY NOW" })).toBeInTheDocument();
+    unmount();
+    show(offline({ state: "adapter_unavailable" }));
     expect(screen.getByRole("button", { name: "CONNECT" })).toBeInTheDocument();
   });
 

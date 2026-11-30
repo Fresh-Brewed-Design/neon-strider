@@ -31,6 +31,8 @@ export const PLAIN = {
   DAILY_QUOTA: "daily km target",
   NO_CARRIER: "treadmill offline",
   DAILY_UPLINK: "today as one Strava activity",
+  "T-MINUS": "program time left",
+  LIGHTS_OUT: "stop when your display turns off",
 } as const;
 
 export type Codename = keyof typeof PLAIN;

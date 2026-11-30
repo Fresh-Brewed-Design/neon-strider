@@ -64,6 +64,14 @@ export function stasisClockOf(s: AppSnapshot): string | null {
   return s.connection.connected && s.deck.status === "Paused" && p !== null ? stasisClock(p) : null;
 }
 
+/**
+ * The belt's pause is the whole story: no program holds or waits for GO. Only then does the
+ * STASIS clock add PAUSED; a held or waiting program says so on its own card.
+ */
+export function beltPauseOnly(s: AppSnapshot): boolean {
+  return !s.active_program?.paused && !s.active_program?.wait;
+}
+
 /** What the header's link label does when clicked. */
 export interface RelinkView {
   /** A click does something: wakes the watchdog (`connect_now`), or opens the dashboard's connect dialog. */

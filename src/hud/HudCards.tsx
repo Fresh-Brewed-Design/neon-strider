@@ -19,6 +19,9 @@ import { useHudSend } from "./useHudSend";
  * Belt service reminder. Not a toast: it stays until the service is marked
  * done, and that takes two clicks so a stray one can't clear it.
  */
+/** A codename in a sentence kept whole: RE-JACK's hyphen never breaks the line (U+2011). */
+const unbroken = (word: string) => word.replace(/-/g, "‑");
+
 /** The service button's two presses. */
 const SERVICED_WORDS = ["SERVICED", "CONFIRM?"];
 
@@ -34,23 +37,25 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
   const m = snapshot.maintenance;
   const usage = m.basis === "hours" ? `${m.hours_since.toFixed(1)} H` : `${Math.round(m.distance_since_km)} KM`;
   return (
-    <div className="hud-toast hud-maint accent-yellow" role="alert">
+    <div className="hud-toast hud-card hud-maint accent-yellow" role="alert">
       <div className="hud-toast-body">
         <span className="hud-label">BELT SERVICE DUE</span>
         <span className="hud-toast-message">
           {usage} · {m.days_since} DAYS SINCE LAST
         </span>
         <span className="hud-sub">Lubricate your deck with silicone oil.</span>
-        <HudNote error={error} />
       </div>
-      <SmallButton
-        onClick={() => {
-          if (arming) send({ type: "maintenance_mark_serviced" });
-          setArming(!arming);
-        }}
-      >
-        <Swap shown={arming ? "CONFIRM?" : "SERVICED"} all={SERVICED_WORDS} glitch />
-      </SmallButton>
+      <div className="hud-card-actions">
+        <SmallButton
+          onClick={() => {
+            if (arming) send({ type: "maintenance_mark_serviced" });
+            setArming(!arming);
+          }}
+        >
+          <Swap shown={arming ? "CONFIRM?" : "SERVICED"} all={SERVICED_WORDS} glitch />
+        </SmallButton>
+      </div>
+      <HudNote error={error} />
     </div>
   );
 }
@@ -64,22 +69,24 @@ export function WeeklyCard({ snapshot }: { snapshot: AppSnapshot }) {
   const w = snapshot.weekly.last_week;
   const change = formatChange(snapshot.weekly.distance_change);
   return (
-    <div className="hud-toast hud-weekly accent-cyan" role="status">
+    <div className="hud-toast hud-card hud-weekly accent-cyan" role="status">
       <div className="hud-toast-body">
         <span className="hud-label">LAST WEEK</span>
         <div className="hud-weekly-main">
           <span className="hud-value">
             {w.distance_km.toFixed(1)}
-            <span className="hud-unit">KM</span>
+            <span className="hud-unit">km</span>
           </span>
           {change && <span className={`hud-weekly-change tone-${change.tone}`}>{change.text}</span>}
         </div>
         <span className="hud-sub">
-          {formatDeskDays(w).toUpperCase()} · {formatDuration(w.duration_s).toUpperCase()}
+          {formatDeskDays(w)} · {formatDuration(w.duration_s)}
         </span>
-        <HudNote error={error} />
       </div>
-      <SmallButton onClick={() => send({ type: "weekly_summary_ack" })}>OK</SmallButton>
+      <div className="hud-card-actions">
+        <SmallButton onClick={() => send({ type: "weekly_summary_ack" })}>OK</SmallButton>
+      </div>
+      <HudNote error={error} />
     </div>
   );
 }
@@ -115,12 +122,16 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
   // says so once (`seatedLine`), and each button's tooltip repeats it; the buttons carry no line of their own.
   const asleep = deckAsleep(snapshot);
   return (
-    <div className="hud-toast hud-seated accent-yellow" role="alert">
+    <div className={`hud-toast hud-card hud-seated accent-yellow${asleep ? " is-asleep" : ""}`} role="alert">
       <div className="hud-toast-body">
         <span className="hud-label">ATROPHY_WARNING</span>
         <span className="hud-plain">{PLAIN.ATROPHY_WARNING}</span>
         <span className="hud-toast-message">{s.seated_minutes} MIN IDLE</span>
+        {/* Read before the buttons: why they wait, or what is queued. A failed press says more, under the buttons. */}
+        {!note && line && <span className="hud-sub">{line}</span>}
       </div>
+      {/* Outlined, a plain action like the panel's ENGAGE (a fill means a toggle that is on).
+          While the deck sleeps the buttons dim; a press still goes to Rust, which refuses it. */}
       <button
         type="button"
         className="hud-btn hud-seated-engage accent-cyan"
@@ -131,7 +142,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
         ENGAGE
       </button>
       {programs.length > 0 && (
-        <div className="hud-seated-programs">
+        <div className={`hud-seated-programs${programs.length === 2 ? " is-pair" : ""}`}>
           {programs.map((p) => (
             <button
               key={p.id}
@@ -147,8 +158,8 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
       )}
       {/* One line at a time: a failed press says more than the standing hint. */}
-      {note ? <HudNote error={note} /> : line && <span className="hud-sub">{line}</span>}
-      <div className="hud-seated-actions">
+      <HudNote error={note} />
+      <div className="hud-card-actions">
         <SmallButton onClick={() => send({ type: "seated_snooze" })}>SNOOZE {s.snooze_minutes} MIN</SmallButton>
       </div>
     </div>
@@ -173,57 +184,54 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
 const pauseClock = (seconds: number) => finishClock(seconds, new Date()).replace(/ /g, String.fromCharCode(160));
 
 const shutterCue = (step: BlinkStep) => `SHUTTER // ${step.toUpperCase()}`;
-/** The cooldown's line: the blink step's hint, or look away; and whether the belt is paused for it. */
-const breakHint = (blink: BlinkStep | null, holdsBelt: boolean) =>
-  `${blink ? BLINK_HINT[blink] : "Look away from your screen."}${holdsBelt ? " Your belt is paused." : ""}`;
+const BLINK_STEPS: BlinkStep[] = ["close", "squeeze", "open"];
 
-/** What each guided blink step asks, for when the tones are off. */
-const BLINK_HINT: Record<BlinkStep, string> = {
-  close: "Close your eyes and hold them closed.",
-  squeeze: "Squeeze your eyelids gently.",
-  open: "Open your eyes and look far away.",
-};
+/**
+ * The cooldown's one line under its countdown. With tones on, what ends the break (eyes closed,
+ * that is the line that matters); with no guided step, look away; else that your belt is paused.
+ * A guided step's own words (SHUTTER // CLOSE) already say what to do, so no line repeats them.
+ * The line stays the same for the whole break, so nothing under it moves.
+ */
+function breakLine(e: AppSnapshot["eye_break"]): string | null {
+  if (!e.blink) return "Look away from your screen.";
+  if (e.sound) return e.silent ? "No tones while your microphone is on." : "Two rising tones end the break.";
+  return e.holds_belt ? "Your belt is paused." : null;
+}
 
 export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
   const e = snapshot.eye_break;
   if (e.phase === "complete") {
     return (
-      <div className="hud-toast hud-eyebreak accent-cyan" role="alert">
+      <div className="hud-toast hud-card hud-eyebreak accent-cyan" role="alert">
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // RECALIBRATED</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <span className="hud-sub">Your belt stays paused until you press {resumeWord(snapshot)}.</span>
+          <span className="hud-sub">Your belt stays paused until you press {unbroken(resumeWord(snapshot))}.</span>
         </div>
-        <HudNote error={error} />
-        <div className="hud-seated-actions">
+        <div className="hud-card-actions">
           <SmallButton onClick={() => send({ type: "eye_break_resume" })}>
             <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
           </SmallButton>
           <SmallButton onClick={() => send({ type: "eye_break_stay_still" })}>STAY STILL</SmallButton>
         </div>
+        <HudNote error={error} />
       </div>
     );
   }
   const onBreak = e.phase === "break";
+  const line = onBreak ? breakLine(e) : null;
   return (
-    <div className="hud-toast hud-eyebreak accent-cyan" role="alert">
+    <div className="hud-toast hud-card hud-eyebreak accent-cyan" role="alert">
       {onBreak ? (
         <div className="hud-toast-body">
           <span className="hud-toast-message">OCULAR_IMPLANT // COOLDOWN</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          {e.blink && <Swap glitch className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={(Object.keys(BLINK_HINT) as BlinkStep[]).map(shutterCue)} align="start" />}
-          <Swap className="hud-eyebreak-count" shown={`${e.remaining_s} S`} keep align="start" />
-          {/* Each blink step's hint keeps the room of the longest, so SKIP BREAK under it stays put. */}
-          <Swap
-            className="hud-sub"
-            shown={breakHint(e.blink, e.holds_belt)}
-            all={e.blink ? (Object.keys(BLINK_HINT) as BlinkStep[]).map((b) => breakHint(b, e.holds_belt)) : []}
-            align="start"
-          />
+          {/* The step on one line, under the countdown in size: the count is the number to glance at. */}
+          {e.blink && <Swap glitch className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={BLINK_STEPS.map(shutterCue)} align="start" />}
+          <Swap className="hud-eyebreak-count" shown={`${e.remaining_s} s`} keep align="start" />
           {/* END_TONE (eyeBreakTones.ts) plays as the break ends, only while tones are on and the mic is free. */}
-          {e.sound && !e.silent && <span className="hud-sub">Two rising tones end the break.</span>}
-          {e.sound && e.silent && <span className="hud-sub">No tones while your microphone is on.</span>}
+          {line && <span className="hud-sub">{line}</span>}
         </div>
       ) : e.phase === "waiting" ? (
         <div className="hud-toast-body">
@@ -237,7 +245,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="hud-toast-body">
           <span className="hud-label">OCULAR_IMPLANT</span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <Swap className="hud-toast-message" shown={`IMPLANT COOLDOWN IN ${e.remaining_s} S`} keep align="start" />
+          <Swap className="hud-toast-message hud-keep-case" shown={`IMPLANT COOLDOWN IN ${e.remaining_s} s`} keep align="start" />
           <span className="hud-sub">
             Finish what you are typing, then look away.
             {e.moved_to_rest
@@ -248,12 +256,12 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           </span>
         </div>
       )}
-      <HudNote error={error} />
-      <div className="hud-seated-actions">
+      <div className="hud-card-actions">
         <SmallButton title="Skip the eye break." onClick={() => send({ type: "eye_break_skip" })}>
           SKIP BREAK
         </SmallButton>
       </div>
+      <HudNote error={error} />
     </div>
   );
 }
@@ -268,20 +276,27 @@ export function UpdateCard({ snapshot }: { snapshot: AppSnapshot }) {
   const version = snapshot.update.offer?.version;
   if (!version) return null;
   return (
-    <div className="hud-toast hud-update accent-cyan" role="status">
+    <div className="hud-toast hud-card hud-update accent-cyan" role="status">
       <div className="hud-toast-body">
-        <span className="hud-toast-message">UPDATE READY // v{version}</span>
-        <span className="hud-sub">Read the release notes in the dashboard, then press Install.</span>
-        <HudNote error={error} />
+        <span className="hud-toast-message">
+          UPDATE READY // <span className="hud-keep-case">v{version}</span>
+        </span>
+        <span className="hud-sub">NOTES opens the release notes with the Install button.</span>
       </div>
-      <div className="hud-walkaway-actions">
+      <div className="hud-card-actions">
         <SmallButton title="Open the release notes in the dashboard." onClick={() => send({ type: "update_hud_card", open: true })}>
           NOTES
         </SmallButton>
         <SmallButton onClick={() => send({ type: "update_hud_card", open: false })}>LATER</SmallButton>
       </div>
+      <HudNote error={error} />
     </div>
   );
+}
+
+/** RE-JACK, or GO on a paused program, as the panel's main button draws it: word, plain line, colour. */
+function resumeLook(snapshot: AppSnapshot): { sub: string; accent: "cyan" | "yellow" } {
+  return resumeWord(snapshot) === "GO" ? { sub: "resume program", accent: "yellow" } : { sub: "resume belt", accent: "cyan" };
 }
 
 /**
@@ -296,17 +311,17 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const steps = w.steps_input && w.deck_steps.live;
   if (w.card === "warning") {
     return (
-      <div className="hud-toast hud-walkaway accent-yellow" role="alert">
+      <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
-          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s}s`} keep align="start" />
+          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING IN ${w.pause_in_s} s`} keep align="start" />
           <span className="hud-sub">
             {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes} minutes. Move your mouse or press STAY to keep walking.`}
           </span>
-          <HudNote error={error} />
         </div>
-        <div className="hud-walkaway-actions">
+        <div className="hud-card-actions">
           <SmallButton onClick={() => send({ type: "walkaway_stay" })}>STAY</SmallButton>
         </div>
+        <HudNote error={error} />
       </div>
     );
   }
@@ -314,15 +329,19 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     w.reason === "lock"
       ? `You locked the ${snapshot.platform.computer}.`
       : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes} minutes.`;
+  const resume = resumeLook(snapshot);
   return (
-    <div className="hud-toast hud-walkaway accent-yellow" role="alert">
+    <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
         <span className="hud-toast-message">WALK-AWAY // BELT PAUSED</span>
-        <span className="hud-sub">{why} Your session is kept. Press {resumeWord(snapshot)} when you are back.</span>
-        <HudNote error={error} />
+        <span className="hud-sub">
+          {why} Your session is kept. Press {unbroken(resumeWord(snapshot))} when you are back.
+        </span>
       </div>
-      <div className="hud-walkaway-actions">
-        <SmallButton className="hud-btn-primary accent-cyan" onClick={() => send({ type: "walkaway_resume" })}>
+      {/* The panel's own two buttons, word, line and colour, on one row: the HUD may be hidden
+          while this card shows. DUMP keeps 12px from RE-JACK, as on the panel. */}
+      <div className="hud-card-actions hud-card-transport">
+        <SmallButton className={`accent-${resume.accent}`} sub={resume.sub} subs={["resume belt", "resume program"]} onClick={() => send({ type: "walkaway_resume" })}>
           <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
         </SmallButton>
         <SmallButton
@@ -334,6 +353,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
           <DumpName />
         </SmallButton>
       </div>
+      <HudNote error={error} />
     </div>
   );
 }
@@ -360,7 +380,7 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
       ? "Bluetooth link dropped while your belt ran with no footsteps."
       : `No footsteps for ${f.silence_s}\u00a0s on a running belt.`;
   return (
-    <div className="hud-toast hud-walkaway accent-yellow" role="alert">
+    <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
         <Swap className="hud-toast-message" shown={DEADMAN_TITLES[f.card.stopped ? 2 : f.card.ignored ? 1 : 0]} all={DEADMAN_TITLES} glitch align="start" />
         <span className="hud-plain">{PLAIN.DEADMAN_SWITCH}</span>
@@ -375,13 +395,13 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
         ) : (
           <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
         )}
-        <HudNote error={error} />
       </div>
-      <div className="hud-walkaway-actions">
+      <div className="hud-card-actions">
         <SmallButton title="Hide DEADMAN_SWITCH card." onClick={() => send({ type: "footfall_stop_ok" })}>
           OK
         </SmallButton>
       </div>
+      <HudNote error={error} />
     </div>
   );
 }

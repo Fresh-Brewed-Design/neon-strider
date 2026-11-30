@@ -210,7 +210,11 @@ describe("HUD update card", () => {
     });
     render(<UpdateCard snapshot={s} />);
     expect(screen.getByRole("button", { name: "NOTES" })).toHaveAttribute("title", "Open the release notes in the dashboard.");
-    expect(screen.getByText("Read the release notes in the dashboard, then press Install.")).toBeInTheDocument();
+    // The line names the real button (NOTES) and where Install is: with the release notes.
+    expect(screen.getByText("NOTES opens the release notes with the Install button.")).toBeInTheDocument();
+    expect(screen.queryByText(/press Install/)).not.toBeInTheDocument();
+    // The version keeps its lower-case v inside the upper-case title.
+    expect(screen.getByText("v1.3.0")).toHaveClass("hud-keep-case");
     expect(screen.queryByRole("button", { name: "INSTALL" })).not.toBeInTheDocument();
   });
 });

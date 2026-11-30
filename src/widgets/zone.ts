@@ -6,6 +6,11 @@ export function zoneRange(z: ZoneBand): string {
   return `${z.low_bpm} to ${z.high_bpm}`;
 }
 
+/** The same range kept short for a half-width HUD cell, e.g. "133–152". */
+export function zoneSpan(z: ZoneBand): string {
+  return `${z.low_bpm}–${z.high_bpm}`;
+}
+
 /** The colour of each position Rust sends: under cool, in green, over warm. */
 export const ZONE_ACCENT: Record<ZonePosition, Accent> = {
   under: "cyan",
