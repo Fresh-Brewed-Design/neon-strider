@@ -640,6 +640,10 @@ function ProgramActions({
         className="hud-btn-end accent-magenta"
         sub={endSub(a, moving, offline)}
         subs={endSubs(topKmh)}
+        // "set 6.0 km/h" is wider than the button at the sub-line's 12 px, so the cell END's lines share
+        // kept two lines of room and END's name sat 7 px above NEXT's and PASS's. At the tight size (11 px)
+        // every line fits one row and the three buttons share their baselines.
+        tight={[...endSubs(topKmh), endSub(a, moving, offline)].filter((line) => line.startsWith("set "))}
         title={endTitle(a, moving, offline)}
         onClick={() => send({ type: "program_end" })}
       >
