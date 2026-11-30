@@ -204,6 +204,10 @@ pub(crate) struct SimDeck {
     /// A running belt ignores every Stop until then: the deck echoes it and
     /// carries on (#480).
     ignore_stops_until: Option<Instant>,
+    /// A still deck takes this many more Ready and Start handshakes without
+    /// acting on them: it acknowledges each and stays where it is, as the
+    /// owner's paused deck did on 2026-11-30 at 04:40:05.
+    starts_to_drop: u32,
     /// Windows closed the app's GATT session: the link still reads as up,
     /// but every write fails with RO_E_CLOSED and no frame arrives. A new
     /// connection opens a new session.
@@ -248,6 +252,7 @@ impl SimDeck {
             status_override: None,
             muted: false,
             ignore_stops_until: None,
+            starts_to_drop: 0,
             closed: false,
         }
     }
@@ -257,6 +262,13 @@ impl SimDeck {
     #[cfg(test)]
     pub(crate) fn ignore_stops_until(&mut self, until: Instant) {
         self.ignore_stops_until = Some(until);
+    }
+
+    /// The next `n` Ready and Start handshakes on a still deck are acknowledged
+    /// and not acted on: the belt stays where it is.
+    #[cfg(test)]
+    pub(crate) fn drop_starts(&mut self, n: u32) {
+        self.starts_to_drop = n;
     }
 
     /// Frames report status byte `code` (None: the phase's own again); the
@@ -518,6 +530,12 @@ impl SimDeck {
             // Standby refuses every start; the countdown and the stop's
             // wind-down refuse everything but polls (docs/protocol.md).
             (Standby | Countdown | Stopping, _) => false,
+            (Idle | Ended | Paused, Control::Ready | Control::Start) if self.starts_to_drop > 0 => {
+                if control == Control::Start {
+                    self.starts_to_drop -= 1;
+                }
+                true
+            }
             (Idle | Ended | Paused, Control::Ready | Control::Start) => {
                 self.begin_countdown(t);
                 true
@@ -1452,6 +1470,70 @@ mod tests {
         r.run(15.0);
         assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
         assert_eq!(r.program().wait, None);
+    }
+
+    /// The owner's log (2026-11-30, v2.7.1): Workday (5 min every 20) from a
+    /// still belt; during the rest the belt walked by hand at the floor, then
+    /// paused at the treadmill; the rest ended into a wait for GO; the first
+    /// GO got no answer from the paused deck for 8 s, and only a second press
+    /// started the belt. Every guard of the program's GO passes here, so the
+    /// start goes out; the deck acting on none of it is what the log shows,
+    /// and nothing sent the start again while the press waited for its answer.
+    #[test]
+    fn go_after_a_rest_with_a_paused_hand_walk_starts_the_belt_on_the_first_press() {
+        let mut r = Rig::new();
+        r.state
+            .programs
+            .iter_mut()
+            .find(|p| p.id == WORKDAY)
+            .unwrap()
+            .repeat_every_minutes = Some(20.0);
+        r.run(1.0);
+        r.run_program(WORKDAY);
+        r.run(5.0 * 60.0 + 20.0);
+        assert_eq!(r.program().phase, ProgramPhase::Resting);
+        assert_eq!(r.deck.status_code(), 10, "the rest pauses the belt");
+        // Four minutes into the rest the belt walks by hand at the floor.
+        r.run(4.0 * 60.0);
+        let t = r.t;
+        r.deck.press_start(t);
+        r.run(8.0 * 60.0);
+        assert_eq!(r.deck.status_code(), 3);
+        assert_eq!(r.program().phase, ProgramPhase::Resting);
+        // Paused at the treadmill, still resting.
+        let t = r.t;
+        r.deck.press_pause(t);
+        r.run(3.0 * 60.0);
+        let a = r.program();
+        assert_eq!(
+            (a.phase, a.cycle, a.paused, a.wait),
+            (
+                ProgramPhase::Walking,
+                2,
+                true,
+                Some(ProgramWait::RestComplete)
+            )
+        );
+        assert!(r.deck.belt_still() && r.deck.status_code() == 10);
+        r.run(30.0);
+        // GO, once. The deck lets the first start go by.
+        r.deck.drop_starts(1);
+        let mark = r.mark();
+        r.press(DeckAction::ToggleStart);
+        r.run(crate::link::START_TIMEOUT.as_secs_f64());
+        assert!(
+            r.deck.history.ends_with(&[10, 2, 3]),
+            "GO left the belt paused: {:?} {:?}",
+            r.deck.history,
+            r.commands_since(mark)
+        );
+        assert!(!r.state.start_blocked);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        let a = r.program();
+        assert_eq!((a.cycle, a.paused, a.wait), (2, false, None));
+        // The start went out again once, and nothing after the belt ran.
+        assert_eq!(r.controls_since(mark, Control::Start), 2);
     }
 
     /// PASS (#428) mid-walk on the simulated deck: the belt the program
