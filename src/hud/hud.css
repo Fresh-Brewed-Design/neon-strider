@@ -828,7 +828,11 @@ body,
 /* A plain line wraps inside its button where the strip is narrower than the line (#443); wrapping
    is the only way the button fits the 93px row at 225 % text size without a smaller font. */
 .hud-strip .hud-btn-sub { white-space: normal; }
-.hud-run-strip .hud-btn-stop { flex-shrink: 0; }
+/* DUMP takes the width of its longest wording (its Swap holds every plain line, so the width is
+   the same in every state) instead of .hud-btn-stop's 72px: "end walk" is wider than 72px, so it
+   wrapped and DUMP stood 11px taller than the button beside it. It never grows past the row: at
+   225 % text size the row is narrower than the line, which then wraps inside it (#443). */
+.hud-run-strip .hud-btn-stop { flex: 0 0 auto; width: auto; max-width: 100%; }
 
 /* ---- Stats ---------------------------------------------------------- */
 

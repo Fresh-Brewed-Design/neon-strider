@@ -306,6 +306,13 @@ describe("HUD strips fit the narrowest row", () => {
     expect(rule(".hud-strip .hud-btn-sub")).toMatch(/white-space:\s*normal/);
   });
 
+  // At 72px "end walk" wrapped and DUMP stood 54.8px beside HOLD's 44px at 100 %.
+  it("sizes the running strip's DUMP to its longest plain line, never past the row", () => {
+    const dump = rule(".hud-run-strip .hud-btn-stop");
+    expect(dump).toMatch(/width:\s*auto/);
+    expect(dump).toMatch(/max-width:\s*100%/);
+  });
+
   it("lets the running strip's STASIS shrink to the strip", () => {
     expect(rule(".hud-run-strip .hud-btn-main")).toMatch(/min-width:\s*min\(max-content, 100%\)/);
   });
