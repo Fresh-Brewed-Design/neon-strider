@@ -46,7 +46,8 @@ export function DeskSyncPanel({ sync }: { sync: DeskSync }) {
   const lastIndex = sync.days.length - 1;
   return (
     // A wide gap keeps the grey plain line under DESK_SYNC apart from the line beside it.
-    <Panel className="flex flex-wrap items-center gap-x-6 gap-y-2 p-3">
+    // The title and the line beside it share a baseline, as on WALL_CLOCK and Today.
+    <Panel className="flex flex-wrap items-baseline gap-x-6 gap-y-2 p-3">
       <div className="shrink-0">
         <Label>DESK_SYNC</Label>
         <PlainLine text={PLAIN.DESK_SYNC} />

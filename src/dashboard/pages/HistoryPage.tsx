@@ -215,12 +215,17 @@ export function HistoryPage() {
             {program ? `No ${program} walks in the chosen time frame.` : "No sessions in the chosen time frame."}
           </p>
         ) : (
-          groups.map((g) => (
-            <section key={g.key} className="flex flex-col gap-1.5">
+          // One grid for every day's rows (history/session-list.css): their columns are shared.
+          <div className="session-list-box">
+          <div data-testid="session-list" className="session-list gap-y-3">
+          {groups.map((g) => (
+            <section key={g.key} className="session-list grid-cols-subgrid gap-y-1.5">
               {/* Today's heading carries DAILY_UPLINK while a Strava account is linked, like the rows' upload buttons. */}
               {strava?.connected && g.key === todayKey() ? (
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-1">
-                  <h2 className="pt-1.5 font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
+                  {/* The heading takes a line the height of UPLINK TODAY (28 px) and centres on it,
+                      as the button centres its words: a bordered button beside plain text centres. */}
+                  <h2 className="flex min-h-7 items-center font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
                   <DailyUplink strava={strava} action={uplink} compact onDone={reload} />
                 </div>
               ) : (
@@ -257,7 +262,9 @@ export function HistoryPage() {
                 );
               })}
             </section>
-          ))
+          ))}
+          </div>
+          </div>
         )}
 
         {sessions && (walks.olderToLoad || older.pending || older.done || older.error) && (

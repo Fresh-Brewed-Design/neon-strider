@@ -36,9 +36,10 @@ import { SessionScope } from "./SessionScope";
 const UPLOAD_WORDS = { uploaded: "Uploaded", live: "Recording", uploading: "Uploading", error: "Failed", saved: "Saved", none: "" };
 export type UploadState = "idle" | "uploading" | "success" | "error";
 
-function Stat({ value, unit, tone, title }: { value: ReactNode; unit: string; tone?: string; title?: string }) {
+/** One stat in its column of the list (session-list.css): the number, then its unit. */
+function Stat({ value, unit, tone, title, className }: { value: ReactNode; unit: string; tone?: string; title?: string; className: string }) {
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap" title={title}>
+    <span className={cx("sr-stat sr-line flex items-baseline gap-1 whitespace-nowrap", className)} title={title}>
       <span className={cx("font-digital text-sm", tone ?? "text-white")}>{value}</span>
       {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
     </span>
@@ -194,65 +195,59 @@ export function SessionRow({
       : 0;
 
   return (
-    <Panel className={cx("overflow-hidden", expanded && "border-neon-cyan/40")}>
-      {/* The Strava and delete controls drop under the totals when the row is narrow, never over them. */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-0.5 pr-2">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className="flex min-w-0 flex-[1_1_16rem] items-center gap-3 px-3 py-1.5 text-left transition-colors hover:bg-white/[0.03]"
-        >
-          {expanded ? (
-            <ChevronDown size={14} className="shrink-0 text-neon-cyan" />
-          ) : (
-            <ChevronRight size={14} className="shrink-0 text-white/60" />
-          )}
-          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
-          {/* Wraps to a second line rather than overlapping when the row is narrow. */}
-          {/* One stat line, white numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <Stat value={km(s.distance_meters)} unit="km" />
-            <Stat value={formatDuration(s.duration_seconds)} unit="" />
-            <Stat value={Math.round(s.calories)} unit="kcal" />
-            <Stat value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
-            {/* ALTITUDE_GAIN, only for a walk that went uphill. */}
-            {/* The mountain says "climbed" in the room of one glyph, so the line stays one line. */}
-            {s.climb_m > 0 && (
-              <Stat
-                value={
-                  <>
-                    <Mountain size={12} aria-hidden className="mr-0.5 inline align-[-1px]" />
-                    {climbM(s.climb_m)}
-                  </>
-                }
-                unit="m"
-                tone={TONE_TEXT.magenta}
-                title="ALTITUDE_GAIN: metres climbed"
-              />
-            )}
-            {/* The programs the walk ran, last, in the room the stats leave; a tag wraps under the
-                one before it, and only a name longer than the room is cut short. 4rem: room for a
-                short name like "Brisk" before the tags go under the stats. */}
-            {programs.length > 0 && (
-              <span className="flex min-w-[4rem] flex-[1_1_0] flex-wrap gap-1 self-center">
-                {programs.map((name) => (
-                  <ProgramTag key={name} name={name} />
-                ))}
-              </span>
-            )}
+    // One row of the list's grid (session-list.css): the header's time, stats, ×N and actions take
+    // the list's columns, so they sit at one x in every row.
+    <Panel className={cx("session-row overflow-hidden", s.climb_m > 0 && "has-climb", expanded && "border-neon-cyan/40")}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="session-head transition-colors hover:bg-white/[0.03]"
+      >
+        {expanded ? (
+          <ChevronDown size={14} className="sr-chev text-neon-cyan" />
+        ) : (
+          <ChevronRight size={14} className="sr-chev text-white/60" />
+        )}
+        <span className="sr-time sr-line whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
+        {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
+        <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
+        <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
+        <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
+        <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+        {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the room
+            of one glyph. */}
+        {s.climb_m > 0 && (
+          <Stat
+            className="sr-climb"
+            value={
+              <>
+                <Mountain size={12} aria-hidden className="mr-0.5 inline align-[-1px]" />
+                {climbM(s.climb_m)}
+              </>
+            }
+            unit="m"
+            tone={TONE_TEXT.magenta}
+            title="ALTITUDE_GAIN: metres climbed"
+          />
+        )}
+        {/* The programs the walk ran, on a line of their own under the stats; a tag wraps under the
+            one before it, and only a name longer than the room is cut short. */}
+        {programs.length > 0 && (
+          <span className="sr-tags flex min-w-0 flex-wrap gap-1">
+            {programs.map((name) => (
+              <ProgramTag key={name} name={name} />
+            ))}
           </span>
-          {s.mergedIds.length > 1 && (
-            <span
-              title={`${s.mergedIds.length} sessions joined into one walk`}
-              className="shrink-0 rounded border border-white/15 px-1.5 font-mono text-xs text-white/60"
-            >
-              ×{s.mergedIds.length}
-            </span>
-          )}
-        </button>
+        )}
+        {s.mergedIds.length > 1 && (
+          <span title={`${s.mergedIds.length} sessions joined into one walk`} className="sr-n justify-self-start">
+            <span className="rounded border border-white/15 px-1.5 font-mono text-xs text-white/60">×{s.mergedIds.length}</span>
+          </span>
+        )}
+      </button>
 
-        <div className="ml-auto flex shrink-0 items-center pl-3">
+      <div className="sr-act flex items-center pr-2">
           {stravaLinked && (
             <GhostButton
               aria-label={uploadLabel}
@@ -287,10 +282,9 @@ export function SessionRow({
             <Trash2 size={15} />
           </GhostButton>
         </div>
-      </div>
 
       {(error || note || (showSavedLine && !markHere && !save.pending) || (mark.error && !markHere)) && (
-        <div className="flex flex-col gap-1 border-t border-white/5 px-3 py-1.5">
+        <div className="sr-full flex flex-col gap-1 border-t border-white/5 px-3 py-1.5">
           {uploadState !== "uploading" && error && (
             <ActionStatus error={error}>
               {stravaLinked && !live && (
@@ -320,7 +314,7 @@ export function SessionRow({
       )}
 
       {expanded && (
-        <div className="border-t border-white/10 px-3 pb-3 pt-3">
+        <div className="sr-full min-w-0 border-t border-white/10 px-3 pb-3 pt-3">
           <SessionScope session={s} />
           <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-white/60">
             {s.steps > 0 && <div>Steps <span className="text-white/80">{Math.floor(s.steps)}</span></div>}

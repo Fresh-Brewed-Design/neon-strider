@@ -6,6 +6,7 @@
 @import "./components/swap.css";
 /* Rows of siblings share their lines (lineup.css); a layer, so utilities on a row still win. */
 @import "./components/lineup.css" layer(components);
+@import "./dashboard/history/session-list.css" layer(components);
 
 /* The Live page's VELOCITY and TILT cards are narrow under 14rem each, read from their pair (Axis.tsx
    `AxisPair`, the `axes` container), since a card in a lineup can't be a container: side by side

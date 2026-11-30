@@ -61,9 +61,10 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
       }
       bodyClassName="flex flex-col"
     >
-      <dl className="grid shrink-0 grid-cols-4 gap-3 border-b border-white/10 px-4 py-3">
+      {/* The four stats share two lines (name, value), so a wrapped name keeps every value level. */}
+      <dl className="lineup shrink-0 grid-cols-4 gap-x-3 border-b border-white/10 px-4 py-3 [--line-gap:0px]">
         {stats.map(([k, v]) => (
-          <div key={k}>
+          <div key={k} className="lineup-item">
             <dt><Label>{k}</Label></dt>
             <dd className="font-digital text-sm text-white">{v}</dd>
           </div>
