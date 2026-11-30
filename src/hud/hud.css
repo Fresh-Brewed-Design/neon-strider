@@ -1794,8 +1794,18 @@ body,
 @container hud-card (max-width: 199.98px) {
   .hud-card-actions.hud-lineup { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
 }
-/* The resume card's two take the whole row between them, each from the width of its words. */
+/* A button in the row is never narrower than its name (the card's rule lets a lone button shrink
+   to the card instead). */
+.hud-card-actions.hud-lineup > .hud-btn { min-width: auto; }
+/* The resume card's two take the whole row between them, each from the width of its words. They
+   share a row only where both fit their narrowest: GO's 88px, the 12px gap and STAY STILL's 111px
+   (its name, kept whole) is 211px; narrower, one a row. */
 .hud-card-actions.hud-eyebreak-actions { justify-content: stretch; }
+@container hud-card (max-width: 210.98px) {
+  .hud-card-actions.hud-eyebreak-actions { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
+  /* Alone on its row, STAY STILL may break at its space rather than run past the card. */
+  .hud-card-actions.hud-eyebreak-actions > .hud-btn-secondary { white-space: normal; }
+}
 .hud-seated .hud-card-actions .hud-btn { padding-left: 6px; padding-right: 6px; }
 
 

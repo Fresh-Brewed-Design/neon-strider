@@ -18,8 +18,8 @@ Each state is opened in the 340 px wide HUD preview with ?textscale=<n> (src/dev
 - a deck that is off (standby) hides the HUD in every view;
 - at 100 % and 150 %, every row of siblings built as a lineup (src/components/lineup.css: the
   transport row, the steppers, NEXT / PASS / END, the RUN PROGRAM tiles, card action rows, the
-  running strip's buttons, the stat cells) keeps its siblings on one top and one height, and each
-  of their lines on one baseline (#522);
+  running strip's buttons, the stat cells) keeps its siblings on one top and one height, each of
+  their lines on one baseline, and every sibling's words inside it (#522);
 - at 100 % and 150 %, in a bottom corner, the belt controls keep their place while the link drops
   and comes back, a status line comes and goes, and the program walks, pauses, waits or ends.
 It is not a project dependency, like scripts/screenshots.py.
@@ -103,6 +103,9 @@ LINEUPS = """() => {
       (row ?? (rows.push({ top: b.top, items: [] }), rows[rows.length - 1])).items.push(it);
     }
     const name = lu.className.split(' ')[0];
+    for (const it of items) {
+      if (it.scrollWidth > it.clientWidth + 1) bad.push(`${name}: words past the edge of ${it.textContent.trim().slice(0, 10)} (${it.scrollWidth} > ${it.clientWidth})`);
+    }
     for (const row of rows) {
       if (row.items.length < 2) continue;
       const words = row.items.map((it) => it.textContent.trim().slice(0, 10));
