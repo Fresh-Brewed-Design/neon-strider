@@ -5,7 +5,8 @@ import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
-import { FitToDeck } from "./FitToDeck";
+import { FitToDeckSummary } from "./FitToDeck";
+import { useFitToDeck } from "./useFitToDeck";
 import { describePlan, describeProgram } from "./format";
 
 /**
@@ -17,7 +18,7 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
     <button
       type="button"
       className={cx(
-        "flex h-6 items-center gap-1 rounded border px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-30",
+        "flex min-h-6 items-center gap-1 rounded border px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-30",
         destructive
           ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
           : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",
@@ -69,6 +70,7 @@ export function ProgramRow({
   // A pick Rust no longer offers (the program was edited) falls back to the saved length.
   const minutes = picked !== null && fitToTime?.lengths.includes(picked) ? picked : null;
   const note = minutes !== null ? (fitToTime?.note.split("\n") ?? []) : [];
+  const fit = useFitToDeck(fitToDeck);
   return (
     <Panel className={cx("flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
       {/* The text keeps at least 12rem beside the buttons; with less room (a large Windows text
@@ -88,8 +90,8 @@ export function ProgramRow({
             )}
           </div>
           <Joined className="font-mono text-xs text-white/60" text={describeProgram(p)} />
-          {p.note && <div className="text-xs leading-snug text-white/60">{p.note}</div>}
-          <FitToDeck offer={fitToDeck} />
+          {p.note && <div className="text-pretty text-xs leading-snug text-white/60">{p.note}</div>}
+          <FitToDeckSummary offer={fitToDeck} />
         </div>
         {/* Run and its length on top; the program's own actions, each named, in a row under them,
             so they take no room from the text beside them. */}
@@ -129,7 +131,9 @@ export function ProgramRow({
             )}
           </NeonButton>
           </div>
-          <div className="flex items-center gap-1">
+          {/* items-stretch: FIT_TO_DECK's two lines set the row's height, and the others match it. */}
+          <div className="flex items-stretch gap-1">
+            {fit.button}
             <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <Pencil size={12} aria-hidden /> Edit
             </RowAction>
@@ -155,6 +159,7 @@ export function ProgramRow({
           ))}
         </div>
       )}
+      {fit.status}
       <ActionStatus pending={remove.pending} error={remove.error} className="justify-end text-right" />
       <ActionStatus pending={run.pending} error={run.error} className="justify-end text-right" />
     </Panel>

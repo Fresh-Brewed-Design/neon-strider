@@ -368,8 +368,9 @@ describe("ProgramEditor labels", () => {
     expect(screen.getByRole("button", { name: "Heart zone on step 1" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Remove step 1" })).toHaveAttribute("title", "Remove step 1");
     expect(screen.getByText("Zone")).toBeInTheDocument();
-    // TILT names the % column, and Remove is a delete, in magenta.
-    expect(screen.getAllByText("Tilt %").length).toBeGreaterThan(0);
+    // TILT names the % column, its unit after it as on every label off the HUD, and Remove is a delete, in magenta.
+    expect(screen.getAllByText("Tilt").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("km/h")[0]).toHaveClass("normal-case");
     expect(screen.queryByText("Incline %")).toBeNull();
     expect(screen.getByRole("button", { name: "Remove step 1" }).className).toContain("text-neon-magenta");
   });

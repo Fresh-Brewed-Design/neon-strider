@@ -112,7 +112,7 @@ export function linkView(c: ConnectionSnapshot, settings = "Windows settings"): 
         label: "NO_CARRIER",
         hudLabel: "NO_CARRIER",
         sub: PLAIN.NO_CARRIER,
-        headline: "Treadmill offline",
+        headline: "Treadmill offline.",
         title: c.last_error?.message ?? "Find and connect a treadmill",
         canRetry: false,
       };

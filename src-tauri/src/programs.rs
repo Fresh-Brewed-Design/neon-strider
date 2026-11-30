@@ -987,10 +987,9 @@ const INTERVAL_BRISK_INCLINE_PCT: f32 = 5.0;
 /// Easy: about 2.7 METs, flat, a slow walk to recover.
 const INTERVAL_EASY_KMH: f32 = 3.5;
 
-pub const NOTE_VO2_MAX: &str =
-    "Four hard climbs train VO2 max, and the last walk ends on heart rate.";
+pub const NOTE_VO2_MAX: &str = "Four hard climbs train VO2 max and heart rate ends the walk.";
 pub const NOTE_POST_MEAL: &str = "Walking soon after a meal blunts the rise in blood sugar.";
-pub const NOTE_WORKDAY: &str = "Five easy minutes every 20 keep the body online.";
+pub const NOTE_WORKDAY: &str = "Five easy minutes every 20 keep your body online.";
 pub const NOTE_FOCUS: &str = "A slow, flat walk keeps typing and thinking steady.";
 pub const NOTE_BRISK: &str = "Thirty brisk minutes count toward a weekly 150 of moderate activity.";
 pub const NOTE_INTERVAL_WALK: &str =

@@ -27,6 +27,7 @@ export function PinToggle({ widget, pinned }: { widget: HudWidget; pinned: boole
         type="button"
         aria-pressed={pinned}
         title={pinned ? "Remove from HUD" : "Show on HUD"}
+        aria-label={pinned ? "Remove from HUD" : "Show on HUD"}
         disabled={toggle.pending}
         onClick={() => void toggle.run(post({ type: "hud_toggle_widget", widget }))}
         className={cx(

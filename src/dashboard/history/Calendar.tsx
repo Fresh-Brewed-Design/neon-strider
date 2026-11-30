@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "../util";
-import { dayKey, km } from "../../format";
+import { dayKey, formatDate, km } from "../../format";
 import { fittingMonths } from "./calendarMonths";
 
 /** A year of weeks: 52 plus the one in progress. */
@@ -118,8 +118,8 @@ export function Calendar({
               aria-pressed={isSelected}
               onFocus={() => setActive(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              aria-label={`${date.toLocaleDateString()}: ${km(meters)} km`}
-              title={`${date.toLocaleDateString()}: ${km(meters)} km`}
+              aria-label={`${formatDate(date.getTime())}: ${km(meters)} km`}
+              title={`${formatDate(date.getTime())}: ${km(meters)} km`}
               onClick={() => {
                 if (!empty) onSelect(isSelected ? null : key);
               }}

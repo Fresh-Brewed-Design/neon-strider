@@ -204,3 +204,34 @@ describe("ActiveProgramCard PASS (#428)", () => {
     expect(screen.queryByTestId("program-pass-note")).toBeNull();
   });
 });
+
+describe("ActiveProgramCard sweep (STYLE.md rules 3 and 5)", () => {
+  it("draws NEXT and PASS as the programs' yellow and END as a magenta outline at the HUD's weight", () => {
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null, repeat_every_minutes: 30 };
+    render(<ActiveProgramCard />);
+    for (const name of [/^NEXT/, /^PASS/]) {
+      const b = screen.getByRole("button", { name });
+      expect(b.className).toContain("text-neon-yellow");
+      expect(b.className).toContain("border-neon-yellow/60");
+    }
+    const end = screen.getByRole("button", { name: /^END/ });
+    expect(end.className).toContain("border-neon-magenta/60");
+    expect(end.className).toContain("bg-neon-magenta/[0.08]");
+  });
+
+  it("drops the HUD's // PRESS GO from the wait headline: the filled GO says it", () => {
+    current!.active_program = { ...current!.active_program!, paused: true, wait: "rest_complete" };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("REST COMPLETE")).toBeInTheDocument();
+    expect(screen.queryByText(/PRESS GO/)).toBeNull();
+  });
+
+  it("says the treadmill is offline in place of RUNNING, dimmed", () => {
+    current!.connection.connected = false;
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("Treadmill offline")).toBeInTheDocument();
+    expect(screen.queryByText("Program running")).toBeNull();
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
+  });
+});

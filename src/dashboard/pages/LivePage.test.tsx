@@ -11,6 +11,7 @@ vi.mock("../../state/useAppState", () => ({
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LivePage } = await import("./LivePage");
+const { resetOfferNotNow } = await import("../system/calibration/offerNotNow");
 
 const speedsSent = () =>
   vi
@@ -22,6 +23,7 @@ const speedsSent = () =>
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
+  resetOfferNotNow();
   current = structuredClone(mock);
   current.connection.connected = true;
   current.deck.min_speed_kmh = 0.93;
@@ -73,8 +75,9 @@ describe("Live page STEP_MAP", () => {
     render(<LivePage />);
     const readout = screen.getByRole("group", { name: "Walk stats" });
     expect(readout).toHaveTextContent("TIME 12:34");
-    expect(readout).toHaveTextContent("DIST 1.23 KM");
-    expect(readout).toHaveTextContent("TODAY 4.56 KM · 2h 14m");
+    // Units lower case away from the HUD's stat cells.
+    expect(readout).toHaveTextContent("DIST 1.23 km");
+    expect(readout).toHaveTextContent("TODAY 4.56 km · 2h 14m");
 
     fireEvent.click(screen.getByRole("button", { name: /stats/i }));
     expect(screen.queryByRole("group", { name: "Walk stats" })).not.toBeInTheDocument();
@@ -93,7 +96,7 @@ describe("Live page STEP_MAP", () => {
     current!.session.daily_time_s = 8_040;
     render(<LivePage />);
     const tile = screen.getByText("DAILY_TOTAL").closest("[class*='@container']")!;
-    expect(tile).toHaveTextContent("6.20KM");
+    expect(tile).toHaveTextContent("6.20km");
     expect(tile).toHaveTextContent("2h 14m");
     // The time can't break, so on a narrow tile it drops under the km; DESK TIME WALKED's line breaks inside instead.
     expect(screen.getByText("2h 14m").parentElement).toHaveClass("flex-wrap");
@@ -273,35 +276,53 @@ describe("Live page calibration offer", () => {
     }
   });
 
-  it("stands in the stats' place, one row, so the page keeps its height (#438)", () => {
+  it("stands in the stats' place, so the page keeps its height (#438)", () => {
     current!.calibration.offer = true;
     current!.active_program = null;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    // The stats tiles and the offer's two hints would add the height the page cannot spare.
+    // The stats tiles and the offer's hint would add the height the page cannot spare.
     expect(screen.queryByText("DECK_CYCLES")).not.toBeInTheDocument();
-    expect(within(offer).queryByText(/Calibration stays in System/)).toBeNull();
     expect(within(offer).queryByText(/times your belt at a few speeds/)).toBeNull();
     expect(within(offer).getByText("Your treadmill has no calibration yet.")).toBeInTheDocument();
     expect(within(offer).getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
-    // SKIP says it never asks again.
-    expect(within(offer).getByRole("button", { name: "SKIP never ask" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Not now" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Don't ask again" })).toBeInTheDocument();
   });
 
-  it("sits above the program card while a program runs, so STEP_MAP stays in view", () => {
+  it("takes STEP_MAP's place under the program card while a program runs, so Live never scrolls", async () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    expect(order(offer, screen.getByRole("button", { name: /^END/ }))).toBeTruthy();
+    expect(order(screen.getByRole("button", { name: /^END/ }), offer)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Program steps" })).not.toBeInTheDocument();
+    // NOT NOW brings STEP_MAP back.
+    await act(async () => fireEvent.click(within(offer).getByRole("button", { name: "Not now" })));
     expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
-    // MAP stays selected and true: the map it names is on the page.
-    expect(screen.getByRole("button", { name: /map/i })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("stays out of the page without a way to open calibration", () => {
     current!.calibration.offer = true;
     render(<LivePage />);
     expect(screen.queryByRole("region", { name: "Calibrate your treadmill" })).toBeNull();
+  });
+});
+
+describe("Live page units (STYLE.md rules 14 and 15)", () => {
+  it("writes tilt presets with one decimal and % against the number", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const tilt = screen.getByRole("slider", { name: "Tilt target" }).closest("[class*='@container']")!;
+    expect(within(tilt as HTMLElement).getByRole("button", { name: "0.0%" })).toBeInTheDocument();
+    expect(within(tilt as HTMLElement).queryByRole("button", { name: "0%" })).toBeNull();
+  });
+
+  it("writes the tiles' units in lower case", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const odo = screen.getByText("LIFETIME_ODOMETER").closest("[class*='@container']")!;
+    expect(odo).toHaveTextContent(/km$/);
+    expect(odo.textContent).not.toContain("KM");
   });
 });
 

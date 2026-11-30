@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formatDayHeading, stasisClock } from "./format";
+import { formatDate, formatDayHeading, stasisClock } from "./format";
 
 // Clock changes in America/New_York: 2026-03-08 (23 h day) and 2026-11-01 (25 h day).
 describe("formatDayHeading across a daylight-saving change", () => {
@@ -41,5 +41,17 @@ describe("the STASIS clock", () => {
     expect(stasisClock(200.9)).toBe("3:20");
     expect(stasisClock(3600)).toBe("1h00");
     expect(stasisClock(3909)).toBe("1h05");
+  });
+});
+
+describe("formatDate", () => {
+  it("drops the year inside the current year and keeps it outside", () => {
+    const now = new Date(2026, 10, 29, 12).getTime();
+    const thisYear = formatDate(new Date(2026, 10, 27, 9).getTime(), now);
+    expect(thisYear).toContain("27");
+    expect(thisYear).not.toContain("2026");
+    expect(formatDate(new Date(2025, 11, 29, 9).getTime(), now)).toContain("2025");
+    // A day heading older than yesterday is the same date.
+    expect(formatDayHeading(new Date(2026, 10, 27, 9).getTime(), now)).toBe(thisYear);
   });
 });

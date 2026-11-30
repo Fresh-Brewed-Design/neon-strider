@@ -1,43 +1,33 @@
-import { ActionStatus } from "../../components/ActionStatus";
-import { useAction } from "../../components/useAction";
-import { dispatch, type FitToDeckOffer } from "../../ipc";
-import { useTreadmillStore } from "../../store/treadmillStore";
-import { GhostButton } from "../ui";
+import type { ButtonHTMLAttributes } from "react";
+import type { FitToDeckOffer } from "../../ipc";
+import { cx } from "../util";
+
+/** FIT_TO_DECK's plain line, under the codename on its button. */
+const FIT_TO_DECK_PLAIN = "fit your stride";
 
 /**
- * FIT_TO_DECK on a seeded program's card (#225): Rust offers it for an
- * unedited seeded program with a step above STRIDE_FIT
- * (`snapshot.fit_to_deck`) and writes every line shown. The user always
- * confirms first; the save never starts the program. Mounted on every card,
- * so the saved line stays under the card once Rust drops the offer.
+ * FIT_TO_DECK's button, with the card's other actions: the programs' yellow, outlined, the
+ * codename over its plain line (rule 1). `useFitToDeck` wires it to the confirm and the save.
  */
-export function FitToDeck({ offer }: { offer: FitToDeckOffer | null }) {
-  const action = useAction();
-  const confirm = useTreadmillStore((s) => s.confirm);
-  if (!offer && !action.pending && !action.error && !action.done) return null;
-  const ask = (o: FitToDeckOffer) =>
-    confirm({
-      title: "FIT_TO_DECK",
-      message: o.message,
-      hint: o.hint,
-      confirmLabel: "Fit to deck",
-      onConfirm: () => void action.run(() => dispatch({ type: "program_fit_to_deck", id: o.program_id }), { done: o.done }),
-    });
+export function FitToDeckButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <div className="mt-1 space-y-1">
-      {offer && (
-        <div className="flex flex-wrap items-center gap-2">
-          <GhostButton
-            className="shrink-0 border border-neon-yellow/40 text-neon-yellow"
-            disabled={action.pending}
-            onClick={() => ask(offer)}
-          >
-            FIT_TO_DECK
-          </GhostButton>
-          <span className="min-w-0 font-mono text-[11px] text-neon-yellow/80">{offer.summary}</span>
-        </div>
+    <button
+      type="button"
+      className={cx(
+        "flex flex-col items-center justify-center rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
+        className,
       )}
-      <ActionStatus pending={action.pending} error={action.error} done={action.done} />
-    </div>
+      {...rest}
+    >
+      FIT_TO_DECK <span className="font-normal normal-case tracking-normal opacity-80">{FIT_TO_DECK_PLAIN}</span>
+    </button>
   );
+}
+
+/** Rust's line for the offer ("1 step runs above STRIDE_FIT 4.5 km/h."), in the card's text. */
+export function FitToDeckSummary({ offer }: { offer: FitToDeckOffer | null }) {
+  if (!offer) return null;
+  // "STRIDE_FIT 4.5 km/h." stays whole, so a narrow card never leaves its unit alone on a line.
+  const summary = offer.summary.replace(/STRIDE_FIT (\S+) km\/h/g, "STRIDE_FIT $1 km/h");
+  return <div className="text-pretty font-mono text-[11px] text-neon-yellow/80">{summary}</div>;
 }

@@ -7,6 +7,7 @@ import { GhostButton, Label } from "../ui";
 import { DialogFrame } from "../DialogFrame";
 import { useDialog } from "../useDialog";
 import { cx } from "../util";
+import { formatDate, formatTimeOfDay } from "../../format";
 
 /** Read-only look at the TCX that would be uploaded, for checking distances before a Strava upload. */
 export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tcx: string; onClose: () => void }) {
@@ -40,7 +41,7 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
       titleId="tcx-title"
       icon={FileText}
       title="TCX preview"
-      subline={`${start.toLocaleDateString()} ${start.toLocaleTimeString()}`}
+      subline={`${formatDate(start.getTime())} ${formatTimeOfDay(start.getTime())}`}
       size="xl"
       tall
       z="z-[200]"
@@ -50,7 +51,7 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
           <GhostButton
             onClick={copy}
             disabled={copyAction.pending}
-            className={cx("flex items-center gap-1.5", copyAction.done && "text-emerald-400")}
+            className={cx("flex items-center gap-1.5 border border-white/15", copyAction.done && "text-neon-cyan")}
           >
             {copyAction.done ? <Check size={14} /> : <Clipboard size={14} />}
             <Either on={Boolean(copyAction.done)} yes="Copied" no="Copy" glitch />
@@ -64,7 +65,7 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
         {stats.map(([k, v]) => (
           <div key={k}>
             <dt><Label>{k}</Label></dt>
-            <dd className="font-digital text-sm text-neon-cyan">{v}</dd>
+            <dd className="font-digital text-sm text-white">{v}</dd>
           </div>
         ))}
       </dl>

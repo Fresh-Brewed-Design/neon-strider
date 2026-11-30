@@ -1176,6 +1176,51 @@ fn migration_23_session_climb(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Migration 24: the copy pass on two seeded notes. Workday's said "the
+/// body" and VO2 max's had a comma before "and"; each moves to the seed's new
+/// words. A save that changes a program's steps or repeat drops its note, so
+/// a stored note still equal to the old seed note (with the seed's name) is an
+/// untouched seed; any other note is the user's and stays.
+///
+/// Frozen: the old and new notes are written out here, not read from
+/// `seed_programs`.
+fn migration_24_seed_note_copy(tx: &Transaction) -> rusqlite::Result<()> {
+    let Some(raw) = get_setting_str(tx, "programs") else {
+        return Ok(()); // Never seeded: the first start seeds the new notes.
+    };
+    if let Some(programs) = seed_note_copy_v24(&raw) {
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('programs', ?1)",
+            params![programs],
+        )?;
+    }
+    Ok(())
+}
+
+const WORKDAY_NOTE_V24: &str = "Five easy minutes every 20 keep your body online.";
+const VO2_MAX_NOTE_V24: &str = "Four hard climbs train VO2 max and heart rate ends the walk.";
+
+/// Migration 24's change to the stored programs JSON; `None` when there is
+/// nothing to change or the value can't be read.
+fn seed_note_copy_v24(raw: &str) -> Option<String> {
+    use serde_json::{json, Value};
+    let mut list: Vec<Value> = serde_json::from_str(raw).ok()?;
+    let mut changed = false;
+    for p in list.iter_mut() {
+        let new = match (p["name"].as_str(), p["note"].as_str()) {
+            (Some("Workday"), Some(WORKDAY_NOTE_V19)) => WORKDAY_NOTE_V24,
+            (Some("VO2 max"), Some(VO2_MAX_NOTE_V11)) => VO2_MAX_NOTE_V24,
+            _ => continue,
+        };
+        p["note"] = json!(new);
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    serde_json::to_string(&list).ok()
+}
+
 type Migration = fn(&Transaction) -> rusqlite::Result<()>;
 
 /// Append new migrations at the end; never reorder or edit a shipped one.
@@ -1204,6 +1249,7 @@ const MIGRATIONS: &[Migration] = &[
     migration_21_deck_steps,
     migration_22_cadence,
     migration_23_session_climb,
+    migration_24_seed_note_copy,
 ];
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
@@ -4229,19 +4275,18 @@ mod db_tests {
         want.push(Some(60.0));
         assert_eq!(pulse_ends(vo2), want);
         assert_eq!(vo2.note.as_deref(), Some(VO2_MAX_NOTE_V11));
-        assert_eq!(
-            vo2.note.as_deref(),
-            Some(crate::programs::NOTE_VO2_MAX),
-            "the frozen note is the seed's"
-        );
         // Every other seed is as it was, and the list is a new install's.
         for (b, a) in before.iter().zip(&list) {
             if b.name != "VO2 max" {
                 assert_eq!(a, b, "{}", b.name);
             }
         }
+        // A new install's list, but with the note migration 24 moves on later.
         let mut seeded = crate::programs::seed_programs();
         seeded.retain(|p| p.name != "Workday");
+        for p in seeded.iter_mut().filter(|p| p.name == "VO2 max") {
+            p.note = Some(VO2_MAX_NOTE_V11.to_string());
+        }
         let rest: Vec<_> = list
             .iter()
             .filter(|p| p.name != "Workday")
@@ -4262,7 +4307,8 @@ mod db_tests {
         let list = stored_programs(&conn);
         let workday = list.iter().find(|p| p.name == "Workday").unwrap();
         assert_eq!(workday.repeat_every_minutes, Some(20.0));
-        assert_eq!(workday.note.as_deref(), Some(WORKDAY_NOTE_V19));
+        // Migration 24 then moves the note to the copy pass's words.
+        assert_eq!(workday.note.as_deref(), Some(WORKDAY_NOTE_V24));
         assert_eq!(list, crate::programs::seed_programs());
         // Forced to run again, nothing changes.
         let raw = get_setting_str(&conn, "programs");
@@ -4386,6 +4432,38 @@ mod db_tests {
         set(&conn, "programs", &serde_json::to_string(&list).unwrap());
         let raw = get_setting_str(&conn, "programs");
         migrate_through(&mut conn, 11);
+        assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    #[test]
+    fn migration_24_moves_untouched_seed_notes_to_the_new_copy() {
+        let mut conn = seeds_at_v10();
+        migrate_through(&mut conn, 23);
+        let note = |conn: &Connection, name: &str| {
+            stored_programs(conn)
+                .into_iter()
+                .find(|p| p.name == name)
+                .and_then(|p| p.note)
+        };
+        assert_eq!(note(&conn, "Workday").as_deref(), Some(WORKDAY_NOTE_V19));
+        assert_eq!(note(&conn, "VO2 max").as_deref(), Some(VO2_MAX_NOTE_V11));
+        migrate(&mut conn).unwrap();
+        assert_eq!(note(&conn, "Workday").as_deref(), Some(WORKDAY_NOTE_V24));
+        assert_eq!(note(&conn, "VO2 max").as_deref(), Some(VO2_MAX_NOTE_V24));
+        assert_eq!(stored_programs(&conn), crate::programs::seed_programs());
+    }
+
+    #[test]
+    fn migration_24_leaves_a_note_of_your_own_alone() {
+        let mut conn = seeds_at_v10();
+        migrate_through(&mut conn, 23);
+        let mut list = stored_programs(&conn);
+        list.iter_mut().find(|p| p.name == "Workday").unwrap().note = Some("Mine.".to_string());
+        // The old VO2 max note on a renamed copy is the user's now.
+        list.iter_mut().find(|p| p.name == "VO2 max").unwrap().name = "My 4x4".to_string();
+        set(&conn, "programs", &serde_json::to_string(&list).unwrap());
+        let raw = get_setting_str(&conn, "programs");
+        migrate(&mut conn).unwrap();
         assert_eq!(get_setting_str(&conn, "programs"), raw);
     }
 
