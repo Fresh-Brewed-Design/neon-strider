@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.0 (2026-11-30)
+
+### Changed
+
+- Live lists every stat at once, one row each, grouped as THIS WALK, TODAY AND ALL TIME and NOW.
+- GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED stay on Live with a heart rate sensor or Neural flow on.
+- The VELOCITY and TILT cards are shorter, and each slider ends with its target.
+- Live writes each stat number in white with its unit in lower case.
+
 ## 2.10.0 (2026-11-30)
 
 ### New
