@@ -85,8 +85,11 @@ describe("HUD notes never take a line between the controls", () => {
 
   it("labels the steppers as targets and keeps their button names", () => {
     show();
-    expect(screen.getByText("VEL TARGET")).toBeInTheDocument();
-    expect(screen.getByText("TILT TARGET")).toBeInTheDocument();
+    // No unit on the label (the VEL and TILT readings carry it); the group's name says it.
+    expect(screen.getByText("VEL TARGET")).toHaveTextContent(/^VEL TARGET$/);
+    expect(screen.getByText("TILT TARGET")).toHaveTextContent(/^TILT TARGET$/);
+    expect(screen.getByRole("group", { name: "Velocity target, km/h" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Tilt target, %" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "VEL up" })).toBeInTheDocument();
   });
 });

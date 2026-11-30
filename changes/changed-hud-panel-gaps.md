@@ -15,7 +15,7 @@
 - HUD: the running strip keeps the step clock in view.
 - HUD: while your treadmill link is down, the RELINK button in the header is the one way to retry.
 - HUD: buttons side by side share one line for their names and one for their plain lines.
-- HUD: VEL TARGET and TILT TARGET keep their units at every text size.
+- HUD: VEL TARGET and TILT TARGET take one line at every text size.
 - HUD: RUN PROGRAM tiles keep their names level, and their speeds too.
 - HUD: STAY STILL reads "keep belt paused" on the eye break card.
 - HUD: DUMP on the running strip fits "end walk" on one line.

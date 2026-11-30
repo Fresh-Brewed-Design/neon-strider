@@ -118,7 +118,7 @@ function TargetLine({ target }: { target: PulseTarget }) {
 function Stepper({
   name,
   label,
-  unit,
+  spoken,
   value,
   hold,
   accent,
@@ -131,8 +131,9 @@ function Stepper({
   name: string;
   /** The label over the stepper, which says it sets the target. */
   label: string;
-  /** The value's unit, after the label like a stat's (KM/H, %). */
-  unit: string;
+  /** What the stepper sets, with its unit, for screen readers ("Velocity target, km/h"). The label
+   *  shows no unit: the VEL and TILT readings over it carry KM/H and %. */
+  spoken: string;
   value: string;
   /** The value's longest form (the deck's top), so the cell keeps its room. */
   hold: string;
@@ -144,10 +145,8 @@ function Stepper({
 }) {
   const wheel = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled);
   return (
-    <div className={`hud-stepper hud-lineup-item accent-${accent}`}>
-      <span className="hud-label">
-        {label} <span className="hud-unit">{unit}</span>
-      </span>
+    <div className={`hud-stepper hud-lineup-item accent-${accent}`} role="group" aria-label={spoken}>
+      <span className="hud-label">{label}</span>
       <div className="hud-stepper-row">
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
           −
@@ -471,7 +470,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
         <Stepper
           name="VEL"
           label="VEL TARGET"
-          unit="KM/H"
+          spoken="Velocity target, km/h"
           accent="cyan"
           disabled={!connection.connected}
           value={deck.target_speed_kmh.toFixed(1)}
@@ -483,7 +482,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
         <Stepper
           name="TILT"
           label="TILT TARGET"
-          unit="%"
+          spoken="Tilt target, %"
           accent="magenta"
           disabled={!connection.connected}
           value={deck.target_incline_pct.toFixed(1)}

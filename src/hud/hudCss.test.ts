@@ -72,11 +72,10 @@ describe("HUD distance readouts at larger text sizes", () => {
     expect(rule(".hud-auto-actions .hud-btn-sub")).toMatch(/white-space:\s*normal/);
   });
 
-  // A stepper's label keeps its unit at every size: a label that wraps makes both label lines
-  // taller (the steppers are a lineup), so the controls under them stay level.
-  it("lets a stepper's label wrap with its unit, never dropping it", () => {
+  // A stepper's label is VEL TARGET or TILT TARGET at every size, with no unit to drop or hide.
+  it("keeps no unit rules for a stepper's label", () => {
+    expect(css).not.toMatch(/\.hud-stepper > \.hud-label > \.hud-unit/);
     expect(css).not.toMatch(/\.hud-stepper > \.hud-label\s*\{[^}]*white-space:\s*nowrap/);
-    expect(css).not.toMatch(/\.hud-stepper > \.hud-label > \.hud-unit\s*\{\s*display:\s*none/);
   });
 
   it("folds the status row away while it has nothing to say, and keeps its room in a reserved program cell", () => {

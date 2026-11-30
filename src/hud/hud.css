@@ -1100,9 +1100,8 @@ body,
 }
 
 /* The stepper's label in its stepper's colour (cyan for VEL, magenta for TILT), so two
-   labels side by side read as two: VEL TARGET KM/H, then TILT TARGET %. */
+   labels side by side read as two. No unit: the VEL and TILT readings over them carry it. */
 .hud-stepper > .hud-label { color: color-mix(in srgb, var(--accent) 75%, var(--hud-dim)); letter-spacing: 0.14em; }
-.hud-stepper > .hud-label > .hud-unit { color: var(--hud-dim); }
 
 /* "wake deck first" is a letter longer than the longest other line; at 11px it fits their cell. */
 .hud-btn-sub > .is-tight { font-size: 11px; }
