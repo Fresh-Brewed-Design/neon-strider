@@ -1,0 +1,1 @@
+- A press of ENGAGE during a program's rest now starts your next cycle at its speed.

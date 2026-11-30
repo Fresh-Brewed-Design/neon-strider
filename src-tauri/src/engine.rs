@@ -1828,6 +1828,13 @@ impl OrchestratorState {
             DeckAction::ToggleStart => {
                 if self.last_status.is_moving() {
                     self.do_pause();
+                } else if self.program_resting() {
+                    // The main start control during a rest ends it: the next
+                    // cycle starts at its first step's speed, as SKIP REST does.
+                    log::info!("Engage during a program's rest: starting the next cycle");
+                    if let Err(e) = self.skip_program(now) {
+                        log::warn!("Engage during a rest: {}", e);
+                    }
                 } else {
                     self.start_or_go(now);
                 }
@@ -3227,6 +3234,27 @@ impl ProtocolEngine {
                     Some(why) => state.refuse_start(why),
                     None => state.handshake_step = HandshakeStep::Priming,
                 }
+            }
+            // A start the user asked for that the paused deck hasn't acted on
+            // (Engage, GO, RE-JACK, SKIP, a program run: the start watch,
+            // `start_requested_at`): send it again, as a stopped deck gets it
+            // again above, until the deck answers or the watch gives up
+            // (`check_start_watch`, `link::START_TIMEOUT`). A program's target
+            // counts here: the press asked for the belt, not the program.
+            // Without this a start the deck let go by left the belt paused
+            // (the owner's log, 2026-11-30 04:40:05: the first GO after a
+            // rest went unanswered for 8 s).
+            MachineStatus::Paused
+                if state.start_requested_at.is_some()
+                    && has_target
+                    && target_speed > AUTO_START_MIN_KMH
+                    && !state.start_blocked
+                    && !state.hold_auto_start
+                    && !start_unanswered
+                    && state.profile_sweep.is_none() =>
+            {
+                log::info!("Start asked for and not answered by the paused deck: sending it");
+                state.handshake_step = HandshakeStep::Priming;
             }
             // Never for a program's own target: a program resumes a paused
             // belt only through a press (GO, SKIP, Engage: `kick_resume`). A

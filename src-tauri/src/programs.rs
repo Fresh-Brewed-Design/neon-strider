@@ -1124,6 +1124,11 @@ impl OrchestratorState {
         matches!(&self.program, Some(r) if r.phase == ProgramPhase::Walking)
     }
 
+    /// A repeating program is between cycles (its rest).
+    pub fn program_resting(&self) -> bool {
+        matches!(&self.program, Some(r) if r.phase == ProgramPhase::Resting)
+    }
+
     /// Neural flow eases any running belt, manual or program, so key presses
     /// are counted exactly while it is enabled and the belt is running. Labs,
     /// typing by speed, uses the same count while its switch is on.
@@ -4402,6 +4407,37 @@ mod tests {
             (ProgramPhase::Walking, 2, false)
         );
         assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Priming);
+    }
+
+    /// The main start control (`toggle_start`) during a rest on a still belt
+    /// is SKIP REST: the next cycle starts at its step's speed. It replaced a
+    /// manual walk at the speed from before the program (or the floor), at
+    /// the owner's request. Start, the cards' press, is left as it was.
+    #[test]
+    fn engage_during_a_rest_starts_the_next_cycle_as_skip_rest_does() {
+        let t0 = Instant::now();
+        let mut skipped = workday_resting_on_a_still_belt(t0);
+        skipped.set_test_now(t0 + secs(400));
+        skipped.skip_program(t0 + secs(400)).unwrap();
+
+        let mut s = workday_resting_on_a_still_belt(t0);
+        s.hold_auto_start = true;
+        s.set_test_now(t0 + secs(400));
+        s.trigger_action(crate::engine::DeckAction::ToggleStart);
+        let a = s.active_program().unwrap();
+        assert_eq!(
+            (a.phase, a.cycle, a.paused, a.wait),
+            (ProgramPhase::Walking, 2, false, None)
+        );
+        assert_eq!(a, skipped.active_program().unwrap());
+        assert_eq!(s.program_intent.map(|i| i.speed), Some(3.0));
+        assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Priming);
+        assert!(!s.hold_auto_start);
+        assert!(
+            s.manual_intent.is_none_or(|i| i.speed == 0.0),
+            "no manual walk: {:?}",
+            s.manual_intent
+        );
     }
 
     #[test]
