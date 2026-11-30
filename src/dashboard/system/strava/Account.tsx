@@ -5,9 +5,9 @@ import { ActionStatus, InlineAction } from "../../../components/ActionStatus";
 import { useAction, type BackendAction } from "../../../components/useAction";
 import { dispatch, type StravaSnapshot } from "../../../ipc";
 import { useTreadmillStore } from "../../../store/treadmillStore";
-import { GhostButton, Label, NeonButton } from "../../ui";
+import { Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
-import { INPUT_CLASS } from "../fields";
+import { INPUT_CLASS, OutlineButton } from "../fields";
 
 /** The Strava API app's client ID and secret. The secret is write-only: Rust never sends it back. */
 
@@ -40,7 +40,7 @@ export function Credentials({ strava }: { strava: StravaSnapshot }) {
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
           <span className="font-mono text-xs text-white/60">Client ID and secret saved.</span>
-          <GhostButton onClick={() => setEditing(true)}>Replace</GhostButton>
+          <OutlineButton onClick={() => setEditing(true)}>Replace</OutlineButton>
         </div>
         <ActionStatus done={credentials.done} />
       </div>
@@ -82,7 +82,7 @@ export function Credentials({ strava }: { strava: StravaSnapshot }) {
           <Loader2 size={14} className={cx("animate-spin", !credentials.pending && "invisible")} />
           <Either on={credentials.pending} yes="Saving…" no="Save credentials" glitch />
         </NeonButton>
-        {strava.has_credentials && <GhostButton onClick={() => setEditing(false)}>Cancel</GhostButton>}
+        {strava.has_credentials && <OutlineButton onClick={() => setEditing(false)}>Cancel</OutlineButton>}
       </div>
       <ActionStatus error={credentials.error} />
     </div>
@@ -119,9 +119,11 @@ export function Account({
         <div className="flex flex-wrap items-center justify-between gap-x-3 rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
           <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.12em] text-neon-cyan">
             <ShieldCheck size={14} className="shrink-0" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">Account linked{strava.athlete_name ? ` · ${strava.athlete_name}` : ""}</span>
+            {/* The section's LINKED chip says the account is linked, so the bar only names it. */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{strava.athlete_name ?? "Strava account"}</span>
           </span>
-          <GhostButton
+          <OutlineButton
+            danger
             disabled={disconnect.pending}
             onClick={() =>
               useTreadmillStore.getState().confirm({
@@ -134,7 +136,7 @@ export function Account({
             }
           >
             <Either on={disconnect.pending} yes="Disconnecting…" no="Disconnect" glitch />
-          </GhostButton>
+          </OutlineButton>
         </div>
         <ActionStatus error={disconnect.error}>
           {needsReconnect && (
@@ -161,12 +163,14 @@ export function Account({
           <Swap shown={CONNECT_WORDS[authorizing ? 2 : connect.pending ? 1 : 0]} all={CONNECT_WORDS} glitch />
         </NeonButton>
         {authorizing && (
-          <GhostButton disabled={cancel.pending} onClick={() => void cancel.run(post({ type: "strava_cancel_connect" }))}>
+          <OutlineButton disabled={cancel.pending} onClick={() => void cancel.run(post({ type: "strava_cancel_connect" }))}>
             Cancel
-          </GhostButton>
+          </OutlineButton>
         )}
-        {!strava.has_credentials && (
-          <span className="font-mono text-xs text-white/60">Save your credentials first.</span>
+        {!authorizing && !connect.pending && (
+          <span className="font-mono text-xs text-white/60">
+            {strava.has_credentials ? "Uploads to Strava need a linked account." : "Save your credentials first."}
+          </span>
         )}
       </div>
       <ActionStatus

@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
 /**
- * One status line for a control, shown right under it: working, failed or done.
+ * One status line for a control, shown right under it: working (grey, a spinner),
+ * failed (red) or done (a cyan tick).
  * Long text wraps inside the section; `children` carries follow-up actions
  * ("Retry now", "Open folder"). Renders nothing when there is nothing to say.
  * When a new error or result appears after the control was used, it scrolls
@@ -47,7 +48,7 @@ export function ActionStatus({
       className={`flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 font-mono text-[11px] leading-relaxed ${className}`}
     >
       {pending ? (
-        <span className="flex min-w-0 items-start gap-1.5 text-neon-yellow">
+        <span className="flex min-w-0 items-start gap-1.5 text-white/70">
           <Loader2 size={12} className="mt-0.5 shrink-0 animate-spin" />
           {typeof pending === "string" && <span className="min-w-0 break-words">{pending}</span>}
         </span>
@@ -57,7 +58,7 @@ export function ActionStatus({
           <span className="min-w-0 break-words">{error}</span>
         </span>
       ) : done ? (
-        <span className="flex min-w-0 items-start gap-1.5 text-emerald-400">
+        <span className="flex min-w-0 items-start gap-1.5 text-neon-cyan">
           <CheckCircle2 size={12} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{done}</span>
         </span>

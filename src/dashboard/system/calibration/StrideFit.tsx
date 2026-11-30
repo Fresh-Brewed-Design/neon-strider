@@ -4,9 +4,9 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { useAppState } from "../../../state/useAppState";
 import { PLAIN } from "../../../names";
-import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
+import { Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx } from "../../util";
-import { INPUT_CLASS } from "../fields";
+import { INPUT_CLASS, OutlineButton } from "../fields";
 
 /** Below this the belt is still, so there is no current speed to take. Rust's `STILL_KMH`. */
 const STILL_KMH = 0.1;
@@ -28,7 +28,7 @@ export function StrideFit() {
         <Label className="text-neon-yellow">STRIDE_FIT</Label>
         <PlainLine text={PLAIN.STRIDE_FIT} />
       </div>
-      <Hint>Fastest speed your walking stride still fits your deck, set by feel.</Hint>
+      <Hint>Fastest speed your walking stride still fits your treadmill, set by feel.</Hint>
       <Hint>Program steps faster than STRIDE_FIT get a flag in the editor.</Hint>
       <StrideFitForm key={fit ?? "off"} fit={fit} save={save} />
       <ActionStatus pending={save.pending} error={save.error} done={save.done} />
@@ -47,7 +47,7 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
   return (
     <div className="flex flex-wrap items-end gap-2">
       <label className="block">
-        <Label>VELOCITY</Label>
+        <Label>Speed</Label>
         <input
           type="number"
           min={0}
@@ -65,19 +65,19 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
         SAVE
       </NeonButton>
       {moving && (
-        <GhostButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
+        <OutlineButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
           USE CURRENT
-        </GhostButton>
+        </OutlineButton>
       )}
       {fit !== null && (
-        <GhostButton
+        <OutlineButton
           disabled={save.pending}
           onClick={() =>
             void save.run(() => dispatch({ type: "stride_fit_set", kmh: null }), { done: "STRIDE_FIT cleared." })
           }
         >
           CLEAR
-        </GhostButton>
+        </OutlineButton>
       )}
     </div>
   );

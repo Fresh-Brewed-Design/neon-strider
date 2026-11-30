@@ -199,6 +199,7 @@ export const STAT_WIDGETS: StatWidget[] = [
     label: "WALKED",
     // Desk time, like DESK_SYNC's desk days: the computer in use, on any OS.
     codename: "DESK TIME WALKED",
+    plain: PLAIN["DESK TIME WALKED"],
     accent: "green",
     read: (s) => pcWalkShareReading(s),
     hold: () => "100",
@@ -280,8 +281,8 @@ export interface ModuleWidget {
 
 /** Interactive HUD modules (not single values). */
 export const MODULE_WIDGETS: ModuleWidget[] = [
-  { id: "CONTROLS", label: "Controls", description: "Start, pause, stop and speed/tilt steppers" },
-  { id: "PROGRAMS", label: "Programs", description: "One-click program buttons and the running program" },
+  { id: "CONTROLS", label: "Controls", description: "belt buttons" },
+  { id: "PROGRAMS", label: "Programs", description: "program buttons" },
 ];
 
 export function widgetName(id: HudWidget): string {

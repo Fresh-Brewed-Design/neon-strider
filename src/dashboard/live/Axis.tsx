@@ -149,12 +149,15 @@ export function Axis({
               color={hex}
               className={hold.length > 3 ? "h-8 max-w-full @max-[14rem]:h-7" : "h-10 max-w-full @max-[14rem]:h-9"}
             />
-            <span className="pb-0.5 font-mono text-xs text-white/60">{unit}</span>
+            {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
+            <span className={cx("pb-0.5 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 @max-[14rem]:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
 
-        {/* The slider sets the target, which the big reading only follows; the target's number ends its row. */}
+        {/* The slider sets the target, which the big reading only follows; the target's number ends its row.
+            A mark's label (fit 4.5 km/h) sits in the same row, in the mark's yellow, so a mark set or
+            cleared adds no row and nothing under the slider moves. */}
         <div className={cx("flex items-start gap-2", disabled && "opacity-30")}>
           <StylizedSlider
             min={min}
@@ -167,6 +170,15 @@ export function Axis({
             label={`${title} target`}
             disabled={disabled}
           />
+          {mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
+            <span
+              data-testid="slider-mark-label"
+              title={mark.title}
+              className="shrink-0 whitespace-nowrap font-mono text-[11px] leading-5 text-neon-yellow"
+            >
+              {mark.label}
+            </span>
+          )}
           <span
             data-testid="axis-target"
             title={`${title} target`}

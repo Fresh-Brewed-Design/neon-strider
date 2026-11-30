@@ -168,11 +168,21 @@ export function DialogCancelButton({
   );
 }
 
+/**
+ * Focus in the button's own tone: a dialog opens with focus on its confirm button, and the
+ * browser's white focus ring made a cyan primary read as a white one.
+ */
+const CONFIRM_FOCUS = {
+  cyan: "focus-visible:outline-none focus-visible:bg-neon-cyan/15 focus-visible:shadow-[0_0_12px_rgba(0,243,255,0.45)]",
+  magenta: "focus-visible:outline-none focus-visible:bg-neon-magenta/15 focus-visible:shadow-[0_0_12px_rgba(255,0,255,0.45)]",
+} as const;
+
 /** The confirm button: cyan, or magenta for a destructive one. */
 export function DialogConfirmButton({
   danger = false,
   className,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean; ref?: Ref<HTMLButtonElement> }) {
-  return <NeonButton tone={danger ? "magenta" : "cyan"} className={cx("flex items-center gap-2 px-5 py-2", className)} {...rest} />;
+  const tone = danger ? "magenta" : "cyan";
+  return <NeonButton tone={tone} className={cx("flex items-center gap-2 px-5 py-2", CONFIRM_FOCUS[tone], className)} {...rest} />;
 }

@@ -72,10 +72,34 @@ describe("HUD panel at rest", () => {
   });
 });
 
+describe("HUD status row placement", () => {
+  it("sits under the controls with a program block below, its note growing down", () => {
+    show(panel((s) => (s.deck.status = "Running")));
+    const row = screen.getByTestId("hud-status-row");
+    expect(row).toHaveClass("grows-down");
+    const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
+    expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sits above the controls when nothing is under them, its note growing up", () => {
+    show(
+      panel((s) => {
+        s.hud.widgets = s.hud.widgets.filter((w) => w !== "PROGRAMS");
+      }),
+    );
+    const row = screen.getByTestId("hud-status-row");
+    expect(row).not.toHaveClass("grows-down");
+    const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
+    expect(controls.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+});
+
 describe("HUD waiting for GO", () => {
   it("keeps one prompt on the program card, with what comes next, NEXT and END", () => {
     show(panel(waiting));
-    expect(screen.getByText("REST COMPLETE // PRESS GO")).toBeInTheDocument();
+    // The filled GO says to press it, so the headline never adds "// PRESS GO".
+    expect(screen.getByText("REST COMPLETE")).toBeInTheDocument();
+    expect(screen.queryByText(/PRESS GO/)).toBeNull();
     expect(screen.queryByText("READY")).not.toBeInTheDocument();
     expect(screen.queryByText(/GO starts the belt/)).not.toBeInTheDocument();
     // Engage is the program's GO, lit for the wait; the card shows no second one.
@@ -120,7 +144,7 @@ describe("HUD waiting for GO", () => {
         handler?.({ payload: { type: "STRAVA", message: "UPLOADED" } });
       });
       expect(handler).toBeDefined();
-      expect(screen.getAllByText("REST COMPLETE // PRESS GO")).toHaveLength(1);
+      expect(screen.getAllByText("REST COMPLETE")).toHaveLength(1);
       expect(screen.queryByText("SYS // AUTOMATION")).not.toBeInTheDocument();
       expect(screen.getByText("UPLOADED")).toBeInTheDocument();
     } finally {
@@ -188,7 +212,11 @@ describe("HUD update card", () => {
     });
     render(<UpdateCard snapshot={s} />);
     expect(screen.getByRole("button", { name: "NOTES" })).toHaveAttribute("title", "Open the release notes in the dashboard.");
-    expect(screen.getByText("Read the release notes in the dashboard, then press Install.")).toBeInTheDocument();
+    // The line names the real button (NOTES) and where Install is: with the release notes.
+    expect(screen.getByText("NOTES opens your release notes and INSTALL.")).toBeInTheDocument();
+    expect(screen.queryByText(/press Install/)).not.toBeInTheDocument();
+    // The version keeps its lower-case v inside the upper-case title.
+    expect(screen.getByText("v1.3.0")).toHaveClass("hud-keep-case");
     expect(screen.queryByRole("button", { name: "INSTALL" })).not.toBeInTheDocument();
   });
 });

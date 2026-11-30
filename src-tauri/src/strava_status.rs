@@ -193,7 +193,7 @@ fn http_issue(status: u16, retry: Option<u32>, body: &str) -> StravaIssue {
                 .any(|(r, f, c)| r == "Application" && f == "Status" && c == "inactive");
             if inactive {
                 return StravaIssue {
-                    message: "Strava turned off your API app because you need a Strava subscription. Subscribe, then reactivate your API app at strava.com/settings/api. Or use Save for Strava.".to_string(),
+                    message: "Strava turned off your API app because you need a Strava subscription. Subscribe, then reactivate your API app at strava.com/settings/api. Or press SAVE FOR STRAVA.".to_string(),
                     hint: StravaHint::OpenApiSettings,
                     permanent: true,
                     retry_after_s: None,
@@ -436,7 +436,7 @@ mod tests {
         let i = describe(INACTIVE);
         assert!(i.message.starts_with("Strava turned off your API app"));
         assert!(i.message.contains("subscription"));
-        assert!(i.message.contains("Save for Strava"));
+        assert!(i.message.contains("Or press SAVE FOR STRAVA."));
         assert!(i.message.contains("strava.com/settings/api"));
         assert_eq!(i.hint, StravaHint::OpenApiSettings);
         assert!(i.permanent);

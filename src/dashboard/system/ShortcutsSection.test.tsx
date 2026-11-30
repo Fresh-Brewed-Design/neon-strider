@@ -33,13 +33,13 @@ describe("System -> Shortcuts", () => {
     // Speed up already has two keys, so it offers no Add.
     expect(screen.queryByRole("button", { name: "Add a shortcut for Speed up" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add a shortcut for Start or pause" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reset to the defaults" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset to defaults" })).not.toBeInTheDocument();
   });
 
   it("records a key with the shortcuts paused, and adds it", async () => {
     render(<ShortcutsSection />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add a shortcut for Start or pause" })));
-    expect(screen.getByRole("status")).toHaveTextContent("Press the keys… Esc cancels");
+    expect(screen.getByRole("status")).toHaveTextContent("Press the keys. Esc cancels.");
     // A modifier alone waits for the real key.
     await act(async () => fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true }));
     await act(async () => fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true, altKey: true }));
@@ -80,7 +80,7 @@ describe("System -> Shortcuts", () => {
     render(<ShortcutsSection />);
     expect(screen.getByText("Alt+=")).toHaveClass("line-through");
     expect(screen.getByText(/Another app already uses the crossed-out key/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reset to the defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     // Asks first: a reset loses every key the user picked.
     expect(dispatched()).toEqual([]);
     const ask = useTreadmillStore.getState().pendingConfirmation;

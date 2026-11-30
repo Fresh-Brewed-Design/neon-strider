@@ -4,7 +4,7 @@ import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { Toggle } from "./fields";
 
-/** Hold cards while presenting (Windows only): hold the HUD's non-urgent cards and toasts while a presentation or full-screen app is in front. */
+/** Delay cards while presenting (Windows only): hold the HUD's non-urgent cards and toasts while a presentation or full-screen app is in front. */
 export function PresentingSetting() {
   const s = useAppSnapshot();
   const action = useAction();
@@ -13,7 +13,7 @@ export function PresentingSetting() {
   return (
     <div>
       <Toggle
-        label="Hold cards while presenting"
+        label="Delay cards while presenting"
         checked={s.presenting.enabled}
         onChange={(enabled) => void action.run(() => dispatch({ type: "presenting_set_config", enabled }))}
         description="Cards that can wait show once the slideshow or full-screen app closes."

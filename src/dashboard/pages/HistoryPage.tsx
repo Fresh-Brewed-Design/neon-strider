@@ -22,6 +22,7 @@ import { useSessionUploads } from "../history/useSessionUploads";
 import { WallClockPanel } from "../history/WallClock";
 import { GhostButton, Label, NeonButton, OptionPicker, Page, Panel } from "../ui";
 import { cx } from "../util";
+import { formatDate } from "../../format";
 
 /** What each time frame's totals are called. */
 const TOTALS_HEADING: Record<Range, string> = {
@@ -102,8 +103,8 @@ export function HistoryPage() {
 
   // Nothing was ever recorded: the page leads with that, and the cards of zeros stay out.
   const nothingYet = sessions !== null && sessions.length === 0 && stats !== null && stats.oldest_start_ms == null && !loadError;
-  const totalsHeading = day ? new Date(`${day}T00:00:00`).toLocaleDateString() : (TOTALS_HEADING[range] ?? "");
-  const rangeLabel = day ? new Date(`${day}T00:00:00`).toLocaleDateString() : RANGES.find((r) => r.id === range)?.label;
+  // The totals' heading names the time frame or day; the session list under it says it once there.
+  const totalsHeading = day ? formatDate(new Date(`${day}T00:00:00`).getTime()) : (TOTALS_HEADING[range] ?? "");
 
   // The time frame tabs change the totals and the session list, so they sit on the totals, right
   // over the list; the weeks, DESK_SYNC, WALL_CLOCK and the calendar never change with them.
@@ -173,16 +174,12 @@ export function HistoryPage() {
         {!nothingYet && <TotalsPanel heading={totalsHeading} totals={stats?.totals ?? null} picker={picker} />}
 
         {!nothingYet && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Label>Sessions · {rangeLabel}</Label>
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Label>Sessions</Label>
           {day && (
-            <button
-              type="button"
-              onClick={() => setDay(null)}
-              className="font-mono text-[11px] text-neon-cyan hover:underline"
-            >
+            <GhostButton onClick={() => setDay(null)} className="border border-white/15">
               Clear day filter
-            </button>
+            </GhostButton>
           )}
         </div>
         )}
@@ -243,7 +240,7 @@ export function HistoryPage() {
           <div data-testid="history-older" className="flex flex-col items-start gap-1.5 pt-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {walks.olderToLoad && (
-                <GhostButton onClick={walks.loadOlder} disabled={older.pending}>
+                <GhostButton onClick={walks.loadOlder} disabled={older.pending} className="border border-white/15">
                   Load older walks
                 </GhostButton>
               )}

@@ -150,7 +150,7 @@ describe("one name per thing (#392)", () => {
       DAILY_TOTAL: "distance today",
       NEURAL_FLUIDITY: "pace while typing",
       LIFETIME_ODOMETER: "all-time distance",
-      "DESK TIME WALKED": null,
+      "DESK TIME WALKED": "PC time spent walking",
       PULSE_RATE: "heart rate",
       GAIT_TEMPO: "steps per minute",
     });

@@ -13,6 +13,12 @@ import { ZoneReadout } from "./ZoneReadout";
 /** A unit as the dashboard writes it: lower case after a space, and "%" against its number. */
 const unitText = (unit: string) => (unit === "%" ? unit : ` ${unit.toLowerCase()}`);
 
+/**
+ * A number's colour away from the HUD: white, except today's green and climb's magenta. Cyan is for
+ * live values on the HUD and yellow for programs and warnings only.
+ */
+const valueTone = (accent: StatWidget["accent"]) => (accent === "green" || accent === "magenta" ? TONE_TEXT[accent] : "text-white");
+
 /** The stats of a column's groups that show: NEURAL_FLUIDITY only while Neural flow is switched on. */
 function shownStats(group: StatGroup, s: AppSnapshot): StatWidget[] {
   return group.ids
@@ -24,7 +30,7 @@ function shownStats(group: StatGroup, s: AppSnapshot): StatWidget[] {
 /**
  * One stat on one row: its codename over its plain line, the number, its unit, then the HUD pin.
  * Every number ends at the same edge and every unit starts there, so a column of stats reads down
- * like a ledger. Off the HUD a plain number is white; colour stays with speed, tilt and the program.
+ * like a ledger. Off the HUD a plain number is white; today's stats keep their green and the climb its magenta.
  */
 function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapshot; pinned: boolean; roomy: boolean; /** The column's longest unit, in characters. */ unitCh: number }) {
   const { of, unit } = w.read(s);
@@ -34,7 +40,7 @@ function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapsho
   const detail = w.detail?.(s) ?? null;
   const quota = w.quota?.(s);
   const offline = !s.connection.connected;
-  // DESK TIME WALKED has no plain line: its hours are the line under its name.
+  // A stat with no plain line has its detail as the line under its name.
   const under = w.plain ?? detail;
   // Under the number: a daily target ("/ 5.0 km") and then the stat's detail (today's walking time).
   const beside = [of && unit ? `${of}${unitText(unit)}` : null, w.plain ? detail : null].filter(Boolean).join(" · ");
@@ -54,7 +60,7 @@ function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapsho
         {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
         <div data-testid="stat-reading" className={cx("shrink-0 text-right", offline && "opacity-45")}>
           <span className="flex items-baseline justify-end whitespace-nowrap">
-            <span className="font-digital text-base leading-4 tracking-wider text-white">
+            <span className={cx("font-digital text-base leading-4 tracking-wider", valueTone(w.accent))}>
               <StatValue def={w} snapshot={s} end />
             </span>
             {/* As wide as the column's longest unit after its space, so every number ends at one edge. */}

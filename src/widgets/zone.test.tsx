@@ -37,13 +37,14 @@ describe("PULSE_RATE heart rate zone", () => {
 
   it.each([
     [124, "ZONE // UNDER", "accent-cyan"],
-    [143, "ZONE // LOCKED", "accent-green"],
+    [143, "ZONE // LOCKED", "accent-cyan"],
     [161, "ZONE // OVER", "accent-yellow"],
   ])("colours the HUD word for %i bpm", (bpm, label, accent) => {
     render(<StatCell id="HEART_RATE" snapshot={withZone(mockZone(133, 152, bpm), bpm)} />);
     const word = screen.getByText(label);
     expect(word).toHaveClass("hud-zone-label", "is-placed", accent);
-    expect(screen.getByText("133 to 152")).toBeInTheDocument();
+    // The HUD cell's short range, one line in a half-width cell.
+    expect(screen.getByText("133–152")).toBeInTheDocument();
     // Rust's sentence is the tooltip.
     expect(screen.getByTestId("hud-zone")).toHaveAttribute("title", mockZone(133, 152, bpm).message);
   });

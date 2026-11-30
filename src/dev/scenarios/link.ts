@@ -58,7 +58,7 @@ export const link: Scenario = {
   },
   queries: {
     scan_bluetooth_devices: () => {
-      if (scanFlag === "error") throw { kind: "generic", message: "Could not reach the treadmill. Try again." };
+      if (scanFlag === "error") throw { kind: "generic", message: "Could not reach your treadmill. Try again." };
       if (scanFlag === "bt-off") throw { kind: "adapter_off", message: "Bluetooth is off. Turn on Bluetooth in Windows settings." };
       return slow(() => (scanFlag === "empty" ? [] : [{ id: "preview-deck", name: "FS-Preview" }]));
     },

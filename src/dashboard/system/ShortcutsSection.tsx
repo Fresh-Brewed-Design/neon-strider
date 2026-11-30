@@ -5,16 +5,16 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { GhostButton, Hint } from "../ui";
+import { Hint } from "../ui";
 import { cx } from "../util";
-import { Section } from "./fields";
+import { OutlineButton, Section } from "./fields";
 
 /** Each shortcut's name and what it does, in the order Rust lists them. */
 const SHORTCUT_TEXT: Record<Shortcut, { name: string; does: string }> = {
   speed_up: { name: "Speed up", does: "Raises your belt speed one step." },
   speed_down: { name: "Speed down", does: "Lowers your belt speed one step." },
-  incline_up: { name: "Incline up", does: "Raises the incline one level." },
-  incline_down: { name: "Incline down", does: "Lowers the incline one level." },
+  incline_up: { name: "Tilt up", does: "Raises your tilt one level." },
+  incline_down: { name: "Tilt down", does: "Lowers your tilt one level." },
   toggle_start: { name: "Start or pause", does: "Pauses a moving belt, starts a stopped one and sends GO to a paused program." },
   toggle_program: { name: "Run or end a program", does: "Ends the running program or runs the last one again." },
   toggle_minified: { name: "Minify the HUD", does: "Shrinks the HUD to a strip or brings the whole panel back." },
@@ -116,49 +116,53 @@ function ShortcutRow({
           <span className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
           <Hint className="mt-0.5">{text.does}</Hint>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {view.keys.length === 0 && !recording && (
-            <span className="font-mono text-xs uppercase tracking-[0.15em] text-white/60">Off</span>
-          )}
-          {view.keys.map((k, i) => (
-            <span
-              key={k.label}
-              title={k.taken ? "Another app holds the key combination, so the shortcut does nothing." : undefined}
-              className={cx(
-                "flex items-center gap-1 rounded border px-2 py-1 font-mono text-xs",
-                k.taken ? "border-red-400/50 text-red-300 line-through" : "border-neon-cyan/40 text-neon-cyan",
-              )}
-            >
-              {k.label}
-              <button
-                type="button"
-                aria-label={`Remove ${k.label} from ${text.name}`}
-                disabled={change.pending || recording}
-                onClick={() => save(combos.filter((_, j) => j !== i))}
-                className="rounded text-white/60 hover:text-white disabled:opacity-30"
+        <div className="ml-auto flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {view.keys.length === 0 && !recording && (
+              <span className="font-mono text-xs uppercase tracking-[0.15em] text-white/60">Off</span>
+            )}
+            {view.keys.map((k, i) => (
+              <span
+                key={k.label}
+                title={k.taken ? "Another app holds the key combination, so the shortcut does nothing." : undefined}
+                className={cx(
+                  "flex items-center gap-1 rounded border px-2 py-1 font-mono text-xs",
+                  k.taken ? "border-red-400/50 text-red-300 line-through" : "border-neon-cyan/40 text-neon-cyan",
+                )}
               >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-          {recording ? (
-            <span
-              role="status"
-              className="rounded border border-neon-yellow/60 bg-neon-yellow/10 px-2 py-1 font-mono text-xs text-neon-yellow"
-            >
-              Press the keys… Esc cancels
-            </span>
-          ) : (
-            view.keys.length < MAX_KEYS && (
-              <GhostButton disabled={change.pending} onClick={onRecord} aria-label={`Add a shortcut for ${text.name}`}>
+                {k.label}
+                <button
+                  type="button"
+                  aria-label={`Remove ${k.label} from ${text.name}`}
+                  disabled={change.pending || recording}
+                  onClick={() => save(combos.filter((_, j) => j !== i))}
+                  className="rounded text-neon-magenta/80 hover:text-neon-magenta disabled:opacity-30"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {recording && (
+              <span
+                role="status"
+                className="rounded border border-neon-cyan/60 bg-neon-cyan/10 px-2 py-1 font-mono text-xs text-neon-cyan"
+              >
+                Press the keys. Esc cancels.
+              </span>
+            )}
+          </div>
+          {/* ADD has its own column, so the chips and ADD line up down the list. */}
+          <div className="flex w-14 shrink-0 justify-end">
+            {!recording && view.keys.length < MAX_KEYS && (
+              <OutlineButton disabled={change.pending} onClick={onRecord} aria-label={`Add a shortcut for ${text.name}`}>
                 Add
-              </GhostButton>
-            )
-          )}
+              </OutlineButton>
+            )}
+          </div>
         </div>
       </div>
       {view.keys.some((k) => k.taken) && (
-        <Hint className="text-red-300/90">Another app already uses the crossed-out key; pick another.</Hint>
+        <Hint className="text-red-300/90">Another app already uses the crossed-out key. Pick another.</Hint>
       )}
       <ActionStatus pending={change.pending} error={change.error} />
     </div>
@@ -193,7 +197,8 @@ export function ShortcutsSection() {
       ))}
       {s.shortcuts.changed && (
         <div className="flex flex-col items-start gap-1">
-          <GhostButton
+          <OutlineButton
+            danger
             disabled={reset.pending || recording !== null}
             onClick={() =>
               useTreadmillStore.getState().confirm({
@@ -205,8 +210,8 @@ export function ShortcutsSection() {
               })
             }
           >
-            Reset to the defaults
-          </GhostButton>
+            Reset to defaults
+          </OutlineButton>
           <ActionStatus pending={reset.pending} error={reset.error} />
         </div>
       )}

@@ -111,10 +111,10 @@ describe("GAIT_SYNC", () => {
     expect(types()).not.toContain("guided_task_end");
   });
 
-  it("SKIP leaves the stride to Rust as it was", async () => {
+  it("KEEP STRIDE leaves the stride to Rust as it was", async () => {
     current!.calibration.run = measuredRun(steps({ phase: "tapping", steps: 3, kept: 2 }));
     render(<GuidedCalibration />);
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByText("KEEP STRIDE")));
     expect(types()).toContain("calibration_steps_skip");
     expect(useTreadmillStore.getState().calibrationPoints).toEqual([saved]);
   });
@@ -122,7 +122,7 @@ describe("GAIT_SYNC", () => {
   it("a measured stride says it is saved, and UNDO asks Rust to put the point back", async () => {
     current!.calibration.run = measuredRun(steps({ phase: "measured", steps: 22, kept: 21, result: stepResult, saved: true }));
     render(<GuidedCalibration />);
-    expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h; saved.")).toBeTruthy();
+    expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h. Saved.")).toBeTruthy();
     const undos = screen.getAllByText("UNDO");
     expect(undos).toHaveLength(2);
     await act(async () => fireEvent.click(undos[1]));
@@ -186,14 +186,14 @@ describe("GAIT_SYNC", () => {
         steps({ phase: "tapping", source: "deck", steps: 84, kept: 84, elapsed_s: 74, spread_pct: 4.6 }),
       );
       render(<GuidedCalibration />);
-      expect(screen.getByText("Your last two 30 s spans differ by 4.6 %.")).toBeTruthy();
-      expect(screen.getByText("GAIT_SYNC ends at 3 % or under.")).toBeTruthy();
+      expect(screen.getByText("Your last two 30 s spans differ by 4.6%.")).toBeTruthy();
+      expect(screen.getByText("GAIT_SYNC ends at 3% or under.")).toBeTruthy();
     });
 
     it("a counted stride says where it came from, with UNDO and COUNT AGAIN", async () => {
       current!.calibration.run = measuredRun(steps({ phase: "measured", source: "deck", result: stepResult, saved: true }));
       render(<GuidedCalibration />);
-      expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h, from your treadmill's count; saved.")).toBeTruthy();
+      expect(screen.getByText("Stride 45.0 cm at 104 steps a minute for 3.0 km/h, from your treadmill's count. Saved.")).toBeTruthy();
       await act(async () => fireEvent.click(screen.getByText("COUNT AGAIN")));
       expect(types()).toContain("calibration_steps_start");
     });

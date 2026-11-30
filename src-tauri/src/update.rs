@@ -530,7 +530,7 @@ pub fn whats_new_on_launch(
     }
 }
 
-pub const OFFLINE: &str = "Can't reach GitHub. Check your internet connection, then try again.";
+pub const OFFLINE: &str = "Can't reach GitHub. Check your internet connection.";
 pub const RATE_LIMITED: &str =
     "GitHub is limiting requests from your connection for now. Try again in an hour.";
 pub const SIGNATURE: &str = "The update isn't signed with Neon Strider's key, so it was not installed. Try again later, and report repeat failures on GitHub.";

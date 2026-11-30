@@ -11,6 +11,7 @@ vi.mock("../../state/useAppState", () => ({
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LivePage } = await import("./LivePage");
+const { resetOfferNotNow } = await import("../system/calibration/offerNotNow");
 
 /** The Live page's stats, in the order the page lists them. */
 const statIds = () => [...document.querySelectorAll("[data-testid='live-stats'] [data-stat]")].map((e) => e.getAttribute("data-stat"));
@@ -28,6 +29,7 @@ const speedsSent = () =>
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
+  resetOfferNotNow();
   current = structuredClone(mock);
   current.connection.connected = true;
   current.deck.min_speed_kmh = 0.93;
@@ -79,8 +81,9 @@ describe("Live page STEP_MAP", () => {
     render(<LivePage />);
     const readout = screen.getByRole("group", { name: "Walk stats" });
     expect(readout).toHaveTextContent("TIME 12:34");
-    expect(readout).toHaveTextContent("DIST 1.23 KM");
-    expect(readout).toHaveTextContent("TODAY 4.56 KM · 2h 14m");
+    // Units lower case away from the HUD's stat cells.
+    expect(readout).toHaveTextContent("DIST 1.23 km");
+    expect(readout).toHaveTextContent("TODAY 4.56 km · 2h 14m");
 
     fireEvent.click(screen.getByRole("button", { name: /stats/i }));
     expect(screen.queryByRole("group", { name: "Walk stats" })).not.toBeInTheDocument();
@@ -93,7 +96,7 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
   });
 
-  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its name", () => {
+  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its share", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
@@ -102,8 +105,9 @@ describe("Live page STEP_MAP", () => {
     expect(reading).toHaveTextContent("6.20 km");
     expect(reading).toHaveTextContent("2h 14m");
     const walked = statRow("PC_WALK_SHARE");
-    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent(/of/);
-    expect(within(walked).getByTestId("stat-reading")).not.toHaveTextContent(/of/);
+    // Its plain line is under its name, so its hours go under the share, as DAILY_TOTAL's time does.
+    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent("PC time spent walking");
+    expect(within(walked).getByTestId("stat-reading")).toHaveTextContent(/of/);
   });
 
   it("writes a daily target under DAILY_TOTAL's km, before today's walking time", () => {
@@ -174,6 +178,16 @@ describe("Live page STEP_MAP", () => {
     expect(reading).toHaveClass("opacity-45");
     expect(reading.querySelector(".font-digital")).toHaveClass("text-white");
     expect(within(row).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps today's green and the climb's magenta, and every other number white", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const tone = (id: string) => within(statRow(id)).getByTestId("stat-reading").querySelector(".font-digital")!;
+    expect(tone("DAILY")).toHaveClass("text-emerald-400");
+    expect(tone("PC_WALK_SHARE")).toHaveClass("text-emerald-400");
+    expect(tone("ALTITUDE_GAIN")).toHaveClass("text-neon-magenta");
+    expect(tone("DISTANCE")).toHaveClass("text-white");
   });
 
   it("writes a percentage against its number", () => {
@@ -278,7 +292,7 @@ describe("Live page STASIS clock", () => {
     const row = clock.parentElement!;
     expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(row.parentElement).toHaveTextContent(/^Velocity/);
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });
 
   it("shows nothing while the belt moves", () => {
@@ -310,47 +324,96 @@ describe("Live page maintenance banner", () => {
 });
 
 describe("Live page calibration offer", () => {
-  it("shows under the controls, so its arrival and SKIP never move them", () => {
+  const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+
+  it("shows under the belt controls, so its arrival and SKIP never move them", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     for (const control of [
       screen.getByRole("slider", { name: "Velocity target" }),
       screen.getByRole("slider", { name: "Tilt target" }),
-      screen.getByRole("button", { name: /stasis/i }),
-      screen.getByRole("button", { name: /dump/i }),
       screen.getByRole("button", { name: /hold/i }),
+      screen.getByRole("button", { name: /dump/i }),
     ]) {
       expect(order(control, offer)).toBeTruthy();
     }
   });
 
-  it("stands in the stats' place, compact, so the page keeps its height (#438)", () => {
+  it("stands in the stats' place, so the page keeps its height (#438)", () => {
     current!.calibration.offer = true;
     current!.active_program = null;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    // The stats tiles and the offer's two hints would add the height the page cannot spare.
+    // The stats tiles and the offer's hint would add the height the page cannot spare.
     expect(screen.queryByText("DECK_CYCLES")).not.toBeInTheDocument();
-    expect(within(offer).queryByText(/Calibration stays in System/)).toBeNull();
-    expect(within(offer).queryByText(/times the belt at a few speeds/)).toBeNull();
-    expect(within(offer).getByRole("button", { name: /calibrate your treadmill/i })).toBeInTheDocument();
-    expect(within(offer).getByRole("button", { name: "SKIP" })).toBeInTheDocument();
+    expect(within(offer).queryByText(/times your belt at a few speeds/)).toBeNull();
+    expect(within(offer).getByText("Your treadmill has no calibration yet.")).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Not now" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Don't ask again" })).toBeInTheDocument();
   });
 
-  it("takes STEP_MAP's place too while a program runs, and the controls above stay", () => {
+  it("takes STEP_MAP's place under the program card while a program runs, so Live never scrolls", async () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
-    expect(screen.getByRole("region", { name: "Calibrate your treadmill" })).toBeInTheDocument();
+    const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
+    expect(order(screen.getByRole("button", { name: /^END/ }), offer)).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Program steps" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /hold/i })).toBeInTheDocument();
+    // NOT NOW brings STEP_MAP back.
+    await act(async () => fireEvent.click(within(offer).getByRole("button", { name: "Not now" })));
+    expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
   });
 
   it("stays out of the page without a way to open calibration", () => {
     current!.calibration.offer = true;
     render(<LivePage />);
     expect(screen.queryByRole("region", { name: "Calibrate your treadmill" })).toBeNull();
+  });
+});
+
+describe("Live page units (STYLE.md rules 14 and 15)", () => {
+  it("writes tilt presets with one decimal and % against the number", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const tilt = screen.getByRole("slider", { name: "Tilt target" }).closest("[class*='@container']")!;
+    expect(within(tilt as HTMLElement).getByRole("button", { name: "0.0%" })).toBeInTheDocument();
+    expect(within(tilt as HTMLElement).queryByRole("button", { name: "0%" })).toBeNull();
+  });
+
+  it("writes the stats' units in lower case", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const odo = within(statRow("ODOMETER")).getByTestId("stat-reading");
+    expect(odo).toHaveTextContent(/km$/);
+    expect(odo.textContent).not.toContain("KM");
+  });
+});
+
+describe("Live page program controls", () => {
+  it("has one pause while a program walks: the main button's HOLD", () => {
+    current!.deck = { ...current!.deck, status: "Running", speed_kmh: 3 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: false, wait: null };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /hold/i })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /stasis/i })).toBeNull();
+  });
+
+  it("has one GO, with one line, while a program waits for GO", () => {
+    current!.deck = { ...current!.deck, status: "Stopped", speed_kmh: 0 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: true, wait: "rest_complete" };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /^GO/ }).map((b) => b.textContent)).toEqual(["GO start belt"]);
+    expect(screen.queryByText(/GO starts your belt/)).toBeNull();
+  });
+
+  it("dims the program offline and keeps only END, which promises nothing about your belt", () => {
+    current!.connection = { ...current!.connection, connected: false };
+    render(<LivePage />);
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
+    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
+    const end = screen.getByRole("button", { name: "END end program" });
+    expect(end).toBeEnabled();
   });
 });
 

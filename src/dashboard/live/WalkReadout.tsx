@@ -10,7 +10,8 @@ const READOUT = READOUT_IDS.map((id) => STAT_WIDGETS.find((w) => w.id === id)!);
 
 /**
  * One line of the walk's stats for STEP_MAP's header, read from the same
- * widgets as the stat tiles, so the map can stay open without hiding them.
+ * widgets as the stat tiles, so the map can stay open without hiding them. Numbers are white
+ * away from the HUD; today keeps its green.
  */
 export function WalkReadout({ s }: { s: AppSnapshot }) {
   return (
@@ -27,11 +28,11 @@ export function WalkReadout({ s }: { s: AppSnapshot }) {
         return (
           <span key={w.id} className={cx("whitespace-nowrap", quota && "relative")} title={statTitle(w)}>
             <span className="text-white/60">{w.label}</span>{" "}
-            <span className={cx("font-digital tracking-wider", TONE_TEXT[w.accent])}>
+            <span className={cx("font-digital tracking-wider", w.accent === "green" ? TONE_TEXT.green : "text-white")}>
               <StatValue def={w} snapshot={s} />
             </span>
             {of && <span className="text-white/60"> {of}</span>}
-            {unit && <span className="text-white/60"> {unit}</span>}
+            {unit && <span className="text-white/60"> {unit.toLowerCase()}</span>}
             {/* Today's walking time ends the line, so nothing after it moves as it grows. */}
             {detail && <span className="text-white/60"> · {detail}</span>}
             {/* Under the reading, out of the flow, so the header keeps its height. */}

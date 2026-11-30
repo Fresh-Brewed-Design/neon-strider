@@ -1,7 +1,9 @@
 import { dispatch, type CalibrationLimits, type CalibrationRunView, type StepRunView } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
-import { GhostButton, Hint, Label, NeonButton } from "../../ui";
+import { PLAIN } from "../../../names";
+import { Hint, Label, NeonButton, PlainLine } from "../../ui";
+import { OutlineButton } from "../fields";
 import { chrono } from "./guided";
 
 /** The line under the deck's count about the counts it made twice, if any. */
@@ -23,7 +25,7 @@ function droppedSteps(dropped: number): string | null {
  * the deck's footsteps until the cadence settles; otherwise TAP, Space and
  * Alt+Space time footsteps instead of the belt mark, until the steps agree. A
  * tap while the deck counts switches to tapping. Rust saves the stride by
- * itself, the same way as the belt's point, with UNDO; SKIP leaves the stride
+ * itself, the same way as the belt's point, with UNDO. KEEP STRIDE leaves the stride
  * as it was. Nothing here moves the belt.
  */
 export function StepPanel({
@@ -45,7 +47,10 @@ export function StepPanel({
   if (steps === null && !run.saved) return null;
   return (
     <div className="space-y-2 rounded border border-neon-cyan/20 bg-white/[0.02] p-2">
-      <Label className="text-neon-yellow">GAIT_SYNC</Label>
+      <div>
+        <Label className="text-neon-yellow">GAIT_SYNC</Label>
+        <PlainLine text={PLAIN.GAIT_SYNC} />
+      </div>
       {steps === null ? (
         <>
           <Hint>
@@ -91,12 +96,12 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
   const dropped = droppedSteps(steps.dropped);
   return (
     <div className="space-y-2">
-      <Hint>Tap each footstep, left and right; GAIT_SYNC ends by itself once the steps agree.</Hint>
+      <Hint>Tap each footstep, left and right. GAIT_SYNC ends by itself once the steps agree.</Hint>
       <div className="flex flex-wrap gap-4">
         <Readout label="STEPS" value={String(steps.steps)} />
         <Readout label="CADENCE" value={steps.cadence_spm === null ? "--" : `${steps.cadence_spm.toFixed(0)} /min`} />
         <Readout label="STRIDE" value={steps.stride_cm === null ? "--" : `${steps.stride_cm.toFixed(1)} cm`} />
-        <Readout label="CHRONO" value={chrono(steps.elapsed_s)} />
+        <Readout label="TIME" value={chrono(steps.elapsed_s)} />
       </div>
       <button
         type="button"
@@ -126,13 +131,13 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
       {dropped && <Hint>{dropped}</Hint>}
       {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
       <div className="flex items-center justify-end gap-2">
-        <Hint>SKIP keeps your stride as it was.</Hint>
-        <GhostButton
+        <Hint>KEEP STRIDE ends GAIT_SYNC with your stride as it was.</Hint>
+        <OutlineButton
           disabled={skip.pending}
           onClick={() => void skip.run(() => dispatch({ type: "calibration_steps_skip" }))}
         >
-          SKIP
-        </GhostButton>
+          KEEP STRIDE
+        </OutlineButton>
       </div>
       <ActionStatus pending={skip.pending} error={skip.error} />
     </div>
@@ -146,8 +151,8 @@ function countLines(steps: StepRunView, limits: CalibrationLimits): string[] {
     return [`Footsteps counted for ${counted} of ${limits.deck_span_s} s.`];
   }
   return [
-    `Your last two ${limits.deck_span_s / 2} s spans differ by ${steps.spread_pct.toFixed(1)} %.`,
-    `GAIT_SYNC ends at ${limits.deck_agree_pct.toFixed(0)} % or under.`,
+    `Your last two ${limits.deck_span_s / 2} s spans differ by ${steps.spread_pct.toFixed(1)}%.`,
+    `GAIT_SYNC ends at ${limits.deck_agree_pct.toFixed(0)}% or under.`,
   ];
 }
 
@@ -165,7 +170,7 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
         <Readout label="STEPS" value={String(steps.steps)} />
         <Readout label="CADENCE" value={steps.cadence_spm === null ? "--" : `${steps.cadence_spm.toFixed(0)} /min`} />
         <Readout label="STRIDE" value={steps.stride_cm === null ? "--" : `${steps.stride_cm.toFixed(1)} cm`} />
-        <Readout label="CHRONO" value={chrono(steps.elapsed_s)} />
+        <Readout label="TIME" value={chrono(steps.elapsed_s)} />
       </div>
       <div
         className="h-1.5 overflow-hidden rounded bg-white/10"
@@ -186,18 +191,18 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
       {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
       <Hint>TAP INSTEAD or Space switches to tapping footsteps.</Hint>
       <div className="flex items-center justify-end gap-2">
-        <GhostButton
+        <OutlineButton
           disabled={tap.pending}
           onClick={() => void tap.run(() => dispatch({ type: "calibration_tap" }))}
         >
           TAP INSTEAD
-        </GhostButton>
-        <GhostButton
+        </OutlineButton>
+        <OutlineButton
           disabled={skip.pending}
           onClick={() => void skip.run(() => dispatch({ type: "calibration_steps_skip" }))}
         >
-          SKIP
-        </GhostButton>
+          KEEP STRIDE
+        </OutlineButton>
       </div>
       <ActionStatus pending={tap.pending} error={tap.error} className="justify-end text-right" />
       <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
@@ -217,7 +222,7 @@ function StepResult({ steps, kmh, deckCounts }: { steps: StepRunView; kmh: numbe
       <div className="font-digital text-sm text-white">
         {steps.undone
           ? `UNDO restored the ${speed} km/h point to your belt run's result.`
-          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h${steps.source === "deck" ? ", from your treadmill's count" : ""}; saved.`}
+          : `Stride ${r.point.stride_length_cm.toFixed(1)} cm at ${(r.cadence_spm ?? 0).toFixed(0)} steps a minute for ${speed} km/h${steps.source === "deck" ? ", from your treadmill's count" : ""}. Saved.`}
       </div>
       <div className="flex gap-2">
         {steps.saved && (
@@ -229,12 +234,12 @@ function StepResult({ steps, kmh, deckCounts }: { steps: StepRunView; kmh: numbe
             UNDO
           </NeonButton>
         )}
-        <GhostButton
+        <OutlineButton
           disabled={again.pending}
           onClick={() => void again.run(() => dispatch({ type: "calibration_steps_start" }))}
         >
           {deckCounts ? "COUNT AGAIN" : "TAP AGAIN"}
-        </GhostButton>
+        </OutlineButton>
       </div>
       <ActionStatus pending={undo.pending} error={undo.error} />
       <ActionStatus pending={again.pending} error={again.error} />

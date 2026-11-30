@@ -27,7 +27,7 @@ export function MaintenanceBanner() {
           Belt service due · {Math.round(m.distance_since_km)} km · {m.days_since} days
         </span>
         <GhostButton
-          className="shrink-0 !py-0 !tracking-[0.06em] text-neon-yellow hover:text-white"
+          className="shrink-0 border border-neon-yellow/60 !py-0 !tracking-[0.06em] text-neon-yellow hover:text-white"
           disabled={serviced.pending}
           onClick={() => confirmServiced(() => void serviced.run(post({ type: "maintenance_mark_serviced" })))}
         >

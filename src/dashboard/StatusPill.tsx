@@ -6,14 +6,15 @@ import { Swap } from "../components/Swap";
 
 const TONE: Record<StatusTone, { text: string; border: string; Icon: ComponentType<{ size?: number; className?: string }> }> = {
   ok: { text: "text-neon-cyan", border: "border-neon-cyan/40", Icon: Check },
-  working: { text: "text-neon-yellow", border: "border-neon-yellow/40", Icon: Loader2 },
+  // Busy is not a warning, so cyan with a spinner (yellow is for programs and warnings only).
+  working: { text: "text-neon-cyan", border: "border-neon-cyan/40", Icon: Loader2 },
   problem: { text: "text-red-400", border: "border-red-400/40", Icon: AlertTriangle },
   idle: { text: "text-white/60", border: "border-white/15", Icon: CircleSlash },
 };
 
 /**
- * The shared status chip: colour and icon by tone (cyan ok, yellow working,
- * red problem), a short upper-case label, and the long explanation in the
+ * The shared status chip: colour and icon by tone (cyan ok, cyan with a
+ * spinner working, red problem), a short upper-case label, and the long explanation in the
  * tooltip. Used by the rail link control, the Live page and the Strava header.
  */
 export function StatusPill({
