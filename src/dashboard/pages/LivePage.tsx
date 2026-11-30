@@ -273,8 +273,14 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   const actions = headerActions(s);
   // At 100 % text the stats that gave way sit beside the title, which has room for two lines of
   // them, so the tiles keep their place under a program card. A larger text size (`dash-wide-only`
-  // and `dash-compact-only`, index.css) or a header warning puts them under the tiles instead.
+  // and `dash-compact-only`, index.css) puts them under the tiles, where the page scrolls anyway.
   const moreInHeader = moreShown && !actions;
+  // A header warning takes the title's row. With no program card the lines go under the tiles at
+  // every text size: three rows leave room for them at 760x600. With a program card open, the
+  // tiles end 8 px above the page's foot, and the lines under them made the page scroll by 60 px
+  // (QUIET with the fullest stats), so at 100 % they stay off Live as before #482; the HUD page
+  // still offers their pins.
+  const moreUnderOnlyLarge = moreInHeader || (moreShown && Boolean(s.active_program));
 
   return (
     // `fitHeader`: in a short window (a large Windows text size) the title gives its height to the
@@ -418,7 +424,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             </div>
             {/* mt-3 gives back the 12 px the grid's -mb-3 took, so the line sits a gap-1.5 under the tiles. */}
             {moreShown &&
-              (moreInHeader ? (
+              (moreUnderOnlyLarge ? (
                 <div className="dash-compact-only mt-3">
                   <MoreStats stats={more} s={s} pinned={pinned} align="start" />
                 </div>

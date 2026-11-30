@@ -1,2 +1,3 @@
-- GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED stay on Live with a heart rate sensor picked or Neural flow on.
-- Stats with no free tile show beside the Live title with their HUD pins, or under the tiles at a large Windows text size.
+- GAIT_TEMPO, ALTITUDE_GAIN and DESK TIME WALKED stay on Live once the nine tiles are full, on lines beside the Live title with their HUD pins.
+- At a large Windows text size those lines sit under the tiles.
+- A warning in the Live header moves those lines under the tiles, or hides them at 100 % text while a program runs.

@@ -23,13 +23,15 @@ SCALES = [int(v) for v in sys.argv[3].split(",")] if len(sys.argv) > 3 else [100
 # (name, nav button, preview flags, then an optional press on the page: a button's name,
 # "expand" for the first expandable row, or "tab:<name>" for one of System's group tabs)
 VIEWS = [
-    ("live", "Live", "", None),
+    # stepmap=open: live-more-warning below leaves STEP_MAP switched off in the browser's storage.
+    ("live", "Live", "stepmap=open", None),
     ("live-map", "Live", "program=interval", None),
     ("live-offline", "Live", "offline", None),
     ("live-guided", "Live", "guided&noprogram", None),
     ("live-caloffer", "Live", "caloffer&noprogram", None),
     ("live-map-caloffer", "Live", "caloffer&program=interval", None),
     ("live-more", "Live", "noprogram&cadence", None),
+    ("live-more-warning", "Live", "stepmap=closed&program=interval&neural=active&quota=5&daily=3.2&cadence&quietnow", None),
     ("programs", "Programs", "stridefit=4.5", None),
     ("programs-lastrun", "Programs", "noprogram", None),
     ("programs-editor", "Programs", "", "New"),
@@ -45,8 +47,9 @@ VIEWS = [
 
 # Views whose page must not scroll up and down at 100 %: Live with the first-connect offer showing
 # takes the stats' place, so its arrival never makes the page scroll (#438); the stats that gave way
-# sit beside the title, so they cost no height (#482).
-NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer", "live-more"}
+# sit beside the title, so they cost no height, and with a header warning over a program card
+# they stay off the page (#482).
+NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer", "live-more", "live-more-warning"}
 SCROLL_PROBE = """() => {
   let worst = 0;
   for (const e of document.querySelectorAll("#root *")) {

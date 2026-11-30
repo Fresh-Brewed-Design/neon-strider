@@ -186,6 +186,19 @@ describe("Live page STEP_MAP", () => {
     expect(foot.parentElement).toHaveClass("dash-compact-only");
   });
 
+  it("goes under the tiles only at a larger text size while a warning holds the header over a program card", () => {
+    localStorage.setItem("liveStepMap", "closed");
+    current!.neural.enabled = true;
+    current!.calls.quiet_now = true;
+    current!.calls.quiet_now_back_kmh = 3.5;
+    render(<LivePage />);
+    expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
+    const lines = moreLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0].closest("header")).toBeNull();
+    expect(lines[0].parentElement).toHaveClass("dash-compact-only");
+  });
+
   it("goes under the tiles at every text size while a warning holds the header", () => {
     current!.active_program = null;
     current!.neural.enabled = true;
