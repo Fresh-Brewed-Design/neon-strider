@@ -153,8 +153,17 @@ export function Axis({
 
         {/* The slider's own caption: it sets the target, which the big reading only follows. */}
         <div className={cx("flex flex-col gap-1", disabled && "opacity-30")}>
+          {/* A mark's label (FIT 4.5) sits in the caption, in the mark's yellow, so a mark set or
+              cleared adds no row and nothing under the slider moves. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[11px] uppercase leading-none tracking-[0.15em] text-white/60">
-            <span>Set target</span>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span>Set target</span>
+              {mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
+                <span data-testid="slider-mark-label" title={mark.title} className="normal-case tracking-normal text-neon-yellow">
+                  {mark.label}
+                </span>
+              )}
+            </span>
             <span>
               <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
                 <Swap shown={value.toFixed(1)} all={[hold]} align="end" />

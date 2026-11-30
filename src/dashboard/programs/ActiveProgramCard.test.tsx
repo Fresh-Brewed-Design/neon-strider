@@ -74,7 +74,7 @@ describe("ActiveProgramCard buttons", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null };
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /End/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^END/ })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_end" } });
     expect(within(screen.getByRole("alert")).getByText("Treadmill not connected")).toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe("ActiveProgramCard view switch", () => {
     // Its plain words say it pauses the program, not the belt.
     expect(hold).toHaveAccessibleName("HOLD pause program");
     expect(hold.parentElement!.contains(view)).toBe(false);
-    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /^next$/i }));
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: "NEXT next step" }));
 
     fireEvent.click(within(view).getByRole("button", { name: /map/i }));
     expect(onToggle).not.toHaveBeenCalled();
@@ -165,8 +165,8 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("offers Pass on a repeating program and sends the command", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, paused: true, wait: "rest_complete" };
     render(<ActiveProgramCard />);
-    const pass = screen.getByRole("button", { name: /Pass/ });
-    expect(pass).toHaveAttribute("title", "Skip one cycle and keep the schedule.");
+    const pass = screen.getByRole("button", { name: /^PASS/ });
+    expect(pass).toHaveAttribute("title", "Skip one cycle and keep your schedule.");
     await act(async () => fireEvent.click(pass));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pass" } });
   });
@@ -174,14 +174,14 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("leaves Pass off a program that does not repeat", () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: null };
     render(<ActiveProgramCard />);
-    expect(screen.queryByRole("button", { name: /Pass/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^PASS/ })).toBeNull();
   });
 
   it("shows a refused Pass under the buttons", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30 };
     vi.mocked(invoke).mockRejectedValueOnce("PASS needs a program that repeats.");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Pass/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^PASS/ })));
     expect(within(screen.getByRole("alert")).getByText("PASS needs a program that repeats.")).toBeInTheDocument();
   });
 

@@ -225,10 +225,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
       <div className="flex flex-col gap-1">
         <Field label="Name">
           <input
-            className={input}
+            className={cx(input, "placeholder:text-white/35")}
             value={d.name}
             maxLength={SETTING_LIMITS.program_name_chars}
-            placeholder="Post-meal"
+            placeholder="Name your program"
             autoFocus
             {...invalid(errors.name, `${ids}-name`)}
             onChange={(e) => setD({ ...d, name: e.target.value })}
@@ -245,7 +245,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           <Label>Kind</Label>
           <Label>Minutes</Label>
           <Label>Speed km/h</Label>
-          <Label>Incline %</Label>
+          <Label>Tilt %</Label>
           <Label className="tracking-normal">Zone</Label>
           <span />
         </div>
@@ -294,7 +294,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
               />
             </StepCell>
-            <StepCell label="Incline %">
+            <StepCell label="Tilt %">
               <input
                 className={input}
                 inputMode="decimal"
@@ -318,6 +318,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               aria-label={`Remove step ${i + 1}`}
               title={d.steps.length === 1 ? "A program needs one step" : `Remove step ${i + 1}`}
               disabled={d.steps.length === 1}
+              className="text-neon-magenta/80! hover:bg-neon-magenta/15! hover:text-neon-magenta!"
               onClick={() => setD({ ...d, steps: d.steps.filter((_, j) => j !== i) })}
             >
               <X size={14} />
@@ -352,7 +353,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         })}
         {fitLine && <span className="font-mono text-[11px] text-neon-yellow">{fitLine}</span>}
         <GhostButton
-          className="flex items-center gap-1.5 self-start"
+          className="flex items-center gap-1.5 self-start border border-white/20"
           disabled={d.steps.length >= SETTING_LIMITS.program_steps}
           onClick={() =>
             setD({
@@ -428,20 +429,20 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           />
           <span className={cx(!d.repeat && "opacity-40")}>minutes</span>
         </div>
-        <Hint className={cx(!d.repeat && "opacity-40")}>Between cycles your belt goes back to its speed from before the program.</Hint>
         <FieldErrors id={`${ids}-repeat`} lines={[errors.repeat]} indent={false} />
       </div>
 
-      <Hint>
-        When a program ends, your belt returns to its speed from before the program. A paused belt stays
-        paused. A program never starts a still belt, so the walk after a rest or a 0 km/h step waits for GO.
-      </Hint>
+      {/* What happens between and after, said once for the whole program. */}
+      <div className="flex flex-col gap-0.5" data-testid="program-end-hint">
+        <Hint>Between cycles and at the end, your belt goes back to its speed from before the program.</Hint>
+        <Hint>After a rest or a 0 km/h step, the next walk waits for GO.</Hint>
+      </div>
 
       {/* Stays at the bottom of the window while the steps scroll, so Save never needs a scroll. */}
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-2 border-t border-white/10 bg-[#0a0a0a] px-4 py-3">
         <ActionStatus error={error ?? (places ? `Fix ${places} to save.` : save.error)} />
         <div className="flex justify-end gap-2">
-          <GhostButton onClick={leave}>Cancel</GhostButton>
+          <GhostButton className="border border-white/20" onClick={leave}>Cancel</GhostButton>
           <NeonButton className="h-9 px-5" disabled={save.pending} onClick={() => void submit()}>
             Save
           </NeonButton>

@@ -1,13 +1,13 @@
-import { CalendarClock, ChartNoAxesColumn, Pause, Play, SkipForward, Square } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChartNoAxesColumn } from "lucide-react";
+import type { ButtonHTMLAttributes } from "react";
 import { Swap } from "../../components/Swap";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
-import { GhostButton, Joined, Label, Panel } from "../ui";
+import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
-import { describeActive, describeTimeLeft, waitHeadline, waitReason } from "./format";
+import { describeActive, describeTimeLeft, endSub, endSubs, endTitle, waitHeadline } from "./format";
 import { heldRun } from "./stepMap";
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
@@ -54,65 +54,102 @@ function ViewSwitch({ open, onToggle }: StepMapToggle) {
   );
 }
 
-/** What HOLD or GO does to the program, in plain words beside the codename (as on the HUD). */
-/** The program's first button while it runs or is paused: HOLD to pause, GO to resume. (A wait for GO is its own yellow button.) */
+/** HOLD or GO, with what it does in plain words under the codename (as on the HUD). */
 const PRESS = {
+  wait: { word: "GO", sub: "start belt" },
   paused: { word: "GO", sub: "resume program" },
   walking: { word: "HOLD", sub: "pause program" },
 } as const;
-const PRESS_WORDS = Object.values(PRESS).map((p) => p.word);
+const PRESS_WORDS = ["GO", "HOLD"];
 const PRESS_SUBS = Object.values(PRESS).map((p) => p.sub);
 const PROGRAM_LABELS = ["Program running", "Program paused"];
+const OFFLINE_TITLE = "Treadmill not connected.";
 
-/** The press's word and plain line, each holding the room of its longest form, so Skip and End stay put (#454). */
-function PressLabel({ press }: { press: keyof typeof PRESS }) {
+/**
+ * The card's buttons, as the HUD draws them: outlined, a codename over its plain line. Grey for
+ * NEXT and PASS, the programs' yellow for HOLD and GO (filled while the program waits for GO), and
+ * magenta for END, which discards the program.
+ */
+const CARD_TONE = {
+  grey: "border-white/20 text-white/85 enabled:hover:border-white/40 enabled:hover:bg-white/5 enabled:hover:text-white",
+  yellow: "border-neon-yellow/60 text-neon-yellow enabled:hover:bg-neon-yellow/15",
+  go: "border-neon-yellow bg-neon-yellow text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] enabled:hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]",
+  magenta: "border-neon-magenta/60 text-neon-magenta enabled:hover:bg-neon-magenta/15",
+} as const;
+
+function CardButton({
+  tone,
+  word,
+  words,
+  sub,
+  subs,
+  className,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone: keyof typeof CARD_TONE;
+  word: string;
+  words?: readonly string[];
+  sub: string;
+  subs?: readonly string[];
+}) {
   return (
-    <>
-      <Swap shown={PRESS[press].word} all={PRESS_WORDS} glitch />{" "}
-      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-70" shown={PRESS[press].sub} all={PRESS_SUBS} glitch />
-    </>
+    <button
+      type="button"
+      className={cx(
+        "flex flex-col items-center justify-center rounded border px-2 py-0.5 font-digital text-xs font-bold uppercase leading-tight tracking-[0.15em] transition-colors",
+        "disabled:cursor-default disabled:opacity-30",
+        CARD_TONE[tone],
+        className,
+      )}
+      {...rest}
+    >
+      {/* Each keeps the room of its longest form, so the buttons beside it stay put (#454). */}
+      <Swap shown={word} all={words} glitch />{" "}
+      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-80" shown={sub} all={subs} glitch />
+    </button>
   );
 }
 
 /**
- * A codename over its plain words, as on the Live page's Engage, so four buttons fit beside the
- * program's name at 760 px (#428). The space between them stays for copying and screen readers.
+ * The running program, with HOLD / GO, NEXT, PASS and END. Renders nothing when idle. With
+ * `stepMap` (the Live page) it also offers the STEP_MAP switch. `mainHold` (the Live page): the
+ * page's main button is the program's HOLD and GO, so the card drops its own, as the HUD does.
+ * Offline, the card dims and every button that needs your treadmill is off; END still ends the
+ * program, and its line promises nothing about your belt.
  */
-function Stack({ children }: { children: ReactNode }) {
-  return <span className="flex flex-col items-center leading-tight">{children}</span>;
-}
-
-/**
- * The running program, with pause/resume, skip and end. Renders nothing when
- * idle. With `stepMap` (the Live page) it also offers the STEP_MAP switch.
- */
-export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
+export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: StepMapToggle; mainHold?: boolean }) {
   const s = useAppSnapshot();
-  // GO, Pause, Skip and End share one status line under the buttons. GO waits for the deck to
-  // answer like Engage: a start it made, and its failure, show here and not under Engage.
+  // GO, HOLD, NEXT, PASS and END share one status line under the buttons. GO waits for the deck
+  // to answer like Engage: a start it made, and its failure, show here and not under Engage.
   const control = useAction();
   const own = s ? startOf(s, "program_go") : null;
   const go = useBackendAction(own?.result ?? null, own?.pending ?? false);
   const a = s?.active_program;
   if (!s || !a) return null;
+  const offline = !s.connection.connected;
+  const moving = !offline && isMoving(s.deck);
   const goWaiting = (go.pending || (own?.pending ?? false)) && !isMoving(s.deck);
   const busy = control.pending || goWaiting;
   const pressGo = () => void go.run(() => post({ type: "program_resume" })());
   // Waiting for GO: the next step would start a still belt, so nothing moves until GO.
   const wait = a.wait;
   const timeLeft = describeTimeLeft(a);
+  const press = wait ? "wait" : a.paused ? "paused" : "walking";
+  const topKmh = Math.max(s.deck.max_speed_kmh, a.end_back_kmh ?? 0);
 
   return (
     <Panel
       className={cx(
         // The status lines sit in a row of their own under the buttons, so the buttons never squeeze them onto two lines.
-        // The name keeps at least 10rem beside the buttons; with less room (a large Windows text
-        // size) the buttons wrap under it instead of crushing it.
+        // The name keeps at least 8rem beside the buttons; with less room (a large Windows text
+        // size, or HOLD on the Programs page) the buttons wrap under it instead of crushing it.
         "flex flex-wrap items-center gap-x-2 px-3 py-2",
         wait ? "border-l-4 border-neon-yellow bg-neon-yellow/10" : "border-neon-yellow/30",
+        offline && "border-white/10 bg-transparent",
       )}
     >
-      <div className="min-w-0 flex-1 basis-40">
+      {/* Offline, the program's state is the last your treadmill sent: it recedes as the stats do. */}
+      <div className={cx("min-w-0 flex-1 basis-32", offline && "opacity-45")} data-testid="program-head">
         {wait ? (
           <div role="alert" className="break-words font-digital text-xs font-bold tracking-wider text-neon-yellow">{waitHeadline(wait)}</div>
         ) : (
@@ -129,64 +166,56 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
         )}
         <div className="line-clamp-2 break-words font-digital text-base font-bold leading-tight tracking-wider text-neon-yellow">{a.name}</div>
       </div>
-      {/* Four buttons beside the name at 760 px: GO and HOLD stack their words, and Skip, Pass and End keep their padding small (#428). */}
-      <div className="flex flex-wrap items-center">
-        {wait ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={pressGo}
-            className="flex items-center gap-1.5 rounded bg-neon-yellow px-2 py-0.5 disabled:opacity-60 font-digital text-xs font-bold tracking-widest text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]"
-            title="Start your belt and the next walk"
-          >
-            <Play size={14} /> <Stack>GO <span className="font-mono text-[11px] font-normal normal-case tracking-normal">start belt</span></Stack>
-          </button>
-        ) : a.paused ? (
-          <GhostButton
-            disabled={busy}
-            onClick={pressGo}
-            className="flex items-center gap-1.5 text-neon-yellow"
-            title="Resume the program."
-          >
-            <Play size={14} /> <Stack><PressLabel press="paused" /></Stack>
-          </GhostButton>
-        ) : (
-          <GhostButton
-            disabled={control.pending}
-            onClick={() => void control.run(post({ type: "program_pause" }))}
-            className="flex items-center gap-1.5"
-            title="Hold the program."
-          >
-            <Pause size={14} /> <Stack><PressLabel press="walking" /></Stack>
-          </GhostButton>
+      <div className="flex flex-wrap items-center gap-1">
+        {!mainHold && (
+          <CardButton
+            tone={wait ? "go" : "yellow"}
+            word={PRESS[press].word}
+            words={PRESS_WORDS}
+            sub={PRESS[press].sub}
+            subs={PRESS_SUBS}
+            disabled={offline || (press === "walking" ? control.pending : busy)}
+            onClick={press === "walking" ? () => void control.run(post({ type: "program_pause" })) : pressGo}
+            title={
+              offline
+                ? OFFLINE_TITLE
+                : wait
+                  ? "Start your belt and carry on with your program."
+                  : a.paused
+                    ? "Resume your program."
+                    : "Hold your program."
+            }
+          />
         )}
-        <GhostButton
-          disabled={control.pending}
+        <CardButton
+          tone="grey"
+          word="NEXT"
+          sub="next step"
+          disabled={offline || control.pending}
           onClick={() => void control.run(post({ type: "program_skip" }))}
-          className="flex items-center gap-1 px-1.5"
-          title="Go to your next step."
-        >
-          <SkipForward size={14} /> Next
-        </GhostButton>
+          title={offline ? OFFLINE_TITLE : "Go to your next step."}
+        />
         {/* PASS: only a repeating program has a cycle to sit out. */}
         {a.repeat_every_minutes != null && (
-          <GhostButton
-            disabled={control.pending}
+          <CardButton
+            tone="grey"
+            word="PASS"
+            sub="skip cycle"
+            disabled={offline || control.pending}
             onClick={() => void control.run(post({ type: "program_pass" }))}
-            className="flex items-center gap-1 px-1.5"
-            title="Skip one cycle and keep the schedule."
-          >
-            <CalendarClock size={14} /> Pass
-          </GhostButton>
+            title={offline ? OFFLINE_TITLE : "Skip one cycle and keep your schedule."}
+          />
         )}
-        <GhostButton
+        {/* END works offline: Rust ends the program whether or not your treadmill answers. */}
+        <CardButton
+          tone="magenta"
+          word="END"
+          sub={endSub(a, moving)}
+          subs={endSubs(topKmh)}
           disabled={control.pending}
           onClick={() => void control.run(post({ type: "program_end" }))}
-          className="flex items-center gap-1 px-1.5 hover:text-neon-yellow"
-          title="End your program and return your belt to its earlier speed."
-        >
-          <Square size={14} /> End
-        </GhostButton>
+          title={endTitle(a, moving)}
+        />
       </div>
       <ActionStatus
         pending={goWaiting && "Waiting for your treadmill to start…"}
@@ -195,7 +224,7 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
       />
       {/* The step lines, with the Live page's view switch at their end, a row apart from the program's buttons. */}
       <div className="flex min-w-0 basis-full flex-wrap items-end justify-between gap-x-3 gap-y-1">
-        <div className="min-w-0 flex-1 basis-48">
+        <div className={cx("min-w-0 flex-1 basis-48", offline && "opacity-45")}>
           {/* The step and the time left share a line while they fit, and wrap apart when they do not. */}
           <div className="flex flex-wrap gap-x-3">
             <Joined className="font-mono text-xs text-white/60" text={describeActive(a)} hold={describeActive(heldRun(a))} />
@@ -205,10 +234,9 @@ export function ActiveProgramCard({ stepMap }: { stepMap?: StepMapToggle }) {
               </div>
             )}
           </div>
-          {wait && <div className="font-mono text-xs text-white/70">{waitReason(wait)}</div>}
           {/* What PASS did, in Rust's words, under the buttons until the next cycle begins. */}
           {!wait && a.pass_note && (
-            <div role="status" data-testid="program-pass-note" className="font-mono text-xs text-emerald-400">
+            <div role="status" data-testid="program-pass-note" className="font-mono text-xs text-neon-cyan">
               {a.pass_note.sentence}
             </div>
           )}

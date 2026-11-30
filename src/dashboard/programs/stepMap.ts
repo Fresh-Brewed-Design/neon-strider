@@ -182,6 +182,9 @@ export interface StepChart {
   inclinePath: string;
   /** The "you are here" line. */
   hereX: number;
+  /** The highest step's speed and tilt, which the legend shows. */
+  topSpeed: number;
+  topIncline: number;
   /** Top of each axis, with headroom above the highest step. */
   maxSpeed: number;
   maxIncline: number;
@@ -266,6 +269,8 @@ export function stepChart(a: ActiveProgram, width: number, height: number): Step
     speedPath: stepped((b) => b.speedY),
     inclinePath: stepped((b) => b.inclineY),
     hereX: x(hereMinutes(a, starts, t, rest)),
+    topSpeed: Math.max(0, ...a.steps.map((s) => s.speed_kmh)),
+    topIncline: Math.max(0, ...a.steps.map((s) => s.incline_pct)),
     maxSpeed,
     maxIncline,
     spanMinutes: span,

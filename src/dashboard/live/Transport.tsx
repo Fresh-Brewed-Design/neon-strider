@@ -1,6 +1,17 @@
 import { Loader2 } from "lucide-react";
 import { Swap } from "../../components/Swap";
-import { DUMP_SUBS, dumpSub } from "../../hud/status";
+import {
+  DUMP_SUBS,
+  dumpSub,
+  engageCommand,
+  engageLabel,
+  engageSub,
+  engageSubs,
+  engageTitle,
+  ENGAGE_WORDS,
+  holdsProgram,
+  WAKE_FIRST_SUB,
+} from "../../hud/status";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { dispatch, type AppSnapshot } from "../../ipc";
@@ -21,19 +32,21 @@ const DUMP_BUTTON = cx(
   "disabled:cursor-default disabled:border disabled:opacity-30",
 );
 
-/** What Engage says for each state, word and plain line. Both keep the room of the longest (#454). */
-const ENGAGE = {
-  moving: { word: "Stasis", sub: "pause belt" },
-  go: { word: "GO", sub: "resume program" },
-  paused: { word: "Re-jack", sub: "resume belt" },
-  still: { word: "Engage", sub: "start" },
-} as const;
-type EngagePress = keyof typeof ENGAGE;
-const ENGAGE_WORDS = Object.values(ENGAGE).map((e) => e.word);
-const ENGAGE_SUBS = Object.values(ENGAGE).map((e) => e.sub);
+/**
+ * The programs' yellow on the main button while it is the program's HOLD or GO, as on the HUD.
+ * A wait for GO fills it: the press the program is waiting for.
+ */
+const PROGRAM_PRESS = "border-neon-yellow/60! bg-neon-yellow/5! text-neon-yellow! hover:bg-neon-yellow/15!";
+const WAIT_PRESS =
+  "border-neon-yellow! bg-neon-yellow! text-black! shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]";
 const RETRY_WORDS = ["Retry now", "Retrying…"];
 
-/** Engage / Stasis and Dump, or, while offline, the link state with Connect or Retry. */
+/**
+ * The main button and DUMP, or, while offline, the link state with Connect or Retry. The main
+ * button takes the HUD's words, lines and press (`engageLabel`, `engageSub`, `engageCommand`):
+ * ENGAGE, STASIS or RE-JACK for the belt; HOLD while a program walks a moving belt, the one pause
+ * on the page (the program card drops its own HOLD / GO on Live); GO on a paused program.
+ */
 export function Transport({ s }: { s: AppSnapshot }) {
   const { deck, connection } = s;
   const moving = isMoving(deck);
@@ -49,10 +62,10 @@ export function Transport({ s }: { s: AppSnapshot }) {
   const waiting = engage.pending || (own.pending && !moving);
   // Any start in flight holds Engage, whichever control sent it.
   const starting = waiting || (connection.start_pending && !moving);
-  // On a paused program this button is its GO (Rust resumes the program).
-  const programGo = !moving && s.active_program?.phase === "walking" && s.active_program.paused;
-  const paused = deck.status === "Paused";
-  const press: EngagePress = moving ? "moving" : programGo ? "go" : paused ? "paused" : "still";
+  const word = engageLabel(s);
+  // The program's own press: HOLD while it walks a moving belt, GO while it is paused.
+  const programPress = holdsProgram(s) || word === "GO";
+  const wait = word === "GO" && s.active_program?.wait != null;
 
   if (!connection.connected) {
     const linking = state === "connecting" || state === "scanning";
@@ -92,19 +105,24 @@ export function Transport({ s }: { s: AppSnapshot }) {
     <div className="flex flex-col gap-2">
       <div className="flex gap-3">
         <NeonButton
-          className="flex h-12 flex-1 flex-col items-center justify-center text-sm"
+          className={cx(
+            "flex h-12 flex-1 flex-col items-center justify-center text-sm",
+            wait ? WAIT_PRESS : programPress && PROGRAM_PRESS,
+          )}
           disabled={control.pending || starting}
-          onClick={() => void engage.run(() => dispatch({ type: "toggle_start" }))}
+          title={engageTitle(s)}
+          onClick={() => void engage.run(() => dispatch(engageCommand(s)))}
         >
           <span className="flex items-center gap-2">
             {waiting && <Loader2 size={14} className="animate-spin" />}
-            <Swap shown={ENGAGE[press].word} all={ENGAGE_WORDS} glitch />
+            <Swap shown={word} all={ENGAGE_WORDS} glitch />
           </span>{" "}
           <Swap
             glitch
             className="font-mono text-[11px] font-normal normal-case leading-tight tracking-normal opacity-90"
-            shown={ENGAGE[press].sub}
-            all={ENGAGE_SUBS}
+            shown={engageSub(s)}
+            all={engageSubs(s)}
+            tight={[WAKE_FIRST_SUB]}
           />
         </NeonButton>
         <button

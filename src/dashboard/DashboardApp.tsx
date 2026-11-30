@@ -159,7 +159,7 @@ export function DashboardApp() {
 
         <div className="dash-rail-foot mt-auto flex flex-col gap-1 border-t border-white/5 p-2">
           <div className="dash-wide-only empty:hidden">
-            <GuidedPinMarker />
+            <GuidedPinMarker onOpen={openCalibration} />
           </div>
           <button
             type="button"
@@ -188,7 +188,7 @@ export function DashboardApp() {
       <main className="flex min-w-0 flex-1 flex-col">
         {/* With the rail at icons only, the guided task's marker sits over the page instead. */}
         <div className="dash-compact-only shrink-0 px-3 pt-2">
-          <GuidedPinMarker />
+          <GuidedPinMarker onOpen={openCalibration} />
         </div>
         {/* The first-connect calibration offer heads every page but System, where calibration
             lives, and Live, which shows it under the controls so they never move. */}
