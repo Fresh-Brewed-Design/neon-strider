@@ -41,7 +41,7 @@ describe("ghostPod", () => {
   it("reports the watts only while a watch reads power", () => {
     const on = { status: "connected" as const, power_enabled: true };
     expect(ghostPodPowerReading(pod({ ...on, power_watches: 1, power_w: 135 }))).toBe(
-      "A watch reads power. Sending 135 W.",
+      "A watch reads power. GHOST_POD sends 135 W.",
     );
     expect(ghostPodPowerReading(pod({ ...on, power_watches: 0 }))).toMatch(/^No watch reads power yet/);
     expect(ghostPodPowerReading(pod({ ...on, power_enabled: false }))).toBeNull();

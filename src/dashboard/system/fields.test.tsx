@@ -61,6 +61,13 @@ describe("switch and choice colours", () => {
     expect(screen.getByRole("switch", { name: "Auto-sync" })).toHaveClass("bg-neon-cyan");
   });
 
+  it("dims a switch that is on but paused, keeping its place", () => {
+    render(<Toggle label="Auto-sync" checked paused onChange={() => {}} />);
+    const sw = screen.getByRole("switch", { name: "Auto-sync" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(sw).not.toHaveClass("bg-neon-cyan");
+    expect(sw).toHaveClass("bg-neon-cyan/20");
+  });
   it("marks the chosen option cyan", () => {
     render(
       <ChoiceGroup
@@ -94,5 +101,13 @@ describe("codename labels", () => {
     expect(screen.getByRole("switch", { name: "FOOTFALL: Steps count as input" })).toBeInTheDocument();
     expect(screen.getByText("FOOTFALL")).toBeInTheDocument();
     expect(screen.getByText("steps count as input")).toBeInTheDocument();
+  });
+});
+
+describe("NumberField decimals", () => {
+  it("shows a speed with one decimal", () => {
+    render(<NumberField label="Top speed" value={12} min={1} max={20} step={0.5} decimals={1} unit="km/h" onCommit={() => {}} />);
+    expect(screen.getByRole("spinbutton")).toHaveValue(12);
+    expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("12.0");
   });
 });

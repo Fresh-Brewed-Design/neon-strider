@@ -56,6 +56,21 @@ describe("Strava paused auto-sync", () => {
   });
 });
 
+describe("Strava paused auto-sync switch", () => {
+  it("shows the switch paused, not plain on", () => {
+    render(<Options strava={{ ...mock.strava, auto_sync: true, ...paused }} />);
+    const sw = screen.getByRole("switch", { name: "Auto-sync" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(sw).not.toHaveClass("bg-neon-cyan");
+    expect(screen.getByText("Paused")).toHaveClass("text-red-400");
+  });
+
+  it("stays plain cyan while auto-sync runs", () => {
+    render(<Options strava={{ ...mock.strava, auto_sync: true }} />);
+    expect(screen.getByRole("switch", { name: "Auto-sync" })).toHaveClass("bg-neon-cyan");
+    expect(screen.queryByText("Paused")).toBeNull();
+  });
+});
 describe("Strava actions without a linked account", () => {
   it("offer only Save for Strava, with no stacked reasons", () => {
     render(<Actions strava={{ ...mock.strava, connected: false, has_credentials: false, last_result: null }} />);

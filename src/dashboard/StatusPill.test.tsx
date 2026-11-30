@@ -23,3 +23,12 @@ describe("StatusPill state icon", () => {
     expect(getByText("HEART_LINK // NO_CARRIER")).not.toHaveClass("truncate");
   });
 });
+
+describe("StatusPill working tone", () => {
+  it("is cyan with a spinner, not a yellow warning (UPLOADING, SCANNING)", () => {
+    const { getByText } = render(<StatusPill tone="working" label="UPLOADING" />);
+    const pill = getByText("UPLOADING").closest("span.inline-flex")!;
+    expect(pill).toHaveClass("text-neon-cyan");
+    expect(pill.className).not.toContain("yellow");
+  });
+});

@@ -54,6 +54,25 @@ describe("BleDiscoveryModal", () => {
     expect(screen.getByText("Then press SCAN AGAIN.")).toBeInTheDocument();
   });
 
+  it("names SCAN AGAIN after a failed scan, in place of Rust's generic try again", () => {
+    render(
+      <BleDiscoveryModal
+        show
+        onClose={() => {}}
+        devices={[]}
+        isScanning={false}
+        scanned
+        scanError="Could not reach your treadmill. Try again."
+        adapterOff={false}
+        connectingId={null}
+        connectError={null}
+        onScan={() => {}}
+        onConnect={() => {}}
+      />,
+    );
+    expect(screen.getByText("Could not reach your treadmill.")).toBeInTheDocument();
+    expect(screen.getByText("Then press SCAN AGAIN.")).toBeInTheDocument();
+  });
   it("closes on Escape", () => {
     const onClose = open();
     fireEvent.keyDown(window, { key: "Escape" });

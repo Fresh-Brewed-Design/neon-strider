@@ -65,3 +65,13 @@ describe("maintenance status lines", () => {
     expect(screen.getByRole("group", { name: "Count service by" }).nextElementSibling).toHaveTextContent("Database is busy");
   });
 });
+
+describe("maintenance last service date", () => {
+  it("shows the chosen date in the app's own format beside the browser's date field", () => {
+    current = structuredClone(mock);
+    current.maintenance = { ...current.maintenance, last_service_ms: new Date(2026, 9, 22, 12).getTime() };
+    render(<MaintenanceSection />);
+    const sameYear = new Date().getFullYear() === 2026;
+    expect(screen.getByTestId("last-service-day")).toHaveTextContent(sameYear ? "Thu, Oct 22" : "Thu, Oct 22, 2026");
+  });
+});

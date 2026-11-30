@@ -273,6 +273,27 @@ describe("GuidedCalibration", () => {
     expect((screen.getByText("STOP") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("STOP is a magenta outline and END RUN says it leaves your belt going", async () => {
+    current!.calibration.run = runView({ target_kmh: 4, phase: "tapping", passes: 2, kept: 1 });
+    renderOpen();
+    expect(screen.getByText("STOP").className).toContain("border-neon-magenta");
+    expect(screen.getByText("STOP").className).not.toContain("red");
+    expect(screen.getByText("END RUN leaves your belt going.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByText("END RUN")));
+    expect(dispatched()).toContainEqual({ type: "calibration_run_close" });
+  });
+
+  it("asks the fastest walk and offers START FRESH under the points, not above them", () => {
+    renderOpen();
+    const points = screen.getByText("POINTS");
+    const fastest = screen.getByText("Fastest walk");
+    const fresh = screen.getByText("START FRESH");
+    expect(points.compareDocumentPosition(fastest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(points.compareDocumentPosition(fresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Its stepper carries its unit.
+    expect(fastest.closest("div")!.textContent).toContain("km/h");
+  });
+
   it("asks before deleting a measured point, naming its speed and runs", () => {
     useTreadmillStore.setState({ calibrationPoints: [{ ...saved, runs: 3 }], pendingConfirmation: null });
     renderOpen();

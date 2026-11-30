@@ -42,7 +42,7 @@ export function TreadmillSection() {
           step={0.1}
           decimals={1}
           value={minSpeed}
-          hint="Never below your treadmill's own floor."
+          hint="Never below your treadmill's floor."
           onCommit={(v) => updateSettings({ minSpeed: Math.min(v, maxSpeed) })}
         />
         <NumberField
@@ -53,7 +53,7 @@ export function TreadmillSection() {
           step={0.5}
           decimals={1}
           value={maxSpeed}
-          hint="Never above your treadmill's own top speed."
+          hint="Never above your treadmill's top speed."
           snap={(v) => snapToDeck(v, deck, "hw_kmh")}
           onCommit={(v) => updateSettings({ maxSpeed: v })}
         />
@@ -63,7 +63,7 @@ export function TreadmillSection() {
           min={L.max_incline_level.min}
           max={L.max_incline_level.max}
           value={maxIncline}
-          hint="Never above your treadmill's own top level."
+          hint="Never above your treadmill's top level."
           snap={(v) => snapToLevel(v, deck)}
           onCommit={(v) => updateSettings({ maxIncline: v })}
         />

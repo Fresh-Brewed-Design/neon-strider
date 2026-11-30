@@ -77,7 +77,8 @@ export function BleDiscoveryModal({
           subline={PLAIN.HARDWARE_LINK}
           onClose={onClose}
           onBackdrop={onClose}
-          bodyClassName="max-h-[60vh] flex flex-col gap-2 p-4"
+          // The body keeps the empty state's height (15.25rem) with a short list too, so the dialog never jumps.
+          bodyClassName="max-h-[60vh] min-h-[15.25rem] flex flex-col gap-2 p-4"
           footer={
             <DialogButtons>
               <DialogConfirmButton onClick={onScan} disabled={busy}>

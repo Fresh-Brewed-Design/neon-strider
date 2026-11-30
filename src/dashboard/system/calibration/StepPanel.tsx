@@ -131,7 +131,7 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
       {dropped && <Hint>{dropped}</Hint>}
       {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
       <div className="flex items-center justify-end gap-2">
-        <Hint>KEEP STRIDE ends GAIT_SYNC and changes nothing.</Hint>
+        <Hint>KEEP STRIDE ends GAIT_SYNC with your stride as it was.</Hint>
         <OutlineButton
           disabled={skip.pending}
           onClick={() => void skip.run(() => dispatch({ type: "calibration_steps_skip" }))}

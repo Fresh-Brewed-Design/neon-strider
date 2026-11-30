@@ -146,11 +146,10 @@ export function MaintenanceSection() {
         </Hint>
       </div>
 
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <label className="block">
           <Label>Last service</Label>
-          {/* The browser's date field shows the OS format, so the app's own date sits beside it. */}
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1">
             <input
               type="date"
               aria-label="Last service date"
@@ -164,10 +163,11 @@ export function MaintenanceSection() {
               }}
               className={cx(INPUT_CLASS, "[color-scheme:dark]")}
             />
-            <span className="font-mono text-xs text-white/60" data-testid="last-service-day">
-              {dayText(m.last_service_ms)}
-            </span>
           </div>
+          {/* The browser's date field shows the OS format, so the app's own date sits right under it. */}
+          <Hint className="mt-1" data-testid="last-service-day">
+            {dayText(m.last_service_ms)}
+          </Hint>
           <ActionStatus error={lastService.error} className="mt-1" />
         </label>
         {hoursBasis ? (
