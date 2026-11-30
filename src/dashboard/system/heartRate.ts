@@ -16,7 +16,10 @@ export function heartRateTone(h: HeartRateSnapshot): StatusTone {
   }
 }
 
-/** `HEART_LINK // LINKED`, from Rust's deck-voice label. */
+/**
+ * `HEART_LINK // LINKED`, from Rust's deck-voice label. With no sensor picked
+ * the feature is off, so it reads OFF: NO_CARRIER is only the treadmill's.
+ */
 export function heartRatePill(h: HeartRateSnapshot): string {
-  return `HEART_LINK // ${h.label}`;
+  return `HEART_LINK // ${h.status === "off" ? "OFF" : h.label}`;
 }

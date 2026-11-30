@@ -2,6 +2,7 @@
 // confirmation say. Tested in updates.test.ts.
 
 import type { AppSnapshot, UpdateSnapshot } from "../../../ipc";
+import { dayText } from "../dates";
 
 /**
  * The pink "update waiting" dot on the System nav and the Updates tab. Rust
@@ -18,13 +19,13 @@ export function updateBusy(u: UpdateSnapshot): boolean {
 }
 
 /**
- * The quiet line beside Install while "Install automatically" is on: when the
- * offer goes in by itself. Rust installs at most once a local day
+ * The quiet status line beside Install while "Install automatically" is on:
+ * when the offer goes in by itself. Rust installs at most once a local day
  * (`update::auto_install`), so after today's install it says tomorrow.
  */
 export function autoInstallTag(u: UpdateSnapshot): string | null {
   if (!u.auto_install || u.dismissed || updateBusy(u)) return null;
-  return u.auto_installed_today ? "Installs tomorrow" : "Installs when idle";
+  return u.auto_installed_today ? "Installs by itself tomorrow." : "Installs by itself when idle.";
 }
 
 /** The spinner text while an install runs, or null. */
@@ -60,10 +61,10 @@ export function installConfirmText(s: AppSnapshot, version: string): { message: 
   return { message, hint: `${carriesOn} The HUD and shortcuts stop working for a few seconds, so use your treadmill's own controls.` };
 }
 
-/** "14 Nov 2026" for an RFC 3339 time, or null. */
-export function formatPublished(iso: string | null): string | null {
+/** "Fri, Nov 20" (with the year outside the current one) for an RFC 3339 time, or null. */
+export function formatPublished(iso: string | null, nowMs: number = Date.now()): string | null {
   if (!iso) return null;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
-  return new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return dayText(t, nowMs);
 }

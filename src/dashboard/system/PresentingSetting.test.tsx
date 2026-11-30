@@ -12,7 +12,7 @@ vi.mock("../../state/useAppState", () => ({
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { PresentingSetting } = await import("./PresentingSetting");
 
-const NAME = "Hold cards while presenting";
+const NAME = "Delay cards while presenting";
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
 
 beforeEach(() => {

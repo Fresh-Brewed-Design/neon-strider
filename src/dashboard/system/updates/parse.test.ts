@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBlocks, parseInline } from "./parse";
+import { noteBlocks, parseBlocks, parseInline } from "./parse";
 
 describe("release notes parser", () => {
   it("reads headings, bullets with wrapped lines, rules and paragraphs", () => {
@@ -44,5 +44,26 @@ describe("release notes parser", () => {
     ]);
     expect(parseInline("no ** pair")).toEqual([{ kind: "text", text: "no ** pair" }]);
     expect(parseInline("")).toEqual([]);
+  });
+});
+
+describe("release note blocks", () => {
+  it("never print an empty heading", () => {
+    const md = ["## v1.3.0", "", "### New", "", "- One", "", "### Fixed", "", "## v1.2.1", "", "### Fixed"].join("\n");
+    expect(noteBlocks(md)).toEqual([
+      { kind: "heading", level: 2, text: "v1.3.0" },
+      { kind: "heading", level: 3, text: "New" },
+      { kind: "list", items: ["One"] },
+    ]);
+  });
+
+  it("drop the leading heading for the version the title already names", () => {
+    const md = "## v1.3.0\n\n- One\n\n## v1.2.1\n\n- Two";
+    expect(noteBlocks(md, "1.3.0")).toEqual([
+      { kind: "list", items: ["One"] },
+      { kind: "heading", level: 2, text: "v1.2.1" },
+      { kind: "list", items: ["Two"] },
+    ]);
+    expect(noteBlocks(md, "1.2.1")[0]).toEqual({ kind: "heading", level: 2, text: "v1.3.0" });
   });
 });

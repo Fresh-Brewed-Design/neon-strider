@@ -28,10 +28,30 @@ describe("BleDiscoveryModal", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
-  it("closes from Cancel", () => {
+  it("closes from its X, its one way out besides Escape", () => {
     const onClose = open();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("names SCAN AGAIN when nothing was found", () => {
+    render(
+      <BleDiscoveryModal
+        show
+        onClose={() => {}}
+        devices={[]}
+        isScanning={false}
+        scanned
+        scanError={null}
+        adapterOff={false}
+        connectingId={null}
+        connectError={null}
+        onScan={() => {}}
+        onConnect={() => {}}
+      />,
+    );
+    expect(screen.getByText("Then press SCAN AGAIN.")).toBeInTheDocument();
   });
 
   it("closes on Escape", () => {

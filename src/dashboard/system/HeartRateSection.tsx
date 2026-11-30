@@ -6,8 +6,8 @@ import { systemLabel } from "../../names";
 import { useAppSnapshot } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
 import { StatusPill } from "../StatusPill";
-import { GhostButton, Hint, NeonButton } from "../ui";
-import { NumberField, Section } from "./fields";
+import { Hint, NeonButton } from "../ui";
+import { NumberField, OutlineButton, Section } from "./fields";
 import { heartRatePill, heartRateTone } from "./heartRate";
 
 
@@ -42,7 +42,8 @@ export function HeartRateSection() {
                 <span className="font-bold uppercase tracking-[0.12em]">{heart.sensor.name || "Heart rate sensor"}</span>
                 {heart.bpm !== null && <span className="ml-2 text-neon-cyan">{heart.bpm} BPM</span>}
               </div>
-              <GhostButton
+              <OutlineButton
+                danger
                 disabled={pick.pending}
                 onClick={() =>
                   useTreadmillStore.getState().confirm({
@@ -55,7 +56,7 @@ export function HeartRateSection() {
                 }
               >
                 Forget
-              </GhostButton>
+              </OutlineButton>
             </div>
             <ActionStatus
               ambient
@@ -74,7 +75,7 @@ export function HeartRateSection() {
             <Either on={scanning} yes="Scanning..." no="Scan for sensors" glitch />
           </NeonButton>
           <ActionStatus
-            pending={scan.pending ? "Listening for heart rate sensors for about 5 seconds." : null}
+            pending={scan.pending ? "Listening for heart rate sensors for about 5 s." : null}
             error={scan.error && `Could not scan: ${scan.error}`}
             className="mt-1"
           />
@@ -93,18 +94,23 @@ export function HeartRateSection() {
         ))}
         {pick.error && <ActionStatus error={`Could not change the sensor: ${pick.error}`} />}
         {!heart.sensor && heart.found.length === 0 && !scanning && (
-          <Hint>Heart rate stays off until you pick a sensor; on a Garmin watch, switch on Broadcast Heart Rate first.</Hint>
+          <>
+            <Hint>Heart rate stays off until you pick a sensor.</Hint>
+            <Hint>On a Garmin watch, switch on Broadcast Heart Rate first.</Hint>
+          </>
         )}
         <NumberField
           label="Max heart rate"
           unit="bpm"
           value={heart.max_bpm}
+          blank={!heart.max_bpm_set}
+          placeholder={String(heart.max_bpm)}
           min={SETTING_LIMITS.max_heart_rate_bpm.min}
           max={SETTING_LIMITS.max_heart_rate_bpm.max}
           hint={
             heart.max_bpm_set
               ? "Program heart zones are a percentage of the max heart rate."
-              : `Program heart zones use ${heart.max_bpm} bpm, the estimate for age 30, until you set your own max.`
+              : `Not set yet. Program heart zones use ${heart.max_bpm} bpm, the estimate for age 30.`
           }
           onCommit={(bpm) => dispatch({ type: "heart_rate_max_set", bpm })}
         />

@@ -23,8 +23,18 @@ beforeEach(() => {
 describe("System's max heart rate", () => {
   it("says zones use the estimate until a max is set", () => {
     render(<HeartRateSection />);
-    expect((screen.getByLabelText(/^Max heart rate/) as HTMLInputElement).value).toBe("190");
-    expect(screen.getByText(/use 190 bpm, the estimate for age 30/)).toBeTruthy();
+    const field = screen.getByLabelText(/^Max heart rate/) as HTMLInputElement;
+    expect(field.value).toBe("");
+    expect(field.placeholder).toBe("190");
+    expect(screen.getByText("Not set yet. Program heart zones use 190 bpm, the estimate for age 30.")).toBeTruthy();
+  });
+
+  it("saves the estimate itself when typed while unset", async () => {
+    render(<HeartRateSection />);
+    const field = screen.getByLabelText(/^Max heart rate/);
+    fireEvent.change(field, { target: { value: "190" } });
+    await act(async () => fireEvent.blur(field));
+    expect(dispatched()).toEqual([{ command: { type: "heart_rate_max_set", bpm: 190 } }]);
   });
 
   it("sends a typed max to Rust", async () => {

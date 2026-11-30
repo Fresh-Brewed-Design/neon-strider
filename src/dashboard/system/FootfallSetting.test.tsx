@@ -39,14 +39,16 @@ describe("System -> Desk FOOTFALL", () => {
     expect(screen.getByRole("switch", { name: LABEL })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("says whether the connected treadmill's counter counts", () => {
+  it("tags a counting treadmill and leaves a quiet one to Diagnostics", () => {
+    current!.connection.connected = true;
     current!.walkaway = { ...current!.walkaway, deck_steps: live };
     const { unmount } = render(<FootfallSetting />);
-    expect(screen.getByText("Your treadmill's step counter is counting.")).toBeTruthy();
+    expect(screen.getByTitle("Your treadmill's step counter is counting.")).toHaveTextContent("Counting");
     unmount();
     current!.walkaway = { ...current!.walkaway, deck_steps: { ...live, live: false } };
     render(<FootfallSetting />);
-    expect(screen.getByText("Your treadmill's step counter has counted nothing since connecting.")).toBeTruthy();
+    expect(screen.queryByText("Counting")).toBeNull();
+    expect(screen.queryByText(/step counter/)).toBeNull();
   });
 
   it("shows a failed switch under itself", async () => {

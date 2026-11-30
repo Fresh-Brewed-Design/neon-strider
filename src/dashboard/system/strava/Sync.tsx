@@ -1,22 +1,45 @@
 import { useState } from "react";
 import { Either } from "../../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
-import { FileDown, FolderOpen, Loader2, RefreshCw } from "lucide-react";
-import { ActionStatus, InlineAction } from "../../../components/ActionStatus";
+import { AlertCircle, FileDown, FolderOpen, Loader2, RefreshCw } from "lucide-react";
+import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction, type BackendAction } from "../../../components/useAction";
 import type { SavedFile, StravaSnapshot } from "../../../ipc";
 import { DailyUplink } from "../../DailyUplink";
+import { activityText as describeActivity } from "../../stravaStatus";
 import { useDailyUplink } from "../../dailyUplinkText";
 import { Hint, Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
-import { INPUT_CLASS, Toggle } from "../fields";
+import { dayTimeText } from "../dates";
+import { INPUT_CLASS, OutlineButton, Toggle } from "../fields";
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Auto-sync and the daily rollup, with the time the rollup goes up. */
-export function AutoSyncOptions({ strava }: { strava: StravaSnapshot }) {
+/** Rust's reason, one sentence per line ("strava.com/settings/api." keeps its dots). */
+function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/).filter(Boolean);
+}
+
+/**
+ * Auto-sync and the daily rollup, with the time the rollup goes up. A paused or
+ * backing-off auto-sync says why right under its switch, with RETRY NOW
+ * (`retry`, shared with the sync block so its result shows only here).
+ */
+export function AutoSyncOptions({
+  strava,
+  retry,
+  busy,
+}: {
+  strava: StravaSnapshot;
+  retry: BackendAction;
+  /** Rust is syncing or waiting for the browser login. */
+  busy: boolean;
+}) {
   const [timeDraft, setTimeDraft] = useState<string | null>(null);
   const toggles = useAction();
+  const { activity } = strava;
+  const stalled = activity.state === "backing_off" || activity.state === "paused";
+  const stallText = describeActivity(activity);
 
   const changeShiftEnd = (value: string) => {
     setTimeDraft(value);
@@ -35,9 +58,39 @@ export function AutoSyncOptions({ strava }: { strava: StravaSnapshot }) {
         checked={strava.auto_sync}
         onChange={(v) => void toggles.run(post({ type: "strava_set_auto_sync", enabled: v }))}
       />
+      {(stalled || retry.pending || retry.error || retry.done) && (
+        <div className="-mt-2 flex flex-col gap-1">
+          {stalled && !retry.pending ? (
+            <>
+              <div role="alert" className="flex min-w-0 items-start gap-1.5 font-mono text-[11px] leading-relaxed text-red-400">
+                <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  {sentences(stallText ?? "").map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
+                  Retry now
+                </OutlineButton>
+                {activity.state === "paused" && <ApiSettingsLink />}
+              </div>
+            </>
+          ) : (
+            <ActionStatus
+              pending={retry.pending && (describeActivity(activity) ?? "Retrying…")}
+              error={retry.error}
+              done={retry.done}
+            />
+          )}
+        </div>
+      )}
       <Toggle
-        label="Daily rollup"
-        description="Uploads each day's walks as one Strava activity after the rollup time."
+        label="DAILY_UPLINK: One Strava activity per day"
+        description="Uploads each day's walks as one Strava activity after the upload time."
         hint="A day missed while Neon Strider was closed uploads on the next start."
         checked={strava.daily_rollup}
         onChange={(v) =>
@@ -48,9 +101,9 @@ export function AutoSyncOptions({ strava }: { strava: StravaSnapshot }) {
           changed, and it keeps the saved time for when it is switched back on. */}
       <label
         className={cx("flex items-center justify-between gap-4", !strava.daily_rollup && "opacity-40")}
-        title={strava.daily_rollup ? undefined : "Switch on Daily rollup to set its time."}
+        title={strava.daily_rollup ? undefined : "Switch on DAILY_UPLINK to set its time."}
       >
-        <Label>Rollup time</Label>
+        <Label>Upload time</Label>
         <input
           type="time"
           value={timeDraft ?? strava.shift_end}
@@ -66,18 +119,23 @@ export function AutoSyncOptions({ strava }: { strava: StravaSnapshot }) {
 }
 
 /**
- * Sync now and Save for Strava, then what Rust is doing right now and how the
- * last attempt went. Each result is shown once: under the button that caused
- * it, or as the last-known result.
+ * The Strava actions, right under the account row: Sync now, Save for Strava
+ * and DAILY_UPLINK, then how the last attempt went. Save for Strava needs no
+ * account, so it is the only one shown while none is linked. Each result is
+ * shown once: under the button that caused it, under AUTO-SYNC for a retry,
+ * or as the last-known result.
  */
 export function SyncActions({
   strava,
   connect,
+  retry,
   busy,
   activityText,
 }: {
   strava: StravaSnapshot;
   connect: BackendAction;
+  /** RETRY NOW under AUTO-SYNC: its result shows there, not here. */
+  retry: BackendAction;
   /** Rust is syncing or waiting for the browser login. */
   busy: boolean;
   activityText: string | null;
@@ -87,7 +145,6 @@ export function SyncActions({
   const uplink = useDailyUplink(strava);
   const save = useAction();
   const folder = useAction();
-  const apiSettings = useAction();
   const { connected, activity } = strava;
   const authorizing = activity.state === "authorizing";
   const stalled = activity.state === "backing_off" || activity.state === "paused";
@@ -97,88 +154,103 @@ export function SyncActions({
       done: (f) => `Saved ${f.file_name}. Drop the file on the open Strava page.`,
     });
 
-  const shownElsewhere = [connect.error, connect.done, sync.error, sync.done, save.error, save.done, uplink.error, uplink.done];
-  const showResult = result !== null && !shownElsewhere.includes(result.message) && !busy && !stalled;
-  const needsSettings =
-    activity.state === "paused" || (result !== null && !result.ok && result.hint === "open_api_settings");
-  const openApiSettings = (
-    <InlineAction onClick={() => void apiSettings.run(post({ type: "strava_open_api_settings" }))}>
-      Open Strava API settings
-    </InlineAction>
-  );
+  const shownElsewhere = [
+    connect.error,
+    connect.done,
+    sync.error,
+    sync.done,
+    save.error,
+    save.done,
+    uplink.error,
+    uplink.done,
+    retry.error,
+    retry.done,
+  ];
+  const showResult =
+    connected && result !== null && !shownElsewhere.includes(result.message) && !busy && !stalled && !retry.pending;
+  const needsSettings = !stalled && result !== null && !result.ok && result.hint === "open_api_settings";
 
   return (
-    <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        {connected && (
+          <div className="flex max-w-56 flex-col items-start gap-1.5">
+            <NeonButton
+              disabled={!strava.auto_sync || busy || sync.pending}
+              onClick={() => void sync.run(post({ type: "strava_sync_now" }))}
+              className="flex shrink-0 items-center gap-2 px-3 py-2"
+            >
+              {busy || sync.pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+              <Either on={busy || sync.pending} yes="Syncing…" no="Sync now" glitch />
+            </NeonButton>
+            <Hint>
+              {strava.auto_sync
+                ? "Uploads new walks to the linked Strava account."
+                : "Switch on AUTO-SYNC below to use SYNC NOW."}
+            </Hint>
+          </div>
+        )}
         <div className="flex max-w-56 flex-col items-start gap-1.5">
-        <NeonButton
-          disabled={!connected || !strava.auto_sync || busy || sync.pending}
-          onClick={() => void sync.run(post({ type: "strava_sync_now" }))}
-          className="flex shrink-0 items-center gap-2 px-3 py-2"
-        >
-          {busy || sync.pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-          <Either on={busy || sync.pending} yes="Syncing…" no="Sync now" glitch />
-        </NeonButton>
-        <Hint>Uploads new walks to the linked Strava account.</Hint>
+          <NeonButton
+            tone="cyan"
+            disabled={save.pending}
+            onClick={saveForStrava}
+            className="flex shrink-0 items-center gap-2 px-3 py-2"
+          >
+            {save.pending ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
+            <Either on={save.pending} yes="Saving…" no="Save for Strava" glitch />
+          </NeonButton>
+          <Hint>Writes the latest walk to a file for Strava&apos;s upload page.</Hint>
         </div>
-        <div className="flex max-w-56 flex-col items-start gap-1.5">
-        <NeonButton
-          tone="cyan"
-          disabled={save.pending}
-          onClick={saveForStrava}
-          className="flex shrink-0 items-center gap-2 px-3 py-2"
-        >
-          {save.pending ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
-          <Either on={save.pending} yes="Saving…" no="Save for Strava" glitch />
-        </NeonButton>
-        <Hint>Writes the latest walk to a file for Strava&apos;s upload page.</Hint>
-        </div>
-        <DailyUplink strava={strava} action={uplink} />
+        {connected && <DailyUplink strava={strava} action={uplink} />}
       </div>
-      {!connected && <Hint>Link a Strava account to use Sync now.</Hint>}
-      {connected && !strava.auto_sync && (
-        <Hint>Turn auto-sync on to use Sync now.</Hint>
-      )}
 
       <ActionStatus pending={save.pending && "Writing the file…"} error={save.error} done={save.done}>
         {save.done && (
-          <InlineAction onClick={() => void folder.run(post({ type: "strava_open_save_folder" }))}>
+          <OutlineButton onClick={() => void folder.run(post({ type: "strava_open_save_folder" }))}>
             <span className="inline-flex items-center gap-1">
               <FolderOpen size={12} /> Open folder
             </span>
-          </InlineAction>
+          </OutlineButton>
         )}
       </ActionStatus>
       <ActionStatus error={folder.error} />
 
-      {stalled ? (
-        <ActionStatus ambient error={activityText}>
-          <InlineAction onClick={() => void sync.run(post({ type: "strava_retry_now" }))} disabled={sync.pending}>
-            Retry now
-          </InlineAction>
-          {needsSettings && openApiSettings}
-        </ActionStatus>
-      ) : (
+      {connected && (
         <ActionStatus
-          pending={(busy || sync.pending) && !authorizing && !uplink.pending && (activityText ?? "Working…")}
+          pending={
+            (busy || sync.pending) && !authorizing && !uplink.pending && !retry.pending && !stalled && (activityText ?? "Working…")
+          }
           error={sync.error}
           done={sync.done}
         >
-          {needsSettings && !busy && openApiSettings}
+          {needsSettings && !busy && <ApiSettingsLink />}
         </ActionStatus>
       )}
-      <ActionStatus error={apiSettings.error} />
       {showResult && <LastResult result={result} />}
-      {result === null && !busy && <p className="font-mono text-xs text-white/60">Nothing uploaded yet.</p>}
+      {connected && result === null && !busy && <Hint>Nothing uploaded yet.</Hint>}
     </div>
+  );
+}
+
+/** OPEN STRAVA API SETTINGS, for a login Strava turned off; its own failure shows beside it. */
+function ApiSettingsLink() {
+  const open = useAction();
+  return (
+    <>
+      <OutlineButton onClick={() => void open.run(post({ type: "strava_open_api_settings" }))}>
+        Open Strava API settings
+      </OutlineButton>
+      {open.error && <span className="basis-full text-red-400">{open.error}</span>}
+    </>
   );
 }
 
 function LastResult({ result }: { result: NonNullable<StravaSnapshot["last_result"]> }) {
   return (
     <Hint className="min-w-0 break-words" role="status">
-      Last result: <span className={result.ok ? "text-emerald-400/80" : "text-red-400/80"}>{result.message}</span>
-      <span className="text-white/60"> · {new Date(result.at_ms).toLocaleString()}</span>
+      Last result: <span className={result.ok ? "text-neon-cyan/80" : "text-red-400/80"}>{result.message}</span>
+      <span className="text-white/60"> · {dayTimeText(result.at_ms)}</span>
     </Hint>
   );
 }

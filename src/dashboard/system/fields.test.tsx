@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChoiceGroup, NumberField, Toggle } from "./fields";
+import { splitCodename } from "./splitCodename";
 
 function field(onCommit = vi.fn().mockResolvedValue(undefined), value = 80) {
   render(<NumberField label="Body weight" value={value} min={30} max={250} unit="kg" onCommit={onCommit} />);
@@ -75,5 +76,23 @@ describe("switch and choice colours", () => {
     const chosen = screen.getByRole("radio", { name: "Mute all" });
     expect(chosen.className).toContain("text-neon-cyan");
     expect(chosen.className).not.toContain("magenta");
+  });
+});
+
+describe("codename labels", () => {
+  it("put the codename on line one and its plain line under it", () => {
+    expect(splitCodename("DEADMAN_SWITCH: Empty-belt stop")).toEqual({ code: "DEADMAN_SWITCH", plain: "empty-belt stop" });
+    expect(splitCodename("GHOST_POD power: Send running power to my watch")).toEqual({
+      code: "GHOST_POD power",
+      plain: "send running power to my watch",
+    });
+    expect(splitCodename("Install automatically")).toEqual({ code: "Install automatically", plain: null });
+  });
+
+  it("keep the whole label as the switch's name", () => {
+    render(<Toggle label="FOOTFALL: Steps count as input" checked onChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "FOOTFALL: Steps count as input" })).toBeInTheDocument();
+    expect(screen.getByText("FOOTFALL")).toBeInTheDocument();
+    expect(screen.getByText("steps count as input")).toBeInTheDocument();
   });
 });

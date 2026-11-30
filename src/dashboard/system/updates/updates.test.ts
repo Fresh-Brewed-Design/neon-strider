@@ -27,8 +27,8 @@ describe("update helpers", () => {
 
   it("says when an automatic install goes in, and tomorrow after today's", () => {
     const on = { ...withStatus(available), auto_install: true };
-    expect(autoInstallTag(on)).toBe("Installs when idle");
-    expect(autoInstallTag({ ...on, auto_installed_today: true })).toBe("Installs tomorrow");
+    expect(autoInstallTag(on)).toBe("Installs by itself when idle.");
+    expect(autoInstallTag({ ...on, auto_installed_today: true })).toBe("Installs by itself tomorrow.");
     expect(autoInstallTag({ ...on, auto_install: false })).toBeNull();
     expect(autoInstallTag({ ...withStatus(available, true), auto_install: true })).toBeNull();
     expect(autoInstallTag({ ...withStatus({ state: "downloading", percent: 10 }), auto_install: true })).toBeNull();
