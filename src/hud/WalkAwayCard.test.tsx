@@ -25,7 +25,7 @@ describe("WalkAwayCard", () => {
     s.active_program = null;
     render(<WalkAwayCard snapshot={s} />);
     // RE-JACK never breaks at its hyphen (U+2011).
-    expect(screen.getByText(/Press RE\u2011JACK when you are back/)).toBeInTheDocument();
+    expect(screen.getByText(/Your walk is kept\./)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "DUMP end walk" }),
     ).toHaveAttribute("title", "Stop your belt and end your session.");
@@ -47,7 +47,7 @@ describe("WalkAwayCard", () => {
     s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null };
     render(<WalkAwayCard snapshot={s} />);
     expect(screen.getByRole("button", { name: "GO resume program" })).toHaveClass("accent-yellow");
-    expect(screen.getByText(/Press GO when you are back\./)).toBeInTheDocument();
+    expect(screen.getByText(/Your walk is kept\./)).toBeInTheDocument();
   });
 
   it("names the steps when the treadmill's steps count as input (FOOTFALL)", () => {

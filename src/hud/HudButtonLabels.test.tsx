@@ -167,7 +167,7 @@ describe("HUD program list offline", () => {
   it("says why the program buttons are off and offers RETRY NOW while RELINK counts down", async () => {
     vi.mocked(invoke).mockClear();
     show(offline({ state: "reconnecting", attempt: 1, next_retry_s: 9 }));
-    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK 9S.");
+    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK in 9 s.");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "RETRY NOW" })));
     expect(dispatched()).toEqual([{ command: { type: "connect_now" } }]);
   });

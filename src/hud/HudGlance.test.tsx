@@ -142,9 +142,11 @@ describe("cards", () => {
     const card = container.firstElementChild as HTMLElement;
     expect(card).toHaveClass("is-asleep", "hud-card");
     const line = within(card).getByText("Wake your deck first from your treadmill console or remote.");
-    const engage = within(card).getByRole("button", { name: "ENGAGE" });
+    const engage = within(card).getByRole("button", { name: "ENGAGE start 3.5 km/h" });
     expect(line.compareDocumentPosition(engage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(card.querySelector(".hud-seated-programs")).toHaveClass("is-pair");
+    // The two programs share one row of the grid; ENGAGE and SNOOZE share the action row.
+    expect(card.querySelector(".hud-seated-programs")?.children).toHaveLength(2);
+    expect(engage.closest(".hud-card-actions")).not.toBeNull();
   });
 
   it("put the update card's actions on one row under its text", () => {
@@ -153,7 +155,7 @@ describe("cards", () => {
     const { container } = render(<UpdateCard snapshot={s} />);
     const actions = container.querySelector(".hud-card > .hud-card-actions");
     expect(actions).not.toBeNull();
-    expect(within(actions as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["NOTES", "LATER"]);
+    expect(within(actions as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["NOTES", "NOT NOW"]);
   });
 });
 
@@ -182,6 +184,23 @@ describe("toasts", () => {
   it("give LIGHTS_OUT its plain line", async () => {
     await toasts([{ type: "LIGHTS_OUT", message: "DISPLAY DARK // DECK ASLEEP" }]);
     expect(screen.getByText("SYS // LIGHTS_OUT")).toBeInTheDocument();
-    expect(screen.getByText("stop when your display turns off")).toHaveClass("hud-plain");
+    // The same sentence as its setting in System.
+    expect(screen.getByText("Your belt stops when your display turns off.")).toHaveClass("hud-plain");
+  });
+
+  it("say a start at your treadmill in a plain line, under one codename line", async () => {
+    await toasts([{ type: "AUTOMATION", message: "POST-MEAL // GO", plain: "started at your treadmill", isActionable: false }]);
+    expect(screen.getByText("started at your treadmill")).toHaveClass("hud-plain");
+    expect(screen.queryByText(/DECK START/)).toBeNull();
+  });
+
+  it("keep a program's name as saved and its units in lower case", async () => {
+    await toasts([
+      { type: "AUTOMATION", message: "Workday in 30 s", isActionable: true },
+      { type: "STATUS", message: "SESSION SAVED · 32:14 · 1.72\u00a0km · 3.2\u00a0km/h · TODAY 6.20\u00a0km" },
+    ]);
+    // No upper-casing in CSS either: the message is shown as Rust wrote it.
+    expect(screen.getByText(/Workday in 30/)).toBeInTheDocument();
+    expect(screen.getByText(/1\.72\skm/)).toBeInTheDocument();
   });
 });

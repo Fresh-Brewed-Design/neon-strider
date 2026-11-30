@@ -100,7 +100,7 @@ export function waitHeadline(w: ProgramWait): string {
     case "rest_complete":
       return "REST COMPLETE // PRESS GO";
     case "hold_complete":
-      return "HOLD COMPLETE // PRESS GO";
+      return "STILL STEP DONE // PRESS GO";
     case "belt_still":
       return "BELT STILL // PRESS GO";
   }

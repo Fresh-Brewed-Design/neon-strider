@@ -11,10 +11,11 @@ export function zoneSpan(z: ZoneBand): string {
   return `${z.low_bpm}–${z.high_bpm}`;
 }
 
-/** The colour of each position Rust sends: under cool, in green, over warm. */
+/** The colour of each position Rust sends: under and in cyan (Rust's word tells them apart), over
+ *  warm. Green is kept for today's totals. */
 export const ZONE_ACCENT: Record<ZonePosition, Accent> = {
   under: "cyan",
-  in: "green",
+  in: "cyan",
   over: "yellow",
 };
 
@@ -23,8 +24,8 @@ export function targetRange(t: PulseTarget): string {
   return `to ${t.target_bpm}`;
 }
 
-/** The colour of a pulse against a cool-down target: down green, still high warm, no reading none. */
+/** The colour of a pulse against a cool-down target: down cyan (done), still high warm, no reading none. */
 export function targetAccent(t: PulseTarget): Accent | null {
   if (t.down === null) return null;
-  return t.down ? "green" : "yellow";
+  return t.down ? "cyan" : "yellow";
 }

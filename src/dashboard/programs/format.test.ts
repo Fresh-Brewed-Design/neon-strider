@@ -48,7 +48,7 @@ describe("describePlan", () => {
 describe("waiting for GO", () => {
   it("has a headline for each reason", () => {
     expect(waitHeadline("rest_complete")).toBe("REST COMPLETE // PRESS GO");
-    expect(waitHeadline("hold_complete")).toBe("HOLD COMPLETE // PRESS GO");
+    expect(waitHeadline("hold_complete")).toBe("STILL STEP DONE // PRESS GO");
     expect(waitHeadline("belt_still")).toBe("BELT STILL // PRESS GO");
   });
 

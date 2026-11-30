@@ -262,7 +262,7 @@ describe("HUD controls stay put", () => {
   });
 
   it("keeps the header one line while the link word is long", () => {
-    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn\) \.hud-status \{ letter-spacing: 0\.04em; \}/);
+    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn, \.hud-led\.tone-busy\) \.hud-status \{ letter-spacing: 0\.04em; \}/);
   });
 
   it("dims the readings while no treadmill is linked", () => {

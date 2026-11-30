@@ -25,7 +25,7 @@ describe("EyeBreakCard", () => {
   it("warns ahead of a break", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48 })} />);
     expect(screen.getByText("OCULAR_IMPLANT")).toBeInTheDocument();
-    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 48 s"))).toBeInTheDocument();
+    expect(screen.getByText(wholeText("COOLDOWN in 48 s"))).toBeInTheDocument();
   });
 
   it("says a break set for the program's rest pauses nothing", () => {
@@ -42,7 +42,7 @@ describe("EyeBreakCard", () => {
     render(
       <EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 52, at_rest: true, moved_to_rest: true })} />,
     );
-    expect(screen.getByText(wholeText("IMPLANT COOLDOWN IN 52 s"))).toBeInTheDocument();
+    expect(screen.getByText(wholeText("COOLDOWN in 52 s"))).toBeInTheDocument();
     expect(
       screen.getByText("Finish what you are typing, then look away. Your eye break moved earlier to fit your program's rest."),
     ).toBeInTheDocument();
@@ -106,6 +106,18 @@ describe("EyeBreakCard", () => {
     expect(container.querySelectorAll(".hud-toast-body > .hud-sub")).toHaveLength(1);
   });
 
+  it("is yellow while it acts on your belt and cyan for the heads-up", () => {
+    const { container, rerender } = render(<EyeBreakCard snapshot={withEye({ phase: "upcoming", remaining_s: 48 })} />);
+    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-cyan");
+    rerender(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, holds_belt: true })} />);
+    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-yellow");
+    rerender(<EyeBreakCard snapshot={withEye({ phase: "complete", holds_belt: true })} />);
+    expect(container.querySelector(".hud-eyebreak")).toHaveClass("accent-yellow");
+    // RE-JACK and STAY STILL share one action row.
+    expect(container.querySelectorAll(".hud-card-actions")).toHaveLength(1);
+    expect(container.querySelector(".hud-card-actions")?.children).toHaveLength(2);
+  });
+
   it("says to look away when there is no guided step", () => {
     render(<EyeBreakCard snapshot={withEye({ phase: "break", remaining_s: 30, holds_belt: true })} />);
     expect(screen.getByText("Look away from your screen.")).toBeInTheDocument();
@@ -116,8 +128,8 @@ describe("EyeBreakCard", () => {
     s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: null };
     render(<EyeBreakCard snapshot={s} />);
     expect(screen.getByText("Your belt stays paused until you press GO.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "GO" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "RE-JACK" })).toBeNull();
+    expect(screen.getByRole("button", { name: "GO resume program" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "RE-JACK resume belt" })).toBeNull();
   });
 
   it("asks before the belt moves again after a break", async () => {
@@ -125,7 +137,7 @@ describe("EyeBreakCard", () => {
     expect(screen.getByText("OCULAR_IMPLANT // RECALIBRATED")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "SKIP BREAK" })).toBeNull();
     expect(screen.getByText("Your belt stays paused until you press RE‑JACK.")).toBeInTheDocument();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "RE-JACK" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "RE-JACK resume belt" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "STAY STILL" })));
     expect(sent()).toEqual([
       { command: { type: "eye_break_resume" } },

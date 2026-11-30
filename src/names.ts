@@ -30,6 +30,7 @@ export const PLAIN = {
   FOOTFALL: "steps count as input",
   DAILY_QUOTA: "daily km target",
   NO_CARRIER: "treadmill offline",
+  "NO SIGNAL": "no data from your treadmill",
   DAILY_UPLINK: "today as one Strava activity",
   "T-MINUS": "program time left",
   LIGHTS_OUT: "stop when your display turns off",

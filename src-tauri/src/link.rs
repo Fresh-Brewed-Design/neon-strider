@@ -308,11 +308,11 @@ pub const START_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Shown under Engage (and in the HUD) when the deck never answered.
 const START_NO_RESPONSE: &str =
-    "Your treadmill didn't respond. If its screen is off, wake it with its power button or remote, then try again.";
+    "Your treadmill didn't respond. Wake its screen with its power button or remote. Then try again.";
 
 /// Shown under Engage (and in the HUD) for a start asked for while the deck
 /// winds the belt down after a stop: it refuses starts until the belt is still.
-pub const START_SPINNING_DOWN: &str = "Your belt is still stopping. Press Engage once it stops.";
+pub const START_SPINNING_DOWN: &str = "Your belt is still stopping. Press ENGAGE once it stops.";
 
 /// Shown under Engage (and in the HUD) for a start asked for while the deck
 /// is in standby: it refuses every start, and the app can't wake it. The same

@@ -163,6 +163,10 @@ body,
 .hud-panel.is-stale .hud-strip-total,
 .hud-panel.is-stale .hud-run-stats,
 .hud-panel.is-stale .hud-run-pulse { opacity: 0.45; }
+/* NO SIGNAL: every control that needs your treadmill recedes with the readings, as with no link
+   (a press still goes out; hover brings a control back to full strength). */
+.hud-panel.is-stale :is(.hud-controls, .hud-program, .hud-strip-row, .hud-run-program) { opacity: 0.45; transition: opacity 120ms ease; }
+.hud-panel.is-stale :is(.hud-controls, .hud-program, .hud-strip-row, .hud-run-program):hover { opacity: 1; }
 /* With no link every control that needs it takes one dim, the disabled buttons' 0.3: DUMP
    (otherwise 0.45, so "end walk" stays readable on a still belt) and both steppers whole, label
    and value included. END still works with no link (it ends the program in the app), so it
@@ -288,7 +292,7 @@ body,
 /* While the link is down or being made the link word closes up its letter
    spacing, so a word of up to 11 letters (NO_CARRIER, LINKING 2/3,
    RELINK 12S) fits the chip's cell. */
-.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn) .hud-status { letter-spacing: 0.04em; }
+.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn, .hud-led.tone-busy) .hud-status { letter-spacing: 0.04em; }
 .hud-status.hud-relink { padding: 3px; }
 
 .hud-relink:hover,
@@ -321,6 +325,7 @@ body,
 .tone-live { color: var(--hud-cyan); }
 /* Ready (belt stopped, deck awake): a quiet cyan, so only a warning or DECK OFF is yellow. */
 .tone-idle { color: color-mix(in srgb, var(--hud-cyan) 60%, var(--hud-dim)); }
+.tone-busy { color: var(--hud-cyan); }
 .tone-down { color: #ff4d5e; }
 .tone-warn { color: var(--hud-yellow); }
 
@@ -365,6 +370,27 @@ body,
   border-top-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
   border-left-color: var(--hud-yellow);
 }
+/* The whole panel's note on lines of its own under the controls (NoteLine): in the flow, so it
+   covers nothing. At the program block's top it spans the panel's width, flush under the status
+   row; the program under it moves down (or takes room the block already keeps). */
+.hud-note.hud-note-line {
+  margin: 0;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #0b0609;
+  border-left: 3px solid #ff4d5e;
+  border-bottom: 1px solid color-mix(in srgb, #ff4d5e 55%, transparent);
+}
+.hud-note.hud-note-line.is-warn {
+  color: var(--hud-yellow);
+  background: #0b0a04;
+  border-left-color: var(--hud-yellow);
+  border-bottom-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
+}
+.hud-program-live > .hud-note-line { margin: -10px -12px 0; }
+
 /* A deck reply's one-line form: the themed line alone, so it covers no
    reading. The plain words stay for screen readers (HudNote). */
 .hud-note-pop.is-one-line .hud-note-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -429,19 +455,19 @@ body,
 /* A narrow row (a large text size) keeps the reading and drops its words: QUIET's and
    NEURAL_FLUIDITY's "/3.5" and ABOVE STRIDE_FIT's "slow to", so the label keeps some room.
    Narrower still (about 190 % and up) the speed stands alone: the label says what it is. */
-@container hud-status (max-width: 200px) {
-  .hud-quiet-speed > .hud-back { display: none; }
-}
-/* ABOVE STRIDE_FIT and NEURAL_FLUIDITY // 73% are the longest labels: they drop "slow to" and
-   "/3.5" from about 110 % text size, and every label closes its letters up a little. */
+/* From about 110 % text size QUIET's and NEURAL_FLUIDITY's lines keep the number alone (QUIET's
+   button says "back 3.5"), and every label closes its letters up a little, so QUIET // DAMPED and
+   NEURAL_FLUIDITY // 73% stay whole. STRIDE_FIT keeps "limit" at every width: the number is the
+   limit, not your belt's speed. */
 @container hud-status (max-width: 279.98px) {
-  .hud-stride-speed > .hud-unit:first-child,
-  .hud-neural-speed > .hud-unit { display: none; }
+  .hud-speed-of > .hud-unit { display: none; }
   .hud-status-row .hud-status-line .hud-label { letter-spacing: 0.08em; }
 }
+/* A narrow row keeps the numbers and drops the unit. */
+@container hud-status (max-width: 239.98px) {
+  .hud-stride-speed > .hud-unit-kmh { display: none; }
+}
 @container hud-status (max-width: 150px) {
-  .hud-quiet-speed > .hud-unit,
-  .hud-stride-speed > .hud-unit,
   .hud-drift-speed > .hud-unit { display: none; }
 }
 
@@ -477,11 +503,10 @@ body,
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.hud-neural-speed,
+.hud-speed-of,
 .hud-stride-speed,
 .hud-drift-speed,
 .hud-easystop-speed,
-.hud-quiet-speed,
 .hud-seated-mins {
   display: flex;
   align-items: baseline;
@@ -494,6 +519,9 @@ body,
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
+
+/* STRIDE_FIT's "limit": a word, in the line's colour like its number. */
+.hud-stride-limit { font-family: var(--hud-font-mono); font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
 
 /* The STASIS clock (the time, then PAUSED): tabular, so it ticks in place. In
    the status row and the running strip's program line it reads like the
@@ -646,7 +674,8 @@ body,
 /* A program's rest in the total's place: a long name ends in an ellipsis (the
    tooltip has it whole), so the slot never pushes Engage. */
 .hud-strip-total.hud-strip-rest { flex: 1 1 auto; min-width: 0; }
-.hud-strip-rest .hud-label { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; color: var(--accent); }
+.hud-strip-rest .hud-label { overflow: hidden; text-overflow: ellipsis; color: var(--accent); letter-spacing: 0.08em; }
+.hud-strip-rest .hud-plain { overflow: hidden; text-overflow: ellipsis; }
 /* A folded ATROPHY_WARNING in today's total's place: the label is the codename,
    so it may shorten with an ellipsis before Engage is squeezed. */
 .hud-seated-readout { flex: 0 1 auto; min-width: 0; }
@@ -1052,7 +1081,8 @@ body,
 .hud-program-stack > * { grid-area: 1 / 1; min-width: 0; }
 .hud-program-stack:not(.is-reserved) > .hud-reserve { height: 0; overflow: hidden; }
 .hud-program-run,
-.hud-program-grid { display: flex; flex-direction: column; gap: 8px; }
+.hud-program-grid,
+.hud-program-live { display: flex; flex-direction: column; gap: 8px; }
 /* The readout and a blank readout share one cell, so HOLD / GO, SKIP and END
    under it sit at one height whichever lines the program shows. */
 .hud-program-readout { display: grid; }
@@ -1098,18 +1128,6 @@ body,
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-/* A wait's whole headline on one line, unseen, to see if it fits (RunLayer drops its
-   "// PRESS GO" when it doesn't). */
-.hud-auto-readout { position: relative; }
-.hud-program-run .hud-auto-readout > .hud-head-measure {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: max-content;
-  max-height: none;
-  visibility: hidden;
-  pointer-events: none;
 }
 /* The step line: the clock never shrinks; the parts after it give way first, then the words
    before it, each to an ellipsis (RunStatus). */
@@ -1347,7 +1365,7 @@ body,
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.2;
-  color: var(--hud-ink);
+  /* The link's colour (tone-*): red for a link lost or failed, cyan while linking, yellow for NO SIGNAL. */
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1418,7 +1436,6 @@ body,
   font-size: 12px;
   font-weight: 700;
   line-height: 1.3;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
@@ -1491,10 +1508,8 @@ body,
   white-space: nowrap;
 }
 
-.hud-weekly-change.tone-up   { color: var(--hud-green); }
-.hud-weekly-change.tone-down { color: var(--hud-yellow); }
-.hud-weekly-change.tone-new  { color: var(--hud-cyan); }
-.hud-weekly-change.tone-flat { color: var(--hud-dim); }
+.hud-weekly-change { color: var(--hud-dim); }
+.hud-weekly .hud-value { color: var(--hud-ink); text-shadow: none; }
 
 .hud-weekly .hud-sub { overflow-wrap: anywhere; }
 
@@ -1508,6 +1523,8 @@ body,
 }
 .hud-card .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
 .hud-card > .hud-note { margin-top: 0; }
+/* A toast with a button (SKIP REST): the button sits right under its line, with no blank line between. */
+.hud-toast.hud-toast-action { gap: 4px; }
 
 /* One row of a card's actions, at the right. A button keeps its name on one line (equal
    heights); when the row is full, a button drops to the next row instead. */
@@ -1524,6 +1541,10 @@ body,
 .hud-card-actions .hud-btn { max-width: 100%; min-width: 0; }
 .hud-card-actions .hud-btn-sub { white-space: normal; text-align: center; }
 
+/* A secondary action on a card (SNOOZE, NOT NOW, STAY STILL): a grey outline, so the card's
+   main action leads. */
+.hud-btn.hud-btn-secondary { --accent: var(--hud-dim); color: var(--hud-ink); }
+
 /* A card's own codename with a time unit ("IN 48 s", "v1.3.0"): the unit keeps its lower case
    inside the upper-case title. */
 .hud-keep-case { text-transform: none; }
@@ -1536,10 +1557,11 @@ body,
   background: color-mix(in srgb, var(--hud-yellow) 7%, var(--hud-bg));
 }
 
-/* Eye-break card: cyan, stacked like the sit-too-long card. */
+/* Eye-break card: yellow while it acts on your belt (the break, its wait, the resume), cyan for
+   the heads-up; stacked like the sit-too-long card. */
 .hud-eyebreak {
   border-left-width: 4px;
-  background: color-mix(in srgb, var(--hud-cyan) 7%, var(--hud-bg));
+  background: color-mix(in srgb, var(--accent) 7%, var(--hud-bg));
 }
 
 /* The countdown is the largest thing on the card: the number to glance at. */
@@ -1565,14 +1587,16 @@ body,
   overflow-wrap: anywhere;
 }
 
-/* One rank of program buttons: two share a row in equal halves; one or three take a row each
-   at full width, so no button reads as ranked over the others. */
+/* The programs two to a row like RUN PROGRAM's tiles (one column at a large text size); one
+   program, or the third of three, takes the row's width. */
 .hud-seated-programs {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
   gap: 6px;
 }
-.hud-seated-programs.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hud-seated-programs .hud-btn-program:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* A name keeps its line in a half-width tile, as on RUN PROGRAM's. */
+.hud-seated-programs .hud-btn-program { letter-spacing: 0.04em; padding-left: 4px; padding-right: 4px; }
 
 .hud-seated-programs .hud-btn-program {
   min-width: 0;
@@ -1583,9 +1607,9 @@ body,
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-/* ENGAGE: a plain walk, the card's first action, outlined in ENGAGE's cyan like the panel's
-   (a fill means a toggle that is on). HudCards sets accent-cyan. */
-.hud-btn.hud-seated-engage { height: 36px; }
+/* ENGAGE: a plain walk, outlined in ENGAGE's cyan with its plain line like the panel's (a fill
+   means a toggle that is on), last in the card's action row. HudCards sets accent-cyan. */
+.hud-card-actions .hud-btn.hud-seated-engage { min-width: 104px; }
 
 /* The deck asleep: every start here is refused until it wakes, so ENGAGE and the programs
    take the disabled dim. A press still goes to Rust, which says why under the buttons. */
@@ -1633,9 +1657,15 @@ body,
    from habit can't land on DUMP. */
 .hud-card-actions.hud-card-transport { column-gap: 12px; }
 .hud-card-transport .hud-btn { padding-left: 6px; padding-right: 6px; }
+/* The pair shares one row up to about 140 % text size (the card 200px and wider), a plain line
+   wrapping inside its button first; narrower, a button that can't fit drops to the next row. */
+.hud-card { container: hud-card / inline-size; }
+@container hud-card (min-width: 200px) {
+  .hud-card-actions.hud-card-transport,
+  .hud-seated .hud-card-actions { flex-wrap: nowrap; }
+}
+.hud-seated .hud-card-actions .hud-btn { padding-left: 6px; padding-right: 6px; }
 
-/* "PAUSING IN 30 s": the source text is already upper case; keep the unit's s. */
-.hud-walkaway .hud-toast-message { text-transform: none; }
 
 /* Step change (#376): once per new step a yellow scanline (programs are
    yellow) runs down the whole panel's body with the step's name, 0.9 s, the
