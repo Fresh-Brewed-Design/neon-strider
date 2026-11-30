@@ -1,9 +1,0 @@
-- A program waiting for GO keeps its next step's length whole on your HUD at large text sizes.
-- The Live card names the waiting step the way your HUD does, with its length in minutes.
-- QUIET's status line is cyan and shows its speed in km/h where it fits.
-- The eye-break card keeps one colour through every phase: yellow when it pauses your belt, cyan when it leaves your belt alone.
-- The eye-break card's GO and STAY STILL share one row on the right.
-- A start your treadmill ignored now names the button to press again.
-- LOCKED ON TOP is cyan, as a window state.
-- The GROUND_TRUTH tap run says SHOWN and REAL for the two speeds.
-- DON'T ASK AGAIN and NOT NOW look the same as their neighbours.
