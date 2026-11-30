@@ -29,7 +29,7 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
       <Label className="text-neon-yellow">TOP_SPEED</Label>
-      <div className="font-digital text-sm text-white">Fastest setting you'll walk at, as your treadmill shows it.</div>
+      <div className="font-mono text-xs text-white/85">Pick the fastest speed you walk at, as shown on your treadmill.</div>
       <Hint>GROUND_TRUTH times the slowest speed and your top speed, then checks the speed halfway between.</Hint>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -66,7 +66,7 @@ const STEP_CLASS =
   "rounded border border-white/15 px-3 py-1.5 font-digital text-sm text-white transition-colors hover:border-neon-cyan/60 disabled:opacity-30";
 
 const MARK_CLASS: Record<GuideMark | "next", string> = {
-  saved: "border-emerald-400/60 text-emerald-400",
+  saved: "border-neon-cyan/60 text-neon-cyan",
   skipped: "border-white/10 text-white/60 line-through",
   pending: "border-white/15 text-white/60",
   next: "border-neon-yellow/70 text-neon-yellow",
@@ -97,7 +97,7 @@ export function GuidePanel({
         <Label className="text-neon-yellow">
           WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} KM/H
         </Label>
-        <GhostButton
+        <GhostButton className="border border-white/20"
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
@@ -130,7 +130,7 @@ export function GuidePanel({
         </ul>
       )}
       {done && (
-        <div className="space-y-1 rounded border border-emerald-400/30 bg-emerald-400/5 p-2">
+        <div className="space-y-1 rounded border border-neon-cyan/30 bg-neon-cyan/5 p-2">
           {guideSummary(guide).map((line) => (
             <div key={line} className="font-mono text-[11px] text-white">
               {line}
@@ -153,7 +153,7 @@ export function GuidePanel({
             >
               RUN {guide.next_kmh.toFixed(1)} km/h
             </NeonButton>
-            <GhostButton
+            <GhostButton className="border border-white/20"
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_skip" }))}
             >

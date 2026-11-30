@@ -45,7 +45,7 @@ describe("START FRESH", () => {
   it("is offered with the top speed question while the treadmill has points", async () => {
     ready([3, 4.5]);
     renderOpen();
-    expect(screen.getByText("START FRESH sets the saved points aside for a new walk.")).toBeTruthy();
+    expect(screen.getByText("START FRESH sets your saved points aside for a new walk.")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByText("START FRESH")));
     expect(types()).toEqual(["calibration_start_fresh"]);
   });

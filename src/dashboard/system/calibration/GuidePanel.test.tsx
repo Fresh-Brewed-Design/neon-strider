@@ -75,7 +75,7 @@ describe("the guided walk", () => {
   it("asks for the top speed as the treadmill shows it, and START only plans", async () => {
     useTreadmillStore.setState({ minSpeed: 0.6, maxSpeed: 4 });
     render(<GuidedCalibration />);
-    expect(screen.getByText("Fastest setting you'll walk at, as your treadmill shows it.")).toBeTruthy();
+    expect(screen.getByText("Pick the fastest speed you walk at, as shown on your treadmill.")).toBeTruthy();
     expect(screen.queryByText(/km\/h on the deck/)).toBeNull();
     // The stepper starts at the deck's top and stops there.
     expect(screen.getByLabelText("Top speed setting").textContent).toBe("4.0");
@@ -114,7 +114,7 @@ describe("the guided walk", () => {
   it("waits for RUN on each speed, with SKIP and STOP beside it", async () => {
     current!.calibration.guide = guide();
     render(<GuidedCalibration />);
-    expect(screen.queryByText("Fastest setting you'll walk at, as your treadmill shows it.")).toBeNull();
+    expect(screen.queryByText("Pick the fastest speed you walk at, as shown on your treadmill.")).toBeNull();
     expect(screen.getByText("RUN sets your belt to the next speed, 0.6 km/h.")).toBeTruthy();
     expect(screen.getByText("STOP")).toBeTruthy();
     expect(beltMoves()).toEqual([]);
@@ -170,7 +170,7 @@ describe("the guided walk", () => {
     const chips = screen.getByRole("list", { name: "Walk speeds" }).textContent ?? "";
     expect(chips).toContain("2.9");
     expect(chips).not.toContain("2.8");
-    expect(screen.getByText("0.6 to 5.0 km/h: 0.4 % off at 2.9 km/h, within 2.0 %.")).toBeTruthy();
+    expect(screen.getByText("0.6 to 5.0 km/h: 0.4% off at 2.9 km/h, within 2.0%.")).toBeTruthy();
     expect(screen.getByText("Calibrated 0.6, 2.9 and 5.0 km/h.")).toBeTruthy();
   });
 
@@ -195,9 +195,9 @@ describe("the guided walk", () => {
     });
     render(<GuidedCalibration />);
     expect(
-      screen.getByText("0.6 to 5.0 km/h: 3.2 % off at 2.8 km/h, so 2.8 km/h became a point and each half gets a check."),
+      screen.getByText("0.6 to 5.0 km/h: 3.2% off at 2.8 km/h. 2.8 km/h is now a point."),
     ).toBeTruthy();
-    expect(screen.getByText("0.6 to 2.8 km/h: 0.5 % off at 1.7 km/h, within 2.0 %.")).toBeTruthy();
+    expect(screen.getByText("0.6 to 2.8 km/h: 0.5% off at 1.7 km/h, within 2.0%.")).toBeTruthy();
   });
 
   it("sums up the speeds calibrated and the error left", () => {
@@ -213,7 +213,7 @@ describe("the guided walk", () => {
     });
     render(<GuidedCalibration />);
     expect(screen.getByText("Calibrated 0.6, 1.7, 2.8, 3.9 and 5.0 km/h.")).toBeTruthy();
-    expect(screen.getByText("Between the calibrated speeds, distance is within 1.2 % of your belt.")).toBeTruthy();
+    expect(screen.getByText("Between the calibrated speeds, distance is within 1.2% of your belt.")).toBeTruthy();
     expect(screen.getByText("Each check run measured the error halfway between two calibrated speeds.")).toBeTruthy();
     expect(screen.getByText("Close")).toBeTruthy();
     expect(screen.queryByText(/^RUN \d/)).toBeNull();

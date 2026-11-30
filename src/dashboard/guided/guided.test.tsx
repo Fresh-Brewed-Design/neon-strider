@@ -53,11 +53,20 @@ describe("GuidedPinMarker", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("names the task and UNPIN cancels the pin", async () => {
+  it("names the task and UNLOCK cancels the pin", async () => {
     current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
     render(<GuidedPinMarker />);
     expect(screen.getByText("Dashboard held open for GROUND_TRUTH.")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByText("UNPIN")));
+    await act(async () => fireEvent.click(screen.getByText("UNLOCK")));
     expect(dispatched()).toContainEqual({ type: "guided_task_cancel" });
+  });
+
+  it("opens the task from its name, apart from the pin", () => {
+    current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
+    const onOpen = vi.fn();
+    render(<GuidedPinMarker onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole("button", { name: "GROUND_TRUTH" }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(dispatched()).not.toContainEqual({ type: "guided_task_cancel" });
   });
 });

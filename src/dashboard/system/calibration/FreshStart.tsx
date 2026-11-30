@@ -17,7 +17,11 @@ export function StartFresh() {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-3">
-        <Hint>START FRESH sets the saved points aside for a new walk.</Hint>
+        {/* Says the points are kept, so START FRESH never reads as a delete. */}
+        <div className="space-y-0.5">
+          <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
+          <Hint>Nothing is deleted. RESTORE brings your points back.</Hint>
+        </div>
         <GhostButton
           className="shrink-0 border border-white/15"
           disabled={action.pending}

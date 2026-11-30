@@ -100,7 +100,7 @@ export function speedList(kmh: number[]): string {
 
 /** A percent for the walk's lines: one decimal. */
 function pct(v: number): string {
-  return `${v.toFixed(1)} %`;
+  return `${v.toFixed(1)}%`;
 }
 
 /** One line per midpoint check of the guided walk, in plain words. */
@@ -118,7 +118,7 @@ export function checkLine(c: GuideCheck, tolerancePct: number): string {
     case "agreed":
       return `${span}: ${off} off at ${at} km/h, within ${pct(tolerancePct)}.`;
     case "split":
-      return `${span}: ${off} off at ${at} km/h, so ${at} km/h became a point and each half gets a check.`;
+      return `${span}: ${off} off at ${at} km/h. ${at} km/h is now a point.`;
     case "at_limit":
       return `${span}: ${off} off at ${at} km/h after the last check level.`;
     case "skipped":

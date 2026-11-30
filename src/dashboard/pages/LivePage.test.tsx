@@ -218,7 +218,7 @@ describe("Live page STASIS clock", () => {
     const row = clock.parentElement!;
     expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(row.parentElement).toHaveTextContent(/^Velocity/);
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });
 
   it("shows nothing while the belt moves", () => {
@@ -257,23 +257,23 @@ describe("Live page tile codenames", () => {
 });
 
 describe("Live page calibration offer", () => {
-  it("shows under the controls, so its arrival and SKIP never move them", () => {
+  const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+
+  it("shows under the belt controls, so its arrival and SKIP never move them", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     for (const control of [
       screen.getByRole("slider", { name: "Velocity target" }),
       screen.getByRole("slider", { name: "Tilt target" }),
-      screen.getByRole("button", { name: /stasis/i }),
-      screen.getByRole("button", { name: /dump/i }),
       screen.getByRole("button", { name: /hold/i }),
+      screen.getByRole("button", { name: /dump/i }),
     ]) {
       expect(order(control, offer)).toBeTruthy();
     }
   });
 
-  it("stands in the stats' place, compact, so the page keeps its height (#438)", () => {
+  it("stands in the stats' place, one row, so the page keeps its height (#438)", () => {
     current!.calibration.offer = true;
     current!.active_program = null;
     render(<LivePage onCalibrate={() => {}} />);
@@ -281,23 +281,54 @@ describe("Live page calibration offer", () => {
     // The stats tiles and the offer's two hints would add the height the page cannot spare.
     expect(screen.queryByText("DECK_CYCLES")).not.toBeInTheDocument();
     expect(within(offer).queryByText(/Calibration stays in System/)).toBeNull();
-    expect(within(offer).queryByText(/times the belt at a few speeds/)).toBeNull();
-    expect(within(offer).getByRole("button", { name: /calibrate your treadmill/i })).toBeInTheDocument();
-    expect(within(offer).getByRole("button", { name: "SKIP" })).toBeInTheDocument();
+    expect(within(offer).queryByText(/times your belt at a few speeds/)).toBeNull();
+    expect(within(offer).getByText("Your treadmill has no calibration yet.")).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
+    // SKIP says it never asks again.
+    expect(within(offer).getByRole("button", { name: "SKIP never ask" })).toBeInTheDocument();
   });
 
-  it("takes STEP_MAP's place too while a program runs, and the controls above stay", () => {
+  it("sits above the program card while a program runs, so STEP_MAP stays in view", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
-    expect(screen.getByRole("region", { name: "Calibrate your treadmill" })).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Program steps" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /hold/i })).toBeInTheDocument();
+    const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
+    expect(order(offer, screen.getByRole("button", { name: /^END/ }))).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
+    // MAP stays selected and true: the map it names is on the page.
+    expect(screen.getByRole("button", { name: /map/i })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("stays out of the page without a way to open calibration", () => {
     current!.calibration.offer = true;
     render(<LivePage />);
     expect(screen.queryByRole("region", { name: "Calibrate your treadmill" })).toBeNull();
+  });
+});
+
+describe("Live page program controls", () => {
+  it("has one pause while a program walks: the main button's HOLD", () => {
+    current!.deck = { ...current!.deck, status: "Running", speed_kmh: 3 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: false, wait: null };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /hold/i })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /stasis/i })).toBeNull();
+  });
+
+  it("has one GO, with one line, while a program waits for GO", () => {
+    current!.deck = { ...current!.deck, status: "Stopped", speed_kmh: 0 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: true, wait: "rest_complete" };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /^GO/ }).map((b) => b.textContent)).toEqual(["GO start belt"]);
+    expect(screen.queryByText(/GO starts your belt/)).toBeNull();
+  });
+
+  it("dims the program offline and keeps only END, which promises nothing about your belt", () => {
+    current!.connection = { ...current!.connection, connected: false };
+    render(<LivePage />);
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
+    expect(screen.getByRole("button", { name: "NEXT next step" })).toBeDisabled();
+    const end = screen.getByRole("button", { name: "END end program" });
+    expect(end).toBeEnabled();
   });
 });
 

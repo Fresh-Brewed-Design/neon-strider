@@ -67,7 +67,7 @@ function Row({ row }: { row: PlanRow }) {
       {row.speedKmh != null ? (
         <>
           <span>{`${row.speedKmh.toFixed(1)} km/h`}</span>
-          <span>{row.inclinePct != null ? `${num(row.inclinePct)}%` : ""}</span>
+          <span>{row.inclinePct != null ? `${row.inclinePct.toFixed(1)}%` : ""}</span>
         </>
       ) : (
         // A rest row has no speed or incline of its own: its words take both columns on one line.
@@ -110,15 +110,16 @@ export function StepMap({ a, readout }: { a: ActiveProgram; readout?: ReactNode 
       </div>
       <div className="relative shrink-0">
         <Chart c={chart} />
-        {/* The chart's legend: each line's colour with the top of its axis, on the chart itself. */}
+        {/* The chart's legend: each line's colour with the program's highest step, on the chart
+            itself. The axes keep headroom above it, so their tops are not the program's. */}
         <div className="pointer-events-none absolute right-1 top-1 flex gap-2 rounded bg-black/60 px-1 font-mono text-[11px] leading-4">
           <span className="flex items-center gap-1.5 text-neon-cyan">
             <span aria-hidden className="h-0.5 w-3 bg-neon-cyan" />
-            Max {chart.maxSpeed.toFixed(1)} km/h
+            Max {chart.topSpeed.toFixed(1)} km/h
           </span>
           <span className="flex items-center gap-1.5 text-neon-magenta">
             <span aria-hidden className="h-0.5 w-3 bg-neon-magenta" />
-            Max {chart.maxIncline.toFixed(1)}%
+            Max {chart.topIncline.toFixed(1)}%
           </span>
         </div>
       </div>

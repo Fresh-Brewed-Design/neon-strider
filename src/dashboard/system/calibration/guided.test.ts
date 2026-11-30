@@ -105,7 +105,7 @@ describe("the guided walk's summary", () => {
         remaining_error_pct: 2.6,
       }),
     );
-    expect(lines).toContain("Distance is still up to 2.6 % off between some calibrated speeds.");
+    expect(lines).toContain("Distance is still up to 2.6% off between some calibrated speeds.");
   });
 
   it("says a skipped check leaves the error unknown", () => {

@@ -97,7 +97,7 @@ describe("GuidedCalibration", () => {
     renderOpen();
     expect(screen.getByText("LOOP_LENGTH")).toBeTruthy();
     expect(screen.queryByText("RUN ALL")).toBeNull();
-    for (const b of screen.getAllByText("RUN")) expect(b.closest("button")!.disabled).toBe(true);
+    expect(screen.queryByText("RUN")).toBeNull();
     const input = screen.getByLabelText("Belt loop length in cm") as HTMLInputElement;
     expect(input.value).toBe("");
     fireEvent.change(input, { target: { value: "276" } });
@@ -188,8 +188,13 @@ describe("GuidedCalibration", () => {
     expect(screen.getByText("At 3.0 km/h your deck runs 6.0 % slow; saved.")).toBeTruthy();
     expect(screen.queryByText("TAP")).toBeNull();
     for (const gone of ["SAVE POINT", "AVERAGE IN", "Discard"]) expect(screen.queryByText(gone)).toBeNull();
-    expect(screen.getByText("STOP")).toBeTruthy();
+    // The point is saved: no STOP, one result row, and CLOSE is the way on.
+    expect(screen.queryByText("STOP")).toBeNull();
+    expect(screen.getAllByText("TRUE_VELOCITY")).toHaveLength(1);
+    expect(screen.getAllByText("PASSES")).toHaveLength(1);
     expect(screen.getByText("TAP AGAIN")).toBeTruthy();
+    expect(screen.getByText("Close").className).toContain("border-neon-cyan");
+    expect(screen.getByText("UNDO").className).not.toContain("neon-cyan");
     await act(async () => fireEvent.keyDown(window, { key: " " }));
     expect(taps()).toHaveLength(0);
     // The card sends nothing to the store or to the saved points: Rust saved them.
@@ -364,7 +369,8 @@ describe("GuidedCalibration Close", () => {
   });
   it("shows a status line and keeps the panel shut for a calibrated treadmill until asked", () => {
     render(<GuidedCalibration />);
-    expect(screen.getByText(/1 point · 3.0 km\/h/)).toBeTruthy();
+    // Counted against every speed the panel lists (2.0 to 6.0 km/h).
+    expect(screen.getByText(/1 of 5 calibrated · 3.0 km\/h/)).toBeTruthy();
     expect(screen.queryByText("RUN")).toBeNull();
     const details = screen.getByRole("button", { name: "GROUND_TRUTH details" });
     expect(details.getAttribute("aria-expanded")).toBe("false");
@@ -387,10 +393,51 @@ describe("GuidedCalibration Close", () => {
     expect(screen.getByText("TAP")).toBeTruthy();
   });
 
-  it("says on the row why RUN is off", () => {
+  it("lists only saved points until the loop is saved, and says why beside LOOP_LENGTH", () => {
     current!.calibration.belt_cm = null;
     renderOpen();
-    expect(screen.getAllByText("Enter your belt loop length first.")).toHaveLength(1);
-    expect(screen.getAllByTitle("Enter your belt loop length first.").length).toBe(5);
+    expect(screen.getAllByText("Save LOOP_LENGTH to list the speeds to RUN.")).toHaveLength(1);
+    // The 3.0 km/h point stays (it can be deleted); the four empty speeds wait for the loop.
+    expect(screen.getAllByText("VELOCITY")).toHaveLength(1);
+    expect(screen.queryByText("Uncalibrated")).toBeNull();
+    expect(screen.queryByText("RUN")).toBeNull();
+    expect(screen.queryByText("ADD RUN")).toBeNull();
+  });
+
+  it("shows no POINTS heading with nothing to list before the loop is saved", () => {
+    current!.calibration.belt_cm = null;
+    useTreadmillStore.setState({ calibrationPoints: [] });
+    render(<GuidedCalibration />);
+    expect(screen.queryByText("POINTS")).toBeNull();
+    expect(screen.getByText("LOOP_LENGTH")).toBeTruthy();
+  });
+
+  it("puts STRIDE_FIT under the points, apart from calibration", () => {
+    renderOpen();
+    const points = screen.getByText("POINTS");
+    const fit = screen.getByText("STRIDE_FIT");
+    expect(points.compareDocumentPosition(fit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says the tape and RUN once, only while a RUN shows", () => {
+    renderOpen();
+    expect(screen.getByText("Press RUN, then tap each time the mark passes.")).toBeTruthy();
+  });
+
+  it("marks the panel and brings it into view while GROUND_TRUTH holds the dashboard on top", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
+    renderOpen();
+    const panel = screen.getByTestId("ground-truth");
+    expect(panel.className).toContain("outline-neon-yellow");
+    expect(screen.getByText("LOCKED ON TOP")).toBeTruthy();
+    expect(scroll.mock.contexts).toContain(panel);
+  });
+
+  it("leaves the panel unmarked with no guided task", () => {
+    renderOpen();
+    expect(screen.getByTestId("ground-truth").className).not.toContain("outline-neon-yellow");
+    expect(screen.queryByText("LOCKED ON TOP")).toBeNull();
   });
 });

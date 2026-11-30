@@ -39,8 +39,11 @@ import { StrideFit } from "./StrideFit";
 import { summaryParts } from "./summary";
 import { shortcutLabel } from "../../../hud/shortcutLabel";
 
-/** Why RUN is off until the belt loop is known. */
-const BELT_FIRST = "Enter your belt loop length first.";
+/** Beside LOOP_LENGTH while no loop is saved: why no speed lists a RUN yet. */
+const BELT_FIRST = "Save LOOP_LENGTH to list the speeds to RUN.";
+
+/** Secondary actions: outlined grey, never text alone. */
+const OUTLINED = "border border-white/20";
 
 /** Which way a run belongs to a walk: RUN ALL's sweep, the guided walk, or neither. */
 type Walk = "sweep" | "guide" | null;
@@ -68,8 +71,12 @@ type Walk = "sweep" | "guide" | null;
  * way on, so the rows' own RUN buttons hide while a walk is open.
  * START FRESH sets the treadmill's points aside before a new walk, and while
  * a set is aside (`snapshot.calibration.aside_count`) RESTORE and KEEP NEW
- * settle it; Rust keeps both sets. STRIDE_FIT, set by feel, sits above the
- * points once the belt loop is known, while no run or walk is open.
+ * settle it; Rust keeps both sets. STRIDE_FIT, set by feel, is a stride and
+ * program limit, not a point, so it sits under the points once the belt loop is
+ * known, while no run or walk is open. Until the loop is saved only saved
+ * points list (no speed can RUN), and BELT_LOOP says why beside its field.
+ * While GROUND_TRUTH holds the dashboard on top (`snapshot.guided_task`), the
+ * panel is outlined in yellow and scrolled into view, so the pin's reason shows.
  */
 export function GuidedCalibration() {
   const snap = useAppSnapshot();
@@ -106,6 +113,7 @@ export function GuidedCalibration() {
   // The full panel stays shut for a calibrated treadmill until asked for, and is always open mid-run.
   const [expanded, setExpanded] = useState(false);
   const activeRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const phaseKey = cal?.run
     ? `${cal.run.target_kmh}:${cal.run.phase}:${cal.run.steps?.phase ?? ""}:${cal.run.saved}`
     : null;
@@ -113,6 +121,13 @@ export function GuidedCalibration() {
   useEffect(() => {
     if (phaseKey !== null) activeRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }, [phaseKey]);
+  // GROUND_TRUTH holds the dashboard on top: bring the panel into view when the pin starts or the
+  // page opens with it (an open run's card scrolls itself, above).
+  const held = snap?.guided_task?.tasks.includes("ground_truth") ?? false;
+  const hasRun = Boolean(cal?.run);
+  useEffect(() => {
+    if (held && !hasRun) rootRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [held, hasRun]);
   // The dashboard stays open and on top while a run, sweep or walk is open (#139).
   const active = Boolean(cal?.run || cal?.sweep || cal?.guide);
   useGuidedTask("ground_truth", active);
@@ -138,6 +153,11 @@ export function GuidedCalibration() {
   const beltSet = cal.belt_cm !== null;
   const running = run !== null && run.phase !== "measured";
   const collapsed = points.length > 0 && !active && cal.aside_count === null && !expanded;
+  // Until the loop is saved no speed can RUN, so only rows with a saved point list.
+  const listed = beltSet ? rows : rows.filter((row) => row.point);
+  // The tape line shows only where a RUN does: the rows' own, or the walk's or sweep's next speed.
+  const runShows =
+    beltSet && !run && (walk === null || (guide !== null && guide.next_kmh !== null) || (sweep !== null && sweep.current !== null));
 
   const start = (row: CalibrationRow) => {
     setPressed(row.targetKmh);
@@ -145,16 +165,28 @@ export function GuidedCalibration() {
   };
 
   return (
-    <div className="space-y-3">
-      <div>
-        <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">
-          NEON STRIDER // GROUND_TRUTH
+    <div
+      ref={rootRef}
+      data-testid="ground-truth"
+      // An outline, not a border, so the pin's mark costs no room and moves nothing.
+      className={cx("scroll-mt-2 space-y-3 rounded-lg", held && "outline outline-1 outline-offset-4 outline-neon-yellow/60")}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-3">
+        <div>
+          <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">
+            NEON STRIDER // GROUND_TRUTH
+          </div>
+          <PlainLine text={PLAIN.GROUND_TRUTH} />
         </div>
-        <PlainLine text={PLAIN.GROUND_TRUTH} />
+        {held && (
+          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-yellow" title="GROUND_TRUTH keeps your dashboard open and on top.">
+            LOCKED ON TOP
+          </span>
+        )}
       </div>
       {points.length > 0 && !active && cal.aside_count === null && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <Hint className="text-white/85">{summaryParts(points).join(" · ")}</Hint>
+          <Hint className="text-white/85">{summaryParts(points, rows.length).join(" · ")}</Hint>
           <button
             type="button"
             aria-expanded={!collapsed}
@@ -194,13 +226,14 @@ export function GuidedCalibration() {
         ) : (
           <div className="flex items-center justify-between gap-3">
             <Readout label="BELT_LOOP" value={`${(cal.belt_cm ?? 0).toFixed(0)} cm`} className="text-white" />
-            <GhostButton onClick={() => setEditingBelt(true)}>CHANGE</GhostButton>
+            <GhostButton className={OUTLINED} onClick={() => setEditingBelt(true)}>CHANGE</GhostButton>
           </div>
         ))}
-      {beltSet && !run && (
-        <Hint>
-          Stick a strip of tape across your belt as a mark, press RUN, and tap each time the mark passes.
-        </Hint>
+      {runShows && (
+        <div className="space-y-0.5" data-testid="tape-hint">
+          <Hint>Stick a strip of tape across your belt as a mark.</Hint>
+          <Hint>Press RUN, then tap each time the mark passes.</Hint>
+        </div>
       )}
       {beltSet && guide && <GuidePanel guide={guide} running={running} stop={<StopButton />} />}
       {beltSet && sweep && <SweepPanel sweep={sweep} running={running} />}
@@ -209,16 +242,13 @@ export function GuidedCalibration() {
       {beltSet && cal.belt_treadmill && cal.aside_count === null && points.length > 0 && !guide && !sweep && !run && (
         <StartFresh />
       )}
-      {beltSet && !run && !guide && !sweep && <StrideFit />}
-      <Label>POINTS</Label>
-      {!beltSet && walk === null && <Hint>{BELT_FIRST}</Hint>}
+      {listed.length > 0 && <Label>POINTS</Label>}
       <div className="space-y-2">
-        {rows.map((row) => {
+        {listed.map((row) => {
           const listed = listedTarget(cal.targets, row.targetKmh);
           const outOfRange = listed !== null && !listed.runnable;
           // Why RUN is off, said on the row itself.
           const rowReason = outOfRange ? `${row.targetKmh.toFixed(1)} km/h is outside your treadmill's speed range.` : null;
-          const blocked = !beltSet ? BELT_FIRST : rowReason;
           const removable = listed !== null && !row.point && !(run && row === runRow);
           return (
           <div key={row.targetKmh} className="hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3">
@@ -241,11 +271,11 @@ export function GuidedCalibration() {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {walk === null && (
+                {walk === null && beltSet && (
                   <NeonButton
                     onClick={() => start(row)}
-                    disabled={runAction.pending || outOfRange || !beltSet}
-                    title={blocked ?? undefined}
+                    disabled={runAction.pending || outOfRange}
+                    title={rowReason ?? undefined}
                     className="px-3 py-1.5"
                   >
                     <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" glitch />
@@ -261,7 +291,7 @@ export function GuidedCalibration() {
                     }}
                     aria-label={`Remove ${row.targetKmh.toFixed(1)} km/h from the target list`}
                     title={`Remove ${row.targetKmh.toFixed(1)} km/h from the target list`}
-                    className="p-2 text-white/60 transition-colors hover:text-neon-magenta"
+                    className="rounded p-2 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
                   >
                     <X size={14} />
                   </button>
@@ -272,7 +302,7 @@ export function GuidedCalibration() {
                     onClick={() => askRemovePoint(row)}
                     aria-label={`Delete the ${row.targetKmh.toFixed(1)} km/h point`}
                     title={`Delete the ${row.targetKmh.toFixed(1)} km/h point`}
-                    className="p-2 text-white/60 transition-colors hover:text-neon-magenta"
+                    className="rounded p-2 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -300,6 +330,8 @@ export function GuidedCalibration() {
         })}
         {rows.some((row) => row.point && learnedLines(row.point).length > 0) && <Hint>{LEARNED_REPLACED}</Hint>}
       </div>
+      {/* A stride and program limit, not a point: under the points, out of the way of a walk. */}
+      {beltSet && !run && !guide && !sweep && <StrideFit />}
       <button
         type="button"
         aria-expanded={advanced}
@@ -410,6 +442,8 @@ function BeltLoopStep({
         <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
           SAVE
         </NeonButton>
+        {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
+        {current === null && <span className="pb-2 font-mono text-[11px] text-neon-yellow">{BELT_FIRST}</span>}
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
       {!treadmillKnown && <Hint>Connect your treadmill first so your belt length is saved per treadmill.</Hint>}
@@ -444,7 +478,7 @@ function AddSpeed() {
             className={cx(INPUT_CLASS, "mt-1 block w-24")}
           />
         </label>
-        <GhostButton disabled={add.pending || value.trim() === ""} onClick={submit}>
+        <GhostButton className={OUTLINED} disabled={add.pending || value.trim() === ""} onClick={submit}>
           <Plus size={14} className="mr-1 inline" />
           ADD
         </GhostButton>
@@ -538,20 +572,26 @@ function RunPanel({
     <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
       <div className="flex items-end justify-between gap-3">
         <Label className="text-neon-yellow">{phaseLabel}</Label>
+        {/* While tapping, the live readings; once measured, the result row below holds them. */}
         <div className="flex items-start gap-4">
-          <Readout label="DECK_NOW" value={`${rawKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
-          <Readout
-            label="TRUE_VELOCITY"
-            value={run.measured_kmh === null ? "--" : `${run.measured_kmh.toFixed(2)} km/h`}
-            className="text-neon-cyan"
-          />
-          <Readout label="PASSES" value={String(run.passes)} className="text-white" />
-          <Readout
-            label="CHRONO"
-            value={chrono(run.elapsed_s)}
-            className={run.phase === "tapping" ? "text-neon-yellow" : "text-white"}
-          />
-          <StopButton />
+          {listening && (
+            <>
+              <Readout label="DECK_NOW" value={`${rawKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
+              <Readout
+                label="TRUE_VELOCITY"
+                value={run.measured_kmh === null ? "--" : `${run.measured_kmh.toFixed(2)} km/h`}
+                className="text-neon-cyan"
+              />
+              <Readout label="PASSES" value={String(run.passes)} className="text-white" />
+              <Readout
+                label="CHRONO"
+                value={chrono(run.elapsed_s)}
+                className={run.phase === "tapping" ? "text-neon-yellow" : "text-white"}
+              />
+            </>
+          )}
+          {/* STOP stays while the run or its footsteps need your belt; a saved run has nothing left to stop for. */}
+          {(keysListening || !run.saved) && <StopButton />}
         </div>
       </div>
 
@@ -598,7 +638,7 @@ function RunPanel({
           {dropped && <Hint>{dropped}</Hint>}
           {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
           <div className="flex justify-end">
-            <GhostButton disabled={closing.pending} onClick={close}>
+            <GhostButton className={OUTLINED} disabled={closing.pending} onClick={close}>
               <Either on={inSweep} yes="SKIP" no="Close" glitch />
             </GhostButton>
           </div>
@@ -618,17 +658,19 @@ function RunPanel({
             <Readout label="PASSES" value={String(run.passes)} className="text-white" />
           </div>
           {dropped && <Hint>{dropped}</Hint>}
-          <div className="flex gap-2">
+          {/* The point is already saved, so CLOSE is the way on; UNDO and TAP AGAIN are the second thoughts. */}
+          <div className="flex flex-wrap items-center gap-2">
             {run.saved && (
-              <NeonButton
-                className="flex-1 py-2"
+              <GhostButton
+                className={OUTLINED}
                 disabled={undo.pending}
                 onClick={() => void undo.run(() => dispatch({ type: "calibration_undo" }))}
               >
                 UNDO
-              </NeonButton>
+              </GhostButton>
             )}
             <GhostButton
+              className={OUTLINED}
               disabled={again.pending}
               onClick={() => void again.run(() => dispatch({ type: "calibration_tap_reset" }))}
             >
@@ -636,9 +678,9 @@ function RunPanel({
             </GhostButton>
             {/* In a sweep or the walk, the panel above has RUN and SKIP for the speed. */}
             {!inSweep && (
-              <GhostButton disabled={closing.pending} onClick={close}>
+              <NeonButton className="ml-auto px-5 py-2" disabled={closing.pending} onClick={close}>
                 Close
-              </GhostButton>
+              </NeonButton>
             )}
           </div>
           <ActionStatus pending={closing.pending} error={closing.error} />
@@ -669,7 +711,7 @@ function StopButton() {
 }
 
 const MARK_CLASS: Record<SweepMark | "current", string> = {
-  saved: "border-emerald-400/60 text-emerald-400",
+  saved: "border-neon-cyan/60 text-neon-cyan",
   skipped: "border-white/10 text-white/60 line-through",
   pending: "border-white/15 text-white/60",
   current: "border-neon-yellow/70 text-neon-yellow",
@@ -690,7 +732,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
         <Label className="text-neon-yellow">
           SWEEP {position}/{total}
         </Label>
-        <GhostButton
+        <GhostButton className={OUTLINED}
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_sweep_end" }))}
         >
@@ -730,7 +772,7 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
             >
               RUN {nextKmh.toFixed(1)} km/h
             </NeonButton>
-            <GhostButton
+            <GhostButton className={OUTLINED}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_sweep_next", saved: false }))}
             >

@@ -33,7 +33,8 @@ describe("the first-connect offer", () => {
     current!.calibration.offer = true;
     const onCalibrate = vi.fn();
     render(<CalibrateOffer onCalibrate={onCalibrate} />);
-    expect(screen.getByText("The connected treadmill has no calibration yet.")).toBeTruthy();
+    expect(screen.getByText("Your treadmill has no calibration yet.")).toBeTruthy();
+    expect(screen.getByText("After SKIP, calibration is never offered again for your treadmill. GROUND_TRUTH stays in System, DECK.")).toBeTruthy();
     fireEvent.click(screen.getByText("Calibrate your treadmill"));
     expect(onCalibrate).toHaveBeenCalledOnce();
     expect(types()).toEqual([]);
@@ -42,7 +43,7 @@ describe("the first-connect offer", () => {
   it("SKIP tells Rust, which keeps it for the treadmill", async () => {
     current!.calibration.offer = true;
     render(<CalibrateOffer onCalibrate={() => {}} />);
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP never ask" })));
     expect(types()).toEqual(["calibration_offer_skip"]);
   });
 
@@ -50,7 +51,7 @@ describe("the first-connect offer", () => {
     current!.calibration.offer = true;
     vi.mocked(invoke).mockRejectedValueOnce("Connect your treadmill first.");
     render(<CalibrateOffer onCalibrate={() => {}} />);
-    await act(async () => fireEvent.click(screen.getByText("SKIP")));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "SKIP never ask" })));
     expect(screen.getByText("Connect your treadmill first.")).toBeTruthy();
   });
 });

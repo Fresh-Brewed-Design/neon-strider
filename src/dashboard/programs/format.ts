@@ -44,7 +44,7 @@ export function describeProgram(p: Program): string {
   const first = p.steps[0];
   const pace =
     p.steps.length === 1
-      ? `${first.speed_kmh.toFixed(1)} km/h · ${num(first.incline_pct)}%`
+      ? `${first.speed_kmh.toFixed(1)} km/h · ${first.incline_pct.toFixed(1)}%`
       : `${p.steps.length} steps`;
 
   const length = openEnded ? (p.steps.length === 1 ? "Continuous" : `${num(total)} min, then continuous`) : `${num(total)} min`;
@@ -73,7 +73,7 @@ export function describePlan(p: Program): string {
     const zone = st.zone ? `, heart zone ${num(st.zone.low_pct)} to ${num(st.zone.high_pct)} % of max` : "";
     const pulse = st.pulse_end ? `, then on until heart rate is down to ${num(st.pulse_end.below_pct)} % of max` : "";
     const kind = st.kind ? `${kindCode(st.kind)} ` : "";
-    lines.push(`${prefix}${kind}${time} at ${st.speed_kmh.toFixed(1)} km/h, ${num(st.incline_pct)}% incline${zone}${pulse}`);
+    lines.push(`${prefix}${kind}${time} at ${st.speed_kmh.toFixed(1)} km/h, ${st.incline_pct.toFixed(1)}% tilt${zone}${pulse}`);
   });
   if (walksAfterAHold(p)) {
     lines.push("After a 0 km/h step, your belt waits for GO before it moves.");
@@ -106,16 +106,27 @@ export function waitHeadline(w: ProgramWait): string {
   }
 }
 
-/** Why the program is waiting, in plain words. */
-export function waitReason(w: ProgramWait): string {
-  switch (w) {
-    case "rest_complete":
-      return "Rest over. GO starts your belt.";
-    case "hold_complete":
-      return "Hold over. GO starts your belt.";
-    case "belt_still":
-      return "Belt found still. GO carries on.";
-  }
+/**
+ * END's plain line, as on the HUD: what END does to your belt. A walking program on a moving belt
+ * goes back to the speed from before it, or pauses the belt when it started on a still one. Offline,
+ * paused or resting, END only ends the program, so the line promises nothing about the belt.
+ */
+export function endSub(a: ActiveProgram, moving: boolean): string {
+  if (a.phase !== "walking" || !moving) return "end program";
+  return a.end_back_kmh != null ? `back to ${a.end_back_kmh.toFixed(1)} km/h` : "belt pauses";
+}
+
+/** Every line END can show, so its cell keeps the room of the longest at the deck's top speed. */
+export function endSubs(topKmh: number): string[] {
+  return ["end program", "belt pauses", `back to ${topKmh.toFixed(1)} km/h`];
+}
+
+/** END's tooltip: the same outcome in a sentence. */
+export function endTitle(a: ActiveProgram, moving: boolean): string {
+  if (a.phase !== "walking" || !moving) return "End your program.";
+  return a.end_back_kmh != null
+    ? `End your program and go back to ${a.end_back_kmh.toFixed(1)} km/h.`
+    : "End your program and pause your belt.";
 }
 
 /**

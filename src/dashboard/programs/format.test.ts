@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram, Program } from "../../ipc";
-import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, waitReason } from "./format";
+import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle } from "./format";
 
 const workday: Program = {
   id: 2,
@@ -52,12 +52,15 @@ describe("waiting for GO", () => {
     expect(waitHeadline("belt_still")).toBe("BELT STILL // PRESS GO");
   });
 
-  // jsdom has no layout, so the 760x600 fit is measured in the dashboard preview
-  // (?program=ready|hold|still). This keeps each reason to the one line it has beside the buttons.
-  it("keeps each reason short enough for one line on the program card", () => {
-    for (const w of ["rest_complete", "hold_complete", "belt_still"] as const) {
-      expect(waitReason(w).length).toBeLessThanOrEqual(34);
-    }
+  it("says what END does to your belt, and nothing about your belt when it can't know", () => {
+    const back = { ...active, end_back_kmh: 3.5 };
+    expect(endSub(back, true)).toBe("back to 3.5 km/h");
+    expect(endTitle(back, true)).toBe("End your program and go back to 3.5 km/h.");
+    expect(endSub({ ...active, end_back_kmh: undefined }, true)).toBe("belt pauses");
+    // Offline or with the belt still (paused, resting), END only ends the program.
+    expect(endSub(back, false)).toBe("end program");
+    expect(endTitle(back, false)).toBe("End your program.");
+    expect(endSubs(12)).toEqual(["end program", "belt pauses", "back to 12.0 km/h"]);
   });
 
   it("describes the walk that is waiting, not one that is under way", () => {
@@ -92,8 +95,8 @@ describe("step kinds", () => {
   it("names each kind in the plan", () => {
     const p: Program = { ...workday, steps: [{ duration_minutes: 5, speed_kmh: 4, incline_pct: 0, kind: "warm_up" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5 }] };
     const plan = describePlan(p).split("\n");
-    expect(plan[1]).toBe("1. WARM_UP 5 min at 4.0 km/h, 0% incline");
-    expect(plan[2]).toBe("2. 3 min at 6.0 km/h, 5% incline");
+    expect(plan[1]).toBe("1. WARM_UP 5 min at 4.0 km/h, 0.0% tilt");
+    expect(plan[2]).toBe("2. 3 min at 6.0 km/h, 5.0% tilt");
   });
 
   it("names the pulse in place of the time while a cool-down waits on it (#233)", () => {
@@ -114,7 +117,7 @@ describe("step kinds", () => {
 
   it("names a cool-down's pulse target in the plan", () => {
     const p: Program = { ...workday, repeat_every_minutes: null, steps: [{ duration_minutes: 5, speed_kmh: 3, incline_pct: 0, kind: "cool_down", pulse_end: { below_pct: 60 } }] };
-    expect(describePlan(p).split("\n")[1]).toBe("COOL_DOWN 5 min at 3.0 km/h, 0% incline, then on until heart rate is down to 60 % of max");
+    expect(describePlan(p).split("\n")[1]).toBe("COOL_DOWN 5 min at 3.0 km/h, 0.0% tilt, then on until heart rate is down to 60 % of max");
   });
 });
 
@@ -166,7 +169,7 @@ describe("program distance", () => {
   });
 
   it("counts one cycle of a repeating program", () => {
-    expect(describeProgram(workday)).toBe("5 min every 30 min · 3.0 km/h · 5% · ≈0.3 km a cycle");
+    expect(describeProgram(workday)).toBe("5 min every 30 min · 3.0 km/h · 5.0% · ≈0.3 km a cycle");
     expect(describePlan(workday).split("\n").pop()).toBe("About 0.3 km each cycle at the program's speeds.");
   });
 

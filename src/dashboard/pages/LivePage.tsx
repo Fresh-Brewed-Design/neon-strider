@@ -37,6 +37,14 @@ const CLIMB_STAT = statWidget("ALTITUDE_GAIN");
 export const CODENAME_FIT =
   "min-w-0 text-[length:clamp(11px,7.5cqw,12px)] tracking-[0.12em] [overflow-wrap:anywhere]";
 
+/**
+ * A tile's number colour away from the HUD: white, except today's green and tilt's and climb's
+ * magenta. Cyan is for live values on the HUD and yellow for programs and warnings only.
+ */
+function valueTone(accent: keyof typeof TONE_TEXT): string {
+  return accent === "green" || accent === "magenta" ? TONE_TEXT[accent] : "text-white";
+}
+
 /** Stat tiles the Live page fits under the controls: three rows of three. */
 const LIVE_STAT_CELLS = 9;
 
@@ -212,6 +220,8 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   const offline = !s.connection.connected;
   const stats = liveStats(s);
   const pinned = new Set(s.hud.widgets);
+  const offer = s.calibration.offer;
+  const offerAbove = onCalibrate !== undefined && offer && s.active_program != null;
 
   return (
     // `fitHeader`: in a short window (a large Windows text size) the title gives its height to the
@@ -281,12 +291,15 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
 
         <Transport s={s} />
 
-        <ActiveProgramCard stepMap={{ open: mapOpen, onToggle: toggleMap }} />
+        {/* While a program runs, the first-connect offer sits above its card, so STEP_MAP or the
+            stats the switch picked stay in view under it. */}
+        {onCalibrate && offerAbove && <CalibrateOffer compact onCalibrate={onCalibrate} />}
 
-        {/* The first-connect offer stands in the stats' place (compact, no taller than them), so its
-            arrival and SKIP move nothing above it and the page keeps its height; the stats or
-            STEP_MAP come back at SKIP. */}
-        {onCalibrate && s.calibration.offer ? (
+        <ActiveProgramCard mainHold stepMap={{ open: mapOpen, onToggle: toggleMap }} />
+
+        {/* With no program, the offer stands in the stats' place (one row, no taller than them), so
+            its arrival and SKIP move nothing above it; the stats come back at SKIP. */}
+        {onCalibrate && offer && !offerAbove ? (
           <CalibrateOffer compact onCalibrate={onCalibrate} />
         ) : s.active_program && mapOpen ? (
           <StepMap a={s.active_program} readout={<WalkReadout s={s} />} />
@@ -327,7 +340,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
                   </div>
                   {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
                   <div className={cx("flex items-center gap-x-3", unbreakable && "flex-wrap", offline && "opacity-45")}>
-                    <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", TONE_TEXT[w.accent])}>
+                    <span className={cx("shrink-0 font-digital text-base leading-5 tracking-wider", valueTone(w.accent))}>
                       <StatValue def={w} snapshot={s} />
                       {of && <span className="ml-1 font-mono text-xs text-white/60">{of}</span>}
                       {unit && <span className="ml-1 font-mono text-xs text-white/60">{unit}</span>}

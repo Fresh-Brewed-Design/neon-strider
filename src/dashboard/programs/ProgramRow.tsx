@@ -1,12 +1,32 @@
-import { useState } from "react";
+import { useState, type ButtonHTMLAttributes } from "react";
 import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
-import { GhostButton, Joined, NeonButton, Panel } from "../ui";
+import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeck } from "./FitToDeck";
 import { describePlan, describeProgram } from "./format";
+
+/**
+ * A program's own action, named beside its icon: outlined grey, or magenta for Delete, which
+ * can't be undone.
+ */
+function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { destructive?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={cx(
+        "flex h-6 items-center gap-1 rounded border px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-30",
+        destructive
+          ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
+          : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
 
 /** The `program_run` a press sends: the picked length, or none to run the program as saved. */
 function runCommand(id: number, minutes: number | null): Command {
@@ -71,34 +91,11 @@ export function ProgramRow({
           {p.note && <div className="text-xs leading-snug text-white/60">{p.note}</div>}
           <FitToDeck offer={fitToDeck} />
         </div>
-        <div className="ml-auto flex max-w-full flex-wrap items-end justify-end gap-3">
-          {/* One tight cluster, so three icons take little more room than two did and the
-              controls stay beside the text at 760 px. */}
-          <div className="flex items-end gap-0.5">
-            <GhostButton aria-label={`Edit ${p.name}`} title={`Edit ${p.name}`} className="min-h-6 min-w-6 px-1.5!" onClick={onEdit}>
-              <Pencil size={14} />
-            </GhostButton>
-            <GhostButton
-              aria-label={`Clone ${p.name}`}
-              title="Copy the program into the editor as a new one."
-              className="min-h-6 min-w-6 px-1.5!"
-              onClick={onClone}
-            >
-              <Copy size={14} />
-            </GhostButton>
-            <GhostButton
-              aria-label={`Delete ${p.name}`}
-              title={`Delete ${p.name}`}
-              className="min-h-6 min-w-6 px-1.5! hover:text-neon-magenta"
-              disabled={remove.pending}
-              onClick={() => onDelete(() => void remove.run(post({ type: "program_delete", id: p.id })))}
-            >
-              <Trash2 size={14} />
-            </GhostButton>
-          </div>
+        {/* Run and its length on top; the program's own actions, each named, in a row under them,
+            so they take no room from the text beside them. */}
+        <div className="ml-auto flex max-w-full flex-col items-end gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-3">
           {fitToTime && (
-            <label className="flex shrink-0 flex-col gap-0.5">
-              <span className="font-mono text-[11px] font-bold uppercase leading-none tracking-[0.2em] text-white/60">Length</span>
             <select
               aria-label={`Length of ${p.name}`}
               title={`How long ${p.name} runs`}
@@ -117,7 +114,6 @@ export function ProgramRow({
                 </option>
               ))}
             </select>
-            </label>
           )}
           <NeonButton
             tone="yellow"
@@ -132,6 +128,24 @@ export function ProgramRow({
               </>
             )}
           </NeonButton>
+          </div>
+          <div className="flex items-center gap-1">
+            <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
+              <Pencil size={12} aria-hidden /> Edit
+            </RowAction>
+            <RowAction aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
+              <Copy size={12} aria-hidden /> Copy
+            </RowAction>
+            <RowAction
+              destructive
+              aria-label={`Delete ${p.name}`}
+              title={`Delete ${p.name}.`}
+              disabled={remove.pending}
+              onClick={() => onDelete(() => void remove.run(post({ type: "program_delete", id: p.id })))}
+            >
+              <Trash2 size={12} aria-hidden /> Delete
+            </RowAction>
+          </div>
         </div>
       </div>
       {note.length > 0 && !running && (
