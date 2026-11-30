@@ -61,33 +61,41 @@ function StatRow({ w, s, pinned, roomy }: { w: StatWidget; s: AppSnapshot; pinne
     <div
       data-stat={w.id}
       title={detailUnder && w.plain ? `${statTitle(w)} · ${detail}` : undefined}
-      className={cx("group relative col-span-full grid grid-cols-subgrid content-center items-baseline", roomy ? "min-h-10" : "min-h-[31px]")}
+      // 2 px on top of every row: the room a quota bar at the foot of the row above takes, so a
+      // number under DAILY_TOTAL clears its bar as every number clears the row above it.
+      className={cx("group relative col-span-full grid grid-cols-subgrid content-center items-baseline pt-0.5", roomy ? "min-h-10" : "min-h-[31px]")}
     >
-      {/* The name and PULSE_RATE's chart, which runs from its name to its reading: the row's first
-          two lines, with columns of their own so the chart starts where this row's name ends. */}
-      <div className="col-start-1 row-span-2 row-start-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-subgrid items-baseline">
-        <Label className="col-start-1 row-start-1 block text-[11px] leading-[14px] tracking-[0.12em] text-white/75 [overflow-wrap:anywhere]">
-          <Codename text={w.codename} />
-        </Label>
-        {under && <PlainLine className="col-start-1 row-start-2 leading-[13px]" text={under} />}
-        {spark && (
-          <span className="col-start-2 row-span-2 row-start-1 flex self-center px-2">
-            <Sparkline data={spark} className="block h-5 min-w-6 flex-1 text-white/70" />
-          </span>
-        )}
-      </div>
+      <Label className="col-start-1 row-start-1 block min-w-0 text-[11px] leading-[14px] tracking-[0.12em] text-white/75 [overflow-wrap:anywhere]">
+        <Codename text={w.codename} />
+      </Label>
+      {/* The plain line, and PULSE_RATE's chart after it, running to the number's right edge: the
+          free width under the name, not what the name leaves beside the number. */}
+      {spark ? (
+        <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 items-center gap-2">
+          {under && <PlainLine className="leading-[13px]" text={under} />}
+          <Sparkline data={spark} className="block h-[13px] min-w-6 flex-1 text-white/70" />
+        </div>
+      ) : (
+        under && <PlainLine className="col-start-1 row-start-2 min-w-0 leading-[13px]" text={under} />
+      )}
       <div data-testid="stat-reading" className="contents">
         <span className={cx("col-start-2 row-start-1 ml-2 justify-self-end whitespace-nowrap font-digital text-base leading-4 tracking-wider", valueTone(w.accent), dim)}>
           <StatValue def={w} snapshot={s} end />
         </span>
-        <span className={cx("col-start-3 row-start-1 whitespace-pre font-mono text-xs leading-4 text-white/60", dim)}>{unit ? unitText(unit) : ""}</span>
+        {/* "%" takes the space the other units write, as padding, so every unit starts one space
+            after the number edge and the reading still reads "94%". */}
+        <span className={cx("col-start-3 row-start-1 whitespace-pre font-mono text-xs leading-4 text-white/60", unit === "%" && "pl-[1ch]", dim)}>
+          {unit ? unitText(unit) : ""}
+        </span>
         {beside && (
           <span className={cx("col-span-2 col-start-2 row-start-2 justify-self-end whitespace-nowrap font-mono text-[11px] leading-[13px] text-white/60", dim)}>{beside}</span>
         )}
       </div>
       {/* Pulled 4 px towards the reading and 6 px into the panel's padding (the 14 px icon sits in a
-          24 px button), so LIFETIME_ODOMETER keeps one line beside its reading at 760 px. */}
-      <span className="col-start-4 row-span-2 row-start-1 -mr-1.5 ml-1 flex self-center">
+          24 px button), so LIFETIME_ODOMETER keeps one line beside its reading at 760 px. On the
+          codename's line with its number: centred there, its 24 px box overhangs the line by 4 px
+          each way (-my-1) rather than growing it. */}
+      <span className="col-start-4 row-start-1 -my-1 -mr-1.5 ml-1 flex self-center">
         <PinToggle widget={w.id} pinned={pinned} quiet />
       </span>
       {/* A zone or cool-down target has a line of its own under PULSE_RATE, ending under the unit. */}
