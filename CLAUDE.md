@@ -212,6 +212,7 @@ npm run lint      # eslint (repo is clean: 0 problems)
 npx tsc --noEmit  # typecheck
 npx vitest run    # unit tests (vitest + jsdom)
 node scripts/feature-inventory.mjs [word]   # what the app already has (toasts, cards, snapshot fields, settings), from the code
+python scripts/dashboard-lineup-check.py [url] [sizes]   # with a Vite server on 5192: the dashboard's rows keep their shared lines and columns
 cargo test        # in src-tauri/: Rust tests, and regenerates src/ipc/bindings
 cargo fmt --check # in src-tauri/: formatting
 cargo clippy --all-targets -- -D warnings   # in src-tauri/: lints, no warnings allowed

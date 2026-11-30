@@ -1,0 +1,15 @@
+- Live: VELOCITY and TILT keep their units on one line whatever the readings.
+- Live: ENGAGE and DUMP share one line for their names and one for their plain lines.
+- Live: NEXT, PASS and END share one line for their names and one for their plain lines.
+- Live: NOW and DONE on the program card start their values at one edge.
+- Live: every stat's number ends at one edge, with its unit one space after it.
+- Live: each HUD pin sits on its stat's codename line.
+- Live: PULSE_RATE's chart runs under its name to its number.
+- Live: DESK TIME WALKED's number stands clear of DAILY_TOTAL's quota bar.
+- Programs: Edit, Copy and Delete sit level with FIT_TO_DECK's name.
+- Programs: the step editor's fields line up under their column names.
+- History: every walk's time, km, duration, kcal and speed line up in columns.
+- History: ALTITUDE_GAIN and program tags take a line under a walk's stats.
+- History: the weekly panel and the totals keep their values level when a label wraps.
+- History: DESK_SYNC's title sits level with its line.
+- System: each switch sits on its setting's codename line, and opening More leaves it in place.
