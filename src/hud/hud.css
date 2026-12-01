@@ -830,8 +830,8 @@ body,
 
 /* ---- Running strip (minified) -------------------------------------- */
 
-/* Speed, time and distance on one line, heart rate under them with a sensor
-   picked, the program step, then expand, Engage/Stasis and Dump. At a
+/* The pinned stats on one line, heart rate under them when pinned with a
+   sensor picked, the program step, then expand, Engage/Stasis and Dump. At a
    larger Windows text size a stat or a button that can't fit moves to the
    next row; values are never cut. */
 .hud-run-strip { display: flex; flex-direction: column; gap: 7px; }

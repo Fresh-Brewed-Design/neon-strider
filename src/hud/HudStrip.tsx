@@ -137,8 +137,13 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
   );
 }
 
-const RUN_STATS: HudWidget[] = ["VELOCITY", "TIMER", "DISTANCE"];
-
+/**
+ * The running strip's stats: the stats pinned for the HUD, in pin order.
+ * PULSE_RATE leaves the line for its own row (`PulseRow`).
+ */
+function runStats(widgets: HudWidget[]): HudWidget[] {
+  return widgets.filter((w) => w !== "HEART_RATE" && statWidget(w) !== undefined);
+}
 
 /** The program line as whole segments. */
 function programSegments(name: string, detail: string): string[] {
@@ -186,9 +191,8 @@ function ProgramLine({ name, detail, held }: { name: string; detail: string; hel
 }
 
 /**
- * PULSE_RATE on the running strip, only while a heart rate sensor is picked:
- * the bpm, then its spark chart in the rest of the row. Without a sensor the
- * strip stays as it was.
+ * PULSE_RATE on the running strip, when it is pinned and a heart rate sensor
+ * is picked: the bpm, then its spark chart in the rest of the row.
  */
 function PulseRow({ snapshot }: { snapshot: AppSnapshot }) {
   const def = statWidget("HEART_RATE");
@@ -210,9 +214,9 @@ function PulseRow({ snapshot }: { snapshot: AppSnapshot }) {
 }
 
 /**
- * The panel minified by the user (`hud_view` "minified"): speed, time and
- * distance, heart rate with a sensor picked, the program step (its room kept
- * while none runs),
+ * The panel minified by the user (`hud_view` "minified"): the pinned stats
+ * (`runStats`), PULSE_RATE when pinned with a sensor picked, the program step
+ * (its room kept while none runs),
  * then Engage/Stasis and Dump with their plain lines, as on the whole panel.
  * Expand is in the header. A note covers the readings over the buttons, so the
  * buttons never move for it. It stays until expanded again.
@@ -222,10 +226,12 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
   const a = snapshot.active_program;
   const stopped = deck.status === "Stopped" || deck.status === "Stopping";
   const clock = stasisClockOf(snapshot);
+  const stats = runStats(snapshot.hud.widgets);
   return (
     <div className="hud-strip hud-run-strip">
+      {stats.length > 0 && (
       <div className="hud-run-stats">
-        {RUN_STATS.map((id) => {
+        {stats.map((id) => {
           const def = statWidget(id);
           if (!def) return null;
           const { unit } = def.read(snapshot);
@@ -240,7 +246,8 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
           );
         })}
       </div>
-      <PulseRow snapshot={snapshot} />
+      )}
+      {snapshot.hud.widgets.includes("HEART_RATE") && <PulseRow snapshot={snapshot} />}
       {/* With no program the line keeps its room, so STASIS and DUMP stay put when a program starts or ends.
           While the belt is paused the line carries the STASIS clock: after the program's label, or alone. */}
       {a ? (
