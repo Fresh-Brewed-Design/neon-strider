@@ -1,1 +1,0 @@
-- The minified HUD shows your pinned stats in pin order, not always speed, time and distance. PULSE_RATE joins the minified HUD only when you pin it.
