@@ -55,7 +55,8 @@ export function MaintenanceSection() {
       description="Lubricate your deck with 100% silicone oil every 200 km or 3 months, whichever comes first."
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        {/* The readings and the status share the readings' last line, baseline to baseline. */}
+        <div className="flex flex-wrap items-baseline-last justify-between gap-x-6 gap-y-2">
           {hoursBasis ? (
             <Reading
               label="Belt time"
