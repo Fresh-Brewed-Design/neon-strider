@@ -18,7 +18,7 @@ import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx, send } from "../../util";
-import { INPUT_CLASS } from "../fields";
+import { HEADER_ACTION, HEADER_GRID, INPUT_CLASS } from "../fields";
 import {
   calibrationRows,
   chrono,
@@ -175,13 +175,12 @@ export function GuidedCalibration() {
         held ? "border-neon-cyan/60" : "border-transparent",
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-3">
-        <div>
-          <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
-          <PlainLine text={PLAIN.GROUND_TRUTH} />
-        </div>
+      {/* GROUND_TRUTH and its plain line down the first column; LOCKED ON TOP on the codename's line. */}
+      <div className={HEADER_GRID} data-testid="header-with-action">
+        <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
+        <PlainLine text={PLAIN.GROUND_TRUTH} className="col-start-1" />
         {held && (
-          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-cyan" title="GROUND_TRUTH keeps your dashboard open and on top.">
+          <span className={cx(HEADER_ACTION, "font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
             LOCKED ON TOP
           </span>
         )}

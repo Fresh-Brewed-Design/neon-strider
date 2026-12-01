@@ -25,23 +25,26 @@ export function Section({
   title,
   description,
   status,
+  statusText,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
-  /** A status pill shown at the end of the title row. */
+  /** A status pill shown at the end of the title row, centred on it (its border frames the text). */
   status?: ReactNode;
+  /** A plain-text status at the end of the title row (Updates' BUILD), on the title's baseline. */
+  statusText?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-3">
       <Panel className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className={cx("flex flex-wrap justify-between gap-x-3 gap-y-1", statusText ? "items-baseline" : "items-center")}>
           <h2 id={`${id}-title`} tabIndex={-1} className="font-digital text-sm font-bold uppercase tracking-[0.18em] text-white outline-none focus-visible:text-neon-cyan">
             {title}
           </h2>
-          {status}
+          {status ?? statusText}
         </div>
         {description && <p className="mt-1 font-mono text-xs leading-relaxed text-white/60">{description}</p>}
         <div className="mt-4 flex flex-col gap-4">{children}</div>
@@ -49,6 +52,20 @@ export function Section({
     </section>
   );
 }
+
+/**
+ * A codename header with a trailing action (DECK_PROFILE's Forget all, GROUND_TRUTH's LOCKED ON
+ * TOP, START FRESH beside its two lines): one grid whose first column holds the header's lines, a
+ * row each, and whose second holds the action on the first line, baseline to baseline. Give every
+ * line after the first `col-start-1` and the action `HEADER_ACTION`.
+ */
+export const HEADER_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3";
+
+/**
+ * The trailing action's place: the first line, second column. A button's padding overhangs the
+ * line (-my-2) rather than growing it, so the lines under it keep their spacing.
+ */
+export const HEADER_ACTION = "col-start-2 row-start-1 -my-2";
 
 /** A setting's title: the codename line, any tag after it, and its plain line under it. */
 export function CodenameLabel({ label, tag, className }: { label: string; tag?: ReactNode; className?: string }) {

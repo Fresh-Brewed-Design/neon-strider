@@ -4,6 +4,8 @@ import { useAction } from "../../../components/useAction";
 import { useTreadmillStore } from "../../../store/treadmillStore";
 import { PLAIN } from "../../../names";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
+import { cx } from "../../util";
+import { HEADER_ACTION, HEADER_GRID } from "../fields";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -17,14 +19,13 @@ export function StartFresh() {
   const action = useAction();
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between gap-3">
+      {/* The two lines down the first column, START FRESH on the first line's baseline. */}
+      <div className={cx(HEADER_GRID, "gap-y-0.5")} data-testid="header-with-action">
         {/* Says the points are kept, so START FRESH never reads as a delete. */}
-        <div className="space-y-0.5">
-          <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
-          <Hint>Nothing is deleted. You can bring your points back later.</Hint>
-        </div>
+        <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
+        <Hint className="col-start-1">Nothing is deleted. You can bring your points back later.</Hint>
         <GhostButton
-          className="shrink-0 border border-white/15"
+          className={cx(HEADER_ACTION, "border border-white/15")}
           disabled={action.pending}
           onClick={() => void action.run(() => dispatch({ type: "calibration_start_fresh" }))}
         >

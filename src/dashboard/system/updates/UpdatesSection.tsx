@@ -54,7 +54,7 @@ export function UpdatesSection() {
       id="sys-updates"
       title="Updates"
       description="Neon Strider checks GitHub for a signed new version at start and every hour."
-      status={
+      statusText={
         <span className="shrink-0 font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/60">
           BUILD // <span className="normal-case">v{u.current_version}</span>
         </span>
