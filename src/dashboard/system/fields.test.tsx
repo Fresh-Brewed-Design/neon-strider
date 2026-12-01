@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { Lineup } from "../lineup";
 import { ChoiceGroup, NumberField, Toggle } from "./fields";
 import { splitCodename } from "./splitCodename";
 
@@ -7,6 +8,29 @@ function field(onCommit = vi.fn().mockResolvedValue(undefined), value = 80) {
   render(<NumberField label="Body weight" value={value} min={30} max={250} unit="kg" onCommit={onCommit} />);
   return { input: screen.getByRole("spinbutton") as HTMLInputElement, onCommit };
 }
+
+describe("NumberField lines", () => {
+  it("keeps label, input, status and hint as four lines, the status line there while empty", async () => {
+    render(
+      <Lineup lines={4} gap="0px" lineGap="0px" className="grid-cols-2">
+        <NumberField label="Body weight" value={80} min={30} max={250} unit="kg" hint="Kept on your computer." onCommit={vi.fn().mockResolvedValue(undefined)} />
+        <NumberField label="Top speed" value={6} min={1} max={12} unit="km/h" hint="Never above your top speed." onCommit={vi.fn()} />
+      </Lineup>,
+    );
+    const items = [...document.querySelectorAll(".lineup > .lineup-item")];
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item.children).toHaveLength(4);
+    // The label still names its input.
+    const input = screen.getByLabelText("Body weight") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "90" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+    // "Saved." fills the first field's third line; its hint stays the fourth, level with the neighbour's.
+    expect(items[0].children[2]).toHaveTextContent("Saved.");
+    expect(items[0].children[3]).toHaveTextContent("Kept on your computer.");
+    expect(items[1].children[3]).toHaveTextContent("Never above your top speed.");
+  });
+});
 
 describe("NumberField done line", () => {
   it("says Saved after a commit", async () => {

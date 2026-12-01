@@ -2,6 +2,7 @@ import { SETTING_LIMITS as L } from "../../ipc";
 import { deckLimitOffer, limitsText, snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
+import { Lineup } from "../lineup";
 import { Hint } from "../ui";
 import { EasyStartSetting } from "./EasyStartSetting";
 import { FootfallStopSetting } from "./FootfallStopSetting";
@@ -32,7 +33,10 @@ export function TreadmillSection() {
           <OutlineButton onClick={() => updateSettings(offer)}>Use treadmill limits</OutlineButton>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-4">
+      {/* Each row of two fields shares its lines (label, input, status, hint), so a wrapped label
+          or a "Saved." under one field moves its neighbour's lines with it. One lineup per row: a
+          lineup's gap between rows would also open between a field's own lines. */}
+      <Lineup lines={4} gap="0px" lineGap="0px" className="grid-cols-2 gap-x-4" data-testid="treadmill-limits">
         {/* Ranges from Rust (persistence.rs), which holds stored values to them too. */}
         <NumberField
           label="Slowest speed"
@@ -57,6 +61,8 @@ export function TreadmillSection() {
           snap={(v) => snapToDeck(v, deck, "hw_kmh")}
           onCommit={(v) => updateSettings({ maxSpeed: v })}
         />
+      </Lineup>
+      <Lineup lines={4} gap="0px" lineGap="0px" className="grid-cols-2 gap-x-4" data-testid="treadmill-limits">
         <NumberField
           label="Highest tilt level"
           unit="levels"
@@ -77,7 +83,7 @@ export function TreadmillSection() {
           hint="Used for calories burned and kept on your computer."
           onCommit={(v) => updateSettings({ bodyMassKg: v })}
         />
-      </div>
+      </Lineup>
       <SliderField
         label="Tilt per level"
         tone="magenta"

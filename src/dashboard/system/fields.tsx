@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { GhostButton, Hint, Label, OptionPicker, Panel, PlainLine } from "../ui";
+import { LINEUP_ITEM } from "../lineup";
 import { cx, type Tone } from "../util";
 import { splitCodename } from "./splitCodename";
 
@@ -318,6 +319,7 @@ export function NumberField({
 }) {
   const [text, setText] = useState<string | null>(null);
   const action = useAction();
+  const inputId = useId();
   const unitSuffix = unit ? ` ${unit}` : "";
   const show = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
 
@@ -340,10 +342,16 @@ export function NumberField({
   };
 
   return (
-    <label className="block">
-      <Label>{label}</Label>
+    // Four lines, each its own child, so in a `Lineup lines={4}` (TreadmillSection's limits) the
+    // fields of a row share them: label, input, status, hint. The status line is there even when
+    // empty, so a "Saved." under one field pushes every hint in the row down together.
+    <div className={LINEUP_ITEM}>
+      <label htmlFor={inputId}>
+        <Label>{label}</Label>
+      </label>
       <div className="mt-1 flex items-center gap-2">
         <input
+          id={inputId}
           type="number"
           min={min}
           max={max}
@@ -360,12 +368,16 @@ export function NumberField({
         />
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
       </div>
-      <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
-      {[hint ?? []].flat().map((line) => (
-        <Hint key={line} className="mt-1">
-          {line}
-        </Hint>
-      ))}
-    </label>
+      <div>
+        <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
+      </div>
+      <div>
+        {[hint ?? []].flat().map((line) => (
+          <Hint key={line} className="mt-1">
+            {line}
+          </Hint>
+        ))}
+      </div>
+    </div>
   );
 }
