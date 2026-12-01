@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { DECODE_FRAME_MS, decodeFrames, useDecode } from "../components/decode";
 import { Swap } from "../components/Swap";
 import { CHIP_SIZERS, type LinkTone, type RelinkView } from "./status";
@@ -13,12 +14,50 @@ export interface HeaderToggle {
   disabled?: boolean;
 }
 
-/** Four corners pointing in (minify) or out (expand). */
-function ToggleIcon({ kind }: { kind: HeaderToggle["kind"] }) {
-  const d = kind === "minify" ? "M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" : "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4";
+/**
+ * The fold's leg in CSS px: the panel's top-right cut (`--hud-cut-tr` in hud.css, keep them equal).
+ * 22 px is the smallest fold that still holds a diagonal arrow you can read at 100 % text size.
+ */
+export const FOLD = 22;
+const R2 = Math.SQRT2;
+/** Inset of the focus ring's centre line, so its 1.5 px stroke stays inside the fold and the clip never cuts it. */
+const RING_INSET = 1.25;
+const RING = [
+  [RING_INSET, RING_INSET * (1 + R2)],
+  [FOLD - RING_INSET * (1 + R2), FOLD - RING_INSET],
+  [RING_INSET, FOLD - RING_INSET],
+]
+  .map((p) => p.join(","))
+  .join(" ");
+// The arrow sits on the fold's incentre, along the line square to the cut. Half its length is 85 %
+// of the inscribed radius, so its tip clears the edge; its head arms are 85 % of that half (about
+// 4.7 px), long enough to read as a head at 1 device px per CSS px.
+const IN_R = (FOLD * (2 - R2)) / 2;
+const HALF = IN_R * 0.85;
+const HEAD = HALF * 0.85;
+const r1 = (v: number) => Math.round(v * 100) / 100;
+function arrowPath(kind: HeaderToggle["kind"]) {
+  // Minify points up and right, into the panel's corner; expand points out of it.
+  const dir = kind === "minify" ? 1 : -1;
+  const step = (HALF / R2) * dir;
+  const [cx, cy] = [IN_R, FOLD - IN_R];
+  const [tx, ty] = [r1(cx + step), r1(cy - step)];
+  const [sx, sy] = [r1(cx - step), r1(cy + step)];
+  const h = r1(HEAD * dir);
+  return `M${sx} ${sy}L${tx} ${ty}M${r1(tx - h)} ${ty}L${tx} ${ty}L${tx} ${r1(ty + h)}`;
+}
+
+/**
+ * The panel's top-right corner turned down like a page, with an arrow into the corner (minify) or
+ * out of it (expand). Drawn at the button's top right, which is the panel's outer corner.
+ */
+function CornerFold({ kind }: { kind: HeaderToggle["kind"] }) {
   return (
-    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+    <svg className="hud-fold" viewBox={`0 0 ${FOLD} ${FOLD}`} width={FOLD} height={FOLD} aria-hidden="true" data-kind={kind}>
+      <polygon className="hud-fold-face" points={`0,0 ${FOLD},${FOLD} 0,${FOLD}`} />
+      <line className="hud-fold-edge" x1="0" y1="0" x2={FOLD} y2={FOLD} />
+      <polygon className="hud-fold-ring" points={RING} />
+      <path className="hud-fold-arrow" d={arrowPath(kind)} />
     </svg>
   );
 }
@@ -60,16 +99,39 @@ function HudTitle({ linkUp }: { linkUp: number }) {
 }
 
 /**
+ * Whether the status has wrapped to its own line under the logo (`main` is the logo and status
+ * row). Measured on layout changes, so the word can sit under the logo's letters when stacked
+ * and at the row's right, beside the corner fold, when not.
+ */
+function useStacked() {
+  const main = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const check = () => {
+      const [brand, status] = [el.firstElementChild, el.lastElementChild] as (HTMLElement | null)[];
+      setStacked(!!brand && !!status && brand !== status && status.offsetTop > brand.offsetTop);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { main, stacked };
+}
+
+/**
  * The panel's top row, also the strips': the link LED, the draggable logo and
- * the link status, which is a relink button while the link is down. It ends
- * with the size button (`toggle`), in the same corner in every view: minify on
- * the whole panel, expand on the strips. A SIM tag marks the dev builds'
+ * the link status, which is a relink button while the link is down. The size
+ * button (`toggle`) is the panel's turned-down top-right corner in every view:
+ * minify on the whole panel, expand on the strips. A SIM tag marks the dev builds'
  * simulated treadmill. The logo decodes once per connect (`linkUp`, from
  * `useLinkUp`).
  */
 export function HudHeader({
   link,
-  linkForms = [],
   relink,
   onRelink,
   logo,
@@ -79,8 +141,6 @@ export function HudHeader({
   linkUp = 0,
 }: {
   link: { text: string; tone: LinkTone };
-  /** Every word the status can show (`linkLabelForms`), so it keeps the room of the longest. */
-  linkForms?: readonly string[];
   relink: RelinkView | null;
   onRelink: () => void;
   logo: ReturnType<typeof useLogoDrag>;
@@ -92,42 +152,49 @@ export function HudHeader({
   /** Moves by one on each connect; 0 before the first. */
   linkUp?: number;
 }) {
+  const { main, stacked } = useStacked();
   return (
     <header className="hud-header">
-      {/* One row that wraps by the header's width alone: the logo keeps one spacing and the chip one width in every state. */}
+      {/* The logo and the status, with room kept at the right for the size button, which is laid
+          over the panel's top-right corner (hud.css). Where both fit, the status sits at the row's
+          right beside the corner; where they don't (a larger text
+          size), the status takes a second line under the logo, lined up with its letters, as a
+          codename's plain line sits under it. Every piece keeps one size in every state, so where
+          it wraps depends on the header's width alone (#420). */}
       <div className="hud-header-row">
-        {/* The LED and the logo stay together: the logo wraps its words beside the LED rather than leave it alone on a line. */}
-        <span className="hud-header-brand">
-          <span className={`hud-led tone-${link.tone}`} />
-          <span
-            className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
-            title="Drag to move the HUD. Double-click to put the HUD back in its corner."
-            {...logo}
-          >
-            <HudTitle linkUp={linkUp} />
-          </span>
-        </span>
-        {/* The status and minify stay together; the SIM tag wraps above them. */}
-        <span className="hud-header-end">
-          {simulated && (
-            <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
-              SIM
+        <div ref={main} className={`hud-header-main${stacked ? " is-stacked" : ""}`}>
+          {/* The LED and the logo stay together: the logo wraps its words beside the LED rather than leave it alone on a line. */}
+          <span className="hud-header-brand">
+            <span className={`hud-led tone-${link.tone}`} />
+            <span
+              className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
+              title="Drag to move the HUD. Double-click to put the HUD back in its corner."
+              {...logo}
+            >
+              <HudTitle linkUp={linkUp} />
             </span>
-          )}
-          <span className="hud-header-live">
+          </span>
+          <span className="hud-header-status">
+            {simulated && (
+              <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
+                SIM
+              </span>
+            )}
             <span className="hud-status-slot">
               {relink?.clickable ? (
                 <button
                   type="button"
                   className={`hud-status hud-relink tone-${link.tone}`}
                   title={relink.title ?? undefined}
+                  // The panel's one link control: its name carries the sentence the status row gave.
+                  aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
                   onClick={onRelink}
                 >
-                  <Swap shown={link.text} all={linkForms} keep glitch />
+                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
                 </button>
               ) : (
                 <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                  <Swap shown={link.text} all={linkForms} keep glitch />
+                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
                 </span>
               )}
               {CHIP_SIZERS.map((w) => (
@@ -136,20 +203,20 @@ export function HudHeader({
                 </span>
               ))}
             </span>
-            {toggle && (
-              <button
-                type="button"
-                className="hud-btn hud-btn-minify"
-                aria-label={toggle.kind === "minify" ? "Minify the HUD" : "Show the whole HUD"}
-                title={toggle.title}
-                disabled={toggle.disabled}
-                onClick={toggle.onClick}
-              >
-                <ToggleIcon kind={toggle.kind} />
-              </button>
-            )}
           </span>
-        </span>
+        </div>
+        {toggle && (
+          <button
+            type="button"
+            className="hud-btn hud-btn-minify"
+            aria-label={toggle.kind === "minify" ? "Minify the HUD" : "Show the whole HUD"}
+            title={toggle.title}
+            disabled={toggle.disabled}
+            onClick={toggle.onClick}
+          >
+            <CornerFold kind={toggle.kind} />
+          </button>
+        )}
       </div>
     </header>
   );

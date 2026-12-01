@@ -3,6 +3,7 @@ import { Minus, Plus } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { HudWidget } from "../../ipc";
+import { LINEUP_ITEM, Lineup } from "../lineup";
 import { Label, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { useWheelSteps } from "../../hud/useWheelSteps";
@@ -37,7 +38,7 @@ function Nudge({ label, icon, disabled, onClick }: { label: string; icon: ReactN
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-10 w-9 shrink-0 items-center justify-center rounded border @max-[14rem]:h-9 @max-[14rem]:w-8 border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
+      className="flex h-10 w-9 shrink-0 items-center justify-center rounded border axis-narrow:h-9 axis-narrow:w-8 border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
     >
       {icon}
     </button>
@@ -109,59 +110,80 @@ export function Axis({
     void sent.run(async () => onSet(snapped));
   };
 
+  const markLabel = mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
+    <span data-testid="slider-mark-label" title={mark.title} className="mr-1.5 shrink-0 whitespace-nowrap font-mono text-[11px] leading-none text-neon-yellow">
+      {mark.label}
+    </span>
+  );
+
   // A preset the deck skips is left out.
   const shown = presets.filter((p) => p >= min - 1e-6 && p <= max + 1e-6 && Math.abs(snap(p) - p) < 1e-6);
   // In a narrow panel (two side by side at a large Windows text size) six presets take two rows of three.
   const cols = { "--cols": shown.length, "--cols-narrow": shown.length > 4 ? Math.ceil(shown.length / 2) : shown.length } as CSSProperties;
 
   return (
-    // The panel is a container so its own width decides the narrow layout: two panels side by side
-    // at 150 % Windows text get under 14rem each, where the padding, readout and nudges shrink.
-    <Panel className="@container">
-      <div className="flex flex-col gap-2 p-3 @max-[14rem]:gap-1.5 @max-[14rem]:p-2">
-        <div className="flex items-center justify-between gap-x-2">
+    // A lineup item (lineup.css) of `AxisPair`: its four rows, name, reading, target slider and
+    // presets, are the pair's four lines, so each row sits level with the other card's whatever
+    // wraps in either. The pair's width decides the narrow layout (`axis-narrow`, index.css): a
+    // lineup item can't be a size container. The slider's target sits at the slider's end, so the
+    // card needs no caption row and the stats keep the page's height.
+    <Panel className={cx(LINEUP_ITEM, "px-2.5 py-2 axis-narrow:px-2")}>
+        {/* The chart and the status give way to the mark's label and the pin when the row is short (a
+            paused belt with STRIDE_FIT set, or 150 % text). Each keeps its 8 px spacing inside a
+            box that can shrink to nothing, so a hidden one leaves no gap behind to push the pin out. */}
+        <div className="flex items-center justify-between">
           <Label>{title}</Label>
           {/* In the title row, a row the pin already makes 24 px tall, so the chart costs the panel
-              no height (Live fits 760x600). Same height and stroke as PULSE_RATE's chart. */}
-          {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />}
-          <div className="flex min-w-0 items-center gap-x-2">
-            {status}
+              no height. Same height and stroke as PULSE_RATE's chart. */}
+          {spark && (
+            <span className="flex min-w-0 flex-1 overflow-hidden">
+              <span className="flex w-full pl-2">
+                <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />
+              </span>
+            </span>
+          )}
+          <div className="flex min-w-0 items-center pl-2">
+            {status && (
+              <span className="flex min-w-0 overflow-hidden">
+                <span className="flex min-w-0 pr-2">{status}</span>
+              </span>
+            )}
+            {/* A mark's label (fit 4.5 km/h) sits beside the pin, in the mark's yellow, so a mark set or
+                cleared adds no row and the slider keeps its whole row (beside the slider it left a
+                90 px track at 150 % text). */}
+            {markLabel}
             <PinToggle widget={pin.widget} pinned={pin.pinned} />
           </div>
         </div>
 
-        <div className="flex items-center gap-2 @max-[14rem]:gap-1">
+        <div className="flex items-center gap-2 axis-narrow:gap-1">
           <Nudge label={`${title} down`} disabled={disabled} onClick={() => nudge(false)} icon={<Minus size={16} />} />
           {/* Disabled means no treadmill is linked: the reading is the last one it sent, so it
               recedes as the HUD's readings do. */}
           <div
             ref={wheel}
             title={wheelHint}
-            className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 @max-[14rem]:gap-1", disabled && "opacity-45")}
+            // The row's whole height, its words at the foot: every reading and unit sits on the
+            // row's foot, so a reading drawn smaller (four digits) keeps its unit level with the
+            // other card's.
+            className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 self-stretch axis-narrow:gap-1", disabled && "opacity-45")}
           >
-            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing. */}
+            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing.
+                40 px tall, the steppers' height; four digits (10.0) take 32 px to fit between them. */}
             <SegmentedDisplay
               value={actual}
               length={hold.length}
               color={hex}
-              className={hold.length > 3 ? "h-9 max-w-full @max-[14rem]:h-7" : "h-12 max-w-full @max-[14rem]:h-9"}
+              className={hold.length > 3 ? "h-8 max-w-full axis-narrow:h-7" : "h-10 max-w-full axis-narrow:h-9"}
             />
-            <span className="pb-1 font-mono text-xs text-white/60">{unit}</span>
+            {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
+            <span className={cx("pb-0.5 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 axis-narrow:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
 
-        {/* The slider's own caption: it sets the target, which the big reading only follows. */}
-        <div className={cx("flex flex-col gap-1", disabled && "opacity-30")}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[11px] uppercase leading-none tracking-[0.15em] text-white/60">
-            <span>Set target</span>
-            <span>
-              <span className={cx("font-digital text-xs leading-none", TONE_TEXT[tone])}>
-                <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
-              </span>{" "}
-              <span className="normal-case">{unit}</span>
-            </span>
-          </div>
+        {/* The slider sets the target, which the big reading only follows; the target's number ends its row. */}
+        <div className={cx("flex items-start gap-2", disabled && "opacity-30")}>
           <StylizedSlider
             min={min}
             max={max}
@@ -173,11 +195,19 @@ export function Axis({
             label={`${title} target`}
             disabled={disabled}
           />
+          <span
+            data-testid="axis-target"
+            title={`${title} target`}
+            className={cx("shrink-0 font-digital text-xs leading-5 tracking-wider", TONE_TEXT[tone])}
+          >
+            <Swap shown={value.toFixed(1)} all={[hold]} align="end" />
+          </span>
         </div>
 
+        <div>
         <div
           style={cols}
-          className="grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 @max-[14rem]:grid-cols-[repeat(var(--cols-narrow),minmax(0,1fr))]"
+          className="grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 axis-narrow:grid-cols-[repeat(var(--cols-narrow),minmax(0,1fr))]"
         >
           {shown.map((p) => {
             // The preset the target is on shows as pressed: filled, with a bar along its foot.
@@ -190,7 +220,8 @@ export function Axis({
                 aria-pressed={current}
                 onClick={() => set(p)}
                 className={cx(
-                  "min-h-8 min-w-0 rounded border py-1 font-mono text-xs font-bold transition-colors disabled:opacity-30",
+                  // 28 px tall: a comfortable mouse target that keeps the card short.
+                  "min-h-7 min-w-0 rounded border py-0.5 font-mono text-xs font-bold transition-colors disabled:opacity-30",
                   current
                     ? tone === "cyan"
                       ? "border-neon-cyan bg-neon-cyan/20 text-neon-cyan shadow-[inset_0_-3px_0_var(--color-neon-cyan)]"
@@ -204,7 +235,22 @@ export function Axis({
           })}
         </div>
         <ActionStatus error={sent.error ?? note} />
-      </div>
+        </div>
     </Panel>
+  );
+}
+
+/**
+ * VELOCITY and TILT side by side: one grid whose cards share its four lines (lineup.css). Two
+ * columns while each gets 12rem, which keeps them side by side up to 150 % Windows text; above that
+ * they stack. The pair is the `axes` container the cards' narrow layout reads.
+ */
+export function AxisPair({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container/axes">
+      <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-3">
+        {children}
+      </Lineup>
+    </div>
   );
 }

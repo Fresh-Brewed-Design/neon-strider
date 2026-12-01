@@ -9,6 +9,8 @@ export interface ToastPayload {
    */
   type: "VELOCITY" | "ELEVATION" | "STATUS" | "DECK" | "LINK" | "AUTOMATION" | "STRAVA" | "CALL" | "LIGHTS_OUT" | "TRAY";
   message?: string;
+  /** A small plain line under the message, in Rust's words (a start at your treadmill taken as GO). */
+  plain?: string | null;
   value?: number;
   isActionable?: boolean;
 }

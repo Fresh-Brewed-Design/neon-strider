@@ -11,6 +11,13 @@ vi.mock("../../state/useAppState", () => ({
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LivePage } = await import("./LivePage");
+const { resetOfferNotNow } = await import("../system/calibration/offerNotNow");
+
+/** The Live page's stats, in the order the page lists them. */
+const statIds = () => [...document.querySelectorAll("[data-testid='live-stats'] [data-stat]")].map((e) => e.getAttribute("data-stat"));
+
+/** A stat's row on the Live page. */
+const statRow = (id: string) => document.querySelector<HTMLElement>(`[data-testid='live-stats'] [data-stat='${id}']`)!;
 
 const speedsSent = () =>
   vi
@@ -22,6 +29,7 @@ const speedsSent = () =>
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
+  resetOfferNotNow();
   current = structuredClone(mock);
   current.connection.connected = true;
   current.deck.min_speed_kmh = 0.93;
@@ -73,8 +81,9 @@ describe("Live page STEP_MAP", () => {
     render(<LivePage />);
     const readout = screen.getByRole("group", { name: "Walk stats" });
     expect(readout).toHaveTextContent("TIME 12:34");
-    expect(readout).toHaveTextContent("DIST 1.23 KM");
-    expect(readout).toHaveTextContent("TODAY 4.56 KM · 2h 14m");
+    // Units lower case away from the HUD's stat cells.
+    expect(readout).toHaveTextContent("DIST 1.23 km");
+    expect(readout).toHaveTextContent("TODAY 4.56 km · 2h 14m");
 
     fireEvent.click(screen.getByRole("button", { name: /stats/i }));
     expect(screen.queryByRole("group", { name: "Walk stats" })).not.toBeInTheDocument();
@@ -87,46 +96,134 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
   });
 
-  it("shows today's walking time on the DAILY_TOTAL tile", () => {
+  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its name", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
     render(<LivePage />);
-    const tile = screen.getByText("DAILY_TOTAL").closest("[class*='@container']")!;
-    expect(tile).toHaveTextContent("6.20KM");
-    expect(tile).toHaveTextContent("2h 14m");
-    // The time can't break, so on a narrow tile it drops under the km; DESK TIME WALKED's line breaks inside instead.
-    expect(screen.getByText("2h 14m").parentElement).toHaveClass("flex-wrap");
-    const walked = screen.getByText("DESK TIME WALKED").closest("[class*='@container']")!;
-    expect(walked.querySelector(".flex-wrap")).toBeNull();
+    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("6.20 km");
+    expect(reading).toHaveTextContent("2h 14m");
+    const walked = statRow("PC_WALK_SHARE");
+    // The hours can break, so they take the line under the name and the plain line goes to the tooltip.
+    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent(/of/);
+    expect(within(walked).getByTestId("stat-reading")).not.toHaveTextContent(/of/);
+    expect(walked).toHaveAttribute("title", expect.stringMatching(/^DESK TIME WALKED: PC time spent walking · .+ of /));
+    expect(within(walked).queryByText("PC time spent walking")).toBeNull();
   });
 
-  it("keeps three rows of stats: GAIT_TEMPO gives way first, then DESK TIME WALKED", () => {
+  it("keeps DESK TIME WALKED's plain line under its name until desk time is measured", () => {
+    current!.active_program = null;
+    current!.pc_walk_share = { ...current!.pc_walk_share, active_s: 0, walked_s: 0 };
+    render(<LivePage />);
+    const walked = statRow("PC_WALK_SHARE");
+    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent("PC time spent walking");
+    expect(walked).not.toHaveAttribute("title");
+  });
+
+  it("writes a daily target under DAILY_TOTAL's km, before today's walking time", () => {
+    current!.active_program = null;
+    current!.session.daily_distance_m = 3_200;
+    current!.session.daily_time_s = 4_740;
+    current!.daily_quota = { ...current!.daily_quota, target_km: 5 };
+    render(<LivePage />);
+    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("3.20 km/ 5.0 km · 1h 19m");
+    expect(within(statRow("DAILY")).getByTestId("quota-bar")).toBeInTheDocument();
+  });
+
+  it("lists every stat at once, whatever else shows: Neural flow, a heart rate chart, a program card", () => {
+    localStorage.setItem("liveStepMap", "closed");
+    current!.neural.enabled = true;
+    current!.heart_rate.history = [100, 101, 102];
+    current!.calls.quiet_now = true;
+    current!.calls.quiet_now_back_kmh = 3.5;
+    render(<LivePage />);
+    expect(statIds()).toEqual([
+      "TIMER",
+      "DISTANCE",
+      "ALTITUDE_GAIN",
+      "STEPS",
+      "CADENCE",
+      "CALORIES",
+      "DAILY",
+      "PC_WALK_SHARE",
+      "ODOMETER",
+      "NEURAL",
+      "HEART_RATE",
+    ]);
+    expect(within(statRow("HEART_RATE")).getByTestId("sparkline")).toBeInTheDocument();
+  });
+
+  it("groups the stats by the time they cover", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const names = (group: string) => [...screen.getByRole("region", { name: group }).querySelectorAll("[data-stat]")].map((e) => e.getAttribute("data-stat"));
+    expect(names("This walk")).toEqual(["TIMER", "DISTANCE", "ALTITUDE_GAIN", "STEPS", "CADENCE", "CALORIES"]);
+    expect(names("Today and all time")).toEqual(["DAILY", "PC_WALK_SHARE", "ODOMETER"]);
+    expect(names("Now")).toEqual(["NEURAL", "HEART_RATE"]);
+  });
+
+  it("leaves no stat of the registry off the page", async () => {
+    const { UNGROUPED } = await import("../live/statGroups");
+    expect(UNGROUPED).toEqual([]);
+  });
+
+  it("drops NEURAL_FLUIDITY while Neural flow is off, and nothing else", () => {
     current!.active_program = null;
     current!.neural.enabled = false;
-    const first = render(<LivePage />);
-    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    first.unmount();
-    // Neural flow on: one tile too many, and GAIT_TEMPO is the one that goes.
-    current!.neural.enabled = true;
-    const second = render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    second.unmount();
-    // A heart rate sensor's chart (two tiles) with Neural flow off: DESK TIME WALKED keeps its tile.
-    current!.neural.enabled = false;
-    current!.heart_rate.history = [100, 101, 102];
-    const third = render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    expect(screen.getByText("PULSE_RATE")).toBeInTheDocument();
-    third.unmount();
-    // Chart and Neural flow both: DESK TIME WALKED gives way too, as before GAIT_TEMPO.
-    current!.neural.enabled = true;
     render(<LivePage />);
-    expect(screen.queryByText("GAIT_TEMPO")).not.toBeInTheDocument();
-    expect(screen.queryByText("DESK TIME WALKED")).not.toBeInTheDocument();
+    expect(statIds()).not.toContain("NEURAL");
+    expect(statIds()).toHaveLength(10);
+  });
+
+  it("shows GAIT_TEMPO's number in white with its unit in lower case, pin and offline dimming included", () => {
+    current!.active_program = null;
+    current!.session.cadence_spm = 104;
+    current!.hud.widgets = [...current!.hud.widgets.filter((w) => w !== "CADENCE"), "CADENCE"];
+    current!.connection.connected = false;
+    render(<LivePage />);
+    const row = statRow("CADENCE");
+    const reading = within(row).getByTestId("stat-reading");
+    expect(reading).toHaveTextContent("104 spm");
+    // The number and unit are cells of the column's grid, each dimmed.
+    for (const cell of Array.from(reading.children)) expect(cell).toHaveClass("opacity-45");
+    expect(reading.querySelector(".font-digital")).toHaveClass("text-white");
+    expect(within(row).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps today's green and the climb's magenta, and every other number white", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const tone = (id: string) => within(statRow(id)).getByTestId("stat-reading").querySelector(".font-digital")!;
+    expect(tone("DAILY")).toHaveClass("text-emerald-400");
+    expect(tone("PC_WALK_SHARE")).toHaveClass("text-emerald-400");
+    expect(tone("ALTITUDE_GAIN")).toHaveClass("text-neon-magenta");
+    expect(tone("DISTANCE")).toHaveClass("text-white");
+  });
+
+  it("writes a percentage against its number", () => {
+    current!.active_program = null;
+    current!.neural.enabled = true;
+    current!.neural.factor = 0.94;
+    render(<LivePage />);
+    expect(within(statRow("NEURAL")).getByTestId("stat-reading")).toHaveTextContent(/^94%$/);
+  });
+
+  it("gives the rows more height while no program card takes the room", () => {
+    localStorage.setItem("liveStepMap", "closed");
+    const first = render(<LivePage />);
+    expect(statRow("TIMER")).toHaveClass("min-h-[31px]");
+    first.unmount();
+    current!.active_program = null;
+    render(<LivePage />);
+    expect(statRow("TIMER")).toHaveClass("min-h-10");
+  });
+
+  it("shows no stat while STEP_MAP holds the stats' place", () => {
+    render(<LivePage />);
+    expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
+    expect(statIds()).toEqual([]);
   });
 
   it("puts each stat's plain line under its codename", () => {
@@ -145,25 +242,14 @@ describe("Live page STEP_MAP", () => {
 });
 
 describe("Live page ALTITUDE_GAIN", () => {
-  beforeEach(() => {
+  it("shows the metres climbed under the walk's distance", () => {
     current!.active_program = null;
     current!.session.climb_m = 42.7;
-  });
-
-  it("never takes a tile from another stat when the tiles are full", () => {
-    current!.neural.enabled = true;
     render(<LivePage />);
-    expect(screen.queryByText("ALTITUDE_GAIN")).not.toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
-    expect(screen.getByText("NEURAL_FLUIDITY")).toBeInTheDocument();
-  });
-
-  it("stays off while GAIT_TEMPO fills the last tile", () => {
-    current!.neural.enabled = false;
-    render(<LivePage />);
-    expect(screen.queryByText("ALTITUDE_GAIN")).not.toBeInTheDocument();
-    expect(screen.getByText("GAIT_TEMPO")).toBeInTheDocument();
-    expect(screen.getByText("DESK TIME WALKED")).toBeInTheDocument();
+    expect(statIds().indexOf("ALTITUDE_GAIN")).toBe(statIds().indexOf("DISTANCE") + 1);
+    const row = statRow("ALTITUDE_GAIN");
+    expect(within(row).getByText("metres climbed")).toBeInTheDocument();
+    expect(within(row).getByTestId("stat-reading")).toHaveTextContent("42 m");
   });
 });
 
@@ -214,11 +300,11 @@ describe("Live page STASIS clock", () => {
     render(<LivePage />);
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
     expect(clock).toHaveAttribute("title", "Time since your belt paused.");
-    // In Velocity's title row, beside its pin.
-    const row = clock.parentElement!;
+    // In Velocity's title row, beside its pin (in a box that lets it give way when the row is short).
+    const row = clock.parentElement!.parentElement!.parentElement!;
     expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(row.parentElement).toHaveTextContent(/^Velocity/);
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });
 
   it("shows nothing while the belt moves", () => {
@@ -249,55 +335,97 @@ describe("Live page maintenance banner", () => {
   });
 });
 
-describe("Live page tile codenames", () => {
-  it("sizes a codename with its tile, never under 11 px", async () => {
-    const { CODENAME_FIT } = await import("./LivePage");
-    expect(CODENAME_FIT).toMatch(/clamp\(11px,[\d.]+cqw,12px\)/);
-  });
-});
-
 describe("Live page calibration offer", () => {
-  it("shows under the controls, so its arrival and SKIP never move them", () => {
+  const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+
+  it("shows under the belt controls, so its arrival and SKIP never move them", () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     for (const control of [
       screen.getByRole("slider", { name: "Velocity target" }),
       screen.getByRole("slider", { name: "Tilt target" }),
-      screen.getByRole("button", { name: /stasis/i }),
-      screen.getByRole("button", { name: /dump/i }),
       screen.getByRole("button", { name: /hold/i }),
+      screen.getByRole("button", { name: /dump/i }),
     ]) {
       expect(order(control, offer)).toBeTruthy();
     }
   });
 
-  it("stands in the stats' place, compact, so the page keeps its height (#438)", () => {
+  it("stands in the stats' place, so the page keeps its height (#438)", () => {
     current!.calibration.offer = true;
     current!.active_program = null;
     render(<LivePage onCalibrate={() => {}} />);
     const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
-    // The stats tiles and the offer's two hints would add the height the page cannot spare.
+    // The stats tiles and the offer's hint would add the height the page cannot spare.
     expect(screen.queryByText("DECK_CYCLES")).not.toBeInTheDocument();
-    expect(within(offer).queryByText(/Calibration stays in System/)).toBeNull();
-    expect(within(offer).queryByText(/times the belt at a few speeds/)).toBeNull();
-    expect(within(offer).getByRole("button", { name: /calibrate your treadmill/i })).toBeInTheDocument();
-    expect(within(offer).getByRole("button", { name: "SKIP" })).toBeInTheDocument();
+    expect(within(offer).queryByText(/times your belt at a few speeds/)).toBeNull();
+    expect(within(offer).getByText("Your treadmill has no calibration yet.")).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Not now" })).toBeInTheDocument();
+    expect(within(offer).getByRole("button", { name: "Don't ask again" })).toBeInTheDocument();
   });
 
-  it("takes STEP_MAP's place too while a program runs, and the controls above stay", () => {
+  it("takes STEP_MAP's place under the program card while a program runs, so Live never scrolls", async () => {
     current!.calibration.offer = true;
     render(<LivePage onCalibrate={() => {}} />);
-    expect(screen.getByRole("region", { name: "Calibrate your treadmill" })).toBeInTheDocument();
+    const offer = screen.getByRole("region", { name: "Calibrate your treadmill" });
+    expect(order(screen.getByRole("button", { name: /^END/ }), offer)).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Program steps" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /hold/i })).toBeInTheDocument();
+    // NOT NOW brings STEP_MAP back.
+    await act(async () => fireEvent.click(within(offer).getByRole("button", { name: "Not now" })));
+    expect(screen.getByRole("list", { name: "Program steps" })).toBeInTheDocument();
   });
 
   it("stays out of the page without a way to open calibration", () => {
     current!.calibration.offer = true;
     render(<LivePage />);
     expect(screen.queryByRole("region", { name: "Calibrate your treadmill" })).toBeNull();
+  });
+});
+
+describe("Live page units (STYLE.md rules 14 and 15)", () => {
+  it("writes tilt presets with one decimal and % against the number", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const tilt = screen.getByRole("slider", { name: "Tilt target" }).closest("[class*='@container']")!;
+    expect(within(tilt as HTMLElement).getByRole("button", { name: "0.0%" })).toBeInTheDocument();
+    expect(within(tilt as HTMLElement).queryByRole("button", { name: "0%" })).toBeNull();
+  });
+
+  it("writes the stats' units in lower case", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const odo = within(statRow("ODOMETER")).getByTestId("stat-reading");
+    expect(odo).toHaveTextContent(/km$/);
+    expect(odo.textContent).not.toContain("KM");
+  });
+});
+
+describe("Live page program controls", () => {
+  it("has one pause while a program walks: the main button's HOLD", () => {
+    current!.deck = { ...current!.deck, status: "Running", speed_kmh: 3 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: false, wait: null };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /hold/i })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /stasis/i })).toBeNull();
+  });
+
+  it("has one GO, with one line, while a program waits for GO", () => {
+    current!.deck = { ...current!.deck, status: "Stopped", speed_kmh: 0 };
+    current!.active_program = { ...current!.active_program!, phase: "walking", paused: true, wait: "rest_complete" };
+    render(<LivePage />);
+    expect(screen.getAllByRole("button", { name: /^GO/ }).map((b) => b.textContent)).toEqual(["GO start belt"]);
+    expect(screen.queryByText(/GO starts your belt/)).toBeNull();
+  });
+
+  it("dims the program offline and keeps only END, which promises nothing about your belt", () => {
+    current!.connection = { ...current!.connection, connected: false };
+    render(<LivePage />);
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toBeDisabled();
+    const end = screen.getByRole("button", { name: "END end program" });
+    expect(end).toBeEnabled();
   });
 });
 
@@ -318,5 +446,41 @@ describe("Live page speed trace", () => {
     current = { ...(current as AppSnapshot), speed_trace: [3.4, 3.5, null, 3.5] };
     rerender(<LivePage />);
     expect(within(velocity()).getByTestId("sparkline")).toBeTruthy();
+  });
+});
+
+describe("Live page lineups", () => {
+  it("lays VELOCITY and TILT on one lineup of four lines, each card a lineup item of four rows", () => {
+    render(<LivePage />);
+    const cards = Array.from(document.querySelectorAll(".lineup > .lineup-item.hacker-panel"));
+    expect(cards).toHaveLength(2);
+    expect(cards[0].parentElement).toBe(cards[1].parentElement);
+    expect((cards[0].parentElement as HTMLElement).style.getPropertyValue("--lines")).toBe("4");
+    // Each card's rows (name, reading, slider, presets with their status) are its direct children.
+    for (const card of cards) expect(card.querySelectorAll(":scope > :not(:empty)")).toHaveLength(4);
+    // The narrow layout reads the pair's width: a lineup item can't be a size container.
+    expect(cards[0].className).not.toMatch(/@container/);
+    expect(cards[0].parentElement!.parentElement).toHaveClass("@container/axes");
+  });
+
+  it("puts ENGAGE and DUMP in one button row with one text size", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const dump = screen.getByRole("button", { name: /dump/i });
+    const row = dump.parentElement!;
+    expect(row).toHaveClass("lineup", "grid-flow-col");
+    for (const b of Array.from(row.children)) {
+      expect(b).toHaveClass("lineup-item", "min-h-11");
+      expect(b.className).not.toMatch(/(^|\s)(h-11|text-sm)(\s|$)/);
+    }
+  });
+
+  it("puts each stat's number on its codename's line, in its column's grid", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const row = document.querySelector('[data-stat="DAILY"]')!;
+    expect(row).toHaveClass("grid-cols-subgrid");
+    const number = within(row as HTMLElement).getByTestId("stat-reading").firstElementChild!;
+    expect(number).toHaveClass("row-start-1");
   });
 });

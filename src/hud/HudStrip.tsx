@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { AppSnapshot, Command, HudWidget } from "../ipc";
-import { describeActive } from "../dashboard/programs/format";
 import { heldRun, stepLengthS } from "../dashboard/programs/stepMap";
+import { stepLineForms, stripLine } from "./programLine";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
@@ -11,24 +11,27 @@ import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
 import { EngageButton, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
 import { DumpName } from "./DumpName";
-import { DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
+import { beltPauseOnly, DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
 import { STASIS_CLOCK_FORMS } from "../format";
 
 type Send = (c: Command) => Promise<boolean>;
 
 /**
- * A program's rest in the strip's stat slot: the program's name over the time
- * to its next walk, in the programs' yellow. A rest outranks today's total
- * there: it is what the still belt is doing. Same label-over-value shape as
- * the total, so Engage beside it keeps its place.
+ * A program's rest in the strip's stat slot: the program's name as saved, then what the
+ * countdown counts to ("next walk") over the time left, in the programs' yellow. A rest outranks
+ * today's total there: it is what the still belt is doing. Three short lines, no taller than
+ * Engage beside it, so Engage keeps its place.
  */
 function RestCell({ name, left, length }: { name: string; left: number; length: number | null }) {
   const clock = formatClock(left);
   return (
-    <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · Rest · next walk in ${clock}`} data-testid="hud-strip-rest">
-      <span className="hud-label">{name} // REST</span>
-      <span className="hud-value hud-value-sm">
-        <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+    <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · rest · next walk in ${clock}`} data-testid="hud-strip-rest">
+      <span className="hud-label hud-program-name">{name}</span>
+      <span className="hud-strip-rest-line">
+        <span className="hud-plain">next walk</span>
+        <span className="hud-value hud-value-sm">
+          <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+        </span>
       </span>
     </div>
   );
@@ -62,13 +65,18 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
           ) : snapshot.seated.folded ? (
             <SeatedReadout snapshot={snapshot} />
           ) : clock !== null ? (
-            <StasisCell clock={clock} />
+            <StasisCell clock={clock} paused={beltPauseOnly(snapshot)} />
           ) : (
             daily &&
             total && (
               <div className={`hud-strip-total accent-${daily.accent}`} title={statTitle(daily)}>
+                {/* The unit on the label's line, as the steppers' labels carry theirs: the cell beside
+                    ENGAGE is too narrow for the number and its unit on one line at most text sizes. */}
                 <span className="hud-strip-head">
-                  <span className="hud-label">{daily.label}</span>
+                  <span className="hud-label">
+                    {daily.label}
+                    {total.unit && <span className="hud-unit"> {total.unit}</span>}
+                  </span>
                   {time && (
                     <span className="hud-sub hud-strip-time" data-testid="hud-strip-time">
                       <StatDetail def={daily} snapshot={snapshot} text={time} />
@@ -76,9 +84,8 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
                   )}
                 </span>
                 <span className="hud-value hud-value-sm">
-                  <StatValue def={daily} snapshot={snapshot} />
+                  <StatValue def={daily} snapshot={snapshot} start />
                   {total.of && <span className="hud-unit hud-quota-of">{total.of}</span>}
-                  {total.unit && <span className="hud-unit">{total.unit}</span>}
                 </span>
                 {quota && <QuotaBar quota={quota} className="hud-quota" />}
               </div>
@@ -86,7 +93,7 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
           )}
           <NotePop note={note} />
         </div>
-        <EngageButton snapshot={snapshot} send={send} sub strip />
+        <EngageButton snapshot={snapshot} send={send} sub />
       </div>
     </div>
   );
@@ -97,12 +104,12 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
  * long the pause has lasted. Same label-over-value shape as the total, so
  * Engage beside it keeps its place and RE-JACK keeps its plain line.
  */
-function StasisCell({ clock }: { clock: string }) {
+function StasisCell({ clock, paused }: { clock: string; paused: boolean }) {
   return (
     <div className="hud-strip-total hud-strip-stasis accent-cyan" data-testid="hud-strip-stasis" title={STASIS_CLOCK_TITLE}>
       <span className="hud-label">STASIS</span>{" "}
       <span className="hud-value hud-value-sm">
-        <StasisClock clock={clock} />
+        <StasisClock clock={clock} paused={paused} />
       </span>
     </div>
   );
@@ -122,9 +129,9 @@ export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-value hud-value-sm">
         <SeatedMinutes minutes={s.seated_minutes} />
-        {/* Two words, so a narrow slot drops IDLE first and keeps 63 MIN. */}
-        <span className="hud-unit">MIN</span>{" "}
-        <span className="hud-unit">IDLE</span>
+        {/* Two words, so a narrow slot drops "idle" first and keeps "63 min". */}
+        <span className="hud-unit">min</span>{" "}
+        <span className="hud-unit">idle</span>
       </span>
     </div>
   );
@@ -193,7 +200,7 @@ function PulseRow({ snapshot }: { snapshot: AppSnapshot }) {
       <div className="hud-strip-total">
         <span className="hud-label">{def.label}</span>
         <span className="hud-value hud-value-sm">
-          <StatValue def={def} snapshot={snapshot} />
+          <StatValue def={def} snapshot={snapshot} start />
           {unit && <span className="hud-unit">{unit}</span>}
         </span>
       </div>
@@ -226,7 +233,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
             <div key={id} className={`hud-strip-total accent-${def.accent}`} title={statTitle(def)}>
               <span className="hud-label">{def.label}</span>
               <span className="hud-value hud-value-sm">
-                <StatValue def={def} snapshot={snapshot} />
+                <StatValue def={def} snapshot={snapshot} start />
                 {unit && <span className="hud-unit">{unit}</span>}
               </span>
             </div>
@@ -237,7 +244,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       {/* With no program the line keeps its room, so STASIS and DUMP stay put when a program starts or ends.
           While the belt is paused the line carries the STASIS clock: after the program's label, or alone. */}
       {a ? (
-        <div className="hud-run-program accent-yellow" title={`${a.name} · ${describeActive(a)}`}>
+        <div className="hud-run-program accent-yellow" title={`${a.name} · ${stepLineForms(a)[0]}`}>
           <span className="hud-label">
             <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" glitch />
             {clock !== null && " "}
@@ -247,22 +254,22 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
               </span>
             )}
           </span>
-          <ProgramLine name={a.name} detail={describeActive(a)} held={describeActive(heldRun(a))} />
+          <ProgramLine name={a.name} detail={stripLine(a)} held={stripLine(heldRun(a))} />
         </div>
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
           <span className="hud-label">STASIS</span>{" "}
-          <StasisClock clock={clock} />
+          <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
         </div>
       ) : (
         <div className="hud-run-program hud-reserve" aria-hidden="true" />
       )}
-      <div className="hud-strip-row">
+      <div className="hud-strip-row lineup">
         <NotePop note={note} />
-        <EngageButton snapshot={snapshot} send={send} sub strip />
+        <EngageButton snapshot={snapshot} send={send} sub />
         <button
           type="button"
-          className="hud-btn hud-btn-stop hud-btn-stack hud-btn-dump"
+          className="hud-btn hud-btn-stop hud-btn-stack lineup-item hud-btn-dump"
           disabled={!connection.connected || stopped}
           title={dumpTitle(snapshot)}
           onClick={() => void send({ type: "stop" })}

@@ -5,7 +5,7 @@
 // ?program=paused: paused by the user (plain GO, no wait). ?program=unanswered: ready's wait,
 // unanswered past its 30 s hold (the strip with GO as its main button).
 // ?program=interval: Interval walk on its 3rd brisk round (INTERVAL 3/5, step 6 of 11), with
-// T-MINUS 17:08 to its end.
+// 17:08 to its end (the DONE row).
 // ?program=passed: PASS on Workday's cycle 4 while it waited for GO: resting, cycle 5 on schedule.
 import type { ActiveProgram, Program, ProgramStep, StepKindSpot } from "../../ipc";
 import { params, snapshot, startGoWait } from "../mockState";

@@ -6,6 +6,7 @@ import { useAppSnapshot } from "../../state/useAppState";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
 import { INPUT_CLASS, NumberField, Section } from "./fields";
+import { dayText } from "./dates";
 import { confirmServiced, fromDateInput, toDateInput } from "./maintenance";
 
 const BASES: { id: MaintenanceBasis; label: string }[] = [
@@ -26,10 +27,9 @@ function Reading({ label, value, limit }: { label: string; value: string; limit?
   );
 }
 
-/** "12 Mar 2026" in the user's locale. */
+/** "Wed, Mar 11", with the year outside the current one. */
 function formatSince(ms: number | null): string {
-  if (ms === null) return "no walks yet";
-  return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return ms === null ? "no walks yet" : dayText(ms);
 }
 
 /** Belt service reminder: progress against the distance (or belt hours) and time intervals. */
@@ -55,7 +55,8 @@ export function MaintenanceSection() {
       description="Lubricate your deck with 100% silicone oil every 200 km or 3 months, whichever comes first."
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        {/* The readings and the status share the readings' last line, baseline to baseline. */}
+        <div className="flex flex-wrap items-baseline-last justify-between gap-x-6 gap-y-2">
           {hoursBasis ? (
             <Reading
               label="Belt time"
@@ -95,6 +96,23 @@ export function MaintenanceSection() {
             style={{ width: `${pct}%` }}
           />
         </div>
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+          <div className="flex shrink-0 flex-col items-start gap-1">
+            <NeonButton
+              tone={m.due ? "yellow" : "cyan"}
+              className="px-4 py-2"
+              disabled={serviced.pending}
+              onClick={() => confirmServiced(() => void serviced.run(post({ type: "maintenance_mark_serviced" })))}
+            >
+              Mark serviced
+            </NeonButton>
+            <ActionStatus pending={serviced.pending} error={serviced.error} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
+            <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
+          </div>
+        </div>
       </div>
 
       <div>
@@ -129,7 +147,7 @@ export function MaintenanceSection() {
         </Hint>
       </div>
 
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <label className="block">
           <Label>Last service</Label>
           <div className="mt-1">
@@ -147,6 +165,10 @@ export function MaintenanceSection() {
               className={cx(INPUT_CLASS, "[color-scheme:dark]")}
             />
           </div>
+          {/* The browser's date field shows the OS format, so the app's own date sits right under it. */}
+          <Hint className="mt-1" data-testid="last-service-day">
+            {dayText(m.last_service_ms)}
+          </Hint>
           <ActionStatus error={lastService.error} className="mt-1" />
         </label>
         {hoursBasis ? (
@@ -188,24 +210,10 @@ export function MaintenanceSection() {
           <Reading label="Since" value={formatSince(odo.since_ms)} />
         </div>
         <Hint className="mt-1.5">
-          Every saved session plus the one running now. Pin it to the HUD from the HUD page (ODO).
+          Every saved session plus the one running now. Pin ODO on the HUD page to see your odometer on your HUD.
         </Hint>
       </div>
 
-      <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
-      <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
-
-      <div>
-        <NeonButton
-          tone={m.due ? "yellow" : "cyan"}
-          className="px-4 py-2"
-          disabled={serviced.pending}
-          onClick={() => confirmServiced(() => void serviced.run(post({ type: "maintenance_mark_serviced" })))}
-        >
-          Mark serviced
-        </NeonButton>
-        <ActionStatus pending={serviced.pending} error={serviced.error} className="mt-1" />
-      </div>
     </Section>
   );
 }

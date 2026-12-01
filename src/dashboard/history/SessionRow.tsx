@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Swap } from "../../components/Swap";
 import {
   AlertCircle,
   ChevronDown,
@@ -9,47 +8,61 @@ import {
   CloudUpload,
   FileDown,
   FileSearch,
+  FolderOpen,
   Loader2,
+  Mountain,
   Repeat,
   Trash2,
 } from "lucide-react";
-import { ActionStatus, InlineAction } from "../../components/ActionStatus";
+import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { EchoProgram, SavedFile } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
 import { GhostButton, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
-import { climbM, formatDuration, km } from "../../format";
+import { climbM, formatDuration, formatTimeOfDay, km } from "../../format";
+import { programNames } from "../../services/programNames";
+import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
 
-/** The Strava state beside the upload icon, so it reads without hovering; one cell keeps the room of the longest (#454). */
-const UPLOAD_WORDS = { uploaded: "Uploaded", live: "Recording", uploading: "Uploading", error: "Failed", none: "Not uploaded" };
+/*
+ * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
+ * with the state's word leading its tooltip and accessible name, so the stats and ALTITUDE_GAIN
+ * fit one line at 100 % text; the icon's fixed size keeps the delete icon beside it in place (#454).
+ */
 export type UploadState = "idle" | "uploading" | "success" | "error";
 
-function Stat({ value, unit, tone }: { value: ReactNode; unit: string; tone?: string }) {
+/** One stat in its column of the list (session-list.css): the number, then its unit. */
+function Stat({ value, unit, tone, title, className }: { value: ReactNode; unit: string; tone?: string; title?: string; className: string }) {
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap">
-      <span className={cx("font-digital text-sm", tone ?? "text-white/90")}>{value}</span>
+    <span className={cx("sr-stat sr-line flex items-baseline gap-1 whitespace-nowrap", className)} title={title}>
+      <span className={cx("font-digital text-sm", tone ?? "text-white")}>{value}</span>
       {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
     </span>
   );
 }
 
-function MarkUploaded({ pending, onClick, className }: { pending: boolean; onClick: () => void; className?: string }) {
+/** A row's small outlined action, in the dashboard's primary cyan: never a bare text link (rule 5). */
+function SmallAction({ pending = false, icon, children, ...rest }: { pending?: boolean; icon: ReactNode; children: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
-      disabled={pending}
-      onClick={onClick}
-      className={cx(
-        "flex items-center gap-1 font-bold uppercase tracking-[0.12em] text-neon-cyan hover:underline disabled:opacity-40",
-        className,
-      )}
+      {...rest}
+      disabled={rest.disabled || pending}
+      className="flex min-h-6 w-fit items-center gap-1 rounded border border-neon-cyan/60 bg-neon-cyan/5 px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-30"
     >
-      {pending ? <Loader2 size={12} className="animate-spin" /> : <CheckCheck size={12} />}
-      Mark as on Strava
+      {pending ? <Loader2 size={12} className="animate-spin" /> : icon}
+      {children}
     </button>
+  );
+}
+
+function MarkUploaded({ pending, onClick }: { pending: boolean; onClick: () => void }) {
+  return (
+    <SmallAction pending={pending} onClick={onClick} icon={<CheckCheck size={12} />}>
+      Mark as on Strava
+    </SmallAction>
   );
 }
 
@@ -144,21 +157,22 @@ export function SessionRow({
     if (p) setEchoId(p.id);
   };
   const showSavedLine = saved && !uploaded;
+  // The icon shows the state; its word leads the tooltip and the accessible name.
   const uploadLabel = uploaded
-    ? "Uploaded to Strava"
+    ? "Uploaded to Strava."
     : live
-      ? "Still recording. Upload once your walk has ended."
+      ? "Recording. Upload once your walk has ended."
       : uploadState === "uploading"
-        ? (step ?? "Uploading to Strava…")
+        ? `Uploading. ${step ?? "Sending your walk to Strava…"}`
         : uploadState === "error"
-          ? `${error ?? "Upload failed."} Click to try again.`
-          : "Upload to Strava";
-  // The words beside the icon, so the state reads without hovering.
-  const uploadWord =
-    UPLOAD_WORDS[uploaded ? "uploaded" : live ? "live" : uploadState === "uploading" ? "uploading" : uploadState === "error" ? "error" : "none"];
+          ? `Upload failed. ${error ? `${error} ` : ""}Click to try again.`
+          : showSavedLine
+            ? "Saved for Strava, not uploaded. Click to upload."
+            : "Not uploaded. Click to upload to Strava.";
   const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
-  const time = new Date(s.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const programs = programNames(s.program_name);
+  const time = formatTimeOfDay(s.start_time);
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
   const rawDelta =
     s.raw_distance_meters > 0 && s.distance_meters > 0
@@ -166,41 +180,59 @@ export function SessionRow({
       : 0;
 
   return (
-    <Panel className={cx("overflow-hidden", expanded && "border-neon-cyan/40")}>
-      {/* The Strava and delete controls drop under the totals when the row is narrow, never over them. */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-0.5 pr-2">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className="flex min-w-0 flex-[1_1_16rem] items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
-        >
-          {expanded ? (
-            <ChevronDown size={14} className="shrink-0 text-neon-cyan" />
-          ) : (
-            <ChevronRight size={14} className="shrink-0 text-white/60" />
-          )}
-          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
-          {/* Wraps to a second line rather than overlapping when the row is narrow. */}
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-0.5">
-            <Stat value={km(s.distance_meters)} unit="km" tone="text-neon-cyan" />
-            <Stat value={formatDuration(s.duration_seconds)} unit="" />
-            <Stat value={Math.round(s.calories)} unit="kcal" />
-            <Stat value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
-            {/* ALTITUDE_GAIN, only for a walk that went uphill. */}
-            {s.climb_m > 0 && <Stat value={climbM(s.climb_m)} unit="m climbed" tone={TONE_TEXT.magenta} />}
+    // One row of the list's grid (session-list.css): the header's time, stats, ×N and actions take
+    // the list's columns, so they sit at one x in every row.
+    <Panel className={cx("session-row overflow-hidden", s.climb_m > 0 && "has-climb", expanded && "border-neon-cyan/40")}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="session-head transition-colors hover:bg-white/[0.03]"
+      >
+        {expanded ? (
+          <ChevronDown size={14} className="sr-chev text-neon-cyan" />
+        ) : (
+          <ChevronRight size={14} className="sr-chev text-white/60" />
+        )}
+        <span className="sr-time sr-line whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
+        {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
+        <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
+        <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
+        <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
+        <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+        {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the room
+            of one glyph. */}
+        {s.climb_m > 0 && (
+          <Stat
+            className="sr-climb"
+            value={
+              <>
+                <Mountain size={12} aria-hidden className="mr-0.5 inline align-[-1px]" />
+                {climbM(s.climb_m)}
+              </>
+            }
+            unit="m"
+            tone={TONE_TEXT.magenta}
+            title="ALTITUDE_GAIN: metres climbed"
+          />
+        )}
+        {/* The programs the walk ran, on a line of their own under the stats; a tag wraps under the
+            one before it, and only a name longer than the room is cut short. */}
+        {programs.length > 0 && (
+          <span className="sr-tags flex min-w-0 flex-wrap gap-1">
+            {programs.map((name) => (
+              <ProgramTag key={name} name={name} />
+            ))}
           </span>
-          {s.mergedIds.length > 1 && (
-            <span
-              title={`${s.mergedIds.length} sessions joined into one walk`}
-              className="shrink-0 rounded border border-white/15 px-1.5 font-mono text-xs text-white/60"
-            >
-              ×{s.mergedIds.length}
-            </span>
-          )}
-        </button>
+        )}
+        {s.mergedIds.length > 1 && (
+          <span title={`${s.mergedIds.length} sessions joined into one walk`} className="sr-n justify-self-start">
+            <span className="rounded border border-white/15 px-1.5 font-mono text-xs text-white/60">×{s.mergedIds.length}</span>
+          </span>
+        )}
+      </button>
 
-        <div className="ml-auto flex shrink-0 items-center pl-3">
+      <div className="sr-act flex items-center pr-2">
           {stravaLinked && (
             <GhostButton
               aria-label={uploadLabel}
@@ -208,8 +240,8 @@ export function SessionRow({
               disabled={uploaded || live || uploadState === "uploading"}
               onClick={onUpload}
               className={cx(
-                "flex min-h-6 min-w-6 items-center gap-1.5 px-2!",
-                uploaded && "text-emerald-400! opacity-100!",
+                "flex min-h-6 min-w-6 items-center px-2!",
+                uploaded && "text-neon-cyan! opacity-100!",
                 uploadState === "error" && "text-red-400!",
               )}
             >
@@ -222,7 +254,6 @@ export function SessionRow({
               ) : (
                 <CloudUpload size={15} />
               )}
-              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} glitch />
             </GhostButton>
           )}
           <GhostButton
@@ -230,38 +261,47 @@ export function SessionRow({
             title={deleteLabel}
             disabled={live}
             onClick={onDelete}
-            className="ml-2 min-h-6 min-w-6 px-2! hover:bg-red-500/10! hover:text-red-400!"
+            className="ml-1 min-h-6 min-w-6 px-2! text-neon-magenta/80! hover:bg-neon-magenta/15! hover:text-neon-magenta!"
           >
             <Trash2 size={15} />
           </GhostButton>
         </div>
-      </div>
 
       {(error || note || (showSavedLine && !markHere && !save.pending) || (mark.error && !markHere)) && (
-        <div className="flex flex-col gap-1 border-t border-white/5 px-3 py-1.5">
+        <div className="sr-full flex flex-col gap-1 border-t border-white/5 px-3 py-1.5">
           {uploadState !== "uploading" && error && (
             <ActionStatus error={error}>
-              {stravaLinked && !live && <InlineAction onClick={onUpload}>Try again</InlineAction>}
+              {stravaLinked && !live && (
+                <SmallAction icon={<CloudUpload size={12} />} onClick={onUpload}>
+                  Try again
+                </SmallAction>
+              )}
             </ActionStatus>
           )}
           {!error && note && (
             <ActionStatus error={note.ok ? null : note.text} done={note.ok ? note.text : null} />
           )}
+          {/* Saved for a manual upload: the row's state says Saved; this line says what is left. */}
           {showSavedLine && !markHere && !save.pending && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-white/55">
-              <span>Saved for Strava. After uploading the file to Strava:</span>
-              <MarkUploaded pending={mark.pending} onClick={() => void mark.run(onMarkUploaded)} />
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] text-white/60">
+              <span>Upload your TCX file to Strava, then press MARK AS ON STRAVA.</span>
+              <span className="flex flex-wrap items-center gap-1">
+                <SmallAction pending={folder.pending} icon={<FolderOpen size={12} />} onClick={() => void folder.run(onOpenFolder)}>
+                  Open folder
+                </SmallAction>
+                <MarkUploaded pending={mark.pending} onClick={() => void mark.run(onMarkUploaded)} />
+              </span>
             </div>
           )}
-          {!markHere && <ActionStatus error={mark.error} />}
+          {!markHere && <ActionStatus error={mark.error ?? folder.error} />}
         </div>
       )}
 
       {expanded && (
-        <div className="border-t border-white/10 px-3 pb-3 pt-3">
+        <div className="sr-full min-w-0 border-t border-white/10 px-3 pb-3 pt-3">
           <SessionScope session={s} />
           <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-white/60">
-            {s.steps > 0 && <div>Steps <span className="text-neon-cyan">{Math.floor(s.steps)}</span></div>}
+            {s.steps > 0 && <div>Steps <span className="text-white/80">{Math.floor(s.steps)}</span></div>}
             {s.avg_incline > 0 && <div>Avg incline <span className="text-white/80">{s.avg_incline.toFixed(1)}%</span></div>}
             {s.avg_heart_rate !== null && (
               <div>
@@ -285,7 +325,11 @@ export function SessionRow({
               </div>
             )}
             {wpm > 0 && <div>Typing <span className="text-white/80">{wpm} WPM</span></div>}
-            {uploaded && <div className="text-emerald-400">On Strava</div>}
+            {uploaded && (
+              <div className="flex items-center gap-1 text-neon-cyan">
+                <CheckCircle2 size={12} aria-hidden /> On Strava
+              </div>
+            )}
           </dl>
           <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-white/5 pt-3">
             {!uploaded && (
@@ -298,19 +342,18 @@ export function SessionRow({
                   active={saved}
                   onClick={() =>
                     void save.run(onSave, {
-                      done: (f) => `Saved ${f.file_name}. Drop the file on the open Strava page.`,
+                      done: (f) => `Saved ${f.file_name}. Drop your TCX file on the Strava page that opened.`,
                     })
                   }
                 />
-                <ActionStatus pending={save.pending && "Writing the file…"} error={save.error} done={save.done}>
-                  {save.done && <InlineAction onClick={() => void folder.run(onOpenFolder)}>Open folder</InlineAction>}
-                </ActionStatus>
-                {markHere && (
-                  <MarkUploaded
-                    pending={mark.pending}
-                    onClick={() => void mark.run(onMarkUploaded)}
-                    className="w-fit font-mono text-[11px]"
-                  />
+                <ActionStatus pending={save.pending && "Writing your TCX file…"} error={save.error} done={save.done} />
+                {save.done && (
+                  <span className="flex flex-wrap items-center gap-1">
+                    <SmallAction pending={folder.pending} icon={<FolderOpen size={12} />} onClick={() => void folder.run(onOpenFolder)}>
+                      Open folder
+                    </SmallAction>
+                    {markHere && <MarkUploaded pending={mark.pending} onClick={() => void mark.run(onMarkUploaded)} />}
+                  </span>
                 )}
                 <ActionStatus error={folder.error ?? (markHere ? mark.error : null)} />
               </div>
@@ -324,11 +367,12 @@ export function SessionRow({
                 disabled={live}
                 onClick={() => void runEcho()}
               />
-              <ActionStatus pending={echo.pending && "Building the ECHO program…"} error={echo.error} done={echo.done}>
-                {echo.done && echoId !== null && (
-                  <InlineAction onClick={() => onOpenProgram(echoId)}>Open in Programs</InlineAction>
-                )}
-              </ActionStatus>
+              <ActionStatus pending={echo.pending && "Building the ECHO program…"} error={echo.error} done={echo.done} />
+              {echo.done && echoId !== null && (
+                <SmallAction icon={<Repeat size={12} />} onClick={() => onOpenProgram(echoId)}>
+                  Open in Programs
+                </SmallAction>
+              )}
             </div>
           </div>
           {live && (

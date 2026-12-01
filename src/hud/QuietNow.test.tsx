@@ -43,7 +43,7 @@ describe("Quiet now on the HUD", () => {
 
   it("reads as held while Quiet now holds the belt, naming the speed a second press puts back", () => {
     render(<Panel snapshot={snap(true)} />);
-    const button = screen.getByRole("button", { name: "QUIET back 3.5" });
+    const button = screen.getByRole("button", { name: "QUIET set 3.5" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveClass("is-on");
     expect(button).toHaveAttribute("title", "QUIET holds your belt at 2.0 km/h. Press again for 3.5 km/h.");
@@ -61,14 +61,14 @@ describe("Quiet now on the HUD", () => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     render(<Panel snapshot={snap(false)} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "QUIET slow down" })));
-    expect(screen.getByRole("alert")).toHaveTextContent("SYS // THE BELT ALREADY RUNS AT 2.0 KM/H OR SLOWER");
+    expect(screen.getByRole("alert")).toHaveTextContent("SYS // THE BELT ALREADY RUNS AT 2.0 km/h OR SLOWER");
   });
 
   it("shows the QUIET line with the held and the restore speed while on", () => {
     const { unmount } = render(<QuietNowLine snapshot={snap(true)} />);
     const line = screen.getByTestId("hud-quiet");
     expect(line).toHaveTextContent("QUIET // DAMPED");
-    expect(line).toHaveTextContent("2.0/3.5 km/h");
+    expect(line).toHaveTextContent("2.0/ 3.5km/h");
     expect(line).toHaveAttribute("title", "QUIET puts 3.5 km/h back.");
     unmount();
     render(<QuietNowLine snapshot={snap(false)} />);
@@ -97,7 +97,7 @@ describe("QUIET during a call", () => {
     render(<QuietNowLine snapshot={onCall()} />);
     const line = screen.getByTestId("hud-quiet");
     expect(line).toHaveTextContent("QUIET // DAMPED");
-    expect(line).toHaveTextContent("2.0/3.5 km/h");
+    expect(line).toHaveTextContent("2.0/ 3.5km/h");
     expect(line).toHaveAttribute("title", "After a call, your belt goes back to 3.5 km/h.");
   });
 
@@ -106,7 +106,7 @@ describe("QUIET during a call", () => {
       const { container, unmount } = render(<Panel snapshot={s} />);
       const all = swapWordings(container.querySelector(".hud-btn-quiet .swap"));
       unmount();
-      return all.filter((w) => !w?.startsWith("back ") || w === "back 00.0");
+      return all.filter((w) => !w?.startsWith("set ") || w === "set 00.0");
     };
     expect(words(snap(false))).toEqual(words(onCall()));
     expect(words(snap(true))).toEqual(words(onCall()));

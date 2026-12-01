@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import {
   dispatch,
@@ -12,7 +13,7 @@ import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { shortcutLabel } from "../../hud/shortcutLabel";
 import { MODULE_WIDGETS, STAT_WIDGETS, widgetName } from "../../widgets/registry";
-import { Codename, GhostButton, Hint, Joined, Label, OptionPicker, Page, Panel, Waiting } from "../ui";
+import { Codename, GhostButton, Hint, Label, OptionPicker, Page, Panel, Waiting } from "../ui";
 import { cx, post } from "../util";
 
 const CORNERS: { anchor: HudAnchor; label: string; className: string }[] = [
@@ -22,16 +23,69 @@ const CORNERS: { anchor: HudAnchor; label: string; className: string }[] = [
   { anchor: "bottom_right", label: "Bottom right", className: "bottom-2 right-2" },
 ];
 
-/** A stat's HUD label, kept on one line: "HUD: VEL". */
-const hudShort = (label: string) => `HUD:\u00a0${label}`;
-
-/** Each widget's line under its name, in both lists: a stat's plain meaning and its HUD label ("belt speed · HUD: VEL"). */
-const ALL: { id: HudWidget; description: string }[] = [
-  ...MODULE_WIDGETS.map((m) => ({ id: m.id, description: m.description })),
-  ...STAT_WIDGETS.map((w) => ({ id: w.id, description: w.plain ? `${w.plain} · ${hudShort(w.label)}` : hudShort(w.label) })),
+/**
+ * Every widget, in both lists: its plain line under the name, and a stat's short label on the
+ * HUD ("VEL") in the right-hand column, whose header says HUD once (STYLE.md, conflicts settled).
+ * The two modules show as themselves, so their column is empty.
+ */
+const ALL: { id: HudWidget; description: string; short: string | null }[] = [
+  ...MODULE_WIDGETS.map((m) => ({ id: m.id, description: m.description, short: null })),
+  ...STAT_WIDGETS.map((w) => ({ id: w.id, description: w.plain ?? "", short: w.label })),
 ];
 
-const rowLine = (id: HudWidget) => ALL.find((w) => w.id === id)?.description ?? "";
+const widgetInfo = (id: HudWidget) => ALL.find((w) => w.id === id);
+
+/**
+ * A widget list is one grid: its header and every row take the list's columns through subgrid
+ * (`LIST_ROW`), so the names, the HUD labels and the buttons each start or end at one x down the
+ * list with no set widths. A row's lines are its own: the codename, then the plain line, then any
+ * status line. Pinned: name | HUD label | buttons. Available: add icon | name | HUD label.
+ */
+const LIST_ROW = "col-span-full grid grid-cols-subgrid";
+
+/** A widget's codename and HUD label on the row's first line, its plain line under the codename. */
+function WidgetName({ id, tone, column }: { id: HudWidget; tone: string; /** The name's column; the HUD label takes the next. */ column: number }) {
+  const info = widgetInfo(id);
+  return (
+    <>
+      <span
+        className={cx("min-w-0 font-mono text-xs font-bold uppercase tracking-[0.1em] [overflow-wrap:anywhere]", tone)}
+        style={{ gridColumn: column, gridRow: 1 }}
+      >
+        <Codename text={widgetName(id)} />
+      </span>
+      <span
+        className="justify-self-end font-mono text-[11px] leading-4 font-bold tracking-[0.12em] text-white/70"
+        style={{ gridColumn: column + 1, gridRow: 1 }}
+        data-testid="hud-short"
+      >
+        {info?.short ?? ""}
+      </span>
+      {info?.description && (
+        <span className="min-w-0 truncate font-mono text-[11px] text-white/60" style={{ gridColumn: column, gridRow: 2 }} title={info.description}>
+          {info.description}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A list's heading row, with HUD said once over the column of HUD labels. A clear border and the
+ * rows' side padding put its columns where the rows' are.
+ */
+function ListHead({ title, hudColumn }: { title: ReactNode; hudColumn: number }) {
+  return (
+    <div className={cx(LIST_ROW, "mb-2 items-baseline border border-transparent px-2.5")}>
+      <span className="min-w-0" style={{ gridColumn: hudColumn - 1 }}>
+        {title}
+      </span>
+      <span className="justify-self-end font-mono text-[11px] font-bold tracking-[0.2em] text-white/60" style={{ gridColumn: hudColumn }}>
+        HUD
+      </span>
+    </div>
+  );
+}
 
 function CornerPicker({ anchor, custom }: { anchor: HudAnchor; custom: boolean }) {
   const set = useAction();
@@ -91,9 +145,7 @@ function PlacementRow({ anchor, custom }: { anchor: HudAnchor; custom: boolean }
         )}
       </div>
       <ActionStatus pending={reset.pending} error={reset.error} />
-      <Hint>
-        Drag the NEON STRIDER logo to place the HUD on any display and snap to a corner.
-      </Hint>
+      <Hint>Drag the NEON STRIDER logo to move the HUD.</Hint>
     </div>
   );
 }
@@ -149,10 +201,11 @@ function MonitorPicker({ monitors, selected }: { monitors: HudMonitor[]; selecte
   );
 }
 
-const IDLE_MODES: { mode: HudIdleMode; label: string }[] = [
-  { mode: "full", label: "Show everything" },
-  { mode: "strip", label: "Shrink to a strip" },
-  { mode: "hidden", label: "Hide" },
+/** Each mode with its one short line. */
+const IDLE_MODES: { mode: HudIdleMode; label: string; line: string }[] = [
+  { mode: "full", label: "Show everything", line: "the whole HUD panel" },
+  { mode: "strip", label: "Shrink to a strip", line: "one slim row" },
+  { mode: "hidden", label: "Hide", line: "back when your belt moves" },
 ];
 
 /** "When the belt is still": the whole panel, a strip, or nothing until the belt moves. */
@@ -164,7 +217,15 @@ function IdleModePicker({ mode }: { mode: HudIdleMode }) {
       <OptionPicker
         label="When your belt is still"
         className="flex flex-col gap-1"
-        options={IDLE_MODES.map((m) => ({ value: m.mode, label: m.label }))}
+        options={IDLE_MODES.map((m) => ({
+          value: m.mode,
+          label: (
+            <>
+              {m.label}
+              <span className="block text-white/60">{m.line}</span>
+            </>
+          ),
+        }))}
         value={mode}
         disabled={set.pending}
         onChange={(next) => void set.run(() => dispatch({ type: "hud_set_idle_mode", mode: next }))}
@@ -172,8 +233,7 @@ function IdleModePicker({ mode }: { mode: HudIdleMode }) {
       />
       <ActionStatus pending={set.pending} error={set.error} />
       <Hint>Cards that need an answer still show.</Hint>
-      <Hint>A hidden HUD comes back when your belt moves.</Hint>
-      <Hint>While your deck sleeps, the HUD stays hidden whatever "When your belt is still" says, and shows again once your deck wakes.</Hint>
+      <Hint>The HUD hides while your treadmill sleeps.</Hint>
     </div>
   );
 }
@@ -184,9 +244,18 @@ function MinifyShortcutNote({ shortcuts }: { shortcuts: ShortcutsSnapshot }) {
   return (
     <div className="flex flex-col gap-1">
       <Label>Minify shortcut</Label>
-      <Hint>
-        {key ? `${key} shrinks the HUD to a strip and back. Change the key in System, CORE, Shortcuts.` : "The minify shortcut is off. Set a key in System, CORE, Shortcuts."}
-      </Hint>
+      <Hint>{key ? `${key} shrinks the HUD to a strip and back.` : "The minify shortcut is off."}</Hint>
+      <Hint>Set the key in System, CORE, Shortcuts.</Hint>
+    </div>
+  );
+}
+
+/** Where clicks go: through the HUD to the app under it, except on the HUD panel. */
+function ClicksNote() {
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>Clicks</Label>
+      <Hint>Clicks outside the HUD panel reach the app under it.</Hint>
     </div>
   );
 }
@@ -203,55 +272,50 @@ function PinnedRow({ widgets, index: i }: { widgets: HudWidget[]; index: number 
     void action.run(post({ type: "hud_set_widgets", widgets: next }));
   };
   return (
-    <li className="flex flex-col gap-1 rounded border border-white/10 bg-black/30 px-3 py-1.5">
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1">
-          <span className="block font-mono text-xs font-bold uppercase tracking-[0.15em] text-neon-cyan [overflow-wrap:anywhere]">
-            <Codename text={widgetName(id)} />
-          </span>
-          <Joined className="font-mono text-xs text-white/60" text={rowLine(id)} />
-        </span>
-        <GhostButton aria-label="Move up" title="Move up" className="min-h-6 min-w-6" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
+    <li className={cx(LIST_ROW, "items-baseline rounded border border-white/10 bg-black/30 px-2.5 py-1.5")}>
+      <WidgetName id={id} tone="text-neon-cyan" column={1} />
+      {/* On the codename's 16 px line: the 24 px buttons overhang it by 4 px each way (-my-1)
+          rather than growing it, and stay on that line when the codename wraps. */}
+      <span className="-my-1 flex items-center gap-1 self-start" style={{ gridColumn: 3, gridRow: 1 }}>
+        <GhostButton aria-label="Move up" title="Move up" className="min-h-6 min-w-6 px-1!" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
           <ArrowUp size={14} />
         </GhostButton>
-        <GhostButton aria-label="Move down" title="Move down" className="min-h-6 min-w-6" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
+        <GhostButton aria-label="Move down" title="Move down" className="min-h-6 min-w-6 px-1!" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
           <ArrowDown size={14} />
         </GhostButton>
         <GhostButton
           aria-label="Remove"
           title="Remove"
-          className="ml-2 min-h-6 min-w-6"
+          className="ml-1 min-h-6 min-w-6 px-1!"
           disabled={action.pending}
           onClick={() => void action.run(post({ type: "hud_toggle_widget", widget: id }))}
         >
           <X size={14} />
         </GhostButton>
-      </div>
-      <ActionStatus pending={action.pending} error={action.error} className="justify-end text-right" />
+      </span>
+      <ActionStatus pending={action.pending} error={action.error} className="col-span-full mt-1 justify-end text-right" />
     </li>
   );
 }
 
 /** One widget not on the HUD: a press adds it, and a refusal shows under it. */
-function AvailableRow({ id, description }: { id: HudWidget; description: string }) {
+function AvailableRow({ id }: { id: HudWidget }) {
   const add = useAction();
   return (
-    <li className="flex flex-col gap-1">
+    <li className={cx(LIST_ROW, "gap-y-1")}>
       <button
         type="button"
         disabled={add.pending}
         onClick={() => void add.run(post({ type: "hud_toggle_widget", widget: id }))}
-        className="flex w-full items-center gap-2 rounded border border-white/10 px-3 py-1.5 text-left transition-colors hover:border-neon-cyan/50 hover:bg-neon-cyan/5"
+        className={cx(LIST_ROW, "items-baseline rounded border border-white/10 px-2.5 py-1.5 text-left transition-colors hover:border-neon-cyan/50 hover:bg-neon-cyan/5")}
       >
-        <Plus size={14} className="shrink-0 text-white/60" />
-        <span className="min-w-0">
-          <span className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/80 [overflow-wrap:anywhere]">
-            <Codename text={widgetName(id)} />
-          </span>
-          <Joined className="font-mono text-xs text-white/60" text={description} />
+        {/* Centred on the codename's 16 px line, which stays its line when the codename wraps. */}
+        <span className="flex h-4 items-center self-start" style={{ gridColumn: 1, gridRow: 1 }}>
+          <Plus size={14} className="text-white/60" />
         </span>
+        <WidgetName id={id} tone="text-white/80" column={2} />
       </button>
-      <ActionStatus pending={add.pending} error={add.error} />
+      <ActionStatus pending={add.pending} error={add.error} className="col-span-full" />
     </li>
   );
 }
@@ -269,31 +333,44 @@ export function HudPage() {
         <div className="hud-page-cols grid grid-cols-[minmax(0,1fr)_14rem] gap-3">
           <div className="flex min-w-0 flex-col gap-3">
             <Panel className="p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
-                <Label>On the HUD</Label>
-                <span className="font-mono text-xs text-white/60">Top to bottom</span>
+              {/* Name | HUD label | move and remove buttons, shared by the header and every row. */}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2" data-testid="hud-list-pinned">
+                <ListHead
+                  hudColumn={2}
+                  title={
+                    <>
+                      <Label className="block">On the HUD</Label>
+                      <span className="block font-mono text-[11px] text-white/60">top to bottom</span>
+                    </>
+                  }
+                />
+                {widgets.length === 0 ? (
+                  <p className="col-span-full px-1 py-3 font-mono text-xs text-white/60">
+                    Nothing pinned, so the HUD is hidden. Add a widget from Available.
+                  </p>
+                ) : (
+                  <ul className={cx(LIST_ROW, "gap-y-1")}>
+                    {widgets.map((id, i) => (
+                      <PinnedRow key={id} widgets={widgets} index={i} />
+                    ))}
+                  </ul>
+                )}
               </div>
-              {widgets.length === 0 ? (
-                <p className="px-1 py-3 font-mono text-xs text-white/60">
-                  Nothing pinned, so the HUD is hidden. Add a widget from Available.
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-1">
-                  {widgets.map((id, i) => (
-                    <PinnedRow key={id} widgets={widgets} index={i} />
-                  ))}
-                </ul>
-              )}
+              {/* Said once for the list: it holds for VEL and TILT wherever they sit. */}
+              <Hint className="mt-2 px-1">Speed and tilt pop-ups stay hidden while VEL or TILT is on the HUD.</Hint>
             </Panel>
 
             {available.length > 0 && (
               <Panel className="p-3">
-                <Label className="mb-2 block">Available</Label>
-                <ul className="flex flex-col gap-1">
-                  {available.map((w) => (
-                    <AvailableRow key={w.id} id={w.id} description={w.description} />
-                  ))}
-                </ul>
+                {/* Add icon | name | HUD label: the header's title takes the name's column. */}
+                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2" data-testid="hud-list-available">
+                  <ListHead hudColumn={3} title={<Label>Available</Label>} />
+                  <ul className={cx(LIST_ROW, "gap-y-1")}>
+                    {available.map((w) => (
+                      <AvailableRow key={w.id} id={w.id} />
+                    ))}
+                  </ul>
+                </div>
               </Panel>
             )}
           </div>
@@ -305,8 +382,7 @@ export function HudPage() {
             <MonitorPicker monitors={s.hud_monitors} selected={monitor} />
             <IdleModePicker mode={s.hud.idle_mode} />
             <MinifyShortcutNote shortcuts={s.shortcuts} />
-            <Hint>Clicks pass through the HUD except on its panel.</Hint>
-            <Hint>Speed and tilt pop-ups stay hidden while VEL or TILT shows on the HUD.</Hint>
+            <ClicksNote />
           </Panel>
         </div>
       </div>

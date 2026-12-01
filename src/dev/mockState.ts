@@ -60,6 +60,7 @@ export const snapshot: AppSnapshot = {
     speed_kmh: 3.2,
     raw_speed_kmh: 3.6,
     target_speed_kmh: 3.5,
+    engage_speed_kmh: 3.5,
     incline_level: 4,
     incline_pct: 5.0,
     incline_offset_pct: 0,
@@ -96,10 +97,10 @@ export const snapshot: AppSnapshot = {
   speed_trace: [],
   programs: [
     { id: 1, name: "Post-meal", steps: [{ duration_minutes: 10, speed_kmh: 4, incline_pct: 5, kind: "walk" }], repeat_every_minutes: null, note: "Walking soon after a meal blunts the rise in blood sugar." },
-    { id: 2, name: "Workday", steps: [{ duration_minutes: 5, speed_kmh: 3, incline_pct: 5, kind: "walk" }], repeat_every_minutes: 20, note: "Five easy minutes every 20 keep the body online." },
+    { id: 2, name: "Workday", steps: [{ duration_minutes: 5, speed_kmh: 3, incline_pct: 5, kind: "walk" }], repeat_every_minutes: 20, note: "Five easy minutes every 20 keep your body online." },
     { id: 3, name: "Focus", steps: [{ duration_minutes: null, speed_kmh: 2, incline_pct: 0, kind: "walk" }], repeat_every_minutes: null, note: "A slow, flat walk keeps typing and thinking steady." },
     { id: 5, name: "Brisk", steps: [{ duration_minutes: 30, speed_kmh: 5, incline_pct: 0, kind: "walk" }], repeat_every_minutes: null, note: "Thirty brisk minutes count toward a weekly 150 of moderate activity." },
-    { id: 6, name: "VO2 max", steps: [{ duration_minutes: 5, speed_kmh: 4.5, incline_pct: 0, kind: "warm_up" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 3, incline_pct: 0, kind: "cool_down", pulse_end: { below_pct: 60 } }], repeat_every_minutes: null, note: "Four hard climbs train VO2 max, and the last walk ends on heart rate." },
+    { id: 6, name: "VO2 max", steps: [{ duration_minutes: 5, speed_kmh: 4.5, incline_pct: 0, kind: "warm_up" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 4, speed_kmh: 6, incline_pct: 10, zone: { low_pct: 85, high_pct: 95 }, kind: "interval" }, { duration_minutes: 3, speed_kmh: 4, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 3, incline_pct: 0, kind: "cool_down", pulse_end: { below_pct: 60 } }], repeat_every_minutes: null, note: "Four hard climbs train VO2 max and heart rate ends the walk." },
     { id: 7, name: "Interval walk", steps: [{ duration_minutes: 5, speed_kmh: 4, incline_pct: 0, kind: "warm_up" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5, kind: "interval" }, { duration_minutes: 3, speed_kmh: 3.5, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5, kind: "interval" }, { duration_minutes: 3, speed_kmh: 3.5, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5, kind: "interval" }, { duration_minutes: 3, speed_kmh: 3.5, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5, kind: "interval" }, { duration_minutes: 3, speed_kmh: 3.5, incline_pct: 0, kind: "rest" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5, kind: "interval" }, { duration_minutes: 3, speed_kmh: 3.5, incline_pct: 0, kind: "rest" }], repeat_every_minutes: null, note: "Five rounds alternate three brisk minutes with three easy ones." },
   ],
   active_program: {
@@ -117,7 +118,7 @@ export const snapshot: AppSnapshot = {
     kind: { kind: "walk", nth: 1, of: 1, label: "WALK" },
     steps: [{ duration_minutes: 5, speed_kmh: 3, incline_pct: 5, kind: "walk" }],
     repeat_every_minutes: 30,
-    // Workday repeats, so it has no end to count to (T-MINUS).
+    // Workday repeats, so it has no end to count to (no DONE row).
     program_seconds_remaining: null,
   },
   fit_to_deck: [],

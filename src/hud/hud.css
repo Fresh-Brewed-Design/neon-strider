@@ -1,5 +1,6 @@
 @import "@fontsource/orbitron/latin-700.css";
 @import "../components/swap.css";
+@import "../components/lineup.css";
 
 /*
  * HUD overlay. Plain CSS on purpose: the HUD is a small, fixed design and this
@@ -20,6 +21,14 @@
   --hud-font-display: "Orbitron", "Bahnschrift", "Segoe UI", sans-serif;
   --hud-font-mono: "Cascadia Mono", "Consolas", monospace;
   --hud-cut: 12px;
+  /* The top-right cut is the size button's fold (FOLD in HudHeader.tsx, keep them equal): 22px
+     holds an arrow you can read at 100 % text size. */
+  --hud-cut-tr: 22px;
+  /* The size button's hit box width, from the panel's outer right edge. The box is as tall as the
+     header plus the panel's top border (31px on one line) and the cut takes the triangle
+     x + y < 22px off it, so a 24px square fits only from 7px down (31 - 24) and 15px in (22 - 7):
+     15 + 24 = 39px, and 1px more keeps it whole through antialiasing on the cut. */
+  --hud-fold-hit: 40px;
 }
 
 html,
@@ -97,11 +106,11 @@ body,
   position: relative;
   background: var(--hud-bg);
   border: 1px solid var(--hud-line);
-  /* Notched corners: top-right and bottom-left. */
+  /* Notched corners: top-right (the size button's fold, larger) and bottom-left. */
   clip-path: polygon(
     0 0,
-    calc(100% - var(--hud-cut)) 0,
-    100% var(--hud-cut),
+    calc(100% - var(--hud-cut-tr)) 0,
+    100% var(--hud-cut-tr),
     100% 100%,
     var(--hud-cut) 100%,
     0 calc(100% - var(--hud-cut))
@@ -157,26 +166,70 @@ body,
 .hud-panel.is-offline .hud-run-pulse,
 .hud-panel.is-offline .hud-run-program,
 .hud-panel.is-offline .hud-auto-readout { opacity: 0.45; }
+/* NO SIGNAL (linked, but the treadmill has sent nothing for a while): the readings are just
+   as stale, so they recede the same way. The controls still reach your treadmill. */
+.hud-panel.is-stale .hud-stats,
+.hud-panel.is-stale .hud-strip-total,
+.hud-panel.is-stale .hud-run-stats,
+.hud-panel.is-stale .hud-run-pulse { opacity: 0.45; }
+/* NO SIGNAL: every control that needs your treadmill recedes with the readings, as with no link
+   (a press still goes out; hover brings a control back to full strength). */
+.hud-panel.is-stale :is(.hud-controls, .hud-program, .hud-strip-row, .hud-run-program) { opacity: 0.45; transition: opacity 120ms ease; }
+.hud-panel.is-stale :is(.hud-controls, .hud-program, .hud-strip-row, .hud-run-program):hover { opacity: 1; }
+/* With no link every control that needs it takes one dim, the disabled buttons' 0.3: DUMP
+   (otherwise 0.45, so "end walk" stays readable on a still belt) and both steppers whole, label
+   and value included. END still works with no link (it ends the program in the app), so it
+   stays lit. */
+.hud-panel.is-offline .hud-btn.hud-btn-dump:disabled { opacity: 0.3; }
+.hud-stepper:has(.hud-btn-step:disabled) { opacity: 0.3; }
+.hud-stepper:has(.hud-btn-step:disabled) .hud-btn-step:disabled { opacity: 1; }
 
+/* Positioned: the size button's hit box is laid over the header's right end. */
 .hud-header {
+  position: relative;
   flex-shrink: 0;
   border-bottom: 1px solid var(--hud-line);
   background: linear-gradient(90deg, rgba(0, 243, 255, 0.12), transparent 70%);
 }
 
-/* A status that can't fit beside the logo takes its own line, never an
+/* The logo and the status, with the size button's room kept at the right. A
+   status that can't fit beside the logo takes a second line under it, never an
    ellipsis. Every piece keeps one size in every state (the logo one letter
    spacing, the chip the cell of its widest word), so where the row wraps
    depends on the header's width alone and the header keeps one height
-   whatever the chip reads (#420). */
+   whatever the chip reads (#420). The right padding is the hit box less the
+   panel's 1px border, plus a 5px gap: 44px, the room the bordered button and
+   its gap took before the corner fold, so the row wraps where it always did. */
 .hud-header-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px 8px;
-  padding: 7px 18px 7px 12px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px calc(var(--hud-fold-hit) - 1px + 5px) 7px 12px;
 }
+/* The logo and the status share a line while both fit: the status at the right, beside
+   the corner. Narrower, the status wraps to a second line and sits at its start, under the
+   logo's letters (the LED's 7px and the 8px gap in), the way a plain line sits under a
+   codename. The row gap is the space the relink button's -4px margins leave. */
+.hud-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 8px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.hud-header-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* Stacked (useStacked in HudHeader): the status starts under the logo's letters. */
+.hud-header-main.is-stacked > .hud-header-status { padding-left: 15px; }
+.hud-header-main.is-stacked .hud-status-slot { justify-items: start; }
 
 /* The LED and the logo, one piece: pushed left, the logo wraps NEON over
    STRIDER when the row is narrower than both, and the LED sits by the first
@@ -186,7 +239,6 @@ body,
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-  margin-right: auto;
 }
 .hud-header-brand > .hud-led { flex-shrink: 0; margin-top: 3.5px; }
 
@@ -253,7 +305,7 @@ body,
 /* While the link is down or being made the link word closes up its letter
    spacing, so a word of up to 11 letters (NO_CARRIER, LINKING 2/3,
    RELINK 12S) fits the chip's cell. */
-.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn) .hud-status { letter-spacing: 0.04em; }
+.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn, .hud-led.tone-busy) .hud-status { letter-spacing: 0.04em; }
 .hud-status.hud-relink { padding: 3px; }
 
 .hud-relink:hover,
@@ -284,7 +336,9 @@ body,
 }
 
 .tone-live { color: var(--hud-cyan); }
-.tone-idle { color: var(--hud-yellow); }
+/* Ready (belt stopped, deck awake): a quiet cyan, so only a warning or DECK OFF is yellow. */
+.tone-idle { color: color-mix(in srgb, var(--hud-cyan) 60%, var(--hud-dim)); }
+.tone-busy { color: var(--hud-cyan); }
 .tone-down { color: #ff4d5e; }
 .tone-warn { color: var(--hud-yellow); }
 
@@ -321,6 +375,39 @@ body,
   border-left: 3px solid #ff4d5e;
   pointer-events: none;
 }
+/* A deck that adjusted a target (DECK_ADJUSTED): yellow, a warning. Red stays for a refusal
+   or a failed press. */
+.hud-note.hud-note-pop.is-warn {
+  color: var(--hud-yellow);
+  background: #0b0a04;
+  border-top-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
+  border-left-color: var(--hud-yellow);
+}
+/* The whole panel's note as the status row's line (NoteRow): one line in the row's own room, so
+   no control moves; the measure under it says whether the themed line fits whole. */
+.hud-status-row .hud-status-line > .hud-note.hud-note-row {
+  position: relative;
+  height: 100%;
+  margin: 0;
+  padding: 0 12px 0 9px;
+  display: flex;
+  align-items: center;
+  background: #0b0609;
+  border-left: 3px solid #ff4d5e;
+}
+.hud-note.hud-note-row.is-warn { color: var(--hud-yellow); background: #0b0a04; border-left-color: var(--hud-yellow); }
+.hud-note-row > .hud-note-text { white-space: nowrap; overflow: hidden; }
+.hud-note-row > .hud-note-measure { left: 9px; }
+/* Read out, not shown. */
+.hud-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* A deck reply's one-line form: the themed line alone, so it covers no
    reading. The plain words stay for screen readers (HudNote). */
 .hud-note-pop.is-one-line .hud-note-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -350,28 +437,71 @@ body,
   color: var(--hud-ink);
 }
 
-/* The whole panel's status row: always one line between the readings and the
-   controls, so a line or note coming or going moves nothing. Only its first
-   line shows (HudPanel lists them most pressing first); a note covers the row
-   and the readings over it. */
+/* The whole panel's status row: one line right under the controls. Only its first
+   line shows (HudPanel lists them most pressing first). */
 .hud-status-row {
   position: relative;
   height: 30px;
   border-bottom: 1px solid var(--hud-line);
+  container: hud-status / inline-size;
 }
+/* Nothing to say: the row takes no room, so the panel has no empty band between the controls and
+   what follows. A line that comes moves only what is under the controls, as the panel's note does. */
+.hud-status-row.folds:has(> .hud-status-line:empty) { display: none; }
+/* In the program block the row spans the panel's width over the block's padding, like the note. */
+.hud-status-row.in-program { margin: -10px -12px 0; }
+/* Nothing to say: the row keeps its height (so nothing under it moves when a line comes) but
+   draws no rule, so it doesn't read as an empty box. */
+.hud-status-row:has(> .hud-status-line:empty):not(:has(> .hud-note-pop)) { border-bottom-color: transparent; }
 .hud-status-row > .hud-note-pop { min-height: 100%; }
-.hud-status-line { height: 100%; }
+/* Under the controls (HudApp, a program block below): the note grows down over the program
+   block, away from the controls, so it never covers one. */
+.hud-status-row.grows-down > .hud-note-pop { top: 0; bottom: auto; }
+/* The line sits at the row's middle as one box, and inside it the label and its value share
+   a baseline: two fonts centred as boxes sat 1px apart. */
+.hud-status-line { height: 100%; display: flex; align-items: center; }
 .hud-status-line > :not(:first-child) { display: none; }
-.hud-status-line > * {
+/* The row's selector outranks each line's own rule (.hud-quiet and the rest wrap elsewhere): in
+   the row the label and its value share one line, so a value never drops onto the rule under
+   the row. A label short of room ends in an ellipsis; the value stays whole. */
+.hud-status-row .hud-status-line > * {
   box-sizing: border-box;
-  height: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: baseline;
   padding-top: 0;
   padding-bottom: 0;
   border-bottom: none;
 }
-.hud-status-line .hud-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The offline line holds a button beside words that may take two lines: it keeps the row's
+   height and centres the two. */
+.hud-status-row .hud-status-line > .hud-offline { height: 100%; align-items: center; }
+.hud-status-line .hud-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A narrow row (a large text size) keeps the reading and drops its words: QUIET's and
+   NEURAL_FLUIDITY's "/3.5" and ABOVE STRIDE_FIT's "slow to", so the label keeps some room.
+   Narrower still (about 190 % and up) the speed stands alone: the label says what it is. */
+/* From about 110 % text size QUIET's and NEURAL_FLUIDITY's lines drop "/ 3.5" and keep the speed
+   with its unit ("2.0 km/h"; QUIET's button says "set 3.5"), and every label closes its letters
+   up a little, so QUIET // DAMPED and NEURAL_FLUIDITY // 73% stay whole. STRIDE_FIT keeps "limit"
+   at every width: the number is the limit, not your belt's speed. */
+@container hud-status (max-width: 279.98px) {
+  .hud-speed-of > .hud-back { display: none; }
+  .hud-status-row .hud-status-line .hud-label { letter-spacing: 0.08em; }
+}
+/* A narrower row keeps the numbers and drops the unit, each line where its label and "2.0 km/h"
+   no longer fit side by side (measured with the labels closed up): NEURAL_FLUIDITY's and
+   ABOVE STRIDE_FIT's longer labels from about 115 % text size, QUIET's from about 140 %. */
+@container hud-status (max-width: 263.98px) {
+  .hud-neural .hud-speed-of > .hud-unit-kmh,
+  .hud-stride-speed > .hud-unit-kmh { display: none; }
+}
+@container hud-status (max-width: 213.98px) {
+  .hud-quiet .hud-speed-of > .hud-unit-kmh { display: none; }
+}
+@container hud-status (max-width: 150px) {
+  .hud-drift-speed > .hud-unit { display: none; }
+}
 
 /* Neural flow easing the belt off, or the belt above STRIDE_FIT: one quiet
    row under the stats each, never a toast per change. */
@@ -405,11 +535,10 @@ body,
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.hud-neural-speed,
+.hud-speed-of,
 .hud-stride-speed,
 .hud-drift-speed,
 .hud-easystop-speed,
-.hud-quiet-speed,
 .hud-seated-mins {
   display: flex;
   align-items: baseline;
@@ -422,6 +551,9 @@ body,
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
+
+/* STRIDE_FIT's "limit": a word, in the line's colour like its number. */
+.hud-stride-limit { font-family: var(--hud-font-mono); font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
 
 /* The STASIS clock (the time, then PAUSED): tabular, so it ticks in place. In
    the status row and the running strip's program line it reads like the
@@ -574,7 +706,16 @@ body,
 /* A program's rest in the total's place: a long name ends in an ellipsis (the
    tooltip has it whole), so the slot never pushes Engage. */
 .hud-strip-total.hud-strip-rest { flex: 1 1 auto; min-width: 0; }
-.hud-strip-rest .hud-label { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; color: var(--accent); }
+.hud-strip-rest .hud-label { overflow: hidden; text-overflow: ellipsis; color: var(--accent); letter-spacing: 0.08em; }
+.hud-strip-rest .hud-plain { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* "next walk" and its clock share the value's line, so the rest is two lines like TODAY and
+   ENGAGE beside it keeps its place at every text size (three lines pushed it down from 135 %). */
+.hud-strip-rest-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.hud-strip-rest-line > .hud-value { flex: 0 0 auto; }
+/* The plain words' line box sits inside the clock's: at their 1.2 line height, set on the
+   clock's baseline, they reached 0.7px under it and made the rest 1 to 2px taller than TODAY
+   from 150 % text size, moving ENGAGE. */
+.hud-strip-rest-line > .hud-plain { line-height: 1; }
 /* A folded ATROPHY_WARNING in today's total's place: the label is the codename,
    so it may shorten with an ellipsis before Engage is squeezed. */
 .hud-seated-readout { flex: 0 1 auto; min-width: 0; }
@@ -590,45 +731,10 @@ body,
   padding-right: 10px;
 }
 
-.hud-header-end {
-  display: inline-flex;
-  /* Never wider than the header. Items lay out right to left and new lines
-     stack upward, so the status and minify cluster fills the bottom line
-     first and, where the SIM tag can't share it, the SIM tag (the least
-     important) wraps to its own line above. The order values below keep the
-     visual order SIM, status, minify. The -6px pulls the minify glyph level
-     with the panel's right edge, so the button sits inside this box, not
-     past it. */
-  flex-direction: row-reverse;
-  flex-wrap: wrap-reverse;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 6px 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-.hud-header-end > .hud-header-live { order: 0; }
-.hud-header-end > .hud-sim-tag { order: 1; }
-
-/* Status and minify share a line while they fit. Status words stay whole:
-   a multi-word status may wrap between words, and when even one word plus
-   the button is too wide the button wraps under the status rather than the
-   word breaking or anything overflowing. */
-/* Minify keeps the right edge when it takes its own line (about 205 % text
-   size and up). The 14px row gap leaves 6px between the chip and minify
-   after their -4px margins. */
-.hud-header-live {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 14px 6px;
-  min-width: 0;
-  max-width: 100%;
-}
 /* The chip's cell: the shown word over the widest words it takes, unseen
    (CHIP_SIZERS in status.ts), so it is one width in every state. The word
-   stays on one line, at the cell's right, beside minify. */
+   stays on one line: at the cell's right, beside the corner, on the logo's line;
+   at its left, under the logo's letters, when stacked. */
 .hud-status-slot {
   display: grid;
   justify-items: end;
@@ -644,36 +750,83 @@ body,
 /* Each sizer at the spacing its words take when shown. */
 .hud-header .hud-status-slot > .hud-status-sizer.is-deck { letter-spacing: 0.18em; }
 .hud-header .hud-status-slot > .hud-status-sizer.is-link { letter-spacing: 0.04em; }
-.hud-header-end:has(.hud-btn-minify) { margin-right: -6px; }
-
 /* The link chip stays on one line up to 225 % text size (NO_CARRIER, RELINK 12S):
    where the header is under 150px (about 190 % text size and up), the letters
    close up and the button pads less, sizers too. The :has() outranks the
-   spacings above. Under 170px (about 175 % and up) the row pads 8px a side,
-   so the logo keeps one line at 175 % and the chip's widest word and minify
-   share a line up to about 205 %; past that minify takes a line of its own
-   in every state. */
+   spacings above. Under 170px (about 175 % and up) the row pads 8px on the left
+   and the size button's hit box narrows to 30px. The right padding is again
+   the hit box less the border plus 5px: 34px, the room the bordered button
+   took there before the fold. The row is too narrow there for the logo's one
+   line, so the logo takes two (7px padding and 28px) and the status a third,
+   where NO_CARRIER at 200 % and up reaches
+   past the row's padding into the corner's column. So the hit box stops at
+   40px: the 7px, the logo's 28px, 4px of the row gap the relink chip's -4px
+   margin leaves, and the panel's 1px border, which is where the chip's box
+   starts. 30 x 40 still holds a 24px square: 16px down, the cut is 6px in,
+   and 6 + 24 = 30. */
 .hud-header { container-type: inline-size; }
 @container (max-width: 150px) {
   .hud-header:has(.hud-led) .hud-status-slot > .hud-status { letter-spacing: 0; }
   .hud-header:has(.hud-led) .hud-status-slot > .hud-relink { padding: 3px 2px; }
 }
 @container (max-width: 170px) {
-  .hud-header-row { padding-left: 8px; padding-right: 8px; }
+  .hud-header-row { --hud-fold-hit: 30px; padding-left: 8px; padding-right: calc(var(--hud-fold-hit) - 1px + 5px); }
+  .hud-header-row > .hud-btn.hud-btn-minify { height: 40px; }
 }
+/* Under 132px (about 215 % text size and up) STRIDER at 0.2em is wider than the room beside
+   the corner: the logo closes its letters up so it never runs under the size button. A logo
+   still too wide breaks inside its word rather than overlap (it keeps to its own column). */
+@container (max-width: 131.98px) {
+  .hud-title { letter-spacing: 0.04em; }
+}
+.hud-header-brand > .hud-title { min-width: 0; overflow-wrap: anywhere; }
 
-/* The header's size button (minify on the panel, expand on the strips): small, after the link status. */
+/* The header's size button (minify on the panel, expand on the strips): the panel's top-right
+   corner turned down like a page (CornerFold in HudHeader.tsx), with an arrow into the corner or
+   out of it. The hit box covers the header's right end from the panel's outer corner (-1px over
+   the border), as tall as the header, and reaches left under the panel so the cut leaves a 24px
+   square in it (--hud-fold-hit). The clip-path cuts the hit box as it cuts the drawing. */
 .hud-btn.hud-btn-minify {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  margin: -4px 0;
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: var(--hud-fold-hit);
+  /* Not top + bottom: Chrome sizes an absolute <button> to its content (the fold, itself absolute,
+     gives none), so it came out 0px tall. The 1px is the panel's top border it covers. */
+  height: calc(100% + 1px);
+  margin: 0;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: 0;
+  border: none;
+  background: transparent;
+  z-index: 1;
 }
+.hud-btn.hud-btn-minify:hover:not(:disabled),
+.hud-btn.hud-btn-minify:active:not(:disabled) { background: transparent; box-shadow: none; }
+/* The ring inside the fold is the focus mark: an outline round the box would be cut by the clip. */
+.hud-btn.hud-btn-minify:focus-visible { outline: none; }
+.hud-fold { position: absolute; top: 0; right: 0; overflow: visible; }
+/* At rest the fold is cyan at a third over the panel, its edge on the cut at 70 % (a brighter
+   outline than the panel's 28 % line, so the turned corner reads), the arrow full cyan. */
+.hud-fold-face { fill: color-mix(in srgb, var(--hud-cyan) 32%, transparent); transition: fill 80ms ease; }
+/* 2px straddling the cut: the clip keeps the inner 1px, as wide as the panel's own border. */
+.hud-fold-edge { stroke: color-mix(in srgb, var(--hud-cyan) 70%, transparent); stroke-width: 2px; }
+.hud-fold-ring { fill: none; stroke: none; stroke-width: 1.5px; }
+/* 1.6px: the thinnest stroke that keeps the arrow's head whole at 1 device px per CSS px. */
+.hud-fold-arrow { fill: none; stroke: var(--hud-cyan); stroke-width: 1.6px; stroke-linecap: square; transition: stroke 80ms ease; }
+/* Hover: the fold goes solid cyan, the arrow dark on it. */
+.hud-btn-minify:hover:not(:disabled) .hud-fold-face { fill: var(--hud-cyan); }
+.hud-btn-minify:hover:not(:disabled) .hud-fold-edge { stroke: var(--hud-cyan); }
+.hud-btn-minify:hover:not(:disabled) .hud-fold-arrow { stroke: var(--hud-bg); }
+/* Keyboard focus: the fold brightens to 55 % and a light ring runs inside its three edges; the
+   arrow stays cyan. Hovered too, the arrow stays dark on the solid fold. */
+.hud-btn-minify:focus-visible .hud-fold-face { fill: color-mix(in srgb, var(--hud-cyan) 55%, transparent); }
+.hud-btn-minify:focus-visible:hover:not(:disabled) .hud-fold-face { fill: var(--hud-cyan); }
+.hud-btn-minify:focus-visible .hud-fold-ring { stroke: var(--hud-ink); }
+/* Off (a program waiting for GO keeps the whole panel): the fold and its arrow take the disabled
+   buttons' 0.3, and the cut keeps the panel's own line, so the corner still reads as the panel's. */
+.hud-btn.hud-btn-minify:disabled { opacity: 1; }
+.hud-btn-minify:disabled :is(.hud-fold-face, .hud-fold-arrow) { opacity: 0.3; }
+.hud-btn-minify:disabled .hud-fold-edge { stroke: var(--hud-line); }
 
 /* ---- Running strip (minified) -------------------------------------- */
 
@@ -732,48 +885,93 @@ body,
 
 /* 12px between STASIS and DUMP: STASIS gives up the 4px (side padding 10px to 8px), so the row
    wraps at the same text sizes as before. The note pop is out of flow and takes no gap. */
-.hud-run-strip .hud-strip-row { column-gap: 12px; }
-.hud-run-strip .hud-btn-main { flex: 1 1 auto; min-width: min(max-content, 100%); padding-left: 8px; padding-right: 8px; }
+/* STASIS (or HOLD, GO) and DUMP are a lineup (lineup.css): side by side where STASIS's longest
+   line (127px) and DUMP's (74px) fit with the gap, 213px; narrower, STASIS takes the row and DUMP
+   goes under it at its own width. */
+.hud-run-strip { container: hud-run / inline-size; }
+.hud-run-strip .hud-strip-row.lineup { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 12px; }
+.hud-run-strip .hud-strip-row > .hud-btn-stop { justify-self: start; }
+@container hud-run (min-width: 213px) {
+  .hud-run-strip .hud-strip-row.lineup { grid-template-columns: minmax(min-content, 1fr) auto; }
+}
+.hud-run-strip .hud-btn-main { padding-left: 8px; padding-right: 8px; }
 /* A plain line wraps inside its button where the strip is narrower than the line (#443); wrapping
    is the only way the button fits the 93px row at 225 % text size without a smaller font. */
 .hud-strip .hud-btn-sub { white-space: normal; }
-.hud-run-strip .hud-btn-stop { flex-shrink: 0; }
+/* DUMP never grows past the row: at 225 % text size the row is narrower than "end walk", which
+   then wraps inside it (#443). */
+.hud-run-strip .hud-btn-stop { max-width: 100%; }
 
 /* ---- Stats ---------------------------------------------------------- */
 
 .hud-stats {
-  display: grid;
+  /* A lineup (lineup.css): two cells side by side share their label line, value line and the
+     line under them. */
+  --lineup-gap: 1px;
   /* Two columns, or one when a column would be under 90px (the largest
      Windows text sizes, where the 340 px window is under 200px wide). */
   grid-template-columns: repeat(auto-fit, minmax(max(90px, 34%), 1fr));
-  gap: 1px;
+  column-gap: 1px;
   background: var(--hud-line);
   border-bottom: 1px solid var(--hud-line);
   transition: opacity 200ms ease;
 }
 
 .hud-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  --lines: 3;
+  /* No gap of the lineup's own between the lines: the third is often empty, and a gap would still
+     take its room. The label keeps 2px under it, and the third line 2px over it when it shows. */
+  --line-gap: 0px;
   padding: 8px 12px;
   background: var(--hud-bg);
-  /* The cell is the size reference for its value (cqi below), so a long
-     value can't widen its column and push the next one off the panel. */
-  container-type: inline-size;
+  align-items: start;
   min-width: 0;
 }
+.hud-stat > .hud-label { margin-bottom: 2px; }
+.hud-stat-more:not(:empty) { margin-top: 2px; }
+/* The value's line and the line under it are each the cell's width, and the size reference for
+   what is in them (cqi and the queries below), so a long value can't widen its column and push the
+   next one off the panel. The cell itself can't be the container: that would lay its lines out on
+   their own instead of the lineup's. */
+.hud-stat-line,
+.hud-stat-more { container-type: inline-size; min-width: 0; }
+.hud-stat-line { display: flex; }
+/* Under the value: a spark, a zone or pulse target line, a detail line, or nothing. */
+.hud-stat-more { display: flex; flex-direction: column; gap: 2px; }
 
 /* Windows' text size zooms the whole HUD (WebView2 treats it like browser
    zoom), so at 121 % the 340 px window lays out only 281 px wide. A value
    keeps 22px while its cell has room, shrinks with a narrow cell (about
    six digits per cell width), and its unit drops under the number rather
    than past the edge. Never under 15px. */
+/* The value and its unit share one line at every text size up to 225 %: the number's font
+   shrinks with the cell (cqi) so the unit never drops under it. A narrow cell (two columns at
+   about 130 % to 160 %) shrinks the number further (never under 11px) and closes the unit up. */
 .hud-stat .hud-value {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   row-gap: 0;
-  font-size: clamp(15px, 21cqi, 22px);
+  font-size: clamp(15px, 17cqi, 22px);
 }
+@container (max-width: 89.98px) {
+  .hud-stat .hud-value { gap: 3px; font-size: clamp(11px, 18cqi, 15px); }
+  .hud-stat .hud-value > .hud-unit { font-size: 11px; letter-spacing: 0.04em; }
+}
+/* An odd last cell spans both columns, so its own width would set its number larger than its
+   neighbours' (22px beside 21.2px at 100 % text size, and its baseline 1px lower). It takes the
+   size a half-width cell gets instead, by the same two rules as above: a half cell's width is
+   half its own less 12.5px (the 12px padding each side of the 1px rule between two cells), so
+   the narrow rule (a half cell under 90px) holds while it is under 205px. Only a cell wider
+   than 156.5px spans two columns (the grid drops to one column under 181px, where every cell
+   is at most 156px inside its padding). */
+@container (min-width: 156.5px) and (max-width: 204.98px) {
+  .hud-stat:last-child:nth-child(odd) .hud-value { font-size: clamp(11px, calc((50cqi - 12.5px) * 0.18), 15px); }
+  .hud-stat:last-child:nth-child(odd) .hud-value > .hud-unit { font-size: 11px; letter-spacing: 0.04em; }
+}
+@container (min-width: 205px) {
+  .hud-stat:last-child:nth-child(odd) .hud-value { font-size: clamp(15px, calc((50cqi - 12.5px) * 0.17), 22px); }
+}
+/* A stat of the last walk while the belt is still: dimmed, so the next action outranks it. */
+.hud-stat.is-still .hud-value { opacity: 0.55; text-shadow: none; }
 
 /* An odd last cell spans the row instead of leaving a hole. */
 .hud-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -811,7 +1009,8 @@ body,
 }
 
 /* PULSE_RATE's heart rate zone: Rust's word in the position's colour, the
-   range under it. Both wrap rather than clip in a half-width cell. */
+   range under it ("133–152 BPM"). Each keeps one line, so a zone that comes
+   mid-walk fills the two lines the cell reserved for it and moves nothing. */
 .hud-zone {
   display: flex;
   flex-direction: column;
@@ -819,14 +1018,20 @@ body,
   margin-top: 2px;
   min-width: 0;
 }
+.hud-zone > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .hud-zone-label {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.25;
-  overflow-wrap: anywhere;
   color: var(--hud-dim);
+}
+/* A half-width cell has room for the zone's word alone: "LOCKED", not "ZONE // LOCKED". */
+.hud-zone-word { display: none; }
+@container (max-width: 109.98px) {
+  .hud-zone-whole:has(+ .hud-zone-word) { display: none; }
+  .hud-zone-word { display: block; }
 }
 
 .hud-zone-label.is-placed {
@@ -893,18 +1098,35 @@ body,
    don't fit side by side, as at the larger Windows text sizes, DUMP wraps below it at full width
    instead of pushing the row past the steppers' right edge. DUMP has 12px on each side, so it never
    reads as part of STASIS or QUIET. */
-.hud-transport { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.hud-transport { --lineup-gap: 8px; column-gap: 12px; grid-template-columns: minmax(0, 1fr); }
 /* 4px side padding (6px by default) on STASIS and QUIET pays for DUMP's wider gaps: the row wraps at
    the same text sizes as before. */
 /* STASIS takes the row's spare width whatever its words, so DUMP and QUIET sit at the same x in every
-   state; it never gets narrower than its longest word, and a plain line too long for it (resume
-   program) wraps inside it. Its swap cells hold every wording, so its height never changes either. */
-.hud-transport .hud-btn-main { flex: 100 1 0; min-width: min-content; padding-left: 4px; padding-right: 4px; }
-.hud-transport .hud-btn-main .hud-btn-sub { white-space: normal; }
-.hud-transport .hud-btn-stop { flex: 1 0 72px; }
+   state; it never gets narrower than its longest word or plain line, so QUIET wraps under it before
+   its line would. Only a column too narrow for the line alone (about 190 % text size and up) wraps
+   the line inside it. Its swap cells hold every wording, so its height never changes either. */
+.hud-transport .hud-btn-main { padding-left: 4px; padding-right: 4px; }
+/* Its columns, from what each button needs at its narrowest: DUMP and QUIET side by side need
+   161px (74px and 75px words, 12px gap); STASIS (119px at its longest line) beside DUMP needs
+   205px; all three, at the tighter 11px lines below, 262px. Narrower than each, the row takes
+   the layout before it: QUIET under STASIS and DUMP, then STASIS alone over DUMP and QUIET, then
+   one button a row. */
+@container hud-controls (min-width: 161px) {
+  .hud-transport { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hud-transport .hud-btn-main { grid-column: 1 / -1; }
+}
+@container hud-controls (min-width: 205px) {
+  .hud-transport { grid-template-columns: minmax(min-content, 1fr) auto; }
+  .hud-transport .hud-btn-main { grid-column: auto; }
+  .hud-transport .hud-btn-quiet { grid-column: 1 / -1; }
+}
+@container hud-controls (max-width: 124.98px) {
+  .hud-transport .hud-btn-main .hud-btn-sub { white-space: normal; }
+}
+
 /* QUIET sits beside DUMP while the row fits (Engage keeps its whole word),
    else wraps under them. Lit while Quiet now holds the belt. */
-.hud-transport .hud-btn-quiet { flex: 1 0 72px; padding-left: 4px; padding-right: 4px; }
+.hud-transport .hud-btn-quiet { padding-left: 4px; padding-right: 4px; }
 /* On: filled like the sit-too-long card's ENGAGE, dark text, so it reads as
    holding the belt at a glance. */
 .hud-btn.hud-btn-quiet.is-on,
@@ -916,29 +1138,52 @@ body,
 }
 .hud-btn-quiet.is-on .hud-btn-sub { color: color-mix(in srgb, #05080c 75%, var(--accent)); }
 
+/* Wide enough for STASIS, DUMP and QUIET side by side (100 % text size): one row, one height,
+   each plain line on one line. The lines take 11px and the two small buttons 2px side padding,
+   which is what lets the main button's longest line ("start 12.0 km/h") fit without wrapping.
+   Narrower, QUIET wraps under them at full width as before. */
+.hud-controls { container: hud-controls / inline-size; }
+@container hud-controls (min-width: 262px) {
+  .hud-transport { grid-template-columns: minmax(min-content, 1fr) auto auto; }
+  .hud-transport .hud-btn-quiet { grid-column: auto; min-width: 64px; }
+  .hud-transport .hud-btn-sub { font-size: 11px; letter-spacing: 0; }
+  .hud-transport .hud-btn-stop,
+  .hud-transport .hud-btn-quiet { padding-left: 2px; padding-right: 2px; }
+  .hud-controls .hud-steppers { column-gap: 14px; }
+}
+
+/* The stepper's label in its stepper's colour (cyan for VEL, magenta for TILT), so two
+   labels side by side read as two. No unit: the VEL and TILT readings over them carry it. */
+.hud-stepper > .hud-label { color: color-mix(in srgb, var(--accent) 75%, var(--hud-dim)); letter-spacing: 0.14em; }
+
 /* "wake deck first" is a letter longer than the longest other line; at 11px it fits their cell. */
 .hud-btn-sub > .is-tight { font-size: 11px; }
 
 .hud-steppers {
   display: grid;
-  /* Side by side while both fit (- 12.0 + needs about 104px), else stacked.
-     min() lets a track shrink to the column when even one 104px stepper is
-     wider than it, as at 225 % text size (the 340 px window lays out about
-     93px there). */
-  grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr));
-  gap: 8px;
+  /* Side by side while both fit (- 12.0 + needs about 100px: two 32px buttons and 36px for the
+     number), else stacked: two columns up to 125 % text size, where the 340 px window lays the
+     row out 214px wide. min() lets a track shrink to the column when even one 100px stepper is
+     wider than it, as at 225 % text size (about 93px there). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 1fr));
+  column-gap: 8px;
+  --lineup-gap: 8px;
 }
 
+/* A lineup item (lineup.css): the two labels share one line and the two controls the next, so a
+   label that wraps makes both label lines taller and the controls stay level. */
 .hud-stepper {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  /* The row's size reference for its value (cqi below). */
-  container-type: inline-size;
+  --line-gap: 4px;
   min-width: 0;
 }
+.hud-stepper > .hud-label { align-self: start; }
 
+/* The size reference for its value (cqi below). It is the stepper's width less its border; the
+   stepper itself can't be the container, which would make it lay out on its own lines instead
+   of the lineup's. */
 .hud-stepper-row {
+  container-type: inline-size;
+  align-self: start;
   display: flex;
   align-items: stretch;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
@@ -967,19 +1212,23 @@ body,
 .hud-program-stack { display: grid; }
 .hud-program-stack > * { grid-area: 1 / 1; min-width: 0; }
 .hud-program-stack:not(.is-reserved) > .hud-reserve { height: 0; overflow: hidden; }
+/* A panel that grows upward also keeps the status row's room in the cell: the row's 30px and 1px
+   rule and the block's 8px gap, less the 10px the row is pulled up into the block's padding. The
+   room sits at the block's foot, so a line that comes moves the program down into it and no control. */
+.hud-program-stack.is-reserved > .hud-reserve { padding-top: 29px; }
 .hud-program-run,
-.hud-program-grid { display: flex; flex-direction: column; gap: 8px; }
+.hud-program-grid,
+.hud-program-live { display: flex; flex-direction: column; gap: 8px; }
 /* The readout and a blank readout share one cell, so HOLD / GO, SKIP and END
    under it sit at one height whichever lines the program shows. */
 .hud-program-readout { display: grid; }
 .hud-program-readout > * { grid-area: 1 / 1; }
 /* Every line under the name has one line height in every state. */
 .hud-program-run .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-/* Each readout line (headline or label, name, step, T-MINUS, next step) has a
-   set number of lines for the module's width: one at 100 % text size, two or
-   three where a larger text size narrows it. The blank readout keeps the same
-   room, so a longer step never pushes the buttons; words past the room are
-   cut, and the readout's tooltip gives them whole. */
+/* Each readout line (headline or label, the progress row, NOW, THEN, DONE) is one line at
+   every width. The blank readout keeps the same room, so a longer step never pushes the
+   buttons; a line too long for the module ends in an ellipsis, and the readout's tooltip
+   gives every line whole. */
 .hud-program { container-type: inline-size; }
 .hud-program-run .hud-auto-readout > * {
   --lines: 1;
@@ -987,21 +1236,104 @@ body,
   min-height: calc(var(--lines) * 1lh);
   max-height: calc(var(--lines) * 1lh);
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-@container (max-width: 259px) { .hud-program-run .hud-auto-readout > * { --lines: 2; } }
-@container (max-width: 129px) { .hud-program-run .hud-auto-readout > * { --lines: 3; } }
+/* The program's name heads the readout as saved ("Workday"). The step line under it carries
+   the number to glance at, its clock, set larger. */
+.hud-run-time { font-family: var(--hud-font-display); font-size: 15px; color: var(--hud-yellow); }
+.hud-program-name {
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim));
+}
 /* The label and the wait headlines share one cell (#454): each keeps its own
-   lines, in its own font, and the cell is as tall as the tallest. */
-.hud-program-run .hud-auto-readout > .hud-readout-head { min-height: 0; max-height: none; overflow: visible; }
+   lines, in its own font, and the cell is as tall as the tallest. The cell is the readout's
+   width, so a heading too long for it ends in an ellipsis, never mid-letter. */
+.hud-program-run .hud-auto-readout > .hud-readout-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
 .hud-program-run .hud-auto-readout > .hud-readout-head > * {
   min-height: calc(var(--lines) * 1lh);
   max-height: calc(var(--lines) * 1lh);
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* ---- The program readout: labelled rows on one grid --------------------
+   Under the program's name: where the program is (one segment a step, the count in words), then
+   NOW, THEN and DONE, each a label in the first column and its value in the second. The step's
+   clock on the NOW row is the readout's one countdown, set large; DONE gives the end on the
+   PC's clock. Every row is one line (the rule above), so the blank readout under it keeps the
+   same room and the buttons never move. */
+.hud-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--hud-dim);
+}
+/* 3px segments, 2px apart: thin enough to read as one bar, apart enough to count a short program's steps. */
+.hud-progress-steps { flex: 1 1 0; min-width: 0; display: flex; gap: 2px; height: 3px; }
+.hud-progress-step { flex: 1 1 0; min-width: 1px; background: color-mix(in srgb, var(--hud-yellow) 20%, transparent); }
+.hud-progress-step.is-done { background: color-mix(in srgb, var(--hud-yellow) 55%, transparent); }
+.hud-progress-step.is-now { background: var(--hud-yellow); box-shadow: 0 0 6px color-mix(in srgb, var(--hud-yellow) 60%, transparent); }
+.hud-progress-text { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* NOW, THEN and DONE share the readout's two columns (subgrid): one label column, as wide as the
+   widest label (each label holds the room of all three, HudPanel's ROW_LABELS), then the values. */
+.hud-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.hud-row-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
+.hud-row-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+/* NOW: 20px tall for its 18px clock. The step's code gives way to an ellipsis; the clock never does. */
+.hud-row-now { line-height: 20px; }
+.hud-row-now > .hud-row-value { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--hud-ink); }
+.hud-now-code { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; letter-spacing: 0.04em; }
+.hud-now-reading { flex: 0 0 auto; white-space: nowrap; }
+.hud-now-words { font-size: 11px; letter-spacing: 0.02em; color: var(--hud-dim); }
+.hud-row-now .hud-run-time { font-size: 18px; line-height: 1; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
+/* THEN and DONE in the programs' yellow, quieter than the clock; DONE's time left quieter still. */
+.hud-then,
+.hud-done { color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
+.hud-done-left { color: var(--hud-dim); }
+/* From about 115 % text size the step's code and its clock no longer share a line (INTERVAL 3/5
+   and "02:08 left" need about 240px with the label), so the NOW row takes two lines, the code
+   over the clock, and neither is squeezed. The blank readout takes the same two lines. */
+@container (max-width: 239.98px) {
+  .hud-program-run .hud-auto-readout > .hud-row-now { --lines: 2; }
+  .hud-row-now > .hud-row-value { display: block; }
+  .hud-now-code,
+  .hud-now-reading { display: block; }
+}
+/* A narrow panel (about 165 % text size and up): no room for the segments beside the count, so
+   the words stay; the label column closes up. */
+@container (max-width: 159.98px) {
+  .hud-auto-readout { column-gap: 6px; }
+  .hud-progress-steps { display: none; }
 }
 
 /* Running program: name and status on top, the four controls on their own
    row below, so the row never gets wider than the HUD window. */
-.hud-auto-readout { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hud-auto-readout { display: grid; grid-template-columns: max-content minmax(0, 1fr); row-gap: 2px; column-gap: 10px; min-width: 0; }
+.hud-auto-readout > * { grid-column: 1 / -1; }
 .hud-auto-readout .hud-value { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 
 .hud-sub {
@@ -1019,22 +1351,17 @@ body,
   color: var(--hud-dim);
 }
 
-/* STEP_MAP's next step under the running one: whole parts wrap, never mid-part.
-   A part wider than the module (NEXT // REST 3/5 at 225 % text size) wraps inside itself instead of overflowing:
-   it keeps its whole width while it fits, and max-width stops it past the module. */
-.hud-next { display: flex; flex-wrap: wrap; column-gap: 0.35em; line-height: 1.35; color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
-.hud-next-part { max-width: 100%; overflow-wrap: anywhere; }
-.hud-run-status { letter-spacing: 0.01em; }
-/* T-MINUS: the whole program's time left and end; no-break spaces keep each part whole. */
-.hud-t-minus { letter-spacing: 0.01em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
-
 .hud-programs {
   display: grid;
   /* Two columns while each keeps 100px (the plain line wraps to two lines, 11px text); at a
      large text size the layout is narrower, so the picker drops to one column instead of
      letting a button run past the module. min(100%, ...) keeps a track inside a tiny module. */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 100px), 1fr));
-  gap: 6px;
+  /* A lineup (lineup.css): every tile's name line, then its speed line. Every name line is the
+     height of the tallest (1fr), so a name that wraps makes every row of tiles that much taller
+     and names and speeds stay level from row to row too. */
+  grid-auto-rows: 1fr auto;
+  column-gap: 6px;
 }
 
 /* Names wrap instead of truncating, so a long name stays readable. */
@@ -1047,27 +1374,42 @@ body,
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* RUN PROGRAM: every button is one name line over one plain line, so no
-   button grows taller than its neighbours. A name too long for its button
-   ends in an ellipsis; the tooltip gives it whole. */
+/* RUN PROGRAM: a name over its first step's speed, a bare number (the heading names the unit).
+   A long name wraps between words to a second line and its row grows with it, so no name is cut;
+   past two lines it ends in an ellipsis and the tooltip gives it whole. */
+/* The plain line sits beside the heading while both fit, else drops under it whole and starts
+   at its left, never a column of right-aligned words. */
+.hud-program-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.hud-program-head .hud-plain { flex: 0 1 auto; min-width: 0; text-align: start; }
 .hud-programs .hud-btn-program { padding-left: 4px; padding-right: 4px; letter-spacing: 0.04em; min-width: 0; }
 .hud-programs .hud-btn-program .hud-btn-sub { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-.hud-programs .hud-btn-program-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-programs .hud-btn-program-name {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 /* A saved program's first-step speed under its name, in plain lower case. */
 .hud-btn-program .hud-btn-sub { white-space: normal; text-transform: none; letter-spacing: 0.02em; }
-.hud-auto-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* NEXT, PASS and END: a lineup (lineup.css) in even columns. All three in a row where their
+   narrowest (52px, 53px and 57px, each plain line wrapped at its words) and two 6px gaps fit,
+   174px; else NEXT and PASS (111px) with END under them; else one a row. A plain line wraps inside
+   its button where the column is short of room. HOLD / GO, shown here only when the panel has no
+   main button, leads on a row of its own. END discards the program: magenta (its accent). */
+.hud-auto-actions { column-gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.hud-auto-actions > .hud-btn-hold { grid-column: 1 / -1; }
+@container (min-width: 111px) {
+  .hud-auto-actions { grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .hud-auto-actions > .hud-btn-end { grid-column: 1 / -1; }
 }
-/* A button keeps its words whole while the row has room, but never grows past the row: at 225 %
-   text size "end program" is wider than the 93px column, so its line wraps inside the button. */
-.hud-auto-actions .hud-btn { flex: 1 1 0; min-width: min(min-content, 100%); }
+@container (min-width: 174px) {
+  .hud-auto-actions { grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
+  .hud-auto-actions > .hud-btn-end { grid-column: auto; }
+}
 .hud-auto-actions .hud-btn { padding-left: 3px; padding-right: 3px; }
 .hud-auto-actions .hud-btn-sub { white-space: normal; text-align: center; letter-spacing: 0; }
-/* HOLD / GO, SKIP, PASS and END share one row while the module has room for four. Narrower (the
-   readout's own two-line width) they go two by two, so END never sits alone under three (#428). */
-@container (max-width: 259px) { .hud-auto-actions .hud-btn { flex-basis: calc(50% - 3px); } }
 
 /* A program waiting for GO (its next step would start a still belt): a
    yellow edge, a headline that can't be missed, and a filled, glowing GO. */
@@ -1133,9 +1475,6 @@ body,
 
 .hud-btn:disabled { opacity: 0.3; cursor: default; }
 
-/* The card's main way on (RE-JACK on the walk-away card): lit with its own colour. */
-.hud-btn.hud-btn-primary { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-
 /* DUMP ends the walk, so it never looks like STASIS: a 2px magenta outline (the inset ring plus the
    1px border, so the box keeps its size), the dark fill, a magenta label and a stop square. Hover
    fills a quarter and glows like the digits; pressed is solid magenta with a dark label. Disabled
@@ -1158,26 +1497,35 @@ body,
   text-shadow: none;
 }
 .hud-btn.hud-btn-dump:active:not(:disabled) .hud-btn-sub { color: #05080c; }
-.hud-btn.hud-btn-dump:disabled { box-shadow: none; }
+.hud-btn.hud-btn-dump:disabled { box-shadow: none; opacity: 0.45; }
+/* Off, DUMP's plain line stays readable in the labels' grey. */
+.hud-btn.hud-btn-dump:disabled .hud-btn-sub { color: var(--hud-dim); }
 .hud-dump-name { display: inline-flex; align-items: center; gap: 6px; }
 .hud-dump-glyph { flex-shrink: 0; width: 8px; height: 8px; background: currentColor; }
 
 .hud-btn-main { flex: 1; height: 36px; }
-.hud-btn-stop { width: 72px; height: 36px; }
+/* DUMP is never narrower than 72px, and as wide as its longest plain line where that is wider
+   ("end walk" in 12px), so the line never wraps for want of 2px. */
+.hud-btn-stop { min-width: 72px; height: 36px; }
 .hud-btn-sm   { height: 32px; padding: 0 12px; }
 
-/* A codename with its plain-words line under it (the panel's belt and program buttons). */
+/* A codename with its plain-words line under it (the panel's belt and program buttons): a
+   lineup item (lineup.css), so in a row of them every name shares one line and every plain line
+   the next. Alone (no lineup around it) it is the same two lines in a grid of its own. */
 .hud-btn.hud-btn-stack {
   height: auto;
-  min-height: 44px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  /* 44px with a name and one plain line: in a lineup the lines set the height, so the padding
+     does (a min-height can't make a lineup's lines taller). */
+  padding-top: 6px;
+  padding-bottom: 6px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  row-gap: 2px;
+  text-align: center;
 }
+/* A button's codename never breaks at its hyphen ("RE-" over "JACK"). */
+.hud-btn > .swap:not(.hud-btn-sub) { white-space: nowrap; }
 .hud-btn-sub {
   font-family: var(--hud-font-mono);
   font-size: 12px;
@@ -1188,20 +1536,54 @@ body,
   white-space: nowrap;
 }
 
-/* The status row while no treadmill is linked: the link state and CONNECT. */
-.hud-offline { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; min-width: 0; }
+/* The status row while no treadmill is linked: why, then CONNECT (RETRY NOW after a failed try).
+   The reason is what the row is for, so it never ends in an ellipsis: it wraps to two lines
+   beside the button, which fit the row's 30px, so nothing moves. */
+.hud-offline { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 0 12px; min-width: 0; }
 .hud-offline-text {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--hud-ink);
-  white-space: nowrap;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  /* The link's colour (tone-*): red for a link lost or failed, cyan while linking, yellow for NO SIGNAL. */
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
-.hud-btn.hud-btn-connect { flex-shrink: 0; height: 24px; padding: 0 8px; letter-spacing: 0.14em; }
+.hud-btn.hud-btn-connect { flex-shrink: 0; height: 24px; padding: 0 6px; letter-spacing: 0.08em; }
+/* A row too narrow for two lines beside the button (a large text size): the reason takes the
+   row's whole width and the button goes under it at the right. That needs more than the row's
+   30px, so the line is drawn over its neighbours, opaque, and grows away from the controls like
+   the panel's note: up over the readings, or down over the program block when the row sits
+   under the controls. The row itself keeps its 30px, so no control moves. */
+@container hud-status (max-width: 229.98px) {
+  .hud-status-row .hud-status-line > .hud-offline {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: auto;
+    min-height: 100%;
+    flex-wrap: wrap;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    background: #05090d;
+    border-top: 1px solid var(--hud-line);
+  }
+  .hud-status-row.grows-down .hud-status-line > .hud-offline {
+    top: 0;
+    bottom: auto;
+    border-top: none;
+    border-bottom: 1px solid var(--hud-line);
+  }
+  .hud-offline-text { flex-basis: 100%; }
+  .hud-offline > .hud-btn-connect { margin-left: auto; }
+}
 
 .hud-btn-step {
   /* 32px while the column has room; the 24px floor keeps a tap target when
@@ -1236,7 +1618,6 @@ body,
   font-size: 12px;
   font-weight: 700;
   line-height: 1.3;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
@@ -1309,65 +1690,98 @@ body,
   white-space: nowrap;
 }
 
-.hud-weekly-change.tone-up   { color: var(--hud-green); }
-.hud-weekly-change.tone-down { color: var(--hud-yellow); }
-.hud-weekly-change.tone-new  { color: var(--hud-cyan); }
-.hud-weekly-change.tone-flat { color: var(--hud-dim); }
+.hud-weekly-change { color: var(--hud-dim); }
+.hud-weekly .hud-value { color: var(--hud-ink); text-shadow: none; }
 
 .hud-weekly .hud-sub { overflow-wrap: anywhere; }
 
-/* Sat-too-long card: yellow, persistent. Stacked (title, ENGAGE, program
-   buttons, a note, then SNOOZE) because side by side the buttons would not fit
-   the 300px column. Program names wrap inside their buttons. */
-.hud-seated {
+/* Every card the same shape (the sit-too-long card's): the left accent bar, the title and its
+   text at the card's full width, then one row of actions under it at the right. Text never
+   squeezes into a column beside a button. A toast with a button (SKIP REST) takes it too. */
+.hud-card {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+}
+.hud-card .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
+.hud-card > .hud-note { margin-top: 0; }
+/* A toast with a button (SKIP REST): the button sits right under its line, with no blank line between. */
+.hud-toast.hud-toast-action { gap: 4px; }
+
+/* One row of a card's actions, at the right. A button keeps its name on one line (equal
+   heights); when the row is full, a button drops to the next row instead. */
+.hud-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 6px;
+}
+.hud-card-actions .hud-btn-sm { white-space: nowrap; }
+/* Never wider than the card: at a large text size a plain line ("resume belt") wraps inside its
+   button; the codename stays whole. */
+.hud-card-actions .hud-btn { max-width: 100%; min-width: 0; }
+.hud-card-actions .hud-btn-sub { white-space: normal; text-align: center; }
+
+/* A secondary action on a card (SNOOZE, NOT NOW, STAY STILL): a grey outline, so the card's
+   main action leads. */
+.hud-btn.hud-btn-secondary { --accent: var(--hud-dim); color: var(--hud-ink); }
+
+/* A card's own codename with a time unit ("IN 48 s", "v1.3.0"): the unit keeps its lower case
+   inside the upper-case title. */
+.hud-keep-case { text-transform: none; }
+
+/* Sat-too-long card: yellow, persistent. Stacked (title, its line, ENGAGE, program
+   buttons, a note, then SNOOZE) because side by side the buttons would not fit
+   the 300px column. Program names wrap inside their buttons. */
+.hud-seated {
   border-left-width: 4px;
   background: color-mix(in srgb, var(--hud-yellow) 7%, var(--hud-bg));
 }
 
-/* Eye-break card: cyan, stacked like the sit-too-long card. */
+/* Eye-break card: yellow in every phase when the break pauses your belt, cyan in every phase when
+   it leaves your belt alone (`breakPausesBelt`); stacked like the sit-too-long card. */
 .hud-eyebreak {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
   border-left-width: 4px;
-  background: color-mix(in srgb, var(--hud-cyan) 7%, var(--hud-bg));
+  background: color-mix(in srgb, var(--accent) 7%, var(--hud-bg));
 }
 
+/* The countdown is the largest thing on the card: the number to glance at. */
 .hud-eyebreak-count {
   font-family: var(--hud-font-display);
-  font-size: 22px;
+  font-size: 30px;
   font-weight: 700;
   line-height: 1.1;
   color: var(--hud-cyan);
   font-variant-numeric: tabular-nums;
 }
 
-/* The guided blink step, above the countdown. A step name wraps at its spaces rather than
-   run into the card's border when the Windows text size is larger. */
+/* The guided blink step, over the countdown and smaller: SHUTTER // CLOSE on one line while
+   the card has room. Narrower (a large text size), it wraps whole parts at its spaces rather
+   than run into the card's border. */
 .hud-eyebreak-cue {
   font-family: var(--hud-font-display);
-  font-size: 20px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.1;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
   color: var(--hud-ink);
   overflow-wrap: anywhere;
 }
 
-/* Buttons take the width of their name and wrap onto a new row when the row is
-   full, so "WORKDAY" is never broken mid-word to keep three in a line. */
+/* The programs two to a row like RUN PROGRAM's tiles (one column at a large text size); one
+   program, or the third of three, takes the row's width. */
 .hud-seated-programs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
   gap: 6px;
 }
+.hud-seated-programs .hud-btn-program:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* A name keeps its line in a half-width tile, as on RUN PROGRAM's. */
+.hud-seated-programs .hud-btn-program { letter-spacing: 0.04em; padding-left: 4px; padding-right: 4px; }
 
 .hud-seated-programs .hud-btn-program {
-  flex: 1 1 auto;
   min-width: 0;
-  max-width: 100%;
 }
 
 .hud-seated-programs .hud-btn-program.is-queued {
@@ -1375,45 +1789,14 @@ body,
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-/* The default: a plain walk, filled so it reads first, in ENGAGE's cyan (HudCards sets accent-cyan). */
-.hud-btn.hud-seated-engage {
-  height: 36px;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #05080c;
-}
-.hud-btn.hud-seated-engage:hover:not(:disabled) {
-  background: var(--accent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent);
-}
+/* ENGAGE: a plain walk, outlined in ENGAGE's cyan with its plain line like the panel's (a fill
+   means a toggle that is on), last in the card's action row. HudCards sets accent-cyan. */
+.hud-card-actions .hud-btn.hud-seated-engage { min-width: 104px; }
 
-.hud-seated .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-
-/* Deck asleep: each start button on the card carries "wake deck first" under its name, inside the
-   height it has without the line (ENGAGE 36px, a program 32px), so the card never grows for it. */
-.hud-seated .hud-btn.is-asleep {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  padding-top: 1px;
-  padding-bottom: 1px;
-  line-height: 1.2;
-}
-.hud-seated .hud-btn.is-asleep .hud-btn-sub { font-size: 11px; line-height: 1.15; }
-.hud-btn.hud-seated-engage.is-asleep .hud-btn-sub { color: color-mix(in srgb, #05080c 75%, var(--accent)); }
-
-.hud-seated-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-/* A card's buttons keep their names on one line (equal heights); when the row is full, a
-   button drops to the next row instead. */
-.hud-seated-actions .hud-btn-sm { white-space: nowrap; }
+/* The deck asleep: every start here is refused until it wakes, so ENGAGE and the programs
+   take the disabled dim. A press still goes to Rust, which says why under the buttons. */
+.hud-seated.is-asleep .hud-seated-engage,
+.hud-seated.is-asleep .hud-seated-programs { opacity: 0.3; }
 
 /* Custom position (dragged by the logo). The strip window sits where it was
    dropped; the content is 16px in from its left edge, `top` px down (the
@@ -1443,42 +1826,40 @@ body,
 .hud-title.is-dragging,
 .hud-title.is-draggable:active { cursor: grabbing; }
 
-/* Walk-away: persistent like the reminders. The text takes the width; the
-   buttons stack on the right so RESUME / END fit the 300px column. */
+/* Walk-away and DEADMAN_SWITCH: persistent like the reminders, the card shape above. */
 .hud-walkaway {
-  align-items: flex-start;
   border-left-width: 4px;
   background: color-mix(in srgb, var(--accent) 9%, var(--hud-bg));
 }
 
-.hud-walkaway .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-
-/* At large Windows text sizes the buttons go under the text instead of
-   squeezing it to a word per line: the text keeps at least 130px, which it
-   has beside the buttons up to about 121 %. */
-.hud-walkaway { flex-wrap: wrap; row-gap: 10px; }
-.hud-walkaway .hud-toast-body { flex: 1 1 130px; }
-
 /* A new version is ready (once per version). */
-.hud-update {
-  align-items: flex-start;
-  border-left-width: 4px;
+.hud-update { border-left-width: 4px; }
+
+/* RE-JACK and DUMP as the panel draws them, codename over plain line. 12px apart, so a press
+   from habit can't land on DUMP. */
+.hud-card-actions.hud-card-transport { column-gap: 12px; }
+.hud-card-transport .hud-btn { padding-left: 6px; padding-right: 6px; }
+.hud-card { container: hud-card / inline-size; }
+/* A card's row of name-and-plain-line buttons (SNOOZE and ENGAGE, RE-JACK and DUMP, GO and STAY
+   STILL) is a lineup (lineup.css): one row at the card's right from 200px, else one button a row. */
+.hud-card-actions.lineup { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: end; }
+@container hud-card (max-width: 199.98px) {
+  .hud-card-actions.lineup { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
 }
-
-.hud-update .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
-
-.hud-walkaway-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex-shrink: 0;
+/* A button in the row is never narrower than its name (the card's rule lets a lone button shrink
+   to the card instead). */
+.hud-card-actions.lineup > .hud-btn { min-width: auto; }
+/* The resume card's two take the whole row between them, each from the width of its words. They
+   share a row only where both fit their narrowest: GO's 88px, the 12px gap and STAY STILL's 111px
+   (its name, kept whole) is 211px; narrower, one a row. */
+.hud-card-actions.hud-eyebreak-actions { justify-content: stretch; }
+@container hud-card (max-width: 210.98px) {
+  .hud-card-actions.hud-eyebreak-actions { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-items: end; }
+  /* Alone on its row, STAY STILL may break at its space rather than run past the card. */
+  .hud-card-actions.hud-eyebreak-actions > .hud-btn-secondary { white-space: normal; }
 }
+.hud-seated .hud-card-actions .hud-btn { padding-left: 6px; padding-right: 6px; }
 
-/* RE-JACK over DUMP: 12px apart, so a press from habit can't land on DUMP. */
-.hud-walkaway .hud-walkaway-actions { gap: 12px; }
-
-/* "PAUSING IN 30s": the source text is already upper case; keep the unit's s. */
-.hud-walkaway .hud-toast-message { text-transform: none; }
 
 /* Step change (#376): once per new step a yellow scanline (programs are
    yellow) runs down the whole panel's body with the step's name, 0.9 s, the

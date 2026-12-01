@@ -29,7 +29,8 @@ export function WhatsNewDialog() {
       titleId="whats-new-title"
       icon={Sparkles}
       title={`UPGRADE_COMPLETE // v${whatsNew.version}`}
-      subline={`What's new in v${whatsNew.version}`}
+      // The plain line under the codename; the title already names the version.
+      subline="what's new"
       z="z-[90]"
       size="lg"
       onClose={close}
@@ -42,7 +43,7 @@ export function WhatsNewDialog() {
         </>
       }
     >
-      <Markdown text={whatsNew.notes} />
+      <Markdown text={whatsNew.notes} shownVersion={whatsNew.version} />
     </DialogFrame>
   );
 }

@@ -156,6 +156,14 @@ and `deck status byte 6 (UNKNOWN), was none` on connecting to a sleeping deck.
 It never appears during a walk. `status_from_byte` now maps `6` to stopped, so
 the app no longer reports an unknown state while the deck sleeps.
 
+A Stop sent to a still deck (byte `0`) puts it to sleep straight away: on
+2026-11-29 at 05:56:40 Lights out sent one and the deck reported `6` a second
+later. A Stop to a paused belt only stopped it (`10`, `1`, `0`), and the deck
+stayed at `0`. Lights out (`snapshot/lights_out.rs`) relies on this: once the
+belt is still it sends one more Stop. The deck did not always sleep by itself
+14 minutes after a stop either: once it took 36 minutes, and after a
+reconnect it stayed at `0` for an hour.
+
 Another deck may use a different byte. To check what yours sends:
 
 1. Let the deck's screen turn off while Neon Strider is connected.

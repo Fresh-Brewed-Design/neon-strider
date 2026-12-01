@@ -21,7 +21,8 @@ afterEach(() => {
   current = null;
 });
 
-const nextLine = (container: HTMLElement) => container.querySelector(".hud-next")?.textContent ?? null;
+const thenRow = (container: HTMLElement) => container.querySelector("[data-testid='hud-then']");
+const nextLine = (container: HTMLElement) => thenRow(container)?.textContent ?? null;
 
 describe("HUD next step", () => {
   it("shows the step after the running one under it", () => {
@@ -30,20 +31,24 @@ describe("HUD next step", () => {
     s.active_program = { ...s.active_program!, program_id: 7, name: p.name, step_index: 5, step_count: 11, seconds_remaining: 128, cycle: 1, steps: p.steps, repeat_every_minutes: null };
     current = s;
     const { container } = render(<HudApp />);
-    expect(nextLine(container)).toBe("NEXT // REST 3/5 · 3 min · 3.5 km/h");
+    expect(nextLine(container)).toBe("REST 3/5 · 3 min · 3.5 km/h");
+    // Under THEN: NEXT is the button that skips the step, 10 px under the readout.
+    expect(thenRow(container)?.previousElementSibling?.textContent).toBe("THEN");
+    expect(container.querySelector(".hud-auto-readout:not(.hud-reserve)")?.textContent).not.toContain("NEXT");
   });
 
   it("shows the rest between cycles after a repeating program's last step", () => {
     current = structuredClone(mock);
     const { container } = render(<HudApp />);
-    expect(nextLine(container)).toBe("NEXT // CYCLE_REST · 25 min");
+    expect(nextLine(container)).toBe("CYCLE_REST · 25 min");
   });
 
-  it("leaves the line out while the program waits for GO", () => {
+  it("names the step GO starts while the program waits for GO", () => {
     const s = structuredClone(mock);
-    s.active_program = { ...s.active_program!, paused: true, wait: "rest_complete" };
+    s.active_program = { ...s.active_program!, paused: true, wait: "rest_complete", seconds_remaining: 300, speed_kmh: 3 };
     current = s;
     const { container } = render(<HudApp />);
-    expect(nextLine(container)).toBeNull();
+    expect(nextLine(container)).toBe("WALK · 5\u00a0min · 3.0 km/h");
+    expect(container.querySelector(".hud-auto-readout:not(.hud-reserve) .hud-run-status")?.textContent).toBe("waiting for GO");
   });
 });

@@ -32,20 +32,54 @@ function show(patch: (s: AppSnapshot) => void = () => {}) {
 }
 
 describe("HUD notes never take a line between the controls", () => {
-  it("shows the deck's reply with Rust's plain words in the status row", () => {
+  it("shows the deck's reply as the status row's one line, right under the controls", () => {
     show((s) => {
-      s.deck.target_note = "DECK_REFUSED // 3.5 KM/H, TILT 6.3 %";
-      s.deck.target_note_hint = "The treadmill turned down 3.5 km/h. Pick another speed.";
+      s.hud.anchor = "top_left";
+      s.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
+      s.deck.target_note_hint = "Your treadmill turned down 3.5 km/h. Pick another speed.";
     });
+    const note = screen.getByTestId("hud-note");
+    const whole = "DECK_REFUSED // 3.5\u00a0km/h. Your treadmill turned down 3.5 km/h. Pick another speed.";
+    // One line in the row's own room: the themed line shows, the whole note is the tooltip and is read out.
+    expect(note).toHaveClass("hud-note-row");
+    expect(note.querySelector(".hud-note-text")).toHaveTextContent(/^DECK_REFUSED \/\/ 3\.5\skm\/h$/);
+    expect(note).toHaveAttribute("title", whole);
+    expect(note.querySelector(".hud-sr-only")?.textContent).toBe(whole);
+    expect(note.querySelector(".hud-note-detail")).toBeNull();
+    // The row's line, ahead of any quiet line; the row leads the program block right after the controls.
     const row = screen.getByTestId("hud-status-row");
-    const note = within(row).getByTestId("hud-note");
-    expect(note).toHaveTextContent("DECK_REFUSED // 3.5 KM/H, TILT 6.3 %");
-    // Its one-line form while the themed line fits: the plain words stay for screen readers and the tooltip.
-    expect(note).toHaveClass("is-one-line");
-    expect(note).toHaveTextContent("The treadmill turned down 3.5 km/h. Pick another speed.");
-    expect(row).toHaveAttribute("title", "The treadmill turned down 3.5 km/h. Pick another speed.");
+    expect(note.parentElement?.firstElementChild).toBe(note);
+    expect(row.contains(note)).toBe(true);
+    const controls = document.querySelector(".hud-controls")!;
+    expect(controls.nextElementSibling?.contains(row)).toBe(true);
+    expect(row.closest(".hud-program-live")?.firstElementChild).toBe(row);
     // Nothing sits between the transport row and the steppers.
-    expect(document.querySelector(".hud-module .hud-note")).toBeNull();
+    expect(controls.querySelector(".hud-note")).toBeNull();
+  });
+
+  it("puts the note in the status row at the program block's top while the panel grows upward", () => {
+    show((s) => {
+      s.hud.anchor = "bottom_right";
+      s.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
+    });
+    const note = screen.getByTestId("hud-note");
+    const live = note.closest(".hud-program-live");
+    expect(live).not.toBeNull();
+    expect(live!.firstElementChild).toBe(screen.getByTestId("hud-status-row"));
+    expect(screen.getByTestId("hud-status-row").contains(note)).toBe(true);
+    expect(document.querySelector(".hud-program-stack")).toHaveClass("is-reserved");
+  });
+
+  it("puts the note in the status row under the controls with no program block", () => {
+    show((s) => {
+      s.programs = [];
+      s.active_program = null;
+      s.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
+    });
+    const note = screen.getByTestId("hud-note");
+    const controls = document.querySelector(".hud-controls")!;
+    expect(controls.nextElementSibling).toBe(screen.getByTestId("hud-status-row"));
+    expect(screen.getByTestId("hud-status-row").contains(note)).toBe(true);
   });
 
   it("keeps the status row while nothing shows in it", () => {
@@ -56,15 +90,20 @@ describe("HUD notes never take a line between the controls", () => {
 
   it("labels the steppers as targets and keeps their button names", () => {
     show();
-    expect(screen.getByText("VEL TARGET")).toBeInTheDocument();
-    expect(screen.getByText("TILT TARGET")).toBeInTheDocument();
+    // No unit on the label (the VEL and TILT readings carry it); the group's name says it.
+    expect(screen.getByText("VEL TARGET")).toHaveTextContent(/^VEL TARGET$/);
+    expect(screen.getByText("TILT TARGET")).toHaveTextContent(/^TILT TARGET$/);
+    expect(screen.getByRole("group", { name: "Velocity target, km/h" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Tilt target, %" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "VEL up" })).toBeInTheDocument();
   });
 });
 
 describe("RUN PROGRAM buttons", () => {
-  it("say the speed a press sets: the first step's", () => {
+  it("say the speed a press sets: the first step's, with the unit once in the heading", () => {
     show((s) => (s.active_program = null));
+    expect(within(document.querySelector<HTMLElement>(".hud-program-live")!).getAllByText("start speed km/h")).toHaveLength(1);
+    expect(screen.queryByText(/km\/h$/, { selector: ".hud-btn-program .hud-btn-sub" })).toBeNull();
     for (const p of mock.programs.slice(0, 6)) {
       expect(screen.getByRole("button", { name: `${p.name} ${firstStepLine(p)}` })).toBeInTheDocument();
     }
@@ -73,9 +112,9 @@ describe("RUN PROGRAM buttons", () => {
   it("reads still for a program whose first step stands", () => {
     const p = structuredClone(mock.programs[0]);
     p.steps = [{ ...p.steps[0], speed_kmh: 0 }];
-    expect(firstStepLine(p)).toBe("starts still");
+    expect(firstStepLine(p)).toBe("still");
     p.steps = [{ ...p.steps[0], speed_kmh: 3 }];
-    expect(firstStepLine(p)).toBe("starts 3.0 km/h");
+    expect(firstStepLine(p)).toBe("3.0");
   });
 });
 
@@ -103,8 +142,23 @@ describe("HUD controls keep one place in every program state", () => {
     expect(document.querySelector(".hud-program-run.hud-reserve")).not.toBeNull();
     unmount();
     show((s) => (s.active_program = null));
-    expect(document.querySelector(".hud-program-grid")).not.toHaveClass("hud-reserve");
+    expect(document.querySelector(".hud-program-live .hud-program-grid")).not.toHaveClass("hud-reserve");
     expect(document.querySelector(".hud-program-run.hud-reserve")).not.toBeNull();
+  });
+
+  it("lays a blank grid under the live grid only while the cell is reserved, for the status row's room", () => {
+    const grids = () => document.querySelectorAll(".hud-program-stack > .hud-program-grid.hud-reserve").length;
+    const { unmount } = show((s) => {
+      s.hud.anchor = "bottom_right";
+      s.active_program = null;
+    });
+    expect(grids()).toBe(1);
+    unmount();
+    show((s) => {
+      s.hud.anchor = "top_right";
+      s.active_program = null;
+    });
+    expect(grids()).toBe(0);
   });
 
   it("keeps the programs module's tallest height only while the panel grows upward", () => {
@@ -116,7 +170,7 @@ describe("HUD controls keep one place in every program state", () => {
     expect(document.querySelector(".hud-program-stack")).not.toHaveClass("is-reserved");
   });
 
-  it("gives STASIS and HOLD every wording they take, so their size never changes", () => {
+  it("gives the main button every wording it takes, HOLD and GO included, so its size never changes", () => {
     const words = (patch: (s: AppSnapshot) => void) => {
       const { unmount } = show(patch);
       const engage = document.querySelector(".hud-transport .hud-btn-main");
@@ -132,7 +186,9 @@ describe("HUD controls keep one place in every program state", () => {
     };
     const a = words(running);
     expect(a.engage).toEqual([...ENGAGE_WORDS]);
-    expect(a.holdSub).toEqual(["pause program", "resume program", "start belt", "wake deck first"]);
+    expect(a.engageSub).toEqual(expect.arrayContaining(["pause belt", "pause program", "resume program", "start belt", "wake deck first"]));
+    // The card leaves HOLD / GO to the main button while the panel shows it.
+    expect(a.hold).toEqual([]);
     expect(words(waiting)).toEqual(a);
   });
 
@@ -141,14 +197,35 @@ describe("HUD controls keep one place in every program state", () => {
     expect(screen.getByRole("button", { name: "Minify the HUD" })).toBeDisabled();
   });
 
-  it("keeps room for PULSE_RATE's zone line while a sensor is picked", () => {
-    show((s) => {
+  it("keeps room for PULSE_RATE's zone line only while a running program has a zone or pulse step", () => {
+    const withSensor = (s: AppSnapshot) => {
       s.hud.widgets = ["HEART_RATE", ...s.hud.widgets];
       s.heart_rate.sensor = { id: "watch", name: "Watch" };
       s.heart_rate.zone = null;
       s.heart_rate.cool_down = null;
+    };
+    const zoneRoom = () => document.querySelector(".hud-stat .hud-zone.hud-reserve");
+    // A program with no heart step: no zone line can come, so no empty lines under HR.
+    const plain = show((s) => {
+      withSensor(s);
+      s.active_program!.steps = s.active_program!.steps.map((step) => ({ ...step, zone: undefined, pulse_end: undefined }));
     });
-    expect(document.querySelector(".hud-stat .hud-zone.hud-reserve")).not.toBeNull();
+    expect(zoneRoom()).toBeNull();
+    // The chart's room stays: the chart comes with the sensor's first reading.
+    expect(document.querySelector(".hud-stat.accent-cyan:first-child [data-testid='hud-spark-reserve']")).not.toBeNull();
+    plain.unmount();
+    const none = show((s) => {
+      withSensor(s);
+      s.active_program = null;
+    });
+    expect(zoneRoom()).toBeNull();
+    none.unmount();
+    show((s) => {
+      withSensor(s);
+      const steps = s.active_program!.steps;
+      s.active_program!.steps = [{ ...steps[0], zone: { low_pct: 70, high_pct: 80 } }, ...steps.slice(1)];
+    });
+    expect(zoneRoom()).not.toBeNull();
   });
 
   it("keeps the running strip's program line room with no program", () => {
@@ -166,7 +243,7 @@ describe("HUD cards and toasts", () => {
       s.seated.show_card = true;
       s.hud_card = "seated";
     });
-    expect(screen.getByRole("button", { name: "ENGAGE" })).toHaveClass("accent-cyan");
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toHaveClass("accent-cyan");
   });
 
   it("splits a toast into whole parts that keep their separators", () => {

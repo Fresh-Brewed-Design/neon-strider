@@ -15,7 +15,7 @@ target_bpm: number,
 down: boolean | null, 
 /**
  * The deck-voice word for where the pulse is (`PULSE // HIGH`,
- * `PULSE // HOLD 18S`).
+ * `PULSE // LOW 18 s`).
  */
 label: string, 
 /**

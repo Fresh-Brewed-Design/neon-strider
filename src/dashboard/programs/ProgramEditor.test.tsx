@@ -203,16 +203,27 @@ describe("ProgramEditor cool-down pulse target (#233)", () => {
 
 describe("ProgramEditor STRIDE_FIT flag", () => {
   const brisk = () => current!.programs.find((p) => p.name === "Brisk")!;
-  const flag = () => screen.queryByText(/^Above STRIDE_FIT/);
+  const flag = () => screen.queryByText(/above STRIDE_FIT/);
 
   it("flags a step above STRIDE_FIT and leaves its speed alone", async () => {
     current!.deck.stride_fit_kmh = 4.5;
     const p = brisk();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
-    expect(flag()?.textContent).toBe("Above STRIDE_FIT 4.5 km/h");
+    expect(flag()?.textContent).toBe("Step 1 is above STRIDE_FIT 4.5 km/h.");
+    expect(screen.getByLabelText("Step 1 speed in km/h")).toHaveClass("text-neon-yellow!");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const [cmd] = saved();
     expect((cmd.program as typeof p).steps[0].speed_kmh).toBe(5);
+  });
+
+  it("says it once for every step above STRIDE_FIT", () => {
+    current!.deck.stride_fit_kmh = 4.5;
+    const p = current!.programs.find((x) => x.name === "Interval walk")!;
+    render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
+    const above = p.steps.flatMap((s, i) => (s.speed_kmh > 4.5 ? [i + 1] : []));
+    expect(above.length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/above STRIDE_FIT/)).toHaveLength(1);
+    for (const n of above) expect(screen.getByLabelText(`Step ${n} speed in km/h`)).toHaveClass("text-neon-yellow!");
   });
 
   it("shows no flag at or below STRIDE_FIT", () => {
@@ -357,11 +368,24 @@ describe("ProgramEditor labels", () => {
     expect(screen.getByRole("button", { name: "Heart zone on step 1" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Remove step 1" })).toHaveAttribute("title", "Remove step 1");
     expect(screen.getByText("Zone")).toBeInTheDocument();
+    // TILT names the % column, its unit after it as on every label off the HUD, and Remove is a delete, in magenta.
+    expect(screen.getAllByText("Tilt").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("km/h")[0]).toHaveClass("normal-case");
+    expect(screen.queryByText("Incline %")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove step 1" }).className).toContain("text-neon-magenta");
+  });
+
+  it("asks for a name with a placeholder that reads as one, not a saved name", () => {
+    render(<ProgramEditor initial={NEW_PROGRAM} onDone={() => {}} />);
+    expect(screen.getByLabelText("Name")).toHaveAttribute("placeholder", "Name your program");
   });
 
   it("says what the belt does between cycles", () => {
     render(<ProgramEditor initial={toDraft(vo2Max())} onDone={() => {}} />);
-    expect(screen.getByText("Between cycles your belt goes back to its speed from before the program.")).toBeInTheDocument();
+    // Said once, in two short lines.
+    expect(screen.getByText("Between cycles and at the end, your belt goes back to its speed from before the program.")).toBeInTheDocument();
+    expect(screen.getByText("After a rest or a 0 km/h step, the next walk waits for GO.")).toBeInTheDocument();
+    expect(screen.queryByText(/A paused belt stays/)).toBeNull();
     expect(screen.queryByText(/back to normal/)).toBeNull();
   });
 

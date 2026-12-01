@@ -442,7 +442,7 @@ pub fn build(v: &MenuInput) -> Vec<Node> {
     )));
     nodes.push(Node::Item(Item::act(
         "program_skip",
-        "SKIP",
+        "NEXT",
         c && program.is_some(),
         TrayAction::ProgramSkip,
     )));
@@ -835,14 +835,14 @@ mod tests {
         assert_eq!(
             render_tree(&build(&disconnected())),
             "RELINK 12S [x]\nNO PROGRAM [x]\n----\nENGAGE [x]\nDUMP [x]\nVEL UP [x]\n\
-             VEL DOWN [x]\nTILT UP [x]\nTILT DOWN [x]\nQUIET NOW [x]\n----\nHOLD [x]\nSKIP [x]\nPASS [x]\nEND [x]\n\
+             VEL DOWN [x]\nTILT UP [x]\nTILT DOWN [x]\nQUIET NOW [x]\n----\nHOLD [x]\nNEXT [x]\nPASS [x]\nEND [x]\n\
              RUN PROGRAM >\n  Workday [x]\n  Climb & Cruise [x]\n----\nOpen dashboard\n\
              Hide HUD\nQuit\n"
         );
         assert_eq!(
             render_tree(&build(&program())),
             "VEL 3.2 KM/H \u{b7} 12:34 [x]\nPROGRAM Workday \u{b7} STEP 2/4 \u{b7} 3:10 [x]\n\
-             ----\nSTASIS\nDUMP\nVEL UP\nVEL DOWN\nTILT UP\nTILT DOWN\nQUIET NOW\n----\nHOLD\nSKIP\nPASS\nEND\n\
+             ----\nSTASIS\nDUMP\nVEL UP\nVEL DOWN\nTILT UP\nTILT DOWN\nQUIET NOW\n----\nHOLD\nNEXT\nPASS\nEND\n\
              RUN PROGRAM >\n  Workday \u{b7} RUNNING [x]\n  Climb & Cruise\n----\n\
              Open dashboard\nHide HUD\nQuit\n"
         );

@@ -113,9 +113,9 @@ describe("snapToLevel", () => {
 
 describe("inclineSummary", () => {
   it("says what the deck taught", () => {
-    expect(inclineSummary(none)).toBe("No incline levels learned yet.");
+    expect(inclineSummary(none)).toBe("No tilt levels learned yet.");
     expect(inclineSummary({ ...none, learned_levels: 4, ceiling_level: 12, skipped_levels: [7, 15] })).toBe(
-      "4 incline levels learned, top level 12, skips 7, 15.",
+      "4 tilt levels learned, top level 12, skips 7, 15.",
     );
   });
 });

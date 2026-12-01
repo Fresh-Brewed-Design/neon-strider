@@ -8,16 +8,22 @@ import { NEW_PROGRAM, toClone, toDraft, type Draft } from "../programs/draft";
 import { ProgramEditor } from "../programs/ProgramEditor";
 import { ProgramRow } from "../programs/ProgramRow";
 import { NeonButton, Page, Panel, Waiting } from "../ui";
-import { linkState } from "../../state/linkStatus";
+import { linkState, linkView, linkViews } from "../../state/linkStatus";
+import type { AppSnapshot } from "../../ipc";
+import { StatusPill } from "../StatusPill";
 import { openLinkDialog } from "../util";
 
-/** Why Run is off while no treadmill is linked, with the dashboard's own Connect. It only links; it never starts the belt. */
-function OfflineLine({ linking }: { linking: boolean }) {
+/**
+ * Why Run is off while no treadmill is linked: the link's pill and line as Live shows them
+ * (NO_CARRIER, "Treadmill offline."), with the dashboard's own CONNECT. It only links; it never
+ * starts the belt.
+ */
+function OfflineLine({ s, linking }: { s: AppSnapshot; linking: boolean }) {
+  const view = linkView(s.connection, s.platform.settings);
   return (
-    <div className="flex min-h-8 items-center gap-3 px-1" data-testid="programs-offline">
-      <span className="min-w-0 flex-1 font-mono text-xs text-white/60">
-        {linking ? "Connecting to your treadmill." : "Your treadmill is not connected."}
-      </span>
+    <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 px-1" data-testid="programs-offline">
+      <StatusPill tone={view.tone} label={view.label} labels={linkViews(s.connection).map((v) => v.label)} title={view.title} className="shrink-0" />
+      <span className="min-w-0 flex-1 basis-32 font-mono text-xs text-white/60">{view.headline}</span>
       {!linking && (
         <NeonButton className="h-8 shrink-0 px-4" onClick={openLinkDialog}>
           Connect
@@ -87,7 +93,7 @@ export function ProgramsPage() {
           <ul className="flex flex-col gap-2">
             {!s.connection.connected && (
               <li>
-                <OfflineLine linking={linking} />
+                <OfflineLine s={s} linking={linking} />
               </li>
             )}
             {s.programs.map((p) => {

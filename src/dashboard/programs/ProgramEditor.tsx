@@ -17,7 +17,8 @@ import {
   kindPatch,
   rustStepError,
   pulseSummary,
-  strideFitFlag,
+  aboveStrideFit,
+  strideFitLine,
   withZoneUnit,
   zoneSummary,
   type Draft,
@@ -80,10 +81,19 @@ const invalid = (error: string | undefined, id: string) =>
   error ? { "aria-invalid": true as const, "aria-describedby": id } : {};
 
 /** One of a step's number fields; its name shows beside it only when the column names can't (narrow). */
-function StepCell({ label, children }: { label: string; children: ReactNode }) {
+/** A column name with its unit in lower case after it ("SPEED km/h"): units are never capitals off the HUD. */
+function UnitLabel({ name, unit, className }: { name: string; unit: string; className?: string }) {
   return (
-    <div className="program-step-cell flex min-w-0 flex-col gap-1">
-      <Label className="program-step-cell-label">{label}</Label>
+    <Label className={className}>
+      {name} <span className="normal-case tracking-normal">{unit}</span>
+    </Label>
+  );
+}
+
+function StepCell({ label, unit, children }: { label: string; unit?: string; children: ReactNode }) {
+  return (
+    <div className="program-step-cell min-w-0">
+      {unit ? <UnitLabel className="program-step-cell-label" name={label} unit={unit} /> : <Label className="program-step-cell-label">{label}</Label>}
       {children}
     </div>
   );
@@ -109,8 +119,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
   const deck = useAppState((snap) => snap.deck);
   const maxBpm = useAppState((snap) => snap.heart_rate.max_bpm) || FALLBACK_MAX_BPM;
   const inclineTrim = useAppState((snap) => snap.heart_rate.incline_trim) ?? false;
-  // STRIDE_FIT (System, Calibration): steps above it get a one-line flag, nothing more.
+  // STRIDE_FIT (System, Calibration): steps above it get a yellow speed and one line under the list, nothing more.
   const strideFit = useAppState((snap) => snap.deck.stride_fit_kmh) ?? null;
+  const aboveFit = d.steps.flatMap((s, i) => (aboveStrideFit(s.speed, strideFit) ? [i + 1] : []));
+  const fitLine = strideFitLine(aboveFit, strideFit);
   const range = deck ? { min: deck.min_speed_kmh, max: deck.max_speed_kmh } : null;
   const errors = draftErrors(d, range, maxBpm, tried);
   const places = tried ? errorPlaces(errors) : null;
@@ -222,10 +234,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
       <div className="flex flex-col gap-1">
         <Field label="Name">
           <input
-            className={input}
+            className={cx(input, "placeholder:text-white/35")}
             value={d.name}
             maxLength={SETTING_LIMITS.program_name_chars}
-            placeholder="Post-meal"
+            placeholder="Name your program"
             autoFocus
             {...invalid(errors.name, `${ids}-name`)}
             onChange={(e) => setD({ ...d, name: e.target.value })}
@@ -234,15 +246,18 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         <FieldErrors id={`${ids}-name`} lines={[errors.name]} indent={false} />
       </div>
 
-      {/* Narrow (a large Windows text size), each step wraps its fields under its kind, each
-          with its own name, in place of the column names (index.css, .program-steps). */}
-      <div className="program-steps flex flex-col gap-2">
-        <div className="program-step-head grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] items-end gap-2">
+      {/* One grid: the column names and every step's row take its columns (subgrid), so each
+          field sits under its name by construction. Narrow (a large Windows text size), each step
+          wraps its fields under its kind, each with its own name, in place of the column names
+          (index.css, .program-steps). */}
+      <div className="program-steps">
+      <div className="program-step-grid grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] gap-2">
+        <div className="program-step-head col-span-full grid grid-cols-subgrid items-end">
           <span />
           <Label>Kind</Label>
           <Label>Minutes</Label>
-          <Label>Speed km/h</Label>
-          <Label>Incline %</Label>
+          <UnitLabel name="Speed" unit="km/h" />
+          <UnitLabel name="Tilt" unit="%" />
           <Label className="tracking-normal">Zone</Label>
           <span />
         </div>
@@ -251,8 +266,8 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           const rowId = `${ids}-step${i}`;
           const rust = rustStep?.step === i + 1 ? rustStep.text : undefined;
           return (
-          <div key={i} className="flex flex-col gap-1.5">
-          <div className="program-step-row grid grid-cols-[2rem_7rem_1fr_1fr_1fr_2rem_2rem] items-center gap-2">
+          <div key={i} className="col-span-full grid grid-cols-subgrid gap-y-1.5 [&>*]:col-span-full">
+          <div className="program-step-row grid grid-cols-subgrid items-center">
             <span className="w-8 font-digital text-xs text-white/60">{i + 1}</span>
             <select
               className={cx(input, "program-step-kind px-1")}
@@ -279,9 +294,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onChange={(ev) => patchStep(i, { minutes: ev.target.value })}
               />
             </StepCell>
-            <StepCell label="Speed km/h">
+            <StepCell label="Speed" unit="km/h">
               <input
-                className={input}
+                className={cx(input, aboveFit.includes(i + 1) && "text-neon-yellow!")}
+                title={aboveFit.includes(i + 1) && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
                 inputMode="decimal"
                 aria-label={`Step ${i + 1} speed in km/h`}
                 value={s.speed}
@@ -290,7 +306,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
               />
             </StepCell>
-            <StepCell label="Incline %">
+            <StepCell label="Tilt" unit="%">
               <input
                 className={input}
                 inputMode="decimal"
@@ -314,6 +330,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               aria-label={`Remove step ${i + 1}`}
               title={d.steps.length === 1 ? "A program needs one step" : `Remove step ${i + 1}`}
               disabled={d.steps.length === 1}
+              className="text-neon-magenta/80! hover:bg-neon-magenta/15! hover:text-neon-magenta!"
               onClick={() => setD({ ...d, steps: d.steps.filter((_, j) => j !== i) })}
             >
               <X size={14} />
@@ -331,7 +348,6 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               onChange={(patch) => patchStep(i, patch)}
             />
           )}
-          <StrideFitFlag text={strideFitFlag(s.speed, strideFit)} />
           {s.zone && (
             <ZoneRow
               step={s}
@@ -347,8 +363,9 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           </div>
           );
         })}
+        {fitLine && <span className="col-span-full font-mono text-[11px] text-neon-yellow">{fitLine}</span>}
         <GhostButton
-          className="flex items-center gap-1.5 self-start"
+          className="col-span-full flex items-center gap-1.5 justify-self-start border border-white/20"
           disabled={d.steps.length >= SETTING_LIMITS.program_steps}
           onClick={() =>
             setD({
@@ -360,6 +377,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         >
           <Plus size={14} /> Add step
         </GhostButton>
+      </div>
       </div>
 
       <Hint>A step&apos;s kind names the step on the HUD, the Live page and the tray menu.</Hint>
@@ -424,20 +442,20 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           />
           <span className={cx(!d.repeat && "opacity-40")}>minutes</span>
         </div>
-        <Hint className={cx(!d.repeat && "opacity-40")}>Between cycles your belt goes back to its speed from before the program.</Hint>
         <FieldErrors id={`${ids}-repeat`} lines={[errors.repeat]} indent={false} />
       </div>
 
-      <Hint>
-        When a program ends, your belt returns to its speed from before the program. A paused belt stays
-        paused. A program never starts a still belt, so the walk after a rest or a 0 km/h step waits for GO.
-      </Hint>
+      {/* What happens between and after, said once for the whole program. */}
+      <div className="flex flex-col gap-0.5" data-testid="program-end-hint">
+        <Hint>Between cycles and at the end, your belt goes back to its speed from before the program.</Hint>
+        <Hint>After a rest or a 0 km/h step, the next walk waits for GO.</Hint>
+      </div>
 
       {/* Stays at the bottom of the window while the steps scroll, so Save never needs a scroll. */}
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-2 border-t border-white/10 bg-[#0a0a0a] px-4 py-3">
         <ActionStatus error={error ?? (places ? `Fix ${places} to save.` : save.error)} />
         <div className="flex justify-end gap-2">
-          <GhostButton onClick={leave}>Cancel</GhostButton>
+          <GhostButton className="border border-white/20" onClick={leave}>Cancel</GhostButton>
           <NeonButton className="h-9 px-5" disabled={save.pending} onClick={() => void submit()}>
             Save
           </NeonButton>
@@ -497,17 +515,6 @@ function PulseRow({
     </div>
     <FieldErrors id={errorId} lines={[error]} />
     </>
-  );
-}
-
-/** STRIDE_FIT's one-line flag under a step, lined up with the step's fields. */
-function StrideFitFlag({ text }: { text: string | null }) {
-  if (text === null) return null;
-  return (
-    <div className="grid grid-cols-[2rem_1fr] items-center gap-2">
-      <span />
-      <span className="font-mono text-[11px] text-neon-yellow">{text}</span>
-    </div>
   );
 }
 

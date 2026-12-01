@@ -18,12 +18,12 @@ export const belt: Scenario = {
     if (params.has("distance") && Number.isFinite(distanceFlag)) snapshot.session.distance_m = Math.round(distanceFlag * 1000);
     const deckNoteFlag = params.get("decknote");
     if (deckNoteFlag === "refused") {
-      snapshot.deck.target_note = "DECK_REFUSED // 3.5 KM/H, TILT 6.3 %";
-      snapshot.deck.target_note_hint = "The treadmill turned down 3.5 km/h. Pick another speed.";
+      snapshot.deck.target_note = "DECK_REFUSED // 3.5\u00a0km/h";
+      snapshot.deck.target_note_hint = "Your treadmill turned down 3.5 km/h. Pick another speed.";
     }
     if (deckNoteFlag === "adjusted") {
-      snapshot.deck.target_note = "DECK_ADJUSTED // 0.6 KM/H -> 0.8 KM/H";
-      snapshot.deck.target_note_hint = "The treadmill took 0.8 km/h in place of 0.6 km/h. 0.8 km/h is the treadmill's slowest speed.";
+      snapshot.deck.target_note = "DECK_ADJUSTED // 0.8\u00a0km/h";
+      snapshot.deck.target_note_hint = "Your treadmill took 0.8 km/h in place of 0.6 km/h. Its slowest speed is 0.8 km/h.";
     }
   },
   commands: {

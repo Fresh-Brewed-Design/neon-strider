@@ -4,8 +4,9 @@ import { useAction } from "../../components/useAction";
 import type { StatusTone } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { StatusPill } from "../StatusPill";
-import { GhostButton, Hint } from "../ui";
-import { Section } from "./fields";
+import { Hint } from "../ui";
+import { cx } from "../util";
+import { OutlineButton, Section } from "./fields";
 
 /** What each permission is for, as the OS's settings name it. */
 const PERMISSION_TEXT: Record<PermissionKind, { name: string; why: string }> = {
@@ -27,16 +28,16 @@ const STATE: Record<PermissionState, { label: string; tone: StatusTone; title: s
 };
 
 /** OPEN SETTINGS for one permission, with its result under it. */
-function OpenSettingsButton({ kind }: { kind: PermissionKind }) {
+function OpenSettingsButton({ kind, className }: { kind: PermissionKind; className?: string }) {
   const open = useAction();
   return (
-    <div className="flex flex-col items-end gap-1">
-      <GhostButton
+    <div className={cx("flex flex-col items-end gap-1", className)}>
+      <OutlineButton
         disabled={open.pending}
         onClick={() => void open.run(() => dispatch({ type: "open_permission_settings", permission: kind }))}
       >
         Open settings
-      </GhostButton>
+      </OutlineButton>
       <ActionStatus pending={open.pending} error={open.error} />
     </div>
   );
@@ -46,15 +47,16 @@ function PermissionRow({ permission }: { permission: Permission }) {
   const text = PERMISSION_TEXT[permission.kind];
   const state = STATE[permission.state];
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
-          <StatusPill tone={state.tone} label={state.label} title={state.title} />
-        </div>
-        <Hint className="mt-0.5">{text.why}</Hint>
+    // A row of the list's grid: the name and its pill on the first line, why under them, and OPEN
+    // SETTINGS (with its status under it) on the name's baseline in the second column.
+    <div className="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5" data-testid="permission-row">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
+        <StatusPill tone={state.tone} label={state.label} title={state.title} />
       </div>
-      <OpenSettingsButton kind={permission.kind} />
+      <Hint className="col-start-1">{text.why}</Hint>
+      {/* The button's padding overhangs the name's line (-mt-2) rather than growing it. */}
+      <OpenSettingsButton kind={permission.kind} className="col-start-2 row-span-2 row-start-1 -mt-2" />
     </div>
   );
 }
@@ -73,9 +75,12 @@ export function PermissionsSection() {
       title="Permissions"
       description="macOS asks for each permission the first time Neon Strider needs it."
     >
-      {permissions.map((p) => (
-        <PermissionRow key={p.kind} permission={p} />
-      ))}
+      {/* One grid for the list: name, pill and why | OPEN SETTINGS, each row a subgrid. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-4" data-testid="permission-list">
+        {permissions.map((p) => (
+          <PermissionRow key={p.kind} permission={p} />
+        ))}
+      </div>
     </Section>
   );
 }

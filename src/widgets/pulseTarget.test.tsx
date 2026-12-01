@@ -31,13 +31,13 @@ describe("PULSE_RATE cool-down target (#233)", () => {
     expect(statWidget("VELOCITY")?.target).toBeUndefined();
   });
 
-  it("shows the target under the HUD value, warm while the pulse is high and green once down", () => {
+  it("shows the target under the HUD value, warm while the pulse is high and cyan once down", () => {
     const { unmount } = render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 126, 30))} />);
     expect(screen.getByText("PULSE // HIGH")).toHaveClass("is-placed", "accent-yellow");
     expect(screen.getByTestId("hud-pulse-target")).toHaveTextContent("to 114 BPM");
     unmount();
     render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 111, 18), 111)} />);
-    expect(screen.getByText("PULSE // HOLD 18S")).toHaveClass("is-placed", "accent-green");
+    expect(screen.getByText("PULSE // LOW 18 s")).toHaveClass("is-placed", "accent-cyan");
   });
 
   it("dims the word without a reading, and leaves a plain cell as it was", () => {
@@ -51,7 +51,7 @@ describe("PULSE_RATE cool-down target (#233)", () => {
   it("shows the word and target on the Live page, with Rust's sentence", () => {
     render(<TargetReadout target={mockPulseTarget(114, 126, 30)} />);
     expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("PULSE // HIGH");
-    expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("to 114 BPM");
+    expect(screen.getByTestId("live-pulse-target")).toHaveTextContent("to 114 bpm");
     expect(screen.getByTestId("live-pulse-target")).toHaveAttribute("title", "The cool-down step walks on until heart rate drops to the pulse target.");
   });
 
@@ -68,7 +68,8 @@ describe("PULSE_RATE cool-down target (#233)", () => {
       const { message, label } = mockPulseTarget(114, bpm, hold);
       expect(message.split(". ")).toHaveLength(1);
       expect(message).not.toMatch(/[—–;]/);
-      expect(label).toMatch(/^PULSE \/\/ [A-Z0-9 ]+$/);
+      // The state in capitals; a count keeps its unit in lower case ("PULSE // LOW 18 s").
+      expect(label).toMatch(/^PULSE \/\/ [A-Z]+( \d+\u00a0s)?$/);
     }
   });
 });

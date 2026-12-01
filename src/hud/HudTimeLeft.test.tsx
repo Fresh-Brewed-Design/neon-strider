@@ -23,7 +23,8 @@ afterEach(() => {
   current = null;
 });
 
-const tMinus = (container: HTMLElement) => container.querySelector("[data-testid='hud-t-minus']")?.textContent ?? null;
+const done = (container: HTMLElement) => container.querySelector("[data-testid='hud-done']")?.textContent ?? null;
+const doneLabel = (container: HTMLElement) => container.querySelector("[data-testid='hud-done']")?.previousElementSibling?.textContent ?? null;
 
 function withLeft(left: number | null, paused = false): AppSnapshot {
   const s = structuredClone(mock);
@@ -31,23 +32,26 @@ function withLeft(left: number | null, paused = false): AppSnapshot {
   return s;
 }
 
-describe("HUD T-MINUS", () => {
-  it("shows the whole program's time left and end under the step line", () => {
+describe("HUD DONE row", () => {
+  it("shows when the whole program ends, then its time left as a length, under the DONE label", () => {
     current = withLeft(1390);
     const { container } = render(<HudApp />);
-    expect(tMinus(container)?.startsWith(`T-MINUS 23:10${NBSP}· ENDS${NBSP}`)).toBe(true);
-    expect(container.querySelector(".hud-run-status")?.textContent).toContain("left");
+    expect(doneLabel(container)).toBe("DONE");
+    expect(done(container)).toMatch(new RegExp(`^\\d{1,2}:\\d{2}.* · 24${NBSP}min${NBSP}left$`));
+    // The step's clock is the readout's one countdown.
+    expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-run-time")).toHaveLength(1);
+    expect(container.textContent).not.toContain("T-MINUS");
   });
 
   it("shows only the time left while paused", () => {
     current = withLeft(1390, true);
     const { container } = render(<HudApp />);
-    expect(tMinus(container)).toBe(`T-MINUS 23:10`);
+    expect(done(container)).toBe(`24${NBSP}min${NBSP}left`);
   });
 
   it("shows nothing for a repeating program", () => {
     current = structuredClone(mock);
     const { container } = render(<HudApp />);
-    expect(tMinus(container)).toBeNull();
+    expect(done(container)).toBeNull();
   });
 });

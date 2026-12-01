@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
 import { wholeText } from "../../test/swapText";
 
-const NBSP = String.fromCharCode(160);
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -38,28 +37,36 @@ describe("ActiveProgramCard step line", () => {
   });
 });
 
-describe("ActiveProgramCard T-MINUS", () => {
-  it("shows the whole program's time left and end under the step line", () => {
+describe("ActiveProgramCard DONE", () => {
+  it("shows the program's end and time left under the HUD's DONE label, beside the NOW line", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null, program_seconds_remaining: 1390 };
     render(<ActiveProgramCard />);
     const line = screen.getByTestId("program-time-left");
     // The end time stays whole; the dot between the two goes where the line wraps (`Joined`).
-    expect(line.textContent?.startsWith(`T-MINUS 23:10 · ENDS${NBSP}`)).toBe(true);
+    expect(line.textContent).toMatch(/^DONE\d{1,2}:\d{2}.* · 24.min.left$/);
+    expect(screen.getByTestId("program-now").firstElementChild).toHaveTextContent("NOW");
     expect(screen.getByText(wholeText(/cycle 3/))).toBeInTheDocument();
   });
 
-  it("shares a wrapping row with the step line, so a waiting card is no taller than a running one", () => {
+  it("puts NOW and DONE in one label and value grid, so both values start at one edge", () => {
     current!.active_program = { ...current!.active_program!, paused: true, wait: "hold_complete", program_seconds_remaining: 420 };
     render(<ActiveProgramCard />);
-    const row = screen.getByTestId("program-time-left").parentElement!;
-    expect(row).toHaveClass("flex", "flex-wrap");
-    expect(row.firstElementChild).toHaveTextContent(/cycle 3/);
+    const now = screen.getByTestId("program-now");
+    const done = screen.getByTestId("program-time-left");
+    // Each row's label and value are the grid's own cells (display: contents), label first.
+    expect(done.parentElement).toBe(now.parentElement);
+    expect(now.parentElement).toHaveClass("grid", "grid-cols-[auto_minmax(0,1fr)]");
+    for (const row of [now, done]) {
+      expect(row).toHaveClass("contents");
+      expect(row.children).toHaveLength(2);
+    }
+    expect(now.lastElementChild).toHaveTextContent(/cycle 3/);
   });
 
   it("shows only the time left while paused", () => {
     current!.active_program = { ...current!.active_program!, paused: true, wait: null, program_seconds_remaining: 1390 };
     render(<ActiveProgramCard />);
-    expect(screen.getByTestId("program-time-left").textContent).toBe(`T-MINUS 23:10`);
+    expect(screen.getByTestId("program-time-left").textContent).toMatch(/^DONE24.min.left$/);
   });
 
   it("shows nothing when the program has no fixed end", () => {
@@ -74,7 +81,7 @@ describe("ActiveProgramCard buttons", () => {
     current!.active_program = { ...current!.active_program!, paused: false, wait: null };
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /End/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^END/ })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_end" } });
     expect(within(screen.getByRole("alert")).getByText("Treadmill not connected")).toBeInTheDocument();
   });
@@ -97,12 +104,12 @@ describe("ActiveProgramCard view switch", () => {
     const view = screen.getByRole("group", { name: "Step map or stats" });
     expect(within(view).getByRole("button", { name: /map/i })).toHaveAttribute("aria-pressed", "true");
     expect(within(view).getByRole("button", { name: /stats/i })).toHaveAttribute("aria-pressed", "false");
-    // HOLD, SKIP and END share a row; the switch is not in it.
+    // HOLD, NEXT and END share a row; the switch is not in it.
     const hold = screen.getByRole("button", { name: /hold/i });
     // Its plain words say it pauses the program, not the belt.
     expect(hold).toHaveAccessibleName("HOLD pause program");
     expect(hold.parentElement!.contains(view)).toBe(false);
-    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: /skip/i }));
+    expect(hold.parentElement).toContainElement(screen.getByRole("button", { name: "NEXT skip step" }));
 
     fireEvent.click(within(view).getByRole("button", { name: /map/i }));
     expect(onToggle).not.toHaveBeenCalled();
@@ -165,8 +172,8 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("offers Pass on a repeating program and sends the command", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, paused: true, wait: "rest_complete" };
     render(<ActiveProgramCard />);
-    const pass = screen.getByRole("button", { name: /Pass/ });
-    expect(pass).toHaveAttribute("title", "Skip one cycle and keep the schedule.");
+    const pass = screen.getByRole("button", { name: /^PASS/ });
+    expect(pass).toHaveAttribute("title", "Skip one cycle and keep your schedule.");
     await act(async () => fireEvent.click(pass));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pass" } });
   });
@@ -174,14 +181,14 @@ describe("ActiveProgramCard PASS (#428)", () => {
   it("leaves Pass off a program that does not repeat", () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: null };
     render(<ActiveProgramCard />);
-    expect(screen.queryByRole("button", { name: /Pass/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^PASS/ })).toBeNull();
   });
 
   it("shows a refused Pass under the buttons", async () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30 };
     vi.mocked(invoke).mockRejectedValueOnce("PASS needs a program that repeats.");
     render(<ActiveProgramCard />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Pass/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^PASS/ })));
     expect(within(screen.getByRole("alert")).getByText("PASS needs a program that repeats.")).toBeInTheDocument();
   });
 
@@ -202,5 +209,36 @@ describe("ActiveProgramCard PASS (#428)", () => {
     current!.active_program = { ...current!.active_program!, repeat_every_minutes: 30, phase: "resting", pass_note: undefined };
     render(<ActiveProgramCard />);
     expect(screen.queryByTestId("program-pass-note")).toBeNull();
+  });
+});
+
+describe("ActiveProgramCard sweep (STYLE.md rules 3 and 5)", () => {
+  it("draws NEXT and PASS as the programs' yellow and END as a magenta outline at the HUD's weight", () => {
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null, repeat_every_minutes: 30 };
+    render(<ActiveProgramCard />);
+    for (const name of [/^NEXT/, /^PASS/]) {
+      const b = screen.getByRole("button", { name });
+      expect(b.className).toContain("text-neon-yellow");
+      expect(b.className).toContain("border-neon-yellow/60");
+    }
+    const end = screen.getByRole("button", { name: /^END/ });
+    expect(end.className).toContain("border-neon-magenta/60");
+    expect(end.className).toContain("bg-neon-magenta/[0.08]");
+  });
+
+  it("drops the HUD's // PRESS GO from the wait headline: the filled GO says it", () => {
+    current!.active_program = { ...current!.active_program!, paused: true, wait: "rest_complete" };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("REST COMPLETE")).toBeInTheDocument();
+    expect(screen.queryByText(/PRESS GO/)).toBeNull();
+  });
+
+  it("says the treadmill is offline in place of RUNNING, dimmed", () => {
+    current!.connection.connected = false;
+    current!.active_program = { ...current!.active_program!, paused: false, wait: null };
+    render(<ActiveProgramCard />);
+    expect(screen.getByText("Treadmill offline")).toBeInTheDocument();
+    expect(screen.queryByText("Program running")).toBeNull();
+    expect(screen.getByTestId("program-head")).toHaveClass("opacity-45");
   });
 });

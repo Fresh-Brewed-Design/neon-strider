@@ -12,7 +12,7 @@ const NOTE_MS = 8000;
  * Show/hide a stat on the HUD, right where the stat is. A refusal shows in a
  * small note just under the pin, over the tile, so the page keeps its height.
  */
-export function PinToggle({ widget, pinned }: { widget: HudWidget; pinned: boolean }) {
+export function PinToggle({ widget, pinned, quiet = false }: { widget: HudWidget; pinned: boolean; /** In a list of stats: an unpinned pin stays faint until its row (a `group`) is hovered or the pin has focus, so eleven pins don't compete with the numbers. */ quiet?: boolean }) {
   const toggle = useAction();
   const { error, reset } = toggle;
   useEffect(() => {
@@ -27,11 +27,16 @@ export function PinToggle({ widget, pinned }: { widget: HudWidget; pinned: boole
         type="button"
         aria-pressed={pinned}
         title={pinned ? "Remove from HUD" : "Show on HUD"}
+        aria-label={pinned ? "Remove from HUD" : "Show on HUD"}
         disabled={toggle.pending}
         onClick={() => void toggle.run(post({ type: "hud_toggle_widget", widget }))}
         className={cx(
           "flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors hover:bg-white/10",
-          pinned ? "text-neon-cyan" : "text-white/60 hover:text-white",
+          pinned
+            ? "text-neon-cyan"
+            : quiet
+              ? "text-white/30 hover:text-white focus-visible:text-white group-hover:text-white/70"
+              : "text-white/60 hover:text-white",
         )}
       >
         <Pin size={14} fill={pinned ? "currentColor" : "none"} />

@@ -12,7 +12,8 @@ import { DailyUplink } from "../DailyUplink";
 import { useDailyUplink } from "../dailyUplinkText";
 import { Calendar } from "../history/Calendar";
 import { DeskSyncPanel } from "../history/DeskSync";
-import { groupByDay, RANGES, todayKey, visibleSessions, type Range } from "../history/sessions";
+import { ProgramFilter } from "../history/Filters";
+import { groupByDay, programsIn, RANGES, todayKey, totalsOf, visibleSessions, withProgram, type Range } from "../history/sessions";
 import { SessionRow } from "../history/SessionRow";
 import { TotalsPanel, WeeklyPanel } from "../history/Summary";
 import { TcxModal } from "../history/TcxModal";
@@ -22,6 +23,7 @@ import { useSessionUploads } from "../history/useSessionUploads";
 import { WallClockPanel } from "../history/WallClock";
 import { GhostButton, Label, NeonButton, OptionPicker, Page, Panel } from "../ui";
 import { cx } from "../util";
+import { formatDate } from "../../format";
 
 /** What each time frame's totals are called. */
 const TOTALS_HEADING: Record<Range, string> = {
@@ -51,6 +53,8 @@ export function HistoryPage() {
   const [reloads, setReloads] = useState(0);
   const [range, setRange] = useState<Range>("7d");
   const [day, setDay] = useState<string | null>(null);
+  // The program the list is narrowed to: view state, like the open page or the chosen day.
+  const [pickedProgram, setProgram] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [tcx, setTcx] = useState<{ session: MergedSession; text: string } | null>(null);
   const exportAction = useAction();
@@ -63,7 +67,17 @@ export function HistoryPage() {
   // Newest first.
   const sessions = useMemo(() => (raw ? mergeSessions(raw, thresholdMinutes).reverse() : null), [raw, thresholdMinutes]);
   const byDay = useMemo(() => new Map((stats?.meters_by_day ?? []).map((d) => [d.day, d.meters])), [stats]);
-  const visible = useMemo(() => visibleSessions(sessions ?? [], range, day), [sessions, range, day]);
+  // The programs the listed walks ran; a name stays offered while any walk still holds it.
+  const programs = useMemo(() => programsIn(sessions ?? []), [sessions]);
+  const program = pickedProgram !== null && programs.includes(pickedProgram) ? pickedProgram : null;
+  const visible = useMemo(
+    () => withProgram(visibleSessions(sessions ?? [], range, day), program),
+    [sessions, range, day, program],
+  );
+  // Rust sums every walk of a time frame; narrowed to a program, the totals are the listed walks'.
+  const totals = program ? totalsOf(visible) : (stats?.totals ?? null);
+  const totalsNote =
+    program && walks.olderToLoad ? `Totals count the walks listed back to ${monthName(walks.loadedFrom)}.` : null;
   const groups = useMemo(() => groupByDay(visible), [visible]);
 
   const inspect = async (session: MergedSession, row: number) => {
@@ -102,8 +116,8 @@ export function HistoryPage() {
 
   // Nothing was ever recorded: the page leads with that, and the cards of zeros stay out.
   const nothingYet = sessions !== null && sessions.length === 0 && stats !== null && stats.oldest_start_ms == null && !loadError;
-  const totalsHeading = day ? new Date(`${day}T00:00:00`).toLocaleDateString() : (TOTALS_HEADING[range] ?? "");
-  const rangeLabel = day ? new Date(`${day}T00:00:00`).toLocaleDateString() : RANGES.find((r) => r.id === range)?.label;
+  // The totals' heading names the time frame or day; the session list under it says it once there.
+  const totalsHeading = day ? formatDate(new Date(`${day}T00:00:00`).getTime()) : (TOTALS_HEADING[range] ?? "");
 
   // The time frame tabs change the totals and the session list, so they sit on the totals, right
   // over the list; the weeks, DESK_SYNC, WALL_CLOCK and the calendar never change with them.
@@ -170,19 +184,24 @@ export function HistoryPage() {
           </Panel>
         )}
 
-        {!nothingYet && <TotalsPanel heading={totalsHeading} totals={stats?.totals ?? null} picker={picker} />}
+        {!nothingYet && (
+          <TotalsPanel heading={totalsHeading} totals={totals} picker={picker} program={program} note={totalsNote} />
+        )}
 
         {!nothingYet && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Label>Sessions · {rangeLabel}</Label>
-          {day && (
-            <button
-              type="button"
-              onClick={() => setDay(null)}
-              className="font-mono text-[11px] text-neon-cyan hover:underline"
-            >
-              Clear day filter
-            </button>
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Label>Sessions</Label>
+          {/* The program select keeps a set width whatever its names; a large text size wraps it under the clear button. */}
+          {(day || programs.length > 0) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {day && (
+                <GhostButton onClick={() => setDay(null)} className="border border-white/15">
+                  Clear day filter
+                </GhostButton>
+              )}
+              {/* "All walks", the select's first option, clears the program filter. */}
+              {programs.length > 0 && <ProgramFilter names={programs} value={program} onChange={setProgram} />}
+            </div>
           )}
         </div>
         )}
@@ -192,14 +211,21 @@ export function HistoryPage() {
         ) : !sessions || walks.dayLoading ? (
           <p className="py-6 text-center font-mono text-xs text-white/60">Loading sessions…</p>
         ) : nothingYet ? null : groups.length === 0 ? (
-          <p className="py-6 text-center font-mono text-xs text-white/60">No sessions in the chosen time frame.</p>
+          <p className="py-6 text-center font-mono text-xs text-white/60">
+            {program ? `No ${program} walks in the chosen time frame.` : "No sessions in the chosen time frame."}
+          </p>
         ) : (
-          groups.map((g) => (
-            <section key={g.key} className="flex flex-col gap-1.5">
+          // One grid for every day's rows (history/session-list.css): their columns are shared.
+          <div className="session-list-box">
+          <div data-testid="session-list" className="session-list gap-y-3">
+          {groups.map((g) => (
+            <section key={g.key} className="session-list grid-cols-subgrid gap-y-1.5">
               {/* Today's heading carries DAILY_UPLINK while a Strava account is linked, like the rows' upload buttons. */}
               {strava?.connected && g.key === todayKey() ? (
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-1">
-                  <h2 className="pt-1.5 font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
+                  {/* The heading takes a line the height of UPLINK TODAY (28 px) and centres on it,
+                      as the button centres its words: a bordered button beside plain text centres. */}
+                  <h2 className="flex min-h-7 items-center font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
                   <DailyUplink strava={strava} action={uplink} compact onDone={reload} />
                 </div>
               ) : (
@@ -236,14 +262,16 @@ export function HistoryPage() {
                 );
               })}
             </section>
-          ))
+          ))}
+          </div>
+          </div>
         )}
 
         {sessions && (walks.olderToLoad || older.pending || older.done || older.error) && (
           <div data-testid="history-older" className="flex flex-col items-start gap-1.5 pt-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {walks.olderToLoad && (
-                <GhostButton onClick={walks.loadOlder} disabled={older.pending}>
+                <GhostButton onClick={walks.loadOlder} disabled={older.pending} className="border border-white/15">
                   Load older walks
                 </GhostButton>
               )}

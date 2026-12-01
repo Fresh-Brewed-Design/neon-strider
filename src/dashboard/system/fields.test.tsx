@@ -1,11 +1,36 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { Lineup } from "../lineup";
 import { ChoiceGroup, NumberField, Toggle } from "./fields";
+import { splitCodename } from "./splitCodename";
 
 function field(onCommit = vi.fn().mockResolvedValue(undefined), value = 80) {
   render(<NumberField label="Body weight" value={value} min={30} max={250} unit="kg" onCommit={onCommit} />);
   return { input: screen.getByRole("spinbutton") as HTMLInputElement, onCommit };
 }
+
+describe("NumberField lines", () => {
+  it("keeps label, input, status and hint as four lines, the status line there while empty", async () => {
+    render(
+      <Lineup lines={4} gap="0px" lineGap="0px" className="grid-cols-2">
+        <NumberField label="Body weight" value={80} min={30} max={250} unit="kg" hint="Kept on your computer." onCommit={vi.fn().mockResolvedValue(undefined)} />
+        <NumberField label="Top speed" value={6} min={1} max={12} unit="km/h" hint="Never above your top speed." onCommit={vi.fn()} />
+      </Lineup>,
+    );
+    const items = [...document.querySelectorAll(".lineup > .lineup-item")];
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item.children).toHaveLength(4);
+    // The label still names its input.
+    const input = screen.getByLabelText("Body weight") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "90" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+    // "Saved." fills the first field's third line; its hint stays the fourth, level with the neighbour's.
+    expect(items[0].children[2]).toHaveTextContent("Saved.");
+    expect(items[0].children[3]).toHaveTextContent("Kept on your computer.");
+    expect(items[1].children[3]).toHaveTextContent("Never above your top speed.");
+  });
+});
 
 describe("NumberField done line", () => {
   it("says Saved after a commit", async () => {
@@ -66,6 +91,13 @@ describe("switch and choice colours", () => {
     expect(screen.getByRole("switch", { name: "Auto-sync" })).toHaveClass("bg-neon-cyan");
   });
 
+  it("dims a switch that is on but paused, keeping its place", () => {
+    render(<Toggle label="Auto-sync" checked paused onChange={() => {}} />);
+    const sw = screen.getByRole("switch", { name: "Auto-sync" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(sw).not.toHaveClass("bg-neon-cyan");
+    expect(sw).toHaveClass("bg-neon-cyan/20");
+  });
   it("marks the chosen option cyan", () => {
     render(
       <ChoiceGroup
@@ -81,5 +113,60 @@ describe("switch and choice colours", () => {
     const chosen = screen.getByRole("radio", { name: "Mute all" });
     expect(chosen.className).toContain("text-neon-cyan");
     expect(chosen.className).not.toContain("magenta");
+  });
+});
+
+describe("codename labels", () => {
+  it("put the codename on line one and its plain line under it", () => {
+    expect(splitCodename("DEADMAN_SWITCH: Empty-belt stop")).toEqual({ code: "DEADMAN_SWITCH", plain: "empty-belt stop" });
+    expect(splitCodename("GHOST_POD power: Send running power to my watch")).toEqual({
+      code: "GHOST_POD power",
+      plain: "send running power to my watch",
+    });
+    expect(splitCodename("Install automatically")).toEqual({ code: "Install automatically", plain: null });
+  });
+
+  it("keep the whole label as the switch's name", () => {
+    render(<Toggle label="FOOTFALL: Steps count as input" checked onChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "FOOTFALL: Steps count as input" })).toBeInTheDocument();
+    expect(screen.getByText("FOOTFALL")).toBeInTheDocument();
+    expect(screen.getByText("steps count as input")).toBeInTheDocument();
+  });
+});
+
+describe("NumberField decimals", () => {
+  it("shows a speed with one decimal", () => {
+    render(<NumberField label="Top speed" value={12} min={1} max={20} step={0.5} decimals={1} unit="km/h" onCommit={() => {}} />);
+    expect(screen.getByRole("spinbutton")).toHaveValue(12);
+    expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("12.0");
+  });
+});
+
+describe("Toggle lines", () => {
+  it("puts the switch on the codename's line and opens More in rows below it", () => {
+    // Two facts, so they sit behind More (a single fact shows without it).
+    render(
+      <Toggle
+        label="EASE_IN: Easy start"
+        description="Belt starts slowly."
+        hint={["More facts.", "Even more facts."]}
+        checked
+        onChange={() => {}}
+      />,
+    );
+    const grid = screen.getByTestId("toggle");
+    const sw = screen.getByRole("switch");
+    // The switch takes the grid's second column on its first line, the codename's.
+    expect(sw.style.gridRow).toBe("1");
+    expect(sw.style.gridColumn).toBe("2");
+    const code = screen.getByText("EASE_IN");
+    // The codename is a row of the toggle's own grid, not inside a block centred beside the switch.
+    expect(code.parentElement!.classList.contains("contents")).toBe(true);
+    expect(code.parentElement!.parentElement).toBe(grid);
+    fireEvent.click(screen.getByRole("button", { name: /more/i }));
+    expect(screen.getByText("More facts.")).toBeInTheDocument();
+    // Opening More adds lines under the label; the switch keeps its place.
+    expect(sw.style.gridRow).toBe("1");
+    expect(code.compareDocumentPosition(screen.getByText("More facts.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

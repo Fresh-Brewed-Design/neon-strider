@@ -23,7 +23,8 @@ export function activityText(a: StravaActivity): string | null {
     case "backing_off":
       return `Trying again in ${mmss(a.retry_in_s)}. ${a.reason}`;
     case "paused":
-      return `Auto-sync is paused. ${a.reason}`;
+      // The chip and the AUTO-SYNC tag already say PAUSED: the note starts at the reason.
+      return a.reason;
     case "queued":
       return `${a.count} uploads waiting…`;
     default:

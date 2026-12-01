@@ -4,8 +4,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
-import { Hint, Label, OptionPicker, Panel } from "../ui";
+import { GhostButton, Hint, Label, OptionPicker, Panel, PlainLine } from "../ui";
+import { LINEUP_ITEM } from "../lineup";
 import { cx, type Tone } from "../util";
+import { splitCodename } from "./splitCodename";
 
 const ACCENT: Record<Tone, string> = {
   cyan: "accent-neon-cyan",
@@ -23,28 +25,84 @@ export function Section({
   title,
   description,
   status,
+  statusText,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
-  /** A status pill shown at the end of the title row. */
+  /** A status pill shown at the end of the title row, centred on it (its border frames the text). */
   status?: ReactNode;
+  /** A plain-text status at the end of the title row (Updates' BUILD), on the title's baseline. */
+  statusText?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-3">
       <Panel className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className={cx("flex flex-wrap justify-between gap-x-3 gap-y-1", statusText ? "items-baseline" : "items-center")}>
           <h2 id={`${id}-title`} tabIndex={-1} className="font-digital text-sm font-bold uppercase tracking-[0.18em] text-white outline-none focus-visible:text-neon-cyan">
             {title}
           </h2>
-          {status}
+          {status ?? statusText}
         </div>
         {description && <p className="mt-1 font-mono text-xs leading-relaxed text-white/60">{description}</p>}
         <div className="mt-4 flex flex-col gap-4">{children}</div>
       </Panel>
     </section>
+  );
+}
+
+/**
+ * A codename header with a trailing action (DECK_PROFILE's Forget all, GROUND_TRUTH's LOCKED ON
+ * TOP, START FRESH beside its two lines): one grid whose first column holds the header's lines, a
+ * row each, and whose second holds the action on the first line, baseline to baseline. Give every
+ * line after the first `col-start-1` and the action `HEADER_ACTION`.
+ */
+// The first column never narrows past its longest word, so at a large text size the action's words
+// wrap instead of running into the codename.
+export const HEADER_GRID = "grid grid-cols-[minmax(min-content,1fr)_auto] items-baseline gap-x-3";
+
+/**
+ * The trailing action's place: the first line, second column. A button's padding overhangs the
+ * line (-my-2) rather than growing it, so the lines under it keep their spacing.
+ */
+export const HEADER_ACTION = "col-start-2 row-start-1 -my-2";
+
+/** A setting's title: the codename line, any tag after it, and its plain line under it. */
+export function CodenameLabel({ label, tag, className }: { label: string; tag?: ReactNode; className?: string }) {
+  const { code, plain } = splitCodename(label);
+  return (
+    <div className={className}>
+      <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
+        {code}
+        {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
+      </div>
+      {plain && <PlainLine text={plain} className="mt-0.5" />}
+    </div>
+  );
+}
+
+/**
+ * A secondary action, outlined in grey, or a destructive one, outlined in
+ * magenta (style rule 5: no text-only actions).
+ */
+export function OutlineButton({
+  danger = false,
+  className,
+  ...rest
+}: Parameters<typeof GhostButton>[0] & { danger?: boolean }) {
+  return (
+    <GhostButton
+      className={cx(
+        "border",
+        danger
+          ? "border-neon-magenta/60 text-neon-magenta hover:bg-neon-magenta/10 hover:text-neon-magenta"
+          : "border-white/20",
+        className,
+      )}
+      {...rest}
+    />
   );
 }
 
@@ -91,10 +149,16 @@ export function Toggle({
   label,
   description,
   hint,
+  tag,
   checked,
+  paused = false,
   onChange,
 }: {
   label: string;
+  /** On, but not working right now (auto-sync paused by Strava): the switch dims and keeps its place. */
+  paused?: boolean;
+  /** A short status word after the label (COUNTING). */
+  tag?: ReactNode;
   /** One short sentence under the label. */
   description?: string;
   /** Further facts, one line per item, behind a "More" expander that starts collapsed. */
@@ -104,27 +168,31 @@ export function Toggle({
 }) {
   const more = [hint ?? []].flat();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">{label}</div>
-        {description && <Hint>{description}</Hint>}
-        {more.length > 0 && <More lines={more} label={label} />}
-      </div>
+    // One grid: the label's lines (codename, plain line, description, More) down the first column,
+    // each a row of its own, and the switch on the codename's line. Opening More adds rows below,
+    // so the switch never moves.
+    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 [&>*]:col-start-1 [&>*]:min-w-0 [&>.contents>*]:col-start-1 [&>.contents>*]:min-w-0">
+      <CodenameLabel label={label} tag={tag} className="contents" />
+      {description && <Hint>{description}</Hint>}
+      {more.length > 0 && <More lines={more} label={label} />}
+      {/* Centred on the codename's 16 px line: the 20 px switch overhangs it by 2 px each way
+          (-my-0.5) rather than growing it. */}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
+        style={{ gridColumn: 2, gridRow: 1 }}
         className={cx(
-          "relative h-5 w-10 shrink-0 rounded-full transition-colors",
-          checked ? "bg-neon-cyan" : "bg-white/15",
+          "relative -my-0.5 h-5 w-10 self-center rounded-full transition-colors",
+          checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
         )}
       >
         <span
           className={cx(
             "absolute top-0.5 h-4 w-4 rounded-full transition-all",
-            checked ? "left-[22px] bg-black" : "left-0.5 bg-white/70",
+            checked ? cx("left-[22px]", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
           )}
         />
       </button>
@@ -144,7 +212,7 @@ export function ChoiceGroup<T extends string>({
 }: {
   /** The group's accessible name. */
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: ReactNode }[];
   value: T;
   onChange: (next: T) => void;
 }) {
@@ -256,11 +324,19 @@ export function NumberField({
   step = 1,
   unit,
   snap,
+  blank = false,
+  placeholder,
+  decimals,
   onCommit,
 }: {
   label: string;
   hint?: string | string[];
   value: number;
+  /** Shows the value with this many decimals (a speed shows one: "12.0"). */
+  decimals?: number;
+  /** Not set yet: the field shows empty, with `placeholder`, and any value typed is saved. */
+  blank?: boolean;
+  placeholder?: string;
   min: number;
   max: number;
   step?: number;
@@ -272,7 +348,9 @@ export function NumberField({
 }) {
   const [text, setText] = useState<string | null>(null);
   const action = useAction();
+  const inputId = useId();
   const unitSuffix = unit ? ` ${unit}` : "";
+  const show = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
 
   const apply = () => {
     if (text === null) return;
@@ -281,9 +359,9 @@ export function NumberField({
     if (text.trim() === "" || !Number.isFinite(n)) return;
     const clamped = Math.min(max, Math.max(min, n));
     const next = snap ? Math.min(max, Math.max(min, snap(clamped))) : clamped;
-    if (next === value && clamped === n) return;
-    const held = n > max ? `Kept to ${max}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${min}${unitSuffix}, the least allowed.` : null;
-    if (next === value) {
+    if (!blank && next === value && clamped === n) return;
+    const held = n > max ? `Kept to ${show(max)}${unitSuffix}, the most allowed.` : n < min ? `Kept to ${show(min)}${unitSuffix}, the least allowed.` : null;
+    if (!blank && next === value) {
       // Held to a limit and already there: nothing to save, but the field shows the held value.
       action.reset();
       void action.run(async () => undefined, { done: held ?? "Saved." });
@@ -293,15 +371,22 @@ export function NumberField({
   };
 
   return (
-    <label className="block">
-      <Label>{label}</Label>
+    // Four lines, each its own child, so in a `Lineup lines={4}` (TreadmillSection's limits) the
+    // fields of a row share them: label, input, status, hint. The status line is there even when
+    // empty, so a "Saved." under one field pushes every hint in the row down together.
+    <div className={LINEUP_ITEM}>
+      <label htmlFor={inputId}>
+        <Label>{label}</Label>
+      </label>
       <div className="mt-1 flex items-center gap-2">
         <input
+          id={inputId}
           type="number"
           min={min}
           max={max}
           step={step}
-          value={text ?? String(value)}
+          value={text ?? (blank ? "" : show(value))}
+          placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onBlur={apply}
           onKeyDown={(e) => {
@@ -312,12 +397,16 @@ export function NumberField({
         />
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
       </div>
-      <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
-      {[hint ?? []].flat().map((line) => (
-        <Hint key={line} className="mt-1">
-          {line}
-        </Hint>
-      ))}
-    </label>
+      <div>
+        <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
+      </div>
+      <div>
+        {[hint ?? []].flat().map((line) => (
+          <Hint key={line} className="mt-1">
+            {line}
+          </Hint>
+        ))}
+      </div>
+    </div>
   );
 }

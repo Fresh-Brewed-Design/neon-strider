@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
+import { Lineup, ROW_BUTTON } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton } from "../../ui";
 import { cx } from "../../util";
 import { checkLine, guideSummary } from "./guided";
@@ -28,8 +29,9 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
   };
   return (
     <div className="hacker-panel space-y-2 rounded-lg border-neon-cyan/20 bg-white/[0.02] p-3">
-      <Label className="text-neon-yellow">TOP_SPEED</Label>
-      <div className="font-digital text-sm text-white">Fastest setting you'll walk at, as your treadmill shows it.</div>
+      {/* A plain title: TOP SPEED is the treadmill limit in the Treadmill section. */}
+      <Label className="text-neon-yellow">Fastest walk</Label>
+      <div className="font-mono text-xs text-white/85">Pick the fastest speed you walk at, as shown on your treadmill.</div>
       <Hint>GROUND_TRUTH times the slowest speed and your top speed, then checks the speed halfway between.</Hint>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -37,19 +39,20 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
           className={STEP_CLASS}
           disabled={at <= 0}
           onClick={() => setIndex(at - 1)}
-          aria-label="Lower top speed setting"
+          aria-label="Lower fastest walking speed"
         >
           -
         </button>
-        <output className="w-14 text-center font-digital text-lg text-neon-cyan" aria-label="Top speed setting">
+        <output className="w-14 text-center font-digital text-lg text-neon-cyan" aria-label="Fastest walking speed setting">
           {value === undefined ? "--" : value.toFixed(1)}
         </output>
+        <span className="font-mono text-xs text-white/60">km/h</span>
         <button
           type="button"
           className={STEP_CLASS}
           disabled={at >= choices.length - 1}
           onClick={() => setIndex(at + 1)}
-          aria-label="Raise top speed setting"
+          aria-label="Raise fastest walking speed"
         >
           +
         </button>
@@ -62,11 +65,24 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
   );
 }
 
+/**
+ * RUN beside NEXT and STOP (the guided walk and RUN ALL's sweep): one lineup of one line, so the
+ * buttons take the row's height and their words its baseline whatever each one's padding and
+ * face. RUN takes the room left. Children are `ROW_BUTTON`s; STOP's status goes under the row.
+ */
+export function RunRow({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <Lineup lines={1} gap="4px" className={cx("grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2", className)} data-testid="run-row">
+      {children}
+    </Lineup>
+  );
+}
+
 const STEP_CLASS =
   "rounded border border-white/15 px-3 py-1.5 font-digital text-sm text-white transition-colors hover:border-neon-cyan/60 disabled:opacity-30";
 
 const MARK_CLASS: Record<GuideMark | "next", string> = {
-  saved: "border-emerald-400/60 text-emerald-400",
+  saved: "border-neon-cyan/60 text-neon-cyan",
   skipped: "border-white/10 text-white/60 line-through",
   pending: "border-white/15 text-white/60",
   next: "border-neon-yellow/70 text-neon-yellow",
@@ -95,13 +111,13 @@ export function GuidePanel({
     <div className="hacker-panel space-y-3 rounded-lg border-neon-yellow/20 bg-white/[0.02] p-3">
       <div className="flex items-center justify-between gap-3">
         <Label className="text-neon-yellow">
-          WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} KM/H
+          WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} <span className="normal-case">km/h</span>
         </Label>
-        <GhostButton
+        <GhostButton className="border border-white/20"
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
-          <Either on={done} yes="Close" no="END WALK" glitch />
+          <Either on={done} yes="CLOSE" no="END WALK" glitch />
         </GhostButton>
       </div>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">
@@ -130,7 +146,7 @@ export function GuidePanel({
         </ul>
       )}
       {done && (
-        <div className="space-y-1 rounded border border-emerald-400/30 bg-emerald-400/5 p-2">
+        <div className="space-y-1 rounded border border-neon-cyan/30 bg-neon-cyan/5 p-2">
           {guideSummary(guide).map((line) => (
             <div key={line} className="font-mono text-[11px] text-white">
               {line}
@@ -145,22 +161,22 @@ export function GuidePanel({
               ? "A check run measures the distance error halfway between two calibrated speeds."
               : `RUN sets your belt to the next speed, ${guide.next_kmh.toFixed(1)} km/h.`}
           </Hint>
-          <div className="mt-2 flex items-start gap-2">
+          <RunRow className="mt-2">
             <NeonButton
-              className="flex-1 py-2"
+              className={cx(ROW_BUTTON, "py-2")}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_run" }))}
             >
               RUN {guide.next_kmh.toFixed(1)} km/h
             </NeonButton>
-            <GhostButton
+            <GhostButton className={cx(ROW_BUTTON, "border border-white/20")}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_skip" }))}
             >
-              SKIP
+              NEXT
             </GhostButton>
             {stop}
-          </div>
+          </RunRow>
           <ActionStatus pending={next.pending && "Setting your belt speed…"} error={next.error} className="mt-1" />
         </div>
       )}

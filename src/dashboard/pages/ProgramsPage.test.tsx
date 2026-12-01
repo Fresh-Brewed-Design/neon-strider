@@ -48,7 +48,9 @@ describe("Programs offline", () => {
     const opened = vi.fn();
     window.addEventListener(OPEN_LINK_EVENT, opened);
     show((s) => Object.assign(s.connection, { connected: false, link: { state: "idle" } }));
-    expect(screen.getByTestId("programs-offline")).toHaveTextContent("Your treadmill is not connected.");
+    // The link's pill and line, as Live shows them.
+    expect(screen.getByTestId("programs-offline")).toHaveTextContent("NO_CARRIER");
+    expect(screen.getByTestId("programs-offline")).toHaveTextContent("Treadmill offline.");
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect(opened).toHaveBeenCalledTimes(1);
     window.removeEventListener(OPEN_LINK_EVENT, opened);
@@ -57,7 +59,7 @@ describe("Programs offline", () => {
 
   it("offers no Connect while linking, and nothing when connected", () => {
     const { unmount } = show((s) => Object.assign(s.connection, { connected: false, link: { state: "connecting", attempt: 1, of: 3 } }));
-    expect(screen.getByTestId("programs-offline")).toHaveTextContent("Connecting to your treadmill.");
+    expect(screen.getByTestId("programs-offline")).toHaveTextContent("Linking to treadmill… try 1 of 3");
     expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
     unmount();
     show((s) => Object.assign(s.connection, { connected: true }));

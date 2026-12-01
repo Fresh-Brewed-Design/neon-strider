@@ -41,10 +41,12 @@ export interface StatWidget {
   detailHold?: (s: AppSnapshot) => string;
   /** False keeps `detail` off the HUD panel's stat cell, where its line would make every panel taller. */
   panelDetail?: boolean;
+  /** A stat of the walk on the belt (time, distance, steps): the HUD dims it while the belt is still. */
+  walk?: boolean;
   /** The HUD keeps a zone line's room under the value while true, so a zone step coming or going moves nothing. */
   reserveZone?: (s: AppSnapshot) => boolean;
   /** The HUD keeps the spark chart's room under the value while it has none, so a chart coming or going moves nothing. */
-  reserveSpark?: boolean;
+  reserveSpark?: boolean | ((s: AppSnapshot) => boolean);
 }
 
 /** Speed and incline: one decimal. */
@@ -96,6 +98,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "ALTITUDE_GAIN",
+    walk: true,
     label: "CLIMB",
     codename: "ALTITUDE_GAIN",
     plain: PLAIN.ALTITUDE_GAIN,
@@ -105,6 +108,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "TIMER",
+    walk: true,
     label: "TIME",
     codename: "DECK_CYCLES",
     plain: PLAIN.DECK_CYCLES,
@@ -115,6 +119,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "DISTANCE",
+    walk: true,
     label: "DIST",
     codename: "DISPLACEMENT",
     plain: PLAIN.DISPLACEMENT,
@@ -124,6 +129,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "STEPS",
+    walk: true,
     label: "STEPS",
     codename: "LOCOMOTION_INC",
     plain: PLAIN.LOCOMOTION_INC,
@@ -133,6 +139,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "CADENCE",
+    walk: true,
     label: "CADENCE",
     codename: "GAIT_TEMPO",
     plain: PLAIN.GAIT_TEMPO,
@@ -144,6 +151,7 @@ export const STAT_WIDGETS: StatWidget[] = [
   },
   {
     id: "CALORIES",
+    walk: true,
     label: "BURN",
     codename: "METABOLIC_BURN",
     plain: PLAIN.METABOLIC_BURN,
@@ -191,6 +199,7 @@ export const STAT_WIDGETS: StatWidget[] = [
     label: "WALKED",
     // Desk time, like DESK_SYNC's desk days: the computer in use, on any OS.
     codename: "DESK TIME WALKED",
+    plain: PLAIN["DESK TIME WALKED"],
     accent: "green",
     read: (s) => pcWalkShareReading(s),
     hold: () => "100",
@@ -220,8 +229,12 @@ export const STAT_WIDGETS: StatWidget[] = [
     zone: (s) => s.heart_rate.zone,
     // And a pulse target only while a cool-down step that ends on heart rate runs.
     target: (s) => s.heart_rate.cool_down,
-    // A picked sensor is when a zone or target can show.
-    reserveZone: (s) => s.heart_rate.sensor !== null,
+    // A zone or target line comes and goes only with the steps of a running program that has
+    // one (a heart zone, or a cool-down that ends on the pulse), with a sensor picked. Only then
+    // does the HUD keep the two lines' room; any other walk leaves no empty space under HR.
+    reserveZone: (s) => s.heart_rate.sensor !== null && (s.active_program?.steps.some((step) => step.zone != null || step.pulse_end != null) ?? false),
+    // The chart comes with the sensor's first reading, so a picked sensor keeps its room.
+    reserveSpark: (s) => s.heart_rate.sensor !== null,
   },
 ];
 
@@ -272,8 +285,8 @@ export interface ModuleWidget {
 
 /** Interactive HUD modules (not single values). */
 export const MODULE_WIDGETS: ModuleWidget[] = [
-  { id: "CONTROLS", label: "Controls", description: "Start, pause, stop and speed/tilt steppers" },
-  { id: "PROGRAMS", label: "Programs", description: "One-click program buttons and the running program" },
+  { id: "CONTROLS", label: "Controls", description: "belt buttons" },
+  { id: "PROGRAMS", label: "Programs", description: "program buttons" },
 ];
 
 export function widgetName(id: HudWidget): string {

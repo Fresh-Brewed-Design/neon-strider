@@ -70,7 +70,7 @@ describe("HUD cards, one at a time (#421)", () => {
   it("shows none while Rust names none, with the panel still up", () => {
     show(allDue("none"));
     expect(cards()).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
   });
 });
 
@@ -79,9 +79,9 @@ describe("ATROPHY_WARNING folded into the strip (#422)", () => {
     const { container } = show(allDue("none", (s) => (s.seated.folded = true)));
     const readout = screen.getByTestId("hud-seated-readout");
     expect(readout).toHaveClass("accent-yellow");
-    expect(readout.textContent).toBe("ATROPHY_WARNING46MIN IDLE");
+    expect(readout.textContent).toBe("ATROPHY_WARNING46min idle");
     expect(screen.queryByText("TODAY")).toBeNull();
-    expect(screen.getByRole("button", { name: "ENGAGE start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
     expect(container.querySelector(".hud-seated")).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe("ATROPHY_WARNING folded into the strip (#422)", () => {
         s.hud_view = "full";
       }),
     );
-    expect(screen.getByTestId("hud-seated-line").textContent).toBe("ATROPHY_WARNING46MIN IDLE");
+    expect(screen.getByTestId("hud-seated-line").textContent).toBe("ATROPHY_WARNING46min idle");
   });
 
   it("is not there while the card is due unfolded", () => {
@@ -106,6 +106,6 @@ describe("SNOOZE lengthens (#422)", () => {
   it("says how long this snooze is", () => {
     const s = allDue("seated", (x) => (x.seated.snooze_minutes = 30));
     render(<SeatedCard snapshot={s} />);
-    expect(screen.getByRole("button", { name: "SNOOZE 30 MIN" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SNOOZE wait 30 min" })).toBeInTheDocument();
   });
 });

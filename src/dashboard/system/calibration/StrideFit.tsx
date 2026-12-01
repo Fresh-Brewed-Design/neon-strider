@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { dispatch } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { useAppState } from "../../../state/useAppState";
 import { PLAIN } from "../../../names";
-import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
+import { Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx } from "../../util";
-import { INPUT_CLASS } from "../fields";
+import { INPUT_CLASS, OutlineButton } from "../fields";
 
 /** Below this the belt is still, so there is no current speed to take. Rust's `STILL_KMH`. */
 const STILL_KMH = 0.1;
@@ -28,7 +28,7 @@ export function StrideFit() {
         <Label className="text-neon-yellow">STRIDE_FIT</Label>
         <PlainLine text={PLAIN.STRIDE_FIT} />
       </div>
-      <Hint>Fastest speed your walking stride still fits your deck, set by feel.</Hint>
+      <Hint>Fastest speed your walking stride still fits your treadmill, set by feel.</Hint>
       <Hint>Program steps faster than STRIDE_FIT get a flag in the editor.</Hint>
       <StrideFitForm key={fit ?? "off"} fit={fit} save={save} />
       <ActionStatus pending={save.pending} error={save.error} done={save.done} />
@@ -40,15 +40,21 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
   const [value, setValue] = useState(fit === null ? "" : fit.toFixed(1));
   const speed = useAppState((s) => s.deck.speed_kmh) ?? 0;
   const moving = speed >= STILL_KMH;
+  const fieldId = useId();
   const submit = () => {
     if (value.trim() === "" || save.pending) return;
     void save.run(() => dispatch({ type: "stride_fit_set", kmh: Number(value) }), { done: "STRIDE_FIT saved." });
   };
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="block">
-        <Label>VELOCITY</Label>
+    <div>
+      <label htmlFor={fieldId} className="block">
+        <Label>Speed</Label>
+      </label>
+      {/* The field, its unit and the buttons share the field's text baseline: the label goes above
+          the row and the row aligns first baselines (a number field's last baseline sits low). */}
+      <div className="mt-1 flex flex-wrap items-baseline gap-2">
         <input
+          id={fieldId}
           type="number"
           min={0}
           step={0.1}
@@ -56,29 +62,29 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
           placeholder="off"
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
-          className={cx(INPUT_CLASS, "mt-1 block w-24")}
+          className={cx(INPUT_CLASS, "w-24")}
           aria-label="STRIDE_FIT speed in km/h"
         />
-      </label>
-      <span className="pb-2 font-mono text-xs text-white/60">km/h</span>
-      <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
-        SAVE
-      </NeonButton>
-      {moving && (
-        <GhostButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
-          USE CURRENT
-        </GhostButton>
-      )}
-      {fit !== null && (
-        <GhostButton
-          disabled={save.pending}
-          onClick={() =>
-            void save.run(() => dispatch({ type: "stride_fit_set", kmh: null }), { done: "STRIDE_FIT cleared." })
-          }
-        >
-          CLEAR
-        </GhostButton>
-      )}
+        <span className="font-mono text-xs text-white/60">km/h</span>
+        <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
+          SAVE
+        </NeonButton>
+        {moving && (
+          <OutlineButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
+            USE CURRENT
+          </OutlineButton>
+        )}
+        {fit !== null && (
+          <OutlineButton
+            disabled={save.pending}
+            onClick={() =>
+              void save.run(() => dispatch({ type: "stride_fit_set", kmh: null }), { done: "STRIDE_FIT cleared." })
+            }
+          >
+            CLEAR
+          </OutlineButton>
+        )}
+      </div>
     </div>
   );
 }

@@ -352,7 +352,7 @@ impl ProgramWait {
     pub fn headline(self) -> &'static str {
         match self {
             ProgramWait::RestComplete => "REST COMPLETE // PRESS GO",
-            ProgramWait::HoldComplete => "HOLD COMPLETE // PRESS GO",
+            ProgramWait::HoldComplete => "STILL STEP DONE // PRESS GO",
             ProgramWait::BeltStill => "BELT STILL // PRESS GO",
         }
     }
@@ -366,6 +366,9 @@ enum ZoneLever {
     /// The step's live incline, as a hardware level.
     Incline(u8),
 }
+
+/// The plain line under a start at the treadmill taken as GO.
+pub const DECK_GO_PLAIN: &str = "started at your treadmill";
 
 /// A HUD toast from the program tick.
 #[derive(Debug, Clone, PartialEq)]
@@ -381,10 +384,18 @@ pub enum ProgramToast {
 
 impl ProgramToast {
     /// The toast for a start at the treadmill that resumed `name`, e.g.
-    /// `DECK START // WORKDAY RESUMED`. The name is uppercased as in the 30 s
-    /// warning; the HUD wraps a long one.
+    /// `WORKDAY // GO`: the program as the codename, GO its state. Its plain
+    /// line (`plain`) says where the start came from; the HUD wraps a long name.
     pub fn deck_go(name: &str) -> Self {
-        ProgramToast::DeckGo(format!("DECK START // {} RESUMED", name.to_uppercase()))
+        ProgramToast::DeckGo(format!("{} // GO", name.to_uppercase()))
+    }
+
+    /// The small plain line under the toast's message, if it has one.
+    pub fn plain(&self) -> Option<&'static str> {
+        match self {
+            ProgramToast::DeckGo(_) => Some(DECK_GO_PLAIN),
+            _ => None,
+        }
     }
 
     pub fn message(&self) -> &str {
@@ -443,6 +454,13 @@ pub struct ActiveProgram {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pass_note: Option<PassNote>,
+    /// END on a walking program: the speed it puts back on a moving belt, the
+    /// one the belt ran before the program (`restore_previous`). None while
+    /// resting, and when the program started on a still belt (END then pauses
+    /// a moving belt). For END's plain line only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub end_back_kmh: Option<f32>,
 }
 
 /// What a PASS did, for the HUD's label slot and the Live program card.
@@ -980,10 +998,9 @@ const INTERVAL_BRISK_INCLINE_PCT: f32 = 5.0;
 /// Easy: about 2.7 METs, flat, a slow walk to recover.
 const INTERVAL_EASY_KMH: f32 = 3.5;
 
-pub const NOTE_VO2_MAX: &str =
-    "Four hard climbs train VO2 max, and the last walk ends on heart rate.";
+pub const NOTE_VO2_MAX: &str = "Four hard climbs train VO2 max and heart rate ends the walk.";
 pub const NOTE_POST_MEAL: &str = "Walking soon after a meal blunts the rise in blood sugar.";
-pub const NOTE_WORKDAY: &str = "Five easy minutes every 20 keep the body online.";
+pub const NOTE_WORKDAY: &str = "Five easy minutes every 20 keep your body online.";
 pub const NOTE_FOCUS: &str = "A slow, flat walk keeps typing and thinking steady.";
 pub const NOTE_BRISK: &str = "Thirty brisk minutes count toward a weekly 150 of moderate activity.";
 pub const NOTE_INTERVAL_WALK: &str =
@@ -1105,6 +1122,11 @@ impl OrchestratorState {
     /// routed to the live step target while this holds.
     pub fn program_walking(&self) -> bool {
         matches!(&self.program, Some(r) if r.phase == ProgramPhase::Walking)
+    }
+
+    /// A repeating program is between cycles (its rest).
+    pub fn program_resting(&self) -> bool {
+        matches!(&self.program, Some(r) if r.phase == ProgramPhase::Resting)
     }
 
     /// Neural flow eases any running belt, manual or program, so key presses
@@ -1835,9 +1857,10 @@ impl OrchestratorState {
                 // A rest shorter than the warning window can't be warned "30 s before".
                 if len > REST_WARNING_S && len - run.elapsed_s <= REST_WARNING_S {
                     run.rest_warned = true;
+                    // A text line: the name as saved ("Workday in 30 s").
                     warning = Some(ProgramToast::RestEndingSoon(format!(
-                        "{} IN 30S",
-                        run.program.name.to_uppercase()
+                        "{} in 30 s",
+                        run.program.name
                     )));
                 }
             }
@@ -2185,6 +2208,10 @@ impl OrchestratorState {
                 .passed
                 .filter(|_| run.phase == ProgramPhase::Resting)
                 .map(|(first, last)| PassNote::new(first, last)),
+            end_back_kmh: match run.phase {
+                ProgramPhase::Walking => run.previous.moving.map(|i| i.speed),
+                ProgramPhase::Resting => None,
+            },
         })
     }
 
@@ -2658,6 +2685,23 @@ mod tests {
     }
 
     #[test]
+    fn end_back_kmh_is_the_speed_end_puts_back() {
+        let mut s = state();
+        moving(&mut s, 3.0, 2);
+        let t0 = Instant::now();
+        s.run_program(1, t0).unwrap();
+        assert_eq!(s.active_program().unwrap().end_back_kmh, Some(3.0));
+        assert!(s.end_program(true, t0));
+        assert_eq!(manual(&s).speed, 3.0);
+
+        // Started on a still belt: END has no speed to put back.
+        let mut s = state();
+        s.last_status = MachineStatus::Stopped;
+        s.run_program(1, t0).unwrap();
+        assert_eq!(s.active_program().unwrap().end_back_kmh, None);
+    }
+
+    #[test]
     fn post_meal_from_stopped_deck_restores_speed_zero() {
         let mut s = state();
         s.last_status = MachineStatus::Stopped;
@@ -2716,7 +2760,7 @@ mod tests {
 
         // Warning fires once, 30 s before the rest ends.
         warnings.extend(run_ticks(&mut s, t0, 300, 1799));
-        assert_eq!(warnings, vec![(1770, "WORKDAY IN 30S".to_string())]);
+        assert_eq!(warnings, vec![(1770, "Workday in 30 s".to_string())]);
         assert_eq!(s.active_program().unwrap().phase, ProgramPhase::Resting);
 
         // Cycle 2 starts at 30 min.
@@ -3823,7 +3867,7 @@ mod tests {
         assert_eq!(
             toasts,
             vec![
-                (1770, "WORKDAY IN 30S".to_string()),
+                (1770, "Workday in 30 s".to_string()),
                 (1800, "REST COMPLETE // PRESS GO".to_string())
             ]
         );
@@ -3847,7 +3891,10 @@ mod tests {
         assert_eq!(a.seconds_remaining, Some(120));
         assert_eq!(s.program_intent.map(|i| i.speed), Some(0.0));
         assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Idle);
-        assert_eq!(toasts, vec![(60, "HOLD COMPLETE // PRESS GO".to_string())]);
+        assert_eq!(
+            toasts,
+            vec![(60, "STILL STEP DONE // PRESS GO".to_string())]
+        );
     }
 
     #[test]
@@ -3957,7 +4004,7 @@ mod tests {
         assert_eq!(
             toasts,
             vec![
-                (3570, "WORKDAY IN 30S".to_string()),
+                (3570, "Workday in 30 s".to_string()),
                 (3600, "REST COMPLETE // PRESS GO".to_string())
             ]
         );
@@ -4362,6 +4409,37 @@ mod tests {
         assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Priming);
     }
 
+    /// The main start control (`toggle_start`) during a rest on a still belt
+    /// is SKIP REST: the next cycle starts at its step's speed. It replaced a
+    /// manual walk at the speed from before the program (or the floor), at
+    /// the owner's request. Start, the cards' press, is left as it was.
+    #[test]
+    fn engage_during_a_rest_starts_the_next_cycle_as_skip_rest_does() {
+        let t0 = Instant::now();
+        let mut skipped = workday_resting_on_a_still_belt(t0);
+        skipped.set_test_now(t0 + secs(400));
+        skipped.skip_program(t0 + secs(400)).unwrap();
+
+        let mut s = workday_resting_on_a_still_belt(t0);
+        s.hold_auto_start = true;
+        s.set_test_now(t0 + secs(400));
+        s.trigger_action(crate::engine::DeckAction::ToggleStart);
+        let a = s.active_program().unwrap();
+        assert_eq!(
+            (a.phase, a.cycle, a.paused, a.wait),
+            (ProgramPhase::Walking, 2, false, None)
+        );
+        assert_eq!(a, skipped.active_program().unwrap());
+        assert_eq!(s.program_intent.map(|i| i.speed), Some(3.0));
+        assert_eq!(s.handshake_step, crate::protocol::HandshakeStep::Priming);
+        assert!(!s.hold_auto_start);
+        assert!(
+            s.manual_intent.is_none_or(|i| i.speed == 0.0),
+            "no manual walk: {:?}",
+            s.manual_intent
+        );
+    }
+
     #[test]
     fn skip_is_a_press_even_on_a_connection_holding_starts() {
         // After a reconnect (hold on), SKIP out of a rest or past a hold step
@@ -4681,10 +4759,13 @@ mod tests {
     #[test]
     fn the_deck_go_toast_names_the_program() {
         let t = ProgramToast::deck_go("Post-meal");
-        assert_eq!(t.message(), "DECK START // POST-MEAL RESUMED");
+        assert_eq!(t.message(), "POST-MEAL // GO");
+        assert_eq!(ProgramToast::deck_go("Workday").message(), "WORKDAY // GO");
+        // Codename // state, and a plain line saying where the start came from.
+        assert_eq!(t.plain(), Some("started at your treadmill"));
         assert_eq!(
-            ProgramToast::deck_go("Workday").message(),
-            "DECK START // WORKDAY RESUMED"
+            ProgramToast::RestEndingSoon("Workday in 30 s".into()).plain(),
+            None
         );
     }
 
@@ -4719,7 +4800,7 @@ mod tests {
         start_at_the_treadmill(&mut s, &mut engine, t0 + secs(1806), 5);
         assert_eq!(
             s.take_program_toast().map(|t| t.message().to_string()),
-            Some("DECK START // WORKDAY RESUMED".to_string())
+            Some("WORKDAY // GO".to_string())
         );
     }
 

@@ -67,7 +67,7 @@ function row(
 }
 
 describe("SessionRow Strava state", () => {
-  it("writes the upload state beside the icon", () => {
+  it("shows the upload state as its icon, with the word in its tooltip and name", () => {
     render(
       <SessionRow
         session={walk()}
@@ -86,7 +86,12 @@ describe("SessionRow Strava state", () => {
         onOpenProgram={vi.fn()}
       />,
     );
-    expect(screen.getByText("Not uploaded")).toBeInTheDocument();
+    // The row shows the icon alone; the word leads the tooltip and the accessible name.
+    expect(screen.queryByText("Not uploaded")).toBeNull();
+    const up = screen.getByRole("button", { name: /^Not uploaded\./ });
+    expect(up.title).toBe("Not uploaded. Click to upload to Strava.");
+    expect(up.querySelector("svg")).not.toBeNull();
+    expect(up.textContent).toBe("");
   });
 });
 
@@ -109,7 +114,8 @@ describe("SessionRow ALTITUDE_GAIN", () => {
   it("shows the metres climbed for a walk that went uphill", () => {
     row(walk({ climb_m: 72.6 }));
     expect(screen.getByText("72")).toBeTruthy();
-    expect(screen.getByText("m climbed")).toBeTruthy();
+    // On the row's one stat line, in climb's magenta, named in its tooltip.
+    expect(screen.getByTitle("ALTITUDE_GAIN: metres climbed")).toHaveTextContent("72m");
     cleanup();
     row(walk({ climb_m: 4.25 }));
     expect(screen.getByText("4.2")).toBeTruthy();
@@ -193,7 +199,7 @@ function actionRow(expanded: boolean, stravaLinked: boolean, onSave = vi.fn()) {
 describe("SessionRow actions", () => {
   it("keeps Upload and Delete as icons and puts the rest in the expanded row", () => {
     const { rerender } = render(actionRow(false, true));
-    expect(screen.getByRole("button", { name: "Upload to Strava" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Not uploaded\./ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete session" })).toBeTruthy();
     for (const name of ["Save for Strava", "Preview TCX", "ECHO"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
@@ -227,5 +233,106 @@ describe("SessionRow delete while recording", () => {
     const del = screen.getByRole("button", { name: /Still recording\. Delete/ }) as HTMLButtonElement;
     expect(del.disabled).toBe(true);
     expect(del.title).toBe(del.getAttribute("aria-label"));
+  });
+});
+
+describe("SessionRow programs", () => {
+  const LONG = "Lunchtime hill climb with long cooldowns";
+
+  it("tags each program the walk ran once, with its name as saved", () => {
+    row(walk({ program_name: "Workday + Brisk" }));
+    expect(screen.getByTitle("Workday").textContent).toBe("Workday");
+    expect(screen.getByTitle("Brisk").textContent).toBe("Brisk");
+    expect(screen.getByTitle("Workday").className).toContain("text-neon-yellow");
+    expect(screen.getByTitle("Workday").className).not.toContain("uppercase");
+  });
+
+  it("shows no tag for a walk with no program", () => {
+    const { container } = row(walk());
+    expect(container.querySelector(".text-neon-yellow")).toBeNull();
+  });
+
+  it("cuts a long name short with the whole name in its tooltip", () => {
+    row(walk({ program_name: LONG }));
+    const tag = screen.getByTitle(LONG);
+    expect(tag.textContent).toBe(LONG);
+    expect(tag.className).toContain("truncate");
+  });
+});
+
+describe("SessionRow sweep (STYLE.md)", () => {
+  const listed = (extra: Partial<Parameters<typeof SessionRow>[0]> = {}) =>
+    render(
+      <SessionRow
+        session={walk({ climb_m: 30 })}
+        expanded={false}
+        stravaLinked
+        uploadState="idle"
+        onToggle={vi.fn()}
+        onUpload={vi.fn()}
+        onSave={vi.fn()}
+        onOpenFolder={vi.fn(() => Promise.resolve())}
+        onMarkUploaded={vi.fn(() => Promise.resolve())}
+        onInspect={vi.fn()}
+        onDelete={vi.fn()}
+        onEcho={vi.fn()}
+        onOpenProgram={vi.fn()}
+        {...extra}
+      />,
+    );
+
+  it("says Saved once for a walk saved for a manual upload, with OPEN FOLDER and MARK AS ON STRAVA as buttons", () => {
+    listed({ saved: true });
+    expect(screen.getByRole("button", { name: "Saved for Strava, not uploaded. Click to upload." })).toBeInTheDocument();
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.getByText("Upload your TCX file to Strava, then press MARK AS ON STRAVA.")).toBeInTheDocument();
+    for (const name of [/Open folder/, /Mark as on Strava/]) {
+      expect(screen.getByRole("button", { name }).className).toContain("border-neon-cyan/60");
+    }
+  });
+
+  it("opens the save folder from the saved line", async () => {
+    const onOpenFolder = vi.fn(() => Promise.resolve());
+    listed({ saved: true, onOpenFolder });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Open folder/ })));
+    expect(onOpenFolder).toHaveBeenCalledOnce();
+  });
+
+  it("names an upload running or failed in the icon's tooltip, and keeps a failure's line under the row", () => {
+    listed({ uploadState: "uploading", step: "Waiting for Strava…" });
+    expect(screen.getByRole("button", { name: "Uploading. Waiting for Strava…" })).toBeDisabled();
+    cleanup();
+    listed({ uploadState: "error", error: "Strava is down." });
+    const up = screen.getByRole("button", { name: "Upload failed. Strava is down. Click to try again." });
+    expect(up.className).toContain("text-red-400!");
+    expect(screen.getByRole("alert")).toHaveTextContent("Strava is down.");
+  });
+
+  it("ticks an uploaded walk in cyan, not green, and draws delete in magenta", () => {
+    listed({ session: walk({ strava_id: "42" }) });
+    const up = screen.getByRole("button", { name: "Uploaded to Strava." });
+    expect(up.className).toContain("text-neon-cyan!");
+    expect(up.className).not.toContain("emerald");
+    expect(screen.getByRole("button", { name: "Delete session" }).className).toContain("text-neon-magenta/80!");
+  });
+
+  it("keeps the walk's numbers white, with the climb on the same line in magenta", () => {
+    listed();
+    expect(screen.getByText("1.80")).toHaveClass("text-white");
+    expect(screen.getByTitle("ALTITUDE_GAIN: metres climbed").firstElementChild).toHaveClass("text-neon-magenta");
+  });
+});
+
+describe("SessionRow columns", () => {
+  it("puts each part of the header in its column of the list (session-list.css)", () => {
+    const { container } = row(walk({ climb_m: 40, program_name: "Workday + Brisk", mergedIds: [1, 2] }));
+    const panel = container.querySelector(".session-row")!;
+    expect(panel).toHaveClass("has-climb");
+    const head = panel.querySelector(":scope > .session-head")!;
+    // The time, stats, tags and ×N are the header's own grid items, so each takes a list column.
+    for (const part of ["sr-chev", "sr-time", "sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb", "sr-tags", "sr-n"]) {
+      expect(head.querySelector(`:scope > .${part}`), part).not.toBeNull();
+    }
+    expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
   });
 });

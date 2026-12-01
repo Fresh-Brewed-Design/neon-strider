@@ -25,7 +25,7 @@ export function SmallButton({
   title?: string;
   disabled?: boolean;
 }) {
-  const cls = `hud-btn hud-btn-sm${sub ? " hud-btn-stack" : ""}${className ? ` ${className}` : ""}`;
+  const cls = `hud-btn hud-btn-sm${sub ? " hud-btn-stack lineup-item" : ""}${className ? ` ${className}` : ""}`;
   return (
     <button type="button" className={cls} title={title} disabled={disabled} onClick={onClick}>
       {children}

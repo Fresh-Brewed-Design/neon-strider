@@ -24,7 +24,12 @@ raw_speed_kmh: number,
 /**
  * Commanded target (resolve_target), calibrated.
  */
-target_speed_kmh: number, incline_level: number, incline_pct: number, target_incline_level: number, target_incline_pct: number, 
+target_speed_kmh: number, 
+/**
+ * The speed a press of Engage starts a still belt at (`engage_start_speed`),
+ * as the deck will run it. ENGAGE's plain line names it while the belt is still.
+ */
+engage_speed_kmh: number, incline_level: number, incline_pct: number, target_incline_level: number, target_incline_pct: number, 
 /**
  * Calibrated, like `max_speed_kmh`: the belt's floor in km/h.
  */

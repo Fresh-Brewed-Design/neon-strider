@@ -7,9 +7,13 @@ const NOTE_MS = 6000;
 /** Two lines of the HUD's 11px mono text at its 340 px width. */
 const MAX_CHARS = 56;
 
+/** A unit after a number keeps its lower case in an upper-case line: "2.0 km/h", "30 s", "5.0%". */
+const lowerUnits = (text: string) =>
+  text.replace(/(\d)([ \u00a0]?)(KM\/H|KM|BPM|MIN|S|H)\b/g, (_, d: string, gap: string, unit: string) => `${d}${gap || " "}${unit.toLowerCase()}`);
+
 /** A rejected command as a short themed line: `SYS // TREADMILL NOT CONNECTED`. */
 export function hudErrorLine(e: unknown): string {
-  const text = errorText(e).replace(/\s+/g, " ").trim().toUpperCase().replace(/\.$/, "");
+  const text = lowerUnits(errorText(e).replace(/\s+/g, " ").trim().toUpperCase().replace(/\.$/, ""));
   const cut = text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS - 1).trimEnd()}…` : text;
   return `SYS // ${cut}`;
 }

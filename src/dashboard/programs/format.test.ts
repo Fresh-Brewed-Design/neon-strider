@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram, Program } from "../../ipc";
-import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, waitReason } from "./format";
+import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms } from "./format";
+
+const NBSP = String.fromCharCode(160);
 
 const workday: Program = {
   id: 2,
@@ -48,21 +50,28 @@ describe("describePlan", () => {
 describe("waiting for GO", () => {
   it("has a headline for each reason", () => {
     expect(waitHeadline("rest_complete")).toBe("REST COMPLETE // PRESS GO");
-    expect(waitHeadline("hold_complete")).toBe("HOLD COMPLETE // PRESS GO");
+    expect(waitHeadline("hold_complete")).toBe("STILL STEP DONE // PRESS GO");
     expect(waitHeadline("belt_still")).toBe("BELT STILL // PRESS GO");
   });
 
-  // jsdom has no layout, so the 760x600 fit is measured in the dashboard preview
-  // (?program=ready|hold|still). This keeps each reason to the one line it has beside the buttons.
-  it("keeps each reason short enough for one line on the program card", () => {
-    for (const w of ["rest_complete", "hold_complete", "belt_still"] as const) {
-      expect(waitReason(w).length).toBeLessThanOrEqual(34);
-    }
+  it("says what END does to your belt, and nothing about your belt when it can't know", () => {
+    const back = { ...active, end_back_kmh: 3.5 };
+    expect(endSub(back, true)).toBe("set 3.5");
+    expect(endTitle(back, true)).toBe("End your program and go back to 3.5 km/h.");
+    expect(endSub({ ...active, end_back_kmh: undefined }, true)).toBe("pause belt");
+    // Offline or with the belt still (paused, resting), END only ends the program.
+    expect(endSub(back, false)).toBe("end program");
+    expect(endTitle(back, false)).toBe("End your program.");
+    expect(endSubs(12)).toEqual(["end program", "pause belt", "set 12.0"]);
   });
 
-  it("describes the walk that is waiting, not one that is under way", () => {
-    expect(describeActive(active)).toBe("Walk · 05:00 left · cycle 2");
-    expect(describeActive({ ...active, paused: true, wait: "rest_complete" })).toBe("Next: walk · 05:00 · cycle 2");
+  it("describes the walk that is waiting as the HUD does, its length a length", () => {
+    expect(describeActive(active)).toBe("STEP · 05:00\u00a0left · cycle\u00a02");
+    expect(activeLabel(active)).toBe("NOW");
+    // A wait names the step GO starts, under THEN: never NEXT, which is a button's word.
+    const waiting: ActiveProgram = { ...active, paused: true, wait: "rest_complete" };
+    expect(describeActive(waiting)).toBe("STEP · 5\u00a0min · cycle\u00a02");
+    expect(activeLabel(waiting)).toBe("THEN");
   });
 });
 
@@ -77,23 +86,25 @@ describe("step kinds", () => {
   };
 
   it("leads with the kind and keeps the step number", () => {
-    expect(describeActive(interval)).toBe("INTERVAL\u00a03/5 · step\u00a06/11 · 02:08 left");
-    expect(describeActive({ ...interval, paused: true, wait: "hold_complete" })).toBe("Next: INTERVAL\u00a03/5 · step\u00a06/11 · 02:08");
+    expect(describeActive(interval)).toBe("INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011 · 02:08\u00a0left");
+    expect(describeActive({ ...interval, paused: true, wait: "hold_complete" })).toBe(
+      "INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011 · 2\u00a0min 8\u00a0s",
+    );
   });
 
   it("shows a one-step program by its kind alone", () => {
-    expect(describeActive({ ...active, kind: { kind: "walk", nth: 1, of: 1, label: "WALK" } })).toBe("WALK · 05:00 left · cycle 2");
+    expect(describeActive({ ...active, kind: { kind: "walk", nth: 1, of: 1, label: "WALK" } })).toBe("WALK · 05:00\u00a0left · cycle\u00a02");
   });
 
   it("shows a step with no kind as before", () => {
-    expect(describeActive({ ...interval, kind: undefined })).toBe("Walk 6/11 · 02:08 left");
+    expect(describeActive({ ...interval, kind: undefined })).toBe("STEP\u00a06/11 · 02:08\u00a0left");
   });
 
   it("names each kind in the plan", () => {
     const p: Program = { ...workday, steps: [{ duration_minutes: 5, speed_kmh: 4, incline_pct: 0, kind: "warm_up" }, { duration_minutes: 3, speed_kmh: 6, incline_pct: 5 }] };
     const plan = describePlan(p).split("\n");
-    expect(plan[1]).toBe("1. WARM_UP 5 min at 4.0 km/h, 0% incline");
-    expect(plan[2]).toBe("2. 3 min at 6.0 km/h, 5% incline");
+    expect(plan[1]).toBe("1. WARM_UP 5 min at 4.0 km/h, 0.0% tilt");
+    expect(plan[2]).toBe("2. 3 min at 6.0 km/h, 5.0% tilt");
   });
 
   it("names the pulse in place of the time while a cool-down waits on it (#233)", () => {
@@ -106,25 +117,27 @@ describe("step kinds", () => {
       pulse_to_bpm: 114,
       kind: { kind: "cool_down", nth: 1, of: 1, label: "COOL_DOWN" },
     };
-    expect(describeActive(cooling)).toBe("COOL_DOWN · step\u00a02/2 · pulse\u00a0to\u00a0114");
-    expect(describeActive({ ...cooling, kind: undefined })).toBe("Walk 2/2 · pulse\u00a0to\u00a0114");
+    expect(describeActive(cooling)).toBe("COOL_DOWN · step\u00a02\u00a0of\u00a02 · pulse to\u00a0114\u00a0bpm");
+    expect(describeActive({ ...cooling, kind: undefined })).toBe("STEP\u00a02/2 · pulse to\u00a0114\u00a0bpm");
     // During its minutes the countdown shows as for any step.
-    expect(describeActive({ ...cooling, pulse_to_bpm: undefined, seconds_remaining: 95 })).toBe("COOL_DOWN · step\u00a02/2 · 01:35 left");
+    expect(describeActive({ ...cooling, pulse_to_bpm: undefined, seconds_remaining: 95 })).toBe(`COOL_DOWN · step${NBSP}2${NBSP}of${NBSP}2 · 01:35${NBSP}left`);
   });
 
   it("names a cool-down's pulse target in the plan", () => {
     const p: Program = { ...workday, repeat_every_minutes: null, steps: [{ duration_minutes: 5, speed_kmh: 3, incline_pct: 0, kind: "cool_down", pulse_end: { below_pct: 60 } }] };
-    expect(describePlan(p).split("\n")[1]).toBe("COOL_DOWN 5 min at 3.0 km/h, 0% incline, then on until heart rate is down to 60 % of max");
+    expect(describePlan(p).split("\n")[1]).toBe("COOL_DOWN 5 min at 3.0 km/h, 0.0% tilt, then on until heart rate is down to 60 % of max");
   });
 });
 
-describe("T-MINUS", () => {
+describe("DONE", () => {
   const now = new Date(2026, 10, 24, 15, 17, 0);
   const NBSP = String.fromCharCode(160);
   const finite: ActiveProgram = { ...active, name: "Brisk", repeat_every_minutes: null, cycle: 1, program_seconds_remaining: 23 * 60 + 10 };
 
   it("shows the time left and the end on the PC clock", () => {
-    expect(describeTimeLeft(finite, now, "en-GB")).toBe(`T-MINUS 23:10${NBSP}· ENDS${NBSP}15:40`);
+    // The end first, then the time left as a length: the step's clock is the one countdown.
+    expect(describeTimeLeft(finite, now, "en-GB")).toBe(`15:40 · 24${NBSP}min${NBSP}left`);
+    expect(doneForms(finite, now, "en-GB")).toEqual([`15:40 · 24${NBSP}min${NBSP}left`, "15:40"]);
   });
 
   it("writes the end in the user's time format, with no seconds", () => {
@@ -133,11 +146,11 @@ describe("T-MINUS", () => {
   });
 
   it("counts hours past the first", () => {
-    expect(describeTimeLeft({ ...finite, program_seconds_remaining: 3600 + 125 }, now, "en-GB")).toBe(`T-MINUS 1:02:05${NBSP}· ENDS${NBSP}16:19`);
+    expect(describeTimeLeft({ ...finite, program_seconds_remaining: 3600 + 125 }, now, "en-GB")).toBe(`16:19 · 63${NBSP}min${NBSP}left`);
   });
 
   it("drops the end while paused, since it drifts", () => {
-    expect(describeTimeLeft({ ...finite, paused: true }, now, "en-GB")).toBe(`T-MINUS 23:10`);
+    expect(describeTimeLeft({ ...finite, paused: true }, now, "en-GB")).toBe(`24${NBSP}min${NBSP}left`);
   });
 
   it("shows nothing for a program with no fixed end", () => {
@@ -145,14 +158,18 @@ describe("T-MINUS", () => {
   });
 });
 
-describe("T-MINUS wrapping", () => {
-  it("wraps after the dot or after T-MINUS, never inside the end time", () => {
+describe("DONE wrapping", () => {
+  it("wraps at the dot, never inside the end time or the time left", () => {
     const a: ActiveProgram = { ...active, repeat_every_minutes: null, program_seconds_remaining: 1390 };
     const line = describeTimeLeft(a, new Date(2026, 10, 24, 15, 17, 0), "en-US")!;
     expect(line.split(" ")).toHaveLength(3);
-    expect(line.split(" ")[2]).toMatch(/^ENDS.3:40.PM$/);
+    expect(line.split(" ")[0]).toMatch(/^3:40.PM$/);
+    expect(line.split(" ")[2]).toMatch(/^24.min.left$/);
   });
 });
+
+/** The line with its no-break spaces as plain ones, to read it as words. */
+const spaced = (text: string) => text.replace(/\u00a0/g, " ");
 
 describe("program distance", () => {
   const step = (speed_kmh: number, duration_minutes: number | null) => ({ duration_minutes, speed_kmh, incline_pct: 0 });
@@ -161,12 +178,19 @@ describe("program distance", () => {
   it("sums speed times minutes over every step", () => {
     const p = prog([step(4, 15), step(6, 30)]);
     expect(passDistanceKm(p)).toBeCloseTo(4, 6);
-    expect(describeProgram(p)).toBe("45 min · 2 steps · ≈4.0 km");
+    expect(spaced(describeProgram(p))).toBe("45 min · 2 steps · ≈4.0 km");
     expect(describePlan(p).split("\n").pop()).toBe("About 4.0 km a pass at the program's speeds.");
   });
 
   it("counts one cycle of a repeating program", () => {
-    expect(describeProgram(workday)).toBe("5 min every 30 min · 3.0 km/h · 5% · ≈0.3 km a cycle");
+    expect(spaced(describeProgram(workday))).toBe("5 min every 30 min · 3.0 km/h · 5.0% · ≈0.3 km a cycle");
+    // Each part's own spaces are no-break, so a wrapped line moves a part whole.
+    expect(describeProgram(workday).split(" · ")).toEqual([
+      "5\u00a0min\u00a0every\u00a030\u00a0min",
+      "3.0\u00a0km/h",
+      "5.0%",
+      "≈0.3\u00a0km\u00a0a\u00a0cycle",
+    ]);
     expect(describePlan(workday).split("\n").pop()).toBe("About 0.3 km each cycle at the program's speeds.");
   });
 

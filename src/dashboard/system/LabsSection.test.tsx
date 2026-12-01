@@ -13,7 +13,7 @@ const { snapshot: mock } = await import("../../dev/mockBackend");
 const { LabsSection } = await import("./LabsSection");
 
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
-const TILT = "ZONE_TILT: Let heart zones trim the incline";
+const TILT = "ZONE_TILT: Let heart zones trim your tilt";
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
@@ -77,5 +77,21 @@ describe("System -> Labs typing by speed", () => {
     expect(screen.getByText("14")).toBeTruthy();
     expect(screen.getByText("162")).toBeTruthy();
     expect(screen.getByText("Medians over your last 3 walks with key counts.")).toBeTruthy();
+  });
+});
+
+describe("System -> Labs GHOST_POD note", () => {
+  const NOTE = /Pausing on your watch can't pause your belt yet/;
+
+  it("leaves out the pause note while GHOST_POD is off", () => {
+    current!.ghost_pod = { ...current!.ghost_pod, enabled: false };
+    render(<LabsSection />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("says it once GHOST_POD is on", () => {
+    current!.ghost_pod = { ...current!.ghost_pod, enabled: true };
+    render(<LabsSection />);
+    expect(screen.getByText(NOTE)).toBeTruthy();
   });
 });

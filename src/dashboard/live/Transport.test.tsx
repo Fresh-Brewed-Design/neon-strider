@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { describe, expect, it, vi } from "vitest";
 import type { AppSnapshot, StartPress } from "../../ipc";
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
@@ -15,19 +16,19 @@ function show(patch: (s: AppSnapshot) => void) {
 describe("Transport belt buttons", () => {
   it("say what each does in plain words under the codename", () => {
     const stopped = show((s) => (s.deck = { ...s.deck, status: "Stopped", speed_kmh: 0 }));
-    expect(screen.getByRole("button", { name: "Engage start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dump end walk" })).toBeInTheDocument();
     stopped.unmount();
     const paused = show((s) => (s.deck = { ...s.deck, status: "Paused", speed_kmh: 0 }));
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
     paused.unmount();
     show((s) => (s.deck = { ...s.deck, status: "Running", speed_kmh: 3 }));
-    expect(screen.getByRole("button", { name: "Stasis pause belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "STASIS pause belt" })).toBeInTheDocument();
   });
 
   it("keeps Re-jack's plain line while the STASIS clock counts (Velocity has the clock)", () => {
     show((s) => (s.deck = { ...s.deck, status: "Paused", speed_kmh: 0, paused_for_s: 3909 }));
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
     expect(screen.queryByText("1h05")).toBeNull();
   });
 
@@ -42,7 +43,7 @@ describe("Transport belt buttons", () => {
   // Colour roles (#391): STASIS is cyan like ENGAGE; DUMP has its own magenta outline and stop square.
   it("keeps STASIS cyan and gives DUMP its own look", () => {
     show((s) => (s.deck = { ...s.deck, status: "Running", speed_kmh: 3 }));
-    const stasis = screen.getByRole("button", { name: "Stasis pause belt" });
+    const stasis = screen.getByRole("button", { name: "STASIS pause belt" });
     expect(stasis.className).toContain("text-neon-cyan");
     expect(stasis.className).not.toContain("magenta");
     const dump = screen.getByRole("button", { name: "Dump end walk" });
@@ -79,12 +80,41 @@ describe("Transport belt buttons", () => {
       s.connection = { ...s.connection, start_pending: true, start_press: "program_go", start_result: null };
     });
     expect(screen.queryByText("Waiting for your treadmill to start…")).toBeNull();
-    // Still held, so a second start is never sent over GO's.
-    expect(screen.getByRole("button", { name: "Re-jack resume belt" })).toBeDisabled();
+    // Held and reading WAKING… as on the HUD, so a second start is never sent over GO's.
+    expect(screen.getByRole("button", { name: "WAKING… starting" })).toBeDisabled();
+  });
+
+  // As on the HUD: one pause while a program walks, in the programs' yellow, sending the program's pause.
+  it("is the program's HOLD while a program walks a moving belt", async () => {
+    vi.mocked(invoke).mockClear();
+    show((s) => {
+      s.deck = { ...s.deck, status: "Running", speed_kmh: 3 };
+      s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null };
+    });
+    const hold = screen.getByRole("button", { name: "HOLD pause program" });
+    expect(hold.className).toContain("text-neon-yellow!");
+    await act(async () => fireEvent.click(hold));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });
+  });
+
+  it("stays STASIS on a program's rest, which walks no step", () => {
+    show((s) => {
+      s.deck = { ...s.deck, status: "Running", speed_kmh: 3 };
+      s.active_program = { ...structuredClone(mock.active_program!), phase: "resting", paused: false, wait: null };
+    });
+    expect(screen.getByRole("button", { name: "STASIS pause belt" })).toBeInTheDocument();
+  });
+
+  it("is the one GO, lit, while a program waits for GO to start the belt", () => {
+    show((s) => {
+      s.deck = { ...s.deck, status: "Stopped", speed_kmh: 0 };
+      s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: "rest_complete" };
+    });
+    expect(screen.getByRole("button", { name: "GO start belt" }).className).toContain("bg-neon-yellow!");
   });
 
   it("gives the offline line at least the belt buttons' height, so nothing under it jumps", () => {
     show((s) => (s.connection = { ...s.connection, connected: false }));
-    expect(screen.getByText("Connect").closest(".hacker-panel")).toHaveClass("min-h-12");
+    expect(screen.getByText("Connect").closest(".hacker-panel")).toHaveClass("min-h-11");
   });
 });

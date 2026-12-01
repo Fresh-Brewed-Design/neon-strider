@@ -6,7 +6,7 @@ import { send } from "../util";
  * Ask Rust to pin the dashboard while `active` is true: `guided_task_start`
  * when it turns true (or the component mounts with it true), `guided_task_end`
  * when it turns false. Rust owns the pin (`guided_task.rs`), so leaving the
- * page or closing the window ends nothing; the task's own end, UNPIN or the
+ * page or closing the window ends nothing; the task's own end, UNLOCK or the
  * timeout does.
  */
 export function useGuidedTask(task: GuidedTask, active: boolean) {

@@ -302,6 +302,9 @@ pub struct DeckSnapshot {
     pub raw_speed_kmh: f32,
     /// Commanded target (resolve_target), calibrated.
     pub target_speed_kmh: f32,
+    /// The speed a press of Engage starts a still belt at (`engage_start_speed`),
+    /// as the deck will run it. ENGAGE's plain line names it while the belt is still.
+    pub engage_speed_kmh: f32,
     pub incline_level: u8,
     pub incline_pct: f32,
     pub target_incline_level: u8,

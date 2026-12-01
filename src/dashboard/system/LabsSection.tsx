@@ -39,7 +39,6 @@ export function LabsSection() {
       id="sys-labs"
       title="Labs"
       description="Labs features stay off until you switch them on."
-      status={<StatusPill tone={tone} label={ghostPodPill(pod)} title={pod.message} />}
     >
       <div>
         <Toggle
@@ -48,6 +47,9 @@ export function LabsSection() {
           checked={pod.enabled}
           onChange={(on) => void change.run(() => dispatch({ type: "ghost_pod_set", on }))}
         />
+        <div className="mt-1.5">
+          <StatusPill tone={tone} label={ghostPodPill(pod)} title={pod.message} />
+        </div>
         {change.pending || change.error ? (
           <ActionStatus
             pending={change.pending}
@@ -65,13 +67,18 @@ export function LabsSection() {
             />
           )
         )}
-        <Hint className="mt-0.5">Pausing on your watch can't pause your belt yet: a foot pod has no way to hear it.</Hint>
+        {/* Only worth saying while GHOST_POD is on. */}
+        {pod.enabled && (
+          <Hint className="mt-0.5">
+            Pausing on your watch can't pause your belt yet. A foot pod has no way to hear your watch's pause.
+          </Hint>
+        )}
         {pod.enabled && (
           <div className="mt-3 border-l border-white/10 pl-3">
             <Toggle
               label="GHOST_POD power: Send running power to my watch"
               description="Your watch reads running power from your PC."
-              hint="Power rises with the incline."
+              hint="Power rises with your tilt."
               checked={pod.power_enabled}
               onChange={(on) => void power.run(() => dispatch({ type: "ghost_pod_power_set", on }))}
             />
@@ -95,14 +102,14 @@ export function LabsSection() {
               )
             )}
             <Hint className="mt-0.5">Watts come from the METABOLIC_BURN estimate and your weight.</Hint>
-            <Hint className="mt-0.5">Switching power leaves the watch's foot pod link up.</Hint>
+            <Hint className="mt-0.5">Switching power leaves your watch's foot pod link up.</Hint>
           </div>
         )}
       </div>
       <div>
         <Toggle
-          label="ZONE_TILT: Let heart zones trim the incline"
-          description="Zone steps in the program editor can trim speed, incline or both."
+          label="ZONE_TILT: Let heart zones trim your tilt"
+          description="Zone steps in the program editor can trim speed, tilt or both."
           hint="Switched off, every heart zone trims the speed only."
           checked={heart.incline_trim}
           onChange={(on) => void tiltChange.run(() => dispatch({ type: "heart_rate_incline_trim_set", on }))}

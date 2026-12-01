@@ -27,3 +27,19 @@ describe("ActionStatus scrolling", () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 });
+
+describe("ActionStatus colours", () => {
+  it("marks success with a cyan tick, never green", () => {
+    const { getByRole } = render(<ActionStatus done="Saved." />);
+    const line = getByRole("status").firstElementChild!;
+    expect(line).toHaveClass("text-neon-cyan");
+    expect(line.className).not.toMatch(/emerald|green/);
+  });
+
+  it("shows work in progress in grey, since yellow is for programs and warnings", () => {
+    const { getByRole } = render(<ActionStatus pending="Sending to Strava…" />);
+    const line = getByRole("status").firstElementChild!;
+    expect(line).toHaveClass("text-white/70");
+    expect(line.className).not.toContain("yellow");
+  });
+});

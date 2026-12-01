@@ -43,3 +43,9 @@ describe("heartRateTone", () => {
     expect(heartRateTone(heart({ status: "off" }))).toBe("idle");
   });
 });
+
+describe("heartRatePill while off", () => {
+  it("reads OFF, never the treadmill's NO_CARRIER", () => {
+    expect(heartRatePill(heart({ sensor: null, status: "off", label: "NO_CARRIER" }))).toBe("HEART_LINK // OFF");
+  });
+});
