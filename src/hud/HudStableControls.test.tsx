@@ -104,9 +104,21 @@ describe("RUN PROGRAM buttons", () => {
     show((s) => (s.active_program = null));
     expect(within(document.querySelector<HTMLElement>(".hud-program-live")!).getAllByText("start speed km/h")).toHaveLength(1);
     expect(screen.queryByText(/km\/h$/, { selector: ".hud-btn-program .hud-btn-sub" })).toBeNull();
-    for (const p of mock.programs.slice(0, 6)) {
+    for (const p of mock.programs.slice(0, 3)) {
       expect(screen.getByRole("button", { name: `${p.name} ${firstStepLine(p)}` })).toBeInTheDocument();
     }
+  });
+
+  it("offers the programs picked in System, Desk, in that order", () => {
+    const [a, b, c, d] = mock.programs;
+    show((s) => {
+      s.active_program = null;
+      s.seated.program_ids = [d.id, a.id];
+    });
+    const names = [...document.querySelectorAll(".hud-program-live .hud-btn-program-name")].map((n) => n.textContent);
+    expect(names).toEqual([d.name, a.name]);
+    expect(screen.queryByRole("button", { name: new RegExp(`^${b.name} `) })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${c.name} `) })).toBeNull();
   });
 
   it("reads still for a program whose first step stands", () => {

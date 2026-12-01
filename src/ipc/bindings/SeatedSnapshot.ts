@@ -6,7 +6,7 @@ export type SeatedSnapshot = { enabled: boolean,
  */
 minutes: number, 
 /**
- * Programs the card offers (existing ones, at most three).
+ * Programs the card and the HUD's RUN PROGRAM offer (existing ones, at most three).
  */
 program_ids: Array<number>, 
 /**

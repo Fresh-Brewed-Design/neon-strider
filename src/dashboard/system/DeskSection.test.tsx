@@ -36,10 +36,11 @@ describe("System -> Desk quiet speed", () => {
 
 describe("System -> Desk status lines", () => {
   it("shows a refused program chip under the chips", async () => {
-    current!.seated = { ...current!.seated, enabled: true };
+    // The pick feeds RUN PROGRAM too, so it shows with the sit-too-long reminder off.
+    current!.seated = { ...current!.seated, enabled: false };
     render(<DeskSection />);
     vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
-    const chips = screen.getByRole("list", { name: "Programs on the HUD card" });
+    const chips = screen.getByRole("list", { name: "Programs on the HUD" });
     await act(async () => fireEvent.click(within(chips).getAllByRole("button")[0]));
     const status = screen.getByRole("alert");
     expect(status).toHaveTextContent("Treadmill not connected");

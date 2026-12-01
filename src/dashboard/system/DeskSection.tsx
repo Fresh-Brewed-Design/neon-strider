@@ -201,8 +201,8 @@ export function DeskSection() {
   const { seated, calls, programs } = s;
   const pc = s.platform.computer;
 
-  // The card's buttons as Rust resolves them. Sending `null` goes back to the
-  // default (the first three saved programs).
+  // The quick programs (RUN PROGRAM on the HUD and the sit-too-long card) as Rust resolves
+  // them. Sending `null` goes back to the default (the first three saved programs).
   const saveSeated = (patch: { enabled?: boolean; minutes?: number; program_ids?: number[] | null }) =>
     dispatch({
       type: "seated_set_config",
@@ -242,70 +242,72 @@ export function DeskSection() {
           <ActionStatus pending={nudgeAction.pending} error={nudgeAction.error} className="mt-1" />
         </div>
         {seated.enabled && (
-          <>
-            <NumberField
-              label="Remind after"
-              unit={`min of ${pc} use`}
-              min={L.seated_minutes.min}
-              max={L.seated_minutes.max}
-              step={5}
-              value={seated.minutes}
-              hint={`${L.seated_minutes.min} to ${L.seated_minutes.max}. Walking for 2 min or being away from the ${pc} for 15 min starts the count again.`}
-              onCommit={(minutes) => saveSeated({ minutes })}
-            />
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>Programs on the HUD card</Label>
-                {seated.custom_programs && (
-                  <OutlineButton
-                    disabled={chipsAction.pending}
-                    onClick={() => void chipsAction.run(() => saveSeated({ program_ids: null }))}
-                  >
-                    Use the first three
-                  </OutlineButton>
-                )}
-              </div>
-              {programs.length === 0 ? (
-                <Hint className="mt-1">
-                  Programs saved on the Programs page appear on the HUD card.
-                </Hint>
-              ) : (
-                <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Programs on the HUD card">
-                  {programs.map((p) => {
-                    const picked = seated.program_ids.includes(p.id);
-                    return (
-                      <li key={p.id} className="min-w-0 max-w-full">
-                        <button
-                          type="button"
-                          aria-pressed={picked}
-                          disabled={(!picked && full) || chipsAction.pending}
-                          onClick={() => toggleProgram(p.id)}
-                          className={cx(
-                            "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
-                            "disabled:cursor-default disabled:opacity-35",
-                            picked
-                              ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"
-                              : "border-white/15 text-white/70 hover:border-neon-cyan/50",
-                          )}
-                        >
-                          {p.name}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <ActionStatus pending={chipsAction.pending} error={chipsAction.error} className="mt-1.5" />
-              <Hint className="mt-1.5">A program picked on the HUD card waits until your treadmill connects.</Hint>
-              <Hint className="mt-1.5">
-                Up to {MAX_PROGRAM_BUTTONS}.{" "}
-                {seated.custom_programs
-                  ? "Programs you delete drop off the HUD card."
-                  : "Until you pick some, the HUD card shows your first three."}
-              </Hint>
-            </div>
-          </>
+          <NumberField
+            label="Remind after"
+            unit={`min of ${pc} use`}
+            min={L.seated_minutes.min}
+            max={L.seated_minutes.max}
+            step={5}
+            value={seated.minutes}
+            hint={`${L.seated_minutes.min} to ${L.seated_minutes.max}. Walking for 2 min or being away from the ${pc} for 15 min starts the count again.`}
+            onCommit={(minutes) => saveSeated({ minutes })}
+          />
         )}
+
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label>Programs on the HUD</Label>
+            {seated.custom_programs && (
+              <OutlineButton
+                disabled={chipsAction.pending}
+                onClick={() => void chipsAction.run(() => saveSeated({ program_ids: null }))}
+              >
+                Use the first three
+              </OutlineButton>
+            )}
+          </div>
+          {programs.length === 0 ? (
+            <Hint className="mt-1">
+              Programs saved on the Programs page appear on the HUD.
+            </Hint>
+          ) : (
+            <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Programs on the HUD">
+              {programs.map((p) => {
+                const picked = seated.program_ids.includes(p.id);
+                return (
+                  <li key={p.id} className="min-w-0 max-w-full">
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={(!picked && full) || chipsAction.pending}
+                      onClick={() => toggleProgram(p.id)}
+                      className={cx(
+                        "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
+                        "disabled:cursor-default disabled:opacity-35",
+                        picked
+                          ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"
+                          : "border-white/15 text-white/70 hover:border-neon-cyan/50",
+                      )}
+                    >
+                      {p.name}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <ActionStatus pending={chipsAction.pending} error={chipsAction.error} className="mt-1.5" />
+          <Hint className="mt-1.5">RUN PROGRAM and the sit-too-long card show your picks.</Hint>
+          {seated.enabled && (
+            <Hint className="mt-1.5">A program picked on the sit-too-long card waits until your treadmill connects.</Hint>
+          )}
+          <Hint className="mt-1.5">
+            Up to {MAX_PROGRAM_BUTTONS}.{" "}
+            {seated.custom_programs
+              ? "Programs you delete drop off the HUD."
+              : "Until you pick some, the HUD shows your first three."}
+          </Hint>
+        </div>
 
         <DailyQuotaSetting />
       </DeskGroup>
