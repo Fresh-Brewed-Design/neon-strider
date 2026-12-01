@@ -1354,19 +1354,14 @@ body,
 }
 
 .hud-programs {
-  display: grid;
-  /* Two columns while each keeps 100px (the plain line wraps to two lines, 11px text); at a
-     large text size the layout is narrower, so the picker drops to one column instead of
-     letting a button run past the module. min(100%, ...) keeps a track inside a tiny module. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 100px), 1fr));
-  /* A lineup (lineup.css): every tile's name line, then its speed line. Every name line is the
-     height of the tallest (1fr), so a name that wraps makes every row of tiles that much taller
-     and names and speeds stay level from row to row too. */
-  grid-auto-rows: 1fr auto;
-  column-gap: 6px;
+  /* One row per program, up to three: the name at the left, its first step's speed at the right. */
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-/* Names wrap instead of truncating, so a long name stays readable. */
+/* Names wrap instead of truncating, so a long name stays readable (the sit-too-long card; RUN
+   PROGRAM keeps each to one line, below). */
 .hud-btn-program {
   min-height: 32px;
   padding: 5px 8px;
@@ -1376,23 +1371,36 @@ body,
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* RUN PROGRAM: a name over its first step's speed, a bare number (the heading names the unit).
-   A long name wraps between words to a second line and its row grows with it, so no name is cut;
-   past two lines it ends in an ellipsis and the tooltip gives it whole. */
+/* RUN PROGRAM: a name, then its first step's speed as a bare number (the heading names the unit). */
 /* The plain line sits beside the heading while both fit, else drops under it whole and starts
    at its left, never a column of right-aligned words. */
 .hud-program-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 .hud-program-head .hud-plain { flex: 0 1 auto; min-width: 0; text-align: start; }
-.hud-programs .hud-btn-program { padding-left: 4px; padding-right: 4px; letter-spacing: 0.04em; min-width: 0; }
-.hud-programs .hud-btn-program .hud-btn-sub { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.hud-programs .hud-btn-program {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  letter-spacing: 0.04em;
+  min-width: 0;
+  text-align: start;
+}
+/* The name takes its whole width and the speed sits at the right; where both don't fit (large text
+   sizes) the speed drops under the name, still at the right. A name wider than the row wraps at
+   its words to a second line; past two it ends in an ellipsis, and the tooltip gives it whole. */
 .hud-programs .hud-btn-program-name {
+  flex: 1 0 auto;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   overflow-wrap: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.hud-programs .hud-btn-program .hud-btn-sub { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
 /* A saved program's first-step speed under its name, in plain lower case. */
 .hud-btn-program .hud-btn-sub { white-space: normal; text-transform: none; letter-spacing: 0.02em; }
 /* NEXT, PASS and END: a lineup (lineup.css) in even columns. All three in a row where their

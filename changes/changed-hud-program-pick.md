@@ -1,0 +1,1 @@
+- RUN PROGRAM on the HUD shows up to three programs, one compact row each: the ones picked in System, Desk, Programs on the HUD (the first three until you pick). The sit-too-long card uses the same picks.

@@ -333,18 +333,25 @@ describe("HUD controls stay put", () => {
 // RUN PROGRAM at a large text size: the 340 px window lays out narrower, and a grid track that
 // can't shrink below its button's text pushed the right column past the module (232 vs 218 px at 135 %).
 describe("HUD program picker at larger text sizes", () => {
-  it("lets columns shrink and drops to one column instead of overflowing", () => {
-    const cols = rule(".hud-programs");
-    expect(cols).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*\d+px\),\s*1fr\)\)/);
+  // One row per program: a long name wraps to two lines at most (the tooltip has it whole), the speed never wraps.
+  it("keeps each program to one row that never runs past the module", () => {
+    expect(rule(".hud-programs")).toMatch(/flex-direction:\s*column/);
     expect(rule(".hud-programs .hud-btn-program")).toMatch(/min-width:\s*0/);
-    expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/max-width:\s*100%/);
+    expect(rule(".hud-programs .hud-btn-program-name")).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(rule(".hud-programs .hud-btn-program-name")).toMatch(/min-width:\s*0/);
+    expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/white-space:\s*nowrap/);
   });
 
-  // A wrapped name centred in its own tile sat 8.6px lower than its neighbour's at 125 %. The tiles
-  // are a lineup: every name line is as tall as the tallest, then a speed line.
-  it("keeps names and speeds on shared lines, every row one height", () => {
-    expect(rule(".hud-programs")).toMatch(/grid-auto-rows:\s*1fr auto/);
-    expect(css).not.toMatch(/\.hud-btn-program[^{]*\{[^}]*justify-content:\s*space-between/);
+  // At 225 % a name beside its speed kept three letters; the speed now drops under it instead.
+  it("drops the speed under the name where both don't fit on one line", () => {
+    expect(rule(".hud-programs .hud-btn-program")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".hud-programs .hud-btn-program-name")).toMatch(/flex:\s*1 0 auto/);
+    expect(rule(".hud-programs .hud-btn-program .hud-btn-sub")).toMatch(/margin-left:\s*auto/);
+  });
+
+  // Mixed fonts on one row share a baseline, so the name and its speed sit level.
+  it("sets the name and its speed on one baseline", () => {
+    expect(rule(".hud-programs .hud-btn-program")).toMatch(/align-items:\s*baseline/);
   });
 });
 

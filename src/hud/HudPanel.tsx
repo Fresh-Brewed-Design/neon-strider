@@ -851,7 +851,11 @@ function RunReserve({ hold }: { hold: boolean }) {
   );
 }
 
-/** One button per saved program (up to six); one tap starts it. */
+/**
+ * One row per quick program (`seated.program_ids`, picked in System, Desk: the same up to three
+ * the sit-too-long card offers, by default the first three saved); one tap starts it. A row is the
+ * name, then its first step's speed at the right.
+ */
 function ProgramGrid({
   programs,
   offline,
@@ -870,12 +874,12 @@ function ProgramGrid({
         <span className="hud-label">RUN PROGRAM</span>
         <span className="hud-plain">{FIRST_STEP_HEAD}</span>
       </div>
-      <div className="hud-programs lineup">
-        {programs.slice(0, 6).map((p) => (
+      <div className="hud-programs">
+        {programs.map((p) => (
           <button
             key={p.id}
             type="button"
-            className="hud-btn hud-btn-program hud-btn-stack lineup-item"
+            className="hud-btn hud-btn-program"
             disabled={offline || reserve}
             title={`${p.name}: ${describePlan(p)}`}
             onClick={() => send({ type: "program_run", id: p.id })}
@@ -889,8 +893,13 @@ function ProgramGrid({
   );
 }
 
+/** The programs RUN PROGRAM offers, in the order picked (Rust resolves the default and drops deleted ones). */
+function quickPrograms(snapshot: AppSnapshot): AppSnapshot["programs"] {
+  return snapshot.seated.program_ids.flatMap((id) => snapshot.programs.find((p) => p.id === id) ?? []);
+}
+
 /**
- * The running program's controls, or one button per saved program. Both
+ * The running program's controls, or one button per quick program. Both
  * shapes, and a blank running program, share one cell. While the panel grows
  * upward (`reserve`: a bottom corner, or a dragged spot pinned to the
  * screen's foot) the cell is as tall as the tallest of them in every state,
@@ -917,7 +926,7 @@ export function ProgramsModule({
   const a = snapshot.active_program;
   // HOLD, GO and SKIP act on the walk, which needs the treadmill; END always works.
   const offline = !snapshot.connection.connected;
-  const programs = snapshot.programs;
+  const programs = quickPrograms(snapshot);
   if (!a && programs.length === 0) return null;
   const wait = a?.wait ?? null;
   return (

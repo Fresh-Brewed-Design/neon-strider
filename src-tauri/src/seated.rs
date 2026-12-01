@@ -99,7 +99,7 @@ pub struct SeatedSnapshot {
     pub enabled: bool,
     /// Minutes of PC use with the belt still before the card appears.
     pub minutes: u32,
-    /// Programs the card offers (existing ones, at most three).
+    /// Programs the card and the HUD's RUN PROGRAM offer (existing ones, at most three).
     pub program_ids: Vec<u32>,
     /// `program_ids` was chosen by the user, not the default first three.
     pub custom_programs: bool,
