@@ -228,12 +228,33 @@ describe("HUD controls keep one place in every program state", () => {
     expect(zoneRoom()).not.toBeNull();
   });
 
-  it("keeps the running strip's program line room with no program", () => {
+  it("puts the running strip's program line on the side of the buttons away from the corner, with no room kept for it", () => {
+    const order = () =>
+      [...document.querySelector(".hud-run-strip")!.children].map((el) =>
+        el.classList.contains("hud-run-program") ? "program" : el.classList.contains("hud-strip-row") ? "buttons" : "stats",
+      );
+    // A bottom corner grows upward: the line goes over the buttons.
+    const bottom = show((s) => {
+      s.hud_view = "minified";
+      s.hud.anchor = "bottom_right";
+    });
+    expect(order()).toEqual(["stats", "program", "buttons"]);
+    bottom.unmount();
+    // A top corner grows down: the line goes under them.
+    const top = show((s) => {
+      s.hud_view = "minified";
+      s.hud.anchor = "top_right";
+    });
+    expect(order()).toEqual(["stats", "buttons", "program"]);
+    top.unmount();
+    // No program and the belt not paused: no line and no empty room.
     show((s) => {
       s.hud_view = "minified";
+      s.hud.anchor = "top_right";
       s.active_program = null;
     });
-    expect(document.querySelector(".hud-run-program.hud-reserve")).not.toBeNull();
+    expect(document.querySelector(".hud-run-program")).toBeNull();
+    expect(order()).toEqual(["stats", "buttons"]);
   });
 });
 
