@@ -578,7 +578,8 @@ body,
    the label's line at any text size: the label and the time keep their room,
    and PAUSED wraps onto a hidden second line when there is none left for it. */
 .hud-status-line > .hud-stasis-line,
-.hud-run-program.hud-run-stasis { flex-wrap: nowrap; }
+/* The STASIS clock alone is one line: no empty line under it at the panel's foot. */
+.hud-run-program.hud-run-stasis { flex-wrap: nowrap; height: auto; }
 .hud-status-line > .hud-stasis-line .hud-label,
 .hud-run-stasis .hud-label { flex-shrink: 0; }
 .hud-status-line .hud-stasis-clock,
@@ -861,8 +862,9 @@ body,
 }
 
 .hud-run-program {
-  /* Two lines of the step, with a program or without (HudStrip), so the
-     buttons under it never move; what can't fit two lines is in the tooltip. */
+  /* Two lines of the step, so the line keeps one height while a program runs and its step text
+     changes; what can't fit two lines is in the tooltip. It sits on the side of the buttons away
+     from the HUD's corner (HudStrip), so they never move when it comes or goes. */
   height: calc(2 * 1.35 * 12px);
   overflow: hidden;
   display: flex;

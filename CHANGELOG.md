@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.1 (2026-12-01)
+
+### Fixed
+
+- The HUD now follows the order on the HUD page for CONTROLS and PROGRAMS too, not just the stats.
+
 ## 2.14.0 (2026-12-01)
 
 ### Changed
