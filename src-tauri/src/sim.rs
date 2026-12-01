@@ -576,8 +576,14 @@ impl SimDeck {
                 self.set(Ended, t);
                 true
             }
-            // Assumed: a stop on a still deck is a no-op.
-            (Idle | Ended, Control::Stop) => true,
+            // A stop on a still deck puts it to sleep: byte 6 a second after
+            // Lights out's Stop to a deck at 0 (log, 2026-11-29 05:56).
+            (Idle, Control::Stop) => {
+                self.set(Standby, t);
+                true
+            }
+            // Assumed: a stop while the workout-ended byte shows is a no-op.
+            (Ended, Control::Stop) => true,
             // Assumed: a target or pause with the belt not running is refused.
             _ => false,
         };
@@ -4048,19 +4054,27 @@ mod tests {
         applied
     }
 
-    /// Display off: one Stop, the deck winds down, the session is saved once
-    /// and the deck goes to its own sleep. Display back on: nothing is sent,
-    /// the belt stays still and the hold stands.
+    /// Display off: a Stop, the deck winds down and the session is saved
+    /// once; still and awake 10 s later, a second Stop puts it to sleep.
+    /// Display back on: nothing is sent, the belt stays still and the hold
+    /// stands.
     fn lights_out_stops_and_sleeps(r: &mut Rig) {
         use crate::snapshot::lights_out::{Effect, LightsOut};
         let mut m = LightsOut::default();
         assert!(lights_out_for(r, &mut m, false, 5).is_empty());
         let mark = r.mark();
-        assert_eq!(lights_out_for(r, &mut m, true, 20), vec![Effect::Stop]);
-        assert_eq!(r.commands_since(mark), vec![PacketKind::AtomicAction]);
-        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(
+            lights_out_for(r, &mut m, true, 30),
+            vec![Effect::Stop, Effect::Again]
+        );
+        assert_eq!(
+            r.commands_since(mark),
+            vec![PacketKind::AtomicAction, PacketKind::AtomicAction]
+        );
+        assert_eq!(r.controls_since(mark, Control::Stop), 2);
+        assert_eq!(r.deck.status_code(), 6, "standby, screen off");
         assert!(
-            r.deck.history.ends_with(&[3, 4, 1, 0]),
+            r.deck.history.ends_with(&[3, 4, 1, 0, 6]),
             "{:?}",
             r.deck.history
         );
@@ -4068,7 +4082,7 @@ mod tests {
         assert!(r.state.hold_auto_start);
 
         assert!(lights_out_for(r, &mut m, true, 15 * 60).is_empty());
-        assert_eq!(r.deck.status_code(), 6, "standby, screen off");
+        assert_eq!(r.deck.status_code(), 6, "still asleep");
 
         let mark = r.mark();
         assert_eq!(lights_out_for(r, &mut m, false, 1), vec![Effect::Back]);
@@ -4099,51 +4113,63 @@ mod tests {
         assert!(r.state.active_program().is_none(), "the program ended");
     }
 
-    /// A program rest already holds the belt still: the display going off
-    /// sends nothing, the program carries on to its GO prompt, and the
-    /// display coming back says nothing either.
+    /// A program rest holds the belt still on a timer: the display going off
+    /// sends nothing and the rest carries on. Once it runs out into a wait
+    /// for GO with the display still off, nobody is walking: lights out ends
+    /// the program and puts the deck to sleep.
     #[test]
-    fn lights_out_leaves_a_resting_program_alone() {
+    fn lights_out_leaves_a_rest_alone_then_ends_its_wait_for_go() {
+        use crate::snapshot::lights_out::Effect;
         let mut r = Rig::new();
         r.run(1.0);
         r.run_program(WORKDAY);
         r.run(5.0 * 60.0 + 20.0);
         assert_eq!(r.program().phase, ProgramPhase::Resting);
         assert_eq!(r.deck.status_code(), 10, "the rest pauses the belt");
-        let saved = r.finalised.len();
         let mark = r.mark();
         let mut m = crate::snapshot::lights_out::LightsOut::default();
         assert!(lights_out_for(&mut r, &mut m, true, 20).is_empty());
         assert_eq!(r.controls_since(mark, Control::Stop), 0, "no Stop");
         assert_eq!(r.program().phase, ProgramPhase::Resting, "still resting");
-        // The rest runs out with the display still off: GO waits as usual.
-        assert!(lights_out_for(&mut r, &mut m, true, 25 * 60).is_empty());
-        let a = r.program();
-        assert_eq!(
-            (a.phase, a.cycle, a.wait),
-            (ProgramPhase::Walking, 2, Some(ProgramWait::RestComplete))
-        );
-        assert!(lights_out_for(&mut r, &mut m, false, 60).is_empty());
+        // The rest runs out with the display still off.
+        let effects = lights_out_for(&mut r, &mut m, true, 25 * 60);
+        assert_eq!(effects.first(), Some(&Effect::Stop), "{effects:?}");
+        assert!(r.state.active_program().is_none(), "the program ended");
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        assert!(r.state.hold_auto_start);
         assert!(!moves_belt(&r.commands_since(mark)));
-        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        // The display back on starts nothing.
+        let mark = r.mark();
+        assert_eq!(
+            lights_out_for(&mut r, &mut m, false, 60),
+            vec![Effect::Back]
+        );
+        assert_eq!(r.commands_since(mark), vec![]);
         assert!(r.deck.belt_still());
-        assert_eq!(r.finalised.len(), saved, "nothing more saved");
     }
 
-    /// A program waiting for GO after its rest holds the belt still too:
-    /// lights out leaves the wait for GO in place.
+    /// A program waiting for GO after its rest: the display going off ends
+    /// it as END does and the deck sleeps (log, 2026-11-30 00:25: the deck
+    /// stayed awake ten minutes with program 2 waiting for GO).
     #[test]
-    fn lights_out_leaves_a_program_waiting_for_go_alone() {
+    fn lights_out_ends_a_program_waiting_for_go() {
+        use crate::snapshot::lights_out::Effect;
         let mut r = Rig::new();
         r.run(1.0);
         r.run_program(WORKDAY);
         r.run(5.0 * 60.0 + 20.0 + 26.0 * 60.0);
         assert_eq!(r.program().wait, Some(ProgramWait::RestComplete));
+        let saved = r.finalised.len();
         let mark = r.mark();
         let mut m = crate::snapshot::lights_out::LightsOut::default();
-        assert!(lights_out_for(&mut r, &mut m, true, 60).is_empty());
-        assert_eq!(r.controls_since(mark, Control::Stop), 0);
-        assert_eq!(r.program().wait, Some(ProgramWait::RestComplete));
+        let effects = lights_out_for(&mut r, &mut m, true, 60);
+        assert_eq!(effects.first(), Some(&Effect::Stop), "{effects:?}");
+        assert!(r.state.active_program().is_none(), "the program ended");
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        assert!(!moves_belt(&r.commands_since(mark)));
+        assert!(r.finalised.len() <= saved + 1, "saved at most once");
+        assert!(lights_out_for(&mut r, &mut m, true, 600).is_empty());
+        assert_eq!(r.deck.status_code(), 6, "still asleep");
     }
 
     /// Paused by hand, a walking program is not a rest: lights out still
@@ -4157,16 +4183,18 @@ mod tests {
         assert!(r.program().paused);
         let mark = r.mark();
         let mut m = crate::snapshot::lights_out::LightsOut::default();
+        use crate::snapshot::lights_out::Effect;
         assert_eq!(
-            lights_out_for(&mut r, &mut m, true, 20),
-            vec![crate::snapshot::lights_out::Effect::Stop]
+            lights_out_for(&mut r, &mut m, true, 30),
+            vec![Effect::Stop, Effect::Again]
         );
-        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(r.controls_since(mark, Control::Stop), 2);
+        assert_eq!(r.deck.status_code(), 6, "asleep");
         assert!(r.state.active_program().is_none(), "the program ended");
     }
 
     #[test]
-    fn lights_out_sends_one_stop_to_a_still_awake_deck() {
+    fn lights_out_puts_a_still_awake_deck_to_sleep_with_one_stop() {
         use crate::snapshot::lights_out::{Effect, LightsOut};
         let mut r = Rig::new();
         r.run(5.0);
@@ -4175,7 +4203,7 @@ mod tests {
         let mut m = LightsOut::default();
         assert_eq!(lights_out_for(&mut r, &mut m, true, 60), vec![Effect::Stop]);
         assert_eq!(r.controls_since(mark, Control::Stop), 1, "sent once");
-        assert!(r.deck.belt_still());
+        assert_eq!(r.deck.status_code(), 6, "asleep");
         assert!(!r.state.stop_requested, "nothing left waiting");
         let mark = r.mark();
         assert_eq!(
@@ -4183,6 +4211,71 @@ mod tests {
             vec![Effect::Back]
         );
         assert_eq!(r.commands_since(mark), vec![]);
+    }
+
+    /// The app restarts (an update) with the display already off: a fresh
+    /// machine, no link for the first minutes, then the link comes up on a
+    /// still, awake deck. One Stop puts it to sleep (log, 2026-11-29 18:35:
+    /// it stayed awake an hour).
+    #[test]
+    fn lights_out_sleeps_a_still_deck_found_on_a_late_link() {
+        use crate::snapshot::lights_out::{Effect, LightsOut};
+        let mut r = Rig::new();
+        r.run(5.0);
+        r.drop_link();
+        let mut m = LightsOut::default();
+        assert!(lights_out_for(&mut r, &mut m, true, 170).is_empty());
+        assert_eq!(r.deck.status_code(), 0, "awake, screen on");
+        assert!(r.reconnect());
+        let mark = r.mark();
+        assert_eq!(lights_out_for(&mut r, &mut m, true, 60), vec![Effect::Stop]);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        assert!(lights_out_for(&mut r, &mut m, true, 600).is_empty());
+    }
+
+    /// The deck asleep with the display off, woken at the treadmill and left
+    /// still: a minute on, one Stop puts it back to sleep.
+    #[test]
+    fn lights_out_sleeps_a_deck_woken_at_the_treadmill_again() {
+        use crate::snapshot::lights_out::{Effect, LightsOut};
+        let mut r = Rig::new();
+        r.run(5.0);
+        let mut m = LightsOut::default();
+        assert_eq!(lights_out_for(&mut r, &mut m, true, 10), vec![Effect::Stop]);
+        assert_eq!(r.deck.status_code(), 6, "asleep");
+        let t = r.t;
+        r.deck.wake(t);
+        let mark = r.mark();
+        assert!(lights_out_for(&mut r, &mut m, true, 50).is_empty());
+        assert_eq!(r.deck.status_code(), 0, "awake, screen on");
+        assert_eq!(
+            lights_out_for(&mut r, &mut m, true, 20),
+            vec![Effect::Again]
+        );
+        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(r.deck.status_code(), 6, "asleep again");
+    }
+
+    /// The same late link on a belt someone is walking on at the treadmill:
+    /// left alone.
+    #[test]
+    fn lights_out_leaves_a_walk_found_on_a_late_link_alone() {
+        use crate::snapshot::lights_out::LightsOut;
+        let mut r = Rig::new();
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(30.0);
+        r.drop_link();
+        let mut m = LightsOut::default();
+        assert!(lights_out_for(&mut r, &mut m, true, 60).is_empty());
+        assert!(r.reconnect());
+        let mark = r.mark();
+        assert!(lights_out_for(&mut r, &mut m, true, 120).is_empty());
+        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
     }
 
     // -- Eye breaks ----------------------------------------------------------
