@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.13.1 (2026-12-01)
+
+### Changed
+
+- A switch with a single extra fact shows it under its sentence, with no More to open.
+- Extra facts under switches that only repeated the switch or its HUD card are gone.
+
+### Fixed
+
+- The dashboard opens at once from the tray icon, the first time after start-up too.
+- A tray icon click right after the dashboard closes now opens the dashboard again.
+
 ## 2.13.0 (2026-12-01)
 
 ### Changed
