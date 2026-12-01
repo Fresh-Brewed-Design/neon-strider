@@ -3,6 +3,7 @@ import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
+import { ButtonRow, LINEUP_ITEM } from "../lineup";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeckSummary } from "./FitToDeck";
@@ -11,14 +12,16 @@ import { describePlan, describeProgram } from "./format";
 
 /**
  * A program's own action, named beside its icon: outlined grey, or magenta for Delete, which
- * can't be undone.
+ * can't be undone. An item of the actions' lineup: its words sit on the row's name line, so beside
+ * FIT_TO_DECK they read level with its codename. Its padding makes its 24 px.
  */
 function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { destructive?: boolean }) {
   return (
     <button
       type="button"
       className={cx(
-        "flex min-h-6 items-center gap-1 rounded border px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-30",
+        LINEUP_ITEM,
+        "min-h-6 rounded border px-1.5 py-1 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
         destructive
           ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
           : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",
@@ -28,6 +31,9 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
     />
   );
 }
+
+/** An action's icon and word, on one line: the icon centred on the word, off its baseline. */
+const ACTION_LINE = "flex items-baseline gap-1 [&>svg]:self-center";
 
 /** The `program_run` a press sends: the picked length, or none to run the program as saved. */
 function runCommand(id: number, minutes: number | null): Command {
@@ -131,14 +137,20 @@ export function ProgramRow({
             )}
           </NeonButton>
           </div>
-          {/* items-stretch: FIT_TO_DECK's two lines set the row's height, and the others match it. */}
-          <div className="flex items-stretch gap-1">
+          {/* A lineup (lineup.css): FIT_TO_DECK's codename and the others' words share the first line
+              and its plain line the second, so every action is as tall and reads level. Without
+              FIT_TO_DECK there is one line. */}
+          <ButtonRow className="gap-x-1" lines={fit.button ? 2 : 1} lineGap="0px">
             {fit.button}
             <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
-              <Pencil size={12} aria-hidden /> Edit
+              <span className={ACTION_LINE}>
+                <Pencil size={12} aria-hidden /> Edit
+              </span>
             </RowAction>
             <RowAction aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
-              <Copy size={12} aria-hidden /> Copy
+              <span className={ACTION_LINE}>
+                <Copy size={12} aria-hidden /> Copy
+              </span>
             </RowAction>
             <RowAction
               destructive
@@ -147,9 +159,11 @@ export function ProgramRow({
               disabled={remove.pending}
               onClick={() => onDelete(() => void remove.run(post({ type: "program_delete", id: p.id })))}
             >
-              <Trash2 size={12} aria-hidden /> Delete
+              <span className={ACTION_LINE}>
+                <Trash2 size={12} aria-hidden /> Delete
+              </span>
             </RowAction>
-          </div>
+          </ButtonRow>
         </div>
       </div>
       {note.length > 0 && !running && (

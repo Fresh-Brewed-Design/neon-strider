@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
+import { Lineup, ROW_BUTTON } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton } from "../../ui";
 import { cx } from "../../util";
 import { checkLine, guideSummary } from "./guided";
@@ -61,6 +62,19 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
       </div>
       <ActionStatus pending={start.pending} error={start.error} />
     </div>
+  );
+}
+
+/**
+ * RUN beside NEXT and STOP (the guided walk and RUN ALL's sweep): one lineup of one line, so the
+ * buttons take the row's height and their words its baseline whatever each one's padding and
+ * face. RUN takes the room left. Children are `ROW_BUTTON`s; STOP's status goes under the row.
+ */
+export function RunRow({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <Lineup lines={1} gap="4px" className={cx("grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2", className)} data-testid="run-row">
+      {children}
+    </Lineup>
   );
 }
 
@@ -147,22 +161,22 @@ export function GuidePanel({
               ? "A check run measures the distance error halfway between two calibrated speeds."
               : `RUN sets your belt to the next speed, ${guide.next_kmh.toFixed(1)} km/h.`}
           </Hint>
-          <div className="mt-2 flex items-start gap-2">
+          <RunRow className="mt-2">
             <NeonButton
-              className="flex-1 py-2"
+              className={cx(ROW_BUTTON, "py-2")}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_run" }))}
             >
               RUN {guide.next_kmh.toFixed(1)} km/h
             </NeonButton>
-            <GhostButton className="border border-white/20"
+            <GhostButton className={cx(ROW_BUTTON, "border border-white/20")}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_guide_skip" }))}
             >
               NEXT
             </GhostButton>
             {stop}
-          </div>
+          </RunRow>
           <ActionStatus pending={next.pending && "Setting your belt speed…"} error={next.error} className="mt-1" />
         </div>
       )}

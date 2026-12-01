@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { GhostButton, Hint, Label, OptionPicker, Panel, PlainLine } from "../ui";
+import { LINEUP_ITEM } from "../lineup";
 import { cx, type Tone } from "../util";
 import { splitCodename } from "./splitCodename";
 
@@ -24,23 +25,26 @@ export function Section({
   title,
   description,
   status,
+  statusText,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
-  /** A status pill shown at the end of the title row. */
+  /** A status pill shown at the end of the title row, centred on it (its border frames the text). */
   status?: ReactNode;
+  /** A plain-text status at the end of the title row (Updates' BUILD), on the title's baseline. */
+  statusText?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-3">
       <Panel className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className={cx("flex flex-wrap justify-between gap-x-3 gap-y-1", statusText ? "items-baseline" : "items-center")}>
           <h2 id={`${id}-title`} tabIndex={-1} className="font-digital text-sm font-bold uppercase tracking-[0.18em] text-white outline-none focus-visible:text-neon-cyan">
             {title}
           </h2>
-          {status}
+          {status ?? statusText}
         </div>
         {description && <p className="mt-1 font-mono text-xs leading-relaxed text-white/60">{description}</p>}
         <div className="mt-4 flex flex-col gap-4">{children}</div>
@@ -49,11 +53,27 @@ export function Section({
   );
 }
 
+/**
+ * A codename header with a trailing action (DECK_PROFILE's Forget all, GROUND_TRUTH's LOCKED ON
+ * TOP, START FRESH beside its two lines): one grid whose first column holds the header's lines, a
+ * row each, and whose second holds the action on the first line, baseline to baseline. Give every
+ * line after the first `col-start-1` and the action `HEADER_ACTION`.
+ */
+// The first column never narrows past its longest word, so at a large text size the action's words
+// wrap instead of running into the codename.
+export const HEADER_GRID = "grid grid-cols-[minmax(min-content,1fr)_auto] items-baseline gap-x-3";
+
+/**
+ * The trailing action's place: the first line, second column. A button's padding overhangs the
+ * line (-my-2) rather than growing it, so the lines under it keep their spacing.
+ */
+export const HEADER_ACTION = "col-start-2 row-start-1 -my-2";
+
 /** A setting's title: the codename line, any tag after it, and its plain line under it. */
-export function CodenameLabel({ label, tag }: { label: string; tag?: ReactNode }) {
+export function CodenameLabel({ label, tag, className }: { label: string; tag?: ReactNode; className?: string }) {
   const { code, plain } = splitCodename(label);
   return (
-    <div>
+    <div className={className}>
       <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
         {code}
         {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
@@ -138,20 +158,24 @@ export function Toggle({
 }) {
   const more = [hint ?? []].flat();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <CodenameLabel label={label} tag={tag} />
-        {description && <Hint>{description}</Hint>}
-        {more.length > 0 && <More lines={more} label={label} />}
-      </div>
+    // One grid: the label's lines (codename, plain line, description, More) down the first column,
+    // each a row of its own, and the switch on the codename's line. Opening More adds rows below,
+    // so the switch never moves.
+    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 [&>*]:col-start-1 [&>*]:min-w-0 [&>.contents>*]:col-start-1 [&>.contents>*]:min-w-0">
+      <CodenameLabel label={label} tag={tag} className="contents" />
+      {description && <Hint>{description}</Hint>}
+      {more.length > 0 && <More lines={more} label={label} />}
+      {/* Centred on the codename's 16 px line: the 20 px switch overhangs it by 2 px each way
+          (-my-0.5) rather than growing it. */}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
+        style={{ gridColumn: 2, gridRow: 1 }}
         className={cx(
-          "relative h-5 w-10 shrink-0 rounded-full transition-colors",
+          "relative -my-0.5 h-5 w-10 self-center rounded-full transition-colors",
           checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
         )}
       >
@@ -314,6 +338,7 @@ export function NumberField({
 }) {
   const [text, setText] = useState<string | null>(null);
   const action = useAction();
+  const inputId = useId();
   const unitSuffix = unit ? ` ${unit}` : "";
   const show = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
 
@@ -336,10 +361,16 @@ export function NumberField({
   };
 
   return (
-    <label className="block">
-      <Label>{label}</Label>
+    // Four lines, each its own child, so in a `Lineup lines={4}` (TreadmillSection's limits) the
+    // fields of a row share them: label, input, status, hint. The status line is there even when
+    // empty, so a "Saved." under one field pushes every hint in the row down together.
+    <div className={LINEUP_ITEM}>
+      <label htmlFor={inputId}>
+        <Label>{label}</Label>
+      </label>
       <div className="mt-1 flex items-center gap-2">
         <input
+          id={inputId}
           type="number"
           min={min}
           max={max}
@@ -356,12 +387,16 @@ export function NumberField({
         />
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
       </div>
-      <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
-      {[hint ?? []].flat().map((line) => (
-        <Hint key={line} className="mt-1">
-          {line}
-        </Hint>
-      ))}
-    </label>
+      <div>
+        <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
+      </div>
+      <div>
+        {[hint ?? []].flat().map((line) => (
+          <Hint key={line} className="mt-1">
+            {line}
+          </Hint>
+        ))}
+      </div>
+    </div>
   );
 }

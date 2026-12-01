@@ -7,7 +7,8 @@ import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
 import { PLAIN } from "../../names";
 import { Hint, Label, PlainLine } from "../ui";
-import { OutlineButton, Toggle } from "./fields";
+import { cx } from "../util";
+import { HEADER_ACTION, HEADER_GRID, OutlineButton, Toggle } from "./fields";
 
 /** System -> Diagnostics: what DECK_PROFILE learned from the deck's replies, and FORGET. */
 export function DeckProfile() {
@@ -29,13 +30,12 @@ export function DeckProfile() {
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <div>
-          <Label>DECK_PROFILE</Label>
-          <PlainLine text={PLAIN.DECK_PROFILE} />
-        </div>
+      {/* The codename and its plain line down the first column; Forget all on the codename's line. */}
+      <div className={cx(HEADER_GRID, "mb-1")} data-testid="header-with-action">
+        <Label>DECK_PROFILE</Label>
+        <PlainLine text={PLAIN.DECK_PROFILE} className="col-start-1" />
         {(profile.learned > 0 || profile.learned_levels > 0) && (
-          <OutlineButton danger onClick={ask} disabled={forget.pending} aria-label="Forget DECK_PROFILE speeds and tilt levels">
+          <OutlineButton danger onClick={ask} disabled={forget.pending} aria-label="Forget DECK_PROFILE speeds and tilt levels" className={HEADER_ACTION}>
             Forget all
           </OutlineButton>
         )}

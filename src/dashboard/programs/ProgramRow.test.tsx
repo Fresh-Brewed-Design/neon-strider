@@ -121,3 +121,16 @@ describe("row actions", () => {
     expect(remove.className).toContain("text-neon-magenta");
   });
 });
+
+describe("program actions", () => {
+  it("are one lineup, each action an item whose words sit on the row's first line", () => {
+    show([]);
+    const edit = screen.getByLabelText("Edit Interval walk");
+    const row = edit.parentElement!;
+    expect(row).toHaveClass("lineup", "grid-flow-col");
+    for (const b of Array.from(row.children)) expect(b).toHaveClass("lineup-item");
+    // One line with no FIT_TO_DECK beside them: the words are the item's one child.
+    expect(row.style.getPropertyValue("--lines")).toBe("1");
+    expect(edit.children).toHaveLength(1);
+  });
+});

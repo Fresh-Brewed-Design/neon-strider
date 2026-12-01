@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Either } from "../../components/Swap";
 import { ChevronLeft, ChevronRight, Play, Square } from "lucide-react";
 import { GhostButton, Label, NeonButton } from "../ui";
@@ -26,6 +26,7 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
   const [delay, setDelay] = useState(2000);
   const [delayText, setDelayText] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const ids = useId();
 
   const parsed = parseTemplate(templateText);
   const template = "template" in parsed ? parsed.template : null;
@@ -121,28 +122,37 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="block">
-          <Label>First byte (hex)</Label>
+      {/* The byte fields' labels on one line and the fields on the next, Auto-step on its own line
+          under them; where the three don't fit, Step every takes a second pair of lines with
+          Auto-step beside it on its text baseline. The labels sit above the fields rather than around them: a number field's last
+          baseline sits under its text (the spin buttons), so the fields align by first baselines. */}
+      <div className="@container">
+        <div className="grid grid-cols-[auto_auto] items-baseline gap-x-4 gap-y-1 @min-[30rem]:grid-cols-[auto_auto_minmax(0,1fr)]">
+          <label htmlFor={`${ids}-first`} className="col-start-1 row-start-1">
+            <Label>First byte (hex)</Label>
+          </label>
+          <label htmlFor={`${ids}-last`} className="col-start-2 row-start-1">
+            <Label>Last byte (hex)</Label>
+          </label>
+          <label htmlFor={`${ids}-step`} className="col-start-1 row-start-3 mt-3 @min-[30rem]:col-start-3 @min-[30rem]:row-start-1 @min-[30rem]:mt-0">
+            <Label>Step every (ms)</Label>
+          </label>
           <input
+            id={`${ids}-first`}
             type="text"
             value={hex(startByte)}
             onChange={(e) => setStartByte(parseInt(e.target.value, 16) || 0)}
-            className={cx(INPUT_CLASS, "mt-1 block w-20")}
+            className={cx(INPUT_CLASS, "col-start-1 row-start-2 w-20")}
           />
-        </label>
-        <label className="block">
-          <Label>Last byte (hex)</Label>
           <input
+            id={`${ids}-last`}
             type="text"
             value={hex(endByte)}
             onChange={(e) => setEndByte(parseInt(e.target.value, 16) || 0)}
-            className={cx(INPUT_CLASS, "mt-1 block w-20")}
+            className={cx(INPUT_CLASS, "col-start-2 row-start-2 w-20")}
           />
-        </label>
-        <label className="block">
-          <Label>Step every (ms)</Label>
           <input
+            id={`${ids}-step`}
             type="number"
             min={MIN_DELAY_MS}
             value={delayText ?? delay}
@@ -156,18 +166,21 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
               if (delayText !== null) setDelay(Math.max(MIN_DELAY_MS, Number.isFinite(n) ? n : 1000));
               setDelayText(null);
             }}
-            className={cx(INPUT_CLASS, "mt-1 block w-24")}
+            className={cx(INPUT_CLASS, "col-start-1 row-start-4 w-24 @min-[30rem]:col-start-3 @min-[30rem]:row-start-2")}
           />
-        </label>
-        <NeonButton
-          tone="yellow"
-          disabled={!template && !isRunning}
-          onClick={() => setIsRunning(!isRunning)}
-          className={cx("ml-auto flex items-center gap-2 px-4 py-2", isRunning && "motion-safe:animate-pulse")}
-        >
-          {isRunning ? <Square size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-          <Either on={isRunning} yes="Stop stepping" no="Auto-step" glitch />
-        </NeonButton>
+          <NeonButton
+            tone="yellow"
+            disabled={!template && !isRunning}
+            onClick={() => setIsRunning(!isRunning)}
+            className={cx(
+              "col-start-2 row-start-4 flex items-baseline gap-2 justify-self-end px-4 py-2 @min-[30rem]:col-span-full @min-[30rem]:row-start-3 @min-[30rem]:mt-3",
+              isRunning && "motion-safe:animate-pulse",
+            )}
+          >
+            {isRunning ? <Square size={14} fill="currentColor" className="self-center" /> : <Play size={14} fill="currentColor" className="self-center" />}
+            <Either on={isRunning} yes="Stop stepping" no="Auto-step" glitch />
+          </NeonButton>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Change, WeeklySummary, WeekStats } from "../../ipc";
 import { Joined, Label, Panel } from "../ui";
+import { LINEUP_ITEM, Lineup } from "../lineup";
 import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration } from "../../format";
 import { ProgramTag } from "./ProgramTag";
@@ -11,11 +12,13 @@ import { formatChange, formatDeskDays } from "./weekly";
  * against the week before, in dim white with what it is measured against. A change is a fact,
  * not a success or a warning, so it takes no colour.
  */
-function WeekCell({ title, week, change }: { title: string; week: WeekStats; change?: Change }) {
+function WeekCell({ title, week, change, className }: { title: string; week: WeekStats; change?: Change; className?: string }) {
   const chip = change ? formatChange(change) : null;
   return (
-    <div className="min-w-0">
-      <Label>{title}</Label>
+    // A lineup item: the title, the km and the detail sit on the panel's three lines.
+    <div className={cx(LINEUP_ITEM, "min-w-0", className)}>
+      {/* 24 px: the line the label had as text in a block, so the panel keeps its height. */}
+      <Label className="leading-6">{title}</Label>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-digital text-xl text-white">{week.distance_km.toFixed(1)}</span>
         <span className="font-mono text-xs text-white/60">km</span>
@@ -37,11 +40,13 @@ function WeekCell({ title, week, change }: { title: string; week: WeekStats; cha
 export function WeeklyPanel({ weekly }: { weekly: WeeklySummary }) {
   return (
     // Side by side while each week gets 10rem; a large Windows text size stacks them.
-    <Panel className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 p-3">
-      <WeekCell title="This week" week={weekly.this_week} />
-      <div className="border-l border-white/10 pl-3">
-        <WeekCell title="Last week" week={weekly.last_week} change={weekly.distance_change} />
-      </div>
+    // The weeks share three lines (title, km, detail), so a wrapped change or detail in one week
+    // moves the other's lines with it.
+    <Panel className="p-3">
+      <Lineup lines={3} gap="12px" lineGap="0px" className="grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-3">
+        <WeekCell title="This week" week={weekly.this_week} />
+        <WeekCell title="Last week" week={weekly.last_week} change={weekly.distance_change} className="border-l border-white/10 pl-3" />
+      </Lineup>
     </Panel>
   );
 }
@@ -49,8 +54,9 @@ export function WeeklyPanel({ weekly }: { weekly: WeeklySummary }) {
 /** One total: white like every plain number off the HUD, or the stat's own colour (CLIMB's magenta). */
 function SummaryStat({ label, value, unit, tone = "text-white" }: { label: string; value: string; unit?: string; tone?: string }) {
   return (
-    <div className="min-w-0">
-      <Label>{label}</Label>
+    // A lineup item: a wrapped label grows the label line for every total, so values stay level.
+    <div className={cx(LINEUP_ITEM, "min-w-0")}>
+      <Label className="leading-6">{label}</Label>
       <div className="flex items-baseline gap-1">
         <span className={cx("font-digital text-xl", tone)}>{value}</span>
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
@@ -95,7 +101,8 @@ export function TotalsPanel({
   return (
     // One row of four while each total gets 6rem (its label and a value like 12h 30m); a large
     // Windows text size wraps them onto more rows.
-    <Panel className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-3 p-3">
+    <Panel className="p-3">
+      <Lineup gap="12px" lineGap="0px" className="grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-3">
       <div className="col-span-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex min-w-0 items-center gap-2">
           <Label className="shrink-0 text-neon-cyan">{heading}</Label>
@@ -110,6 +117,7 @@ export function TotalsPanel({
       <SummaryStat label="Burn" value={t ? String(Math.round(t.kcal)) : "--"} unit="kcal" />
       {/* ALTITUDE_GAIN once the range holds a walk that went uphill: CLIMB, in climb's magenta. */}
       {t && t.climb_m > 0 && <SummaryStat label="Climb" value={climbM(t.climb_m)} unit="m" tone={TONE_TEXT.magenta} />}
+      </Lineup>
     </Panel>
   );
 }

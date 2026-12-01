@@ -47,8 +47,9 @@ VIEWS = [
 
 # Views whose page must not scroll up and down at 100 %: Live with the first-connect offer showing
 # takes the stats' place, so its arrival never makes the page scroll (#438); and every stat fits on
-# the stats panel under the controls, a program card and a header warning included (#482).
-NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer", "live-stats", "live-stats-warning"}
+# the stats panel under the controls, a program card included (#482). live-stats-warning (every
+# stat plus a header warning) is out of the list: Live may scroll now, and that view does.
+NO_SCROLL_AT_100 = {"live-caloffer", "live-map-caloffer", "live-stats"}
 SCROLL_PROBE = """() => {
   let worst = 0;
   for (const e of document.querySelectorAll("#root *")) {

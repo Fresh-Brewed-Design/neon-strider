@@ -175,7 +175,7 @@ export function HudApp() {
               {full ? (
                 <>
                   {stats.length > 0 && (
-                    <div className="hud-stats hud-lineup">
+                    <div className="hud-stats lineup">
                       {stats.map((id) => (
                         <StatCell key={id} id={id} snapshot={snapshot} />
                       ))}

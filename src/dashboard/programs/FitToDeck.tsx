@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 import type { FitToDeckOffer } from "../../ipc";
+import { LINEUP_ITEM } from "../lineup";
 import { cx } from "../util";
 
 /** FIT_TO_DECK's plain line, under the codename on its button. */
@@ -7,19 +8,20 @@ const FIT_TO_DECK_PLAIN = "fit your stride";
 
 /**
  * FIT_TO_DECK's button, with the card's other actions: the programs' yellow, outlined, the
- * codename over its plain line (rule 1). `useFitToDeck` wires it to the confirm and the save.
+ * codename over its plain line (rule 1), on the actions' two lines (a lineup item). `useFitToDeck` wires it to the confirm and the save.
  */
 export function FitToDeckButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
       className={cx(
-        "flex flex-col items-center justify-center rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
+        LINEUP_ITEM,
+        "justify-items-center rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
         className,
       )}
       {...rest}
     >
-      FIT_TO_DECK <span className="font-normal normal-case tracking-normal opacity-80">{FIT_TO_DECK_PLAIN}</span>
+      <span>FIT_TO_DECK</span> <span className="font-normal normal-case tracking-normal opacity-80">{FIT_TO_DECK_PLAIN}</span>
     </button>
   );
 }

@@ -153,7 +153,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
       )}
       {/* One action row: SNOOZE, then ENGAGE outlined with its plain line, as the panel's
           (a fill means a toggle that is on). */}
-      <div className="hud-card-actions hud-lineup">
+      <div className="hud-card-actions lineup">
         {/* SNOOZE over its length, the same two-line shape as ENGAGE beside it, so both fit one row. */}
         <SmallButton
           className="hud-btn-secondary"
@@ -240,7 +240,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
         {/* One row at the right: GO (or RE-JACK) as the panel draws it, word, line and colour,
             then STAY STILL sized to its words (hud.css). */}
-        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions hud-lineup">
+        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions lineup">
           <SmallButton
             className={`accent-${resume.accent}`}
             sub={resume.sub}
@@ -381,7 +381,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       {/* The panel's own two buttons, word, line and colour, on one row: the HUD may be hidden
           while this card shows. DUMP keeps 12px from RE-JACK, as on the panel. */}
-      <div className="hud-card-actions hud-card-transport hud-lineup">
+      <div className="hud-card-actions hud-card-transport lineup">
         <SmallButton className={`accent-${resume.accent}`} sub={resume.sub} subs={["resume belt", "resume program"]} onClick={() => send({ type: "walkaway_resume" })}>
           <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
         </SmallButton>

@@ -95,7 +95,7 @@ describe("HUD strip", () => {
     // The rest takes the total's cell, so the row keeps its shape and the main button its slot.
     // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
     const row = container.querySelector(".hud-strip-row")!;
-    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack hud-lineup-item accent-yellow"]);
+    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack lineup-item accent-yellow"]);
     expect(screen.getByRole("button", { name: "GO start cycle" })).toBeEnabled();
   });
 

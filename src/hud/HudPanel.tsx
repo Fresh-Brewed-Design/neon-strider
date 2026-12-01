@@ -31,7 +31,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
   const detail = hasDetail ? def.detail?.(snapshot) : null;
   const quota = def.quota?.(snapshot);
   return (
-    <div className={`hud-stat hud-lineup-item accent-${def.accent}${def.walk && !isMoving(snapshot.deck) ? " is-still" : ""}`}>
+    <div className={`hud-stat lineup-item accent-${def.accent}${def.walk && !isMoving(snapshot.deck) ? " is-still" : ""}`}>
       <span className="hud-label">{def.label}</span>
       {/* The cell's lines (a lineup item, hud.css): the label, the value, then whatever goes under it. */}
       <span className="hud-stat-line">
@@ -145,7 +145,7 @@ function Stepper({
 }) {
   const wheel = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled);
   return (
-    <div className={`hud-stepper hud-lineup-item accent-${accent}`} role="group" aria-label={spoken}>
+    <div className={`hud-stepper lineup-item accent-${accent}`} role="group" aria-label={spoken}>
       <span className="hud-label">{label}</span>
       <div className="hud-stepper-row">
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
@@ -386,7 +386,7 @@ export function EngageButton({
   return (
     <button
       type="button"
-      className={`hud-btn hud-btn-main${sub ? " hud-btn-stack hud-lineup-item" : ""}${wait ? " hud-btn-go" : ""} accent-${program ? "yellow" : "cyan"}`}
+      className={`hud-btn hud-btn-main${sub ? " hud-btn-stack lineup-item" : ""}${wait ? " hud-btn-go" : ""} accent-${program ? "yellow" : "cyan"}`}
       disabled={!snapshot.connection.connected || spinningDown(snapshot)}
       title={engageTitle(snapshot)}
       onClick={() => void send(engageCommand(snapshot))}
@@ -428,7 +428,7 @@ function QuietButton({ snapshot, send }: { snapshot: AppSnapshot; send: Send }) 
   return (
     <button
       type="button"
-      className={`hud-btn hud-btn-quiet hud-btn-stack hud-lineup-item accent-cyan${hold ? " is-on" : ""}`}
+      className={`hud-btn hud-btn-quiet hud-btn-stack lineup-item accent-cyan${hold ? " is-on" : ""}`}
       aria-pressed={hold !== null}
       disabled={!snapshot.connection.connected || (hold === null && !isMoving(snapshot.deck))}
       title={title}
@@ -451,12 +451,12 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
   // from what is on screen, so rapid clicks can't collapse into one step.
   return (
     <div className="hud-module hud-controls">
-      <div className="hud-transport hud-lineup">
+      <div className="hud-transport lineup">
         {/* Engage keeps its slot in every state, GO included, so a press from habit never lands on DUMP. */}
         <EngageButton snapshot={snapshot} send={send} sub />
         <button
           type="button"
-          className="hud-btn hud-btn-stop hud-btn-dump hud-btn-stack hud-lineup-item"
+          className="hud-btn hud-btn-stop hud-btn-dump hud-btn-stack lineup-item"
           disabled={!connection.connected || deck.status === "Stopped" || deck.status === "Stopping"}
           title={dumpTitle(snapshot)}
           onClick={() => send({ type: "stop" })}
@@ -466,7 +466,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
         </button>
         <QuietButton snapshot={snapshot} send={send} />
       </div>
-      <div className="hud-steppers hud-lineup">
+      <div className="hud-steppers lineup">
         <Stepper
           name="VEL"
           label="VEL TARGET"
@@ -594,7 +594,7 @@ function ProgramActions({
   const wait = a?.wait ?? null;
   const paused = a?.paused ?? false;
   return (
-    <div className="hud-auto-actions hud-lineup">
+    <div className="hud-auto-actions lineup">
       {hold && (
         <SmallButton
           className={`hud-btn-hold${wait ? " hud-btn-go" : ""}`}
@@ -870,12 +870,12 @@ function ProgramGrid({
         <span className="hud-label">RUN PROGRAM</span>
         <span className="hud-plain">{FIRST_STEP_HEAD}</span>
       </div>
-      <div className="hud-programs hud-lineup">
+      <div className="hud-programs lineup">
         {programs.slice(0, 6).map((p) => (
           <button
             key={p.id}
             type="button"
-            className="hud-btn hud-btn-program hud-btn-stack hud-lineup-item"
+            className="hud-btn hud-btn-program hud-btn-stack lineup-item"
             disabled={offline || reserve}
             title={`${p.name}: ${describePlan(p)}`}
             onClick={() => send({ type: "program_run", id: p.id })}

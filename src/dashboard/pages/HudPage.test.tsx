@@ -52,6 +52,25 @@ describe("HUD page widget rows", () => {
   });
 });
 
+describe("HUD page widget list columns", () => {
+  it("makes each list one grid whose header and rows take its columns, with no set widths", () => {
+    current!.hud.widgets = ["VELOCITY", "CONTROLS"];
+    render(<HudPage />);
+    for (const id of ["hud-list-pinned", "hud-list-available"]) {
+      const list = screen.getByTestId(id);
+      expect(list.className).toMatch(/\bgrid\b/);
+      const rows = [...list.querySelectorAll("li"), list.firstElementChild!];
+      expect(rows.length).toBeGreaterThan(1);
+      for (const row of rows) expect(row.className).toContain("grid-cols-subgrid");
+      expect(list.innerHTML).not.toMatch(/w-\[|pl-\[/);
+    }
+    // The short label sits on the codename's line, in the column after the name.
+    const vel = screen.getAllByTestId("hud-short")[0];
+    expect(vel.style.gridRow).toBe("1");
+    expect(vel.style.gridColumn).toBe("2");
+  });
+});
+
 describe("HUD page pickers with the keyboard", () => {
   it("moves the display on Enter after an arrow key, and a click on the primary forgets a missing one", async () => {
     render(<HudPage />);

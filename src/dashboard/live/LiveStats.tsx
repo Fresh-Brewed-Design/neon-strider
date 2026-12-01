@@ -28,11 +28,13 @@ function shownStats(group: StatGroup, s: AppSnapshot): StatWidget[] {
 }
 
 /**
- * One stat on one row: its codename over its plain line, the number, its unit, then the HUD pin.
- * Every number ends at the same edge and every unit starts there, so a column of stats reads down
- * like a ledger. Off the HUD a plain number is white; today's stats keep their green and the climb its magenta.
+ * One stat on one row of its column's grid (`Column`): its codename over its plain line, the
+ * number on the codename's line, its unit, then the HUD pin. The row takes the column's tracks
+ * (subgrid), so every number ends at one edge and every unit starts there, and a column of stats
+ * reads down like a ledger. Off the HUD a plain number is white; today's stats keep their green
+ * and the climb its magenta.
  */
-function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapshot; pinned: boolean; roomy: boolean; /** The column's longest unit, in characters. */ unitCh: number }) {
+function StatRow({ w, s, pinned, roomy }: { w: StatWidget; s: AppSnapshot; pinned: boolean; roomy: boolean }) {
   const { of, unit } = w.read(s);
   const spark = w.spark?.(s);
   const zone = w.zone?.(s);
@@ -49,45 +51,56 @@ function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapsho
   const under = detailUnder || !w.plain ? detail : w.plain;
   // Under the number: a daily target ("/ 5.0 km") and then an unbreakable detail.
   const beside = [of && unit ? `${of}${unitText(unit)}` : null, w.plain && !detailUnder ? detail : null].filter(Boolean).join(" · ");
+  // Offline, the reading is the treadmill's last one, dimmed as on the HUD.
+  const dim = offline && "opacity-45";
   return (
     // 31 px: the codename and plain line (27 px) with 4 px between rows, which fits every stat under
     // a program card at 760x600. With no program card the rows take 40 px of the room it leaves.
+    // Lines: the codename with the number and unit on its baseline, the plain line with the line
+    // under the number, then a zone or cool-down target.
     <div
       data-stat={w.id}
       title={detailUnder && w.plain ? `${statTitle(w)} · ${detail}` : undefined}
-      className={cx("group relative flex flex-col justify-center", roomy ? "min-h-10" : "min-h-[31px]")}
+      // 2 px on top of every row: the room a quota bar at the foot of the row above takes, so a
+      // number under DAILY_TOTAL clears its bar as every number clears the row above it.
+      className={cx("group relative col-span-full grid grid-cols-subgrid content-center items-baseline pt-0.5", roomy ? "min-h-10" : "min-h-[31px]")}
     >
-      <div className="flex items-center gap-x-2">
-        <div className="min-w-0">
-          <Label className="block text-[11px] leading-[14px] tracking-[0.12em] text-white/75 [overflow-wrap:anywhere]">
-            <Codename text={w.codename} />
-          </Label>
+      <Label className="col-start-1 row-start-1 block min-w-0 text-[11px] leading-[14px] tracking-[0.12em] text-white/75 [overflow-wrap:anywhere]">
+        <Codename text={w.codename} />
+      </Label>
+      {/* The plain line, and PULSE_RATE's chart after it, running to the number's right edge: the
+          free width under the name, not what the name leaves beside the number. */}
+      {spark ? (
+        <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 items-center gap-2">
           {under && <PlainLine className="leading-[13px]" text={under} />}
+          <Sparkline data={spark} className="block h-[13px] min-w-6 flex-1 text-white/70" />
         </div>
-        {/* PULSE_RATE's chart runs from its name to its reading. */}
-        {spark ? <Sparkline data={spark} className="block h-5 min-w-6 flex-1 text-white/70" /> : <span className="flex-1" />}
-        {/* Offline, the reading is the treadmill's last one, dimmed as on the HUD. */}
-        <div data-testid="stat-reading" className={cx("shrink-0 text-right", offline && "opacity-45")}>
-          <span className="flex items-baseline justify-end whitespace-nowrap">
-            <span className={cx("font-digital text-base leading-4 tracking-wider", valueTone(w.accent))}>
-              <StatValue def={w} snapshot={s} end />
-            </span>
-            {/* As wide as the column's longest unit after its space, so every number ends at one edge. */}
-            <span style={{ width: `${unitCh + 1}ch` }} className="shrink-0 whitespace-pre text-left font-mono text-xs leading-4 text-white/60">
-              {unit ? unitText(unit) : ""}
-            </span>
-          </span>
-          {beside && <span className="block whitespace-nowrap font-mono text-[11px] leading-[13px] text-white/60">{beside}</span>}
-        </div>
-        {/* Pulled 4 px towards the reading and 6 px into the panel's padding (the 14 px icon sits in a
-            24 px button), so LIFETIME_ODOMETER keeps one line beside its reading at 760 px. */}
-        <span className="-ml-1 -mr-1.5 flex">
-          <PinToggle widget={w.id} pinned={pinned} quiet />
+      ) : (
+        under && <PlainLine className="col-start-1 row-start-2 min-w-0 leading-[13px]" text={under} />
+      )}
+      <div data-testid="stat-reading" className="contents">
+        <span className={cx("col-start-2 row-start-1 ml-2 justify-self-end whitespace-nowrap font-digital text-base leading-4 tracking-wider", valueTone(w.accent), dim)}>
+          <StatValue def={w} snapshot={s} end />
         </span>
+        {/* "%" takes the space the other units write, as padding, so every unit starts one space
+            after the number edge and the reading still reads "94%". */}
+        <span className={cx("col-start-3 row-start-1 whitespace-pre font-mono text-xs leading-4 text-white/60", unit === "%" && "pl-[1ch]", dim)}>
+          {unit ? unitText(unit) : ""}
+        </span>
+        {beside && (
+          <span className={cx("col-span-2 col-start-2 row-start-2 justify-self-end whitespace-nowrap font-mono text-[11px] leading-[13px] text-white/60", dim)}>{beside}</span>
+        )}
       </div>
-      {/* A zone or cool-down target has a line of its own under PULSE_RATE, ending under the reading. */}
+      {/* Pulled 4 px towards the reading and 6 px into the panel's padding (the 14 px icon sits in a
+          24 px button), so LIFETIME_ODOMETER keeps one line beside its reading at 760 px. On the
+          codename's line with its number: centred there, its 24 px box overhangs the line by 4 px
+          each way (-my-1) rather than growing it. */}
+      <span className="col-start-4 row-start-1 -my-1 -mr-1.5 ml-1 flex self-center">
+        <PinToggle widget={w.id} pinned={pinned} quiet />
+      </span>
+      {/* A zone or cool-down target has a line of its own under PULSE_RATE, ending under the unit. */}
       {(zone || target) && (
-        <div className="flex pr-[22px] [&>*]:leading-[13px]">
+        <div className="col-span-3 col-start-1 row-start-3 flex [&>*]:leading-[13px]">
           {zone && <ZoneReadout zone={zone} />}
           {target && <TargetReadout target={target} />}
         </div>
@@ -100,31 +113,33 @@ function StatRow({ w, s, pinned, roomy, unitCh }: { w: StatWidget; s: AppSnapsho
   );
 }
 
-function Group({ group, s, pinned, roomy, unitCh }: { group: StatGroup; s: AppSnapshot; pinned: Set<HudWidget>; roomy: boolean; unitCh: number }) {
+function Group({ group, s, pinned, roomy }: { group: StatGroup; s: AppSnapshot; pinned: Set<HudWidget>; roomy: boolean }) {
   const stats = shownStats(group, s);
   if (stats.length === 0) return null;
   return (
-    <section aria-label={group.title} className="flex flex-col">
+    <section aria-label={group.title} className="col-span-full grid grid-cols-subgrid">
       {/* 16 px: the heading and the rule that runs on from it. */}
-      <h2 className="flex h-4 items-center gap-2 font-mono text-[11px] font-normal uppercase leading-none tracking-[0.25em] text-white/55">
+      <h2 className="col-span-full flex h-4 items-center gap-2 font-mono text-[11px] font-normal uppercase leading-none tracking-[0.25em] text-white/55">
         {group.title}
         <span aria-hidden className="h-px flex-1 bg-white/10" />
       </h2>
       {stats.map((w) => (
-        <StatRow key={w.id} w={w} s={s} pinned={pinned.has(w.id)} roomy={roomy} unitCh={unitCh} />
+        <StatRow key={w.id} w={w} s={s} pinned={pinned.has(w.id)} roomy={roomy} />
       ))}
     </section>
   );
 }
 
-/** One column of groups; its numbers share an edge, set by the longest unit in the column. */
+/**
+ * One column of groups: one grid (name and chart, number, unit, pin) whose rows take its columns, so
+ * every number ends at one edge and every unit starts at the next, whatever the units' lengths.
+ */
 function Column({ groups, s, pinned, roomy }: { groups: StatGroup[]; s: AppSnapshot; pinned: Set<HudWidget>; roomy: boolean }) {
-  const unitCh = Math.max(0, ...groups.flatMap((g) => shownStats(g, s)).map((w) => w.read(s).unit?.length ?? 0));
   return (
     // 2 px between groups, so a heading stands clear of the row above.
-    <div className="flex flex-col gap-y-0.5">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] content-start gap-y-0.5">
       {groups.map((g) => (
-        <Group key={g.title} group={g} s={s} pinned={pinned} roomy={roomy} unitCh={unitCh} />
+        <Group key={g.title} group={g} s={s} pinned={pinned} roomy={roomy} />
       ))}
     </div>
   );

@@ -186,7 +186,8 @@ describe("Live page STEP_MAP", () => {
     const row = statRow("CADENCE");
     const reading = within(row).getByTestId("stat-reading");
     expect(reading).toHaveTextContent("104 spm");
-    expect(reading).toHaveClass("opacity-45");
+    // The number and unit are cells of the column's grid, each dimmed.
+    for (const cell of Array.from(reading.children)) expect(cell).toHaveClass("opacity-45");
     expect(reading.querySelector(".font-digital")).toHaveClass("text-white");
     expect(within(row).getByRole("button", { name: "Remove from HUD" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -445,5 +446,41 @@ describe("Live page speed trace", () => {
     current = { ...(current as AppSnapshot), speed_trace: [3.4, 3.5, null, 3.5] };
     rerender(<LivePage />);
     expect(within(velocity()).getByTestId("sparkline")).toBeTruthy();
+  });
+});
+
+describe("Live page lineups", () => {
+  it("lays VELOCITY and TILT on one lineup of four lines, each card a lineup item of four rows", () => {
+    render(<LivePage />);
+    const cards = Array.from(document.querySelectorAll(".lineup > .lineup-item.hacker-panel"));
+    expect(cards).toHaveLength(2);
+    expect(cards[0].parentElement).toBe(cards[1].parentElement);
+    expect((cards[0].parentElement as HTMLElement).style.getPropertyValue("--lines")).toBe("4");
+    // Each card's rows (name, reading, slider, presets with their status) are its direct children.
+    for (const card of cards) expect(card.querySelectorAll(":scope > :not(:empty)")).toHaveLength(4);
+    // The narrow layout reads the pair's width: a lineup item can't be a size container.
+    expect(cards[0].className).not.toMatch(/@container/);
+    expect(cards[0].parentElement!.parentElement).toHaveClass("@container/axes");
+  });
+
+  it("puts ENGAGE and DUMP in one button row with one text size", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const dump = screen.getByRole("button", { name: /dump/i });
+    const row = dump.parentElement!;
+    expect(row).toHaveClass("lineup", "grid-flow-col");
+    for (const b of Array.from(row.children)) {
+      expect(b).toHaveClass("lineup-item", "min-h-11");
+      expect(b.className).not.toMatch(/(^|\s)(h-11|text-sm)(\s|$)/);
+    }
+  });
+
+  it("puts each stat's number on its codename's line, in its column's grid", () => {
+    current!.active_program = null;
+    render(<LivePage />);
+    const row = document.querySelector('[data-stat="DAILY"]')!;
+    expect(row).toHaveClass("grid-cols-subgrid");
+    const number = within(row as HTMLElement).getByTestId("stat-reading").firstElementChild!;
+    expect(number).toHaveClass("row-start-1");
   });
 });
