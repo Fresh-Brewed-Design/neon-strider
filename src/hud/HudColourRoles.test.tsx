@@ -94,8 +94,8 @@ describe("DUMP's look in the HUD CSS", () => {
   });
 
   it("leaves 12px on each side of DUMP", () => {
-    expect(body(".hud-transport")).toMatch(/gap:\s*8px 12px/);
-    expect(body(".hud-run-strip .hud-strip-row")).toMatch(/column-gap:\s*12px/);
+    expect(body(".hud-transport")).toMatch(/column-gap:\s*12px/);
+    expect(body(".hud-run-strip .hud-strip-row.hud-lineup")).toMatch(/column-gap:\s*12px/);
     expect(body(".hud-card-actions.hud-card-transport")).toMatch(/column-gap:\s*12px/);
   });
 });

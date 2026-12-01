@@ -1,7 +1,7 @@
 import type { AppSnapshot, ConnectionSnapshot, MachineStatus } from "../ipc";
 import { stasisClock } from "../format";
 import { PLAIN } from "../names";
-import { isMoving, linkState, linkView, linkViews } from "../state/linkStatus";
+import { isMoving, linkState, linkView } from "../state/linkStatus";
 
 /** live: cyan; idle: quiet cyan; busy: cyan link work (scanning, linking); down: red (link lost or failed); warn: yellow. */
 export type LinkTone = "live" | "idle" | "busy" | "down" | "warn";
@@ -45,16 +45,6 @@ export function linkLabel(s: AppSnapshot): { text: string; tone: LinkTone } {
   return DECK_WORDS[s.deck.status] ?? DECK_WORDS.Stopped;
 }
 
-/**
- * Every word the header's status can show (#454), from the same lookups as
- * `linkLabel`, so its cell keeps the room of the longest and the logo and
- * minify button never move. Counts are zeros: every digit has the same cell.
- */
-export function linkLabelForms(s: AppSnapshot): string[] {
-  const linkWords = linkViews(s.connection, s.platform.settings).map((v) => v.hudLabel);
-  return [...Object.values(DECK_WORDS).map((w) => w.text), DECK_OFF, unknownStatus(0), RELINK_PENDING, ...linkWords];
-}
-
 
 /** A running program's label on the HUD: PAUSED while the program is paused. */
 export const PROGRAM_LABELS = ["PROGRAM", "PAUSED"] as const;
@@ -93,12 +83,20 @@ export interface RelinkView {
   text: string | null;
   /** Tooltip, when there is something to say. */
   title: string | null;
+  /**
+   * The label is the panel's one link control: a countdown to the next try, a failed try to
+   * retry, or a click in flight. The status row says nothing then (`StatusRow`), and the row's
+   * sentence is the label's tooltip and accessible name instead.
+   */
+  inChip: boolean;
 }
 
 /** Link states where "try the saved treadmill now" is the useful thing to do. */
 const RELINKABLE = new Set(["reconnecting", "adapter_unavailable", "failed", "idle"]);
+/** Link states whose label alone says what happens and offers the retry (see `RelinkView.inChip`). */
+const IN_CHIP = new Set(["reconnecting", "failed"]);
 
-const INERT: RelinkView = { clickable: false, opensConnectDialog: false, text: null, title: null };
+const INERT: RelinkView = { clickable: false, opensConnectDialog: false, text: null, title: null, inChip: false };
 
 /**
  * The HUD's link label as a button while the link is down and nothing is
@@ -111,13 +109,18 @@ export function relinkView(c: ConnectionSnapshot, pending: boolean): RelinkView 
   const down = !c.connected && RELINKABLE.has(state);
   if (!down) return INERT;
   if (!c.has_saved_device) {
-    return { clickable: true, opensConnectDialog: true, text: null, title: "No treadmill saved yet. Click to pick one." };
+    return { clickable: true, opensConnectDialog: true, text: null, title: "No treadmill saved yet. Click to pick one.", inChip: false };
   }
-  if (pending) return { ...INERT, text: RELINK_PENDING, title: "Trying the saved treadmill now…" };
+  if (pending) return { ...INERT, text: RELINK_PENDING, title: "Trying the saved treadmill now…", inChip: true };
+  if (IN_CHIP.has(state)) {
+    // The status row's sentence first, then why (the error), as the row and its tooltip said it.
+    const why = state === "failed" ? linkView(c).headline : c.last_error?.message;
+    return { clickable: true, opensConnectDialog: false, text: null, title: `${offlineText(c)}${why ? ` ${why}` : ""} Click to reconnect now.`, inChip: true };
+  }
   // The dashboard's tooltip may end in its own "Click to …" hint.
   const title = linkView(c).title.replace(/\s*Click to [^.]*\.$/, "");
   const why = /[.?!]$/.test(title) ? title : `${title}.`;
-  return { clickable: true, opensConnectDialog: false, text: null, title: `${why} Click to reconnect now.` };
+  return { clickable: true, opensConnectDialog: false, text: null, title: `${why} Click to reconnect now.`, inChip: false };
 }
 
 /** Which link state a pending click is waiting to leave (the countdown ticking doesn't count). */
@@ -179,7 +182,7 @@ export function endsRest(snapshot: AppSnapshot): boolean {
 }
 
 /** The main button's plain line while it ends a rest (`endsRest`). */
-const NEXT_CYCLE = "next cycle";
+const NEXT_CYCLE = "start cycle";
 
 /** ENGAGE's plain line on a still belt: the speed a press starts it at. */
 export const startLine = (kmh: number) => `start ${kmh.toFixed(1)} km/h`;

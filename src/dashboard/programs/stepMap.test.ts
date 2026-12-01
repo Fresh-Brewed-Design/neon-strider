@@ -134,19 +134,19 @@ describe("stepChart", () => {
 
 describe("nextStepLine", () => {
   it("names the next step with its kind, minutes and speed, and the incline when not flat", () => {
-    expect(nextStepLine(running(interval, { step_index: 1 }))).toBe("NEXT // REST 1/2 · 3 min · 3.5 km/h");
-    expect(nextStepLine(running(interval, { step_index: 0 }))).toBe("NEXT // INTERVAL 1/2 · 3 min · 6.0 km/h · 5%");
+    expect(nextStepLine(running(interval, { step_index: 1 }))).toBe("REST 1/2 · 3 min · 3.5 km/h");
+    expect(nextStepLine(running(interval, { step_index: 0 }))).toBe("INTERVAL 1/2 · 3 min · 6.0 km/h · 5%");
   });
 
   it("shows the rest between cycles after the last step, and the first step during the rest", () => {
-    expect(nextStepLine(running(workday, { repeat_every_minutes: 30 }))).toBe("NEXT // CYCLE_REST · 25 min");
+    expect(nextStepLine(running(workday, { repeat_every_minutes: 30 }))).toBe("CYCLE_REST · 25 min");
     expect(nextStepLine(running(workday, { repeat_every_minutes: 30, phase: "resting", seconds_remaining: 60 }))).toBe(
-      "NEXT // STEP 1 · 5 min · 3.0 km/h · 5%",
+      "STEP 1 · 5 min · 3.0 km/h · 5%",
     );
   });
 
   it("says the program ends after its last step", () => {
-    expect(nextStepLine(running(interval, { step_index: 4 }))).toBe("NEXT // PROGRAM_END");
+    expect(nextStepLine(running(interval, { step_index: 4 }))).toBe("PROGRAM_END");
   });
 
   it("shows nothing while waiting for GO or on an open-ended step", () => {
@@ -157,6 +157,6 @@ describe("nextStepLine", () => {
 
   it("names an open-ended next step as running until END", () => {
     const steps: ProgramStep[] = [warm, { duration_minutes: null, speed_kmh: 2, incline_pct: 0, kind: "walk" }];
-    expect(nextStepLine(running(steps))).toBe("NEXT // WALK · until END · 2.0 km/h");
+    expect(nextStepLine(running(steps))).toBe("WALK · until END · 2.0 km/h");
   });
 });

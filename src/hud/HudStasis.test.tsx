@@ -88,12 +88,15 @@ describe("HUD strip", () => {
     expect(rest).toHaveTextContent("next walk");
     expect(rest).toHaveTextContent("21:34");
     expect(rest).toHaveAttribute("title", "Workday · rest · next walk in 21:34");
+    // Two lines like TODAY: the name, then "next walk" and its clock on one line (#522).
+    expect(Array.from(rest.children).map((c) => c.className)).toEqual(["hud-label hud-program-name", "hud-strip-rest-line"]);
+    expect(rest.querySelector(".hud-strip-rest-line")).toHaveTextContent("next walk21:34");
     expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
     // The rest takes the total's cell, so the row keeps its shape and the main button its slot.
     // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
     const row = container.querySelector(".hud-strip-row")!;
-    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack accent-yellow"]);
-    expect(screen.getByRole("button", { name: "GO next cycle" })).toBeEnabled();
+    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack hud-lineup-item accent-yellow"]);
+    expect(screen.getByRole("button", { name: "GO start cycle" })).toBeEnabled();
   });
 
   it("puts a program's rest before a folded ATROPHY_WARNING, and that before today's total", () => {
@@ -137,7 +140,7 @@ describe("HUD strip", () => {
     );
     expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeDisabled();
     // Offline, the link status is still the relink button.
-    expect(screen.getByRole("button", { name: "RELINK 9S" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^RELINK 9S\. Link lost\./ })).toBeInTheDocument();
   });
 
   it("shows a rejected Engage right under the strip", async () => {

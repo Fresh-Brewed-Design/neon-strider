@@ -1,0 +1,27 @@
+/* Lineup: siblings in a row share the row's lines.
+
+   A row of sibling controls (buttons with a plain line, steppers, tiles, stat cells) is one grid,
+   `.hud-lineup`, and each sibling, `.hud-lineup-item`, spans that grid's lines with
+   `grid-template-rows: subgrid`. A sibling's first child sits on the row's first line, its second
+   child on the second, and so on (`--lines`, 2 by default). The grid sizes each line to the
+   tallest sibling's content on it: when one plain line wraps, that line grows for every sibling,
+   so names and first plain lines can't drift apart, and nothing has to reserve a blank line or a
+   set height to stay level. Text on a shared line aligns by its baseline, so mixed fonts and
+   sizes line up with no tuning.
+
+   The container places the siblings (its columns, and how they wrap at a narrow width); the
+   lineup owns the lines. Never centre a sibling's content in its own box: give it the lineup.
+   A row that wraps into more rows of siblings gets one pair of lines per row, and `row-gap`
+   on the container is the gap between those rows; `--line-gap` is the gap between a sibling's
+   own lines. */
+.hud-lineup {
+  display: grid;
+  row-gap: var(--lineup-gap, 6px);
+}
+.hud-lineup > .hud-lineup-item {
+  grid-row: span var(--lines, 2);
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: var(--line-gap, 2px);
+  align-items: baseline;
+}

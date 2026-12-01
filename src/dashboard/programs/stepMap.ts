@@ -130,7 +130,7 @@ export function zoneText(z: HeartZone): string {
 }
 
 /**
- * The HUD's line under the running step, e.g. `NEXT // REST 2/4 · 3 min · 3.5 km/h`
+ * The step after the running one, for the HUD's THEN row, e.g. `REST 2/4 · 3 min · 3.5 km/h`
  * (the incline only when it isn't flat). Null while the program waits for GO
  * (the panel already names the step that waits) and on an open-ended step,
  * which has no end to be followed by anything.
@@ -140,15 +140,15 @@ export function nextStepLine(a: ActiveProgram): string | null {
   const describe = (index: number) => {
     const s = a.steps[index];
     const tilt = Math.abs(s.incline_pct) >= 0.05 ? ` · ${num(s.incline_pct)}%` : "";
-    return `NEXT // ${stepCode(a.steps, index)} · ${rowTime(s.duration_minutes)} · ${s.speed_kmh.toFixed(1)} km/h${tilt}`;
+    return `${stepCode(a.steps, index)} · ${rowTime(s.duration_minutes)} · ${s.speed_kmh.toFixed(1)} km/h${tilt}`;
   };
   if (a.phase === "resting") return describe(0);
   const current = a.steps[a.step_index];
   if (!current || current.duration_minutes == null) return null;
   if (a.step_index + 1 < a.steps.length) return describe(a.step_index + 1);
-  if (a.repeat_every_minutes == null) return "NEXT // PROGRAM_END";
+  if (a.repeat_every_minutes == null) return "PROGRAM_END";
   const rest = cycleRestMinutes(a.steps, a.repeat_every_minutes);
-  return rest != null ? `NEXT // CYCLE_REST · ${num(rest)} min` : describe(0);
+  return rest != null ? `CYCLE_REST · ${num(rest)} min` : describe(0);
 }
 
 // ---- Chart geometry ----

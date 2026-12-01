@@ -103,7 +103,7 @@ function seatedLine(snapshot: AppSnapshot, programs: number): string | null {
 }
 
 /** SNOOZE's lengths in turn (Rust's 15, 30, then 60 minutes), so the button keeps one size. */
-const SNOOZE_LENGTHS = ["15 min", "30 min", "60 min"];
+const SNOOZE_LENGTHS = ["wait 15 min", "wait 30 min", "wait 60 min"];
 
 /**
  * Belt still too long: a nudge to get up and walk. Persistent like the maintenance
@@ -153,11 +153,11 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
       )}
       {/* One action row: SNOOZE, then ENGAGE outlined with its plain line, as the panel's
           (a fill means a toggle that is on). */}
-      <div className="hud-card-actions">
+      <div className="hud-card-actions hud-lineup">
         {/* SNOOZE over its length, the same two-line shape as ENGAGE beside it, so both fit one row. */}
         <SmallButton
           className="hud-btn-secondary"
-          sub={`${s.snooze_minutes} min`}
+          sub={`wait ${s.snooze_minutes} min`}
           subs={SNOOZE_LENGTHS}
           onClick={() => send({ type: "seated_snooze" })}
         >
@@ -240,7 +240,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
         {/* One row at the right: GO (or RE-JACK) as the panel draws it, word, line and colour,
             then STAY STILL sized to its words (hud.css). */}
-        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions">
+        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions hud-lineup">
           <SmallButton
             className={`accent-${resume.accent}`}
             sub={resume.sub}
@@ -249,7 +249,8 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           >
             <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
           </SmallButton>
-          <SmallButton className="hud-btn-secondary" title="Keep your belt paused." onClick={() => send({ type: "eye_break_stay_still" })}>
+          {/* A plain line like the button beside it, so the two names share a baseline. */}
+          <SmallButton className="hud-btn-secondary" sub="keep belt paused" title="Keep your belt paused." onClick={() => send({ type: "eye_break_stay_still" })}>
             STAY STILL
           </SmallButton>
         </div>
@@ -380,7 +381,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       {/* The panel's own two buttons, word, line and colour, on one row: the HUD may be hidden
           while this card shows. DUMP keeps 12px from RE-JACK, as on the panel. */}
-      <div className="hud-card-actions hud-card-transport">
+      <div className="hud-card-actions hud-card-transport hud-lineup">
         <SmallButton className={`accent-${resume.accent}`} sub={resume.sub} subs={["resume belt", "resume program"]} onClick={() => send({ type: "walkaway_resume" })}>
           <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
         </SmallButton>

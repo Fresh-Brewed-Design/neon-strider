@@ -112,10 +112,10 @@ describe("HUD belt buttons", () => {
       s.active_program = { ...structuredClone(mock.active_program!), phase: "resting", paused: false, wait: null };
     });
     expect(engageLabel(resting)).toBe("GO");
-    expect(engageSub(resting)).toBe("next cycle");
+    expect(engageSub(resting)).toBe("start cycle");
     expect(engageTitle(resting)).toBe("End your rest and start your next cycle.");
     // Every line is in the button's room, so it keeps its size.
-    expect(engageSubs(resting)).toContain("next cycle");
+    expect(engageSubs(resting)).toContain("start cycle");
     // A sleeping deck still says to wake it first.
     const asleep = structuredClone(resting);
     asleep.deck.standby = true;
@@ -126,7 +126,7 @@ describe("HUD belt buttons", () => {
     expect([engageLabel(walking), engageSub(walking)]).toEqual(["STASIS", "pause belt"]);
     // The same toggle_start as ENGAGE, in the programs' yellow.
     show(resting);
-    const go = screen.getByRole("button", { name: "GO next cycle" });
+    const go = screen.getByRole("button", { name: "GO start cycle" });
     expect(go).toHaveAttribute("title", "End your rest and start your next cycle.");
     expect(go).toHaveClass("accent-yellow");
     vi.mocked(invoke).mockClear();
@@ -144,9 +144,9 @@ describe("HUD belt buttons", () => {
     // The main button is the program's HOLD, the one pause on the panel.
     expect(screen.getAllByRole("button", { name: "HOLD pause program" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "HOLD pause program" })).toHaveAttribute("title", "Hold your program.");
-    expect(screen.getByRole("button", { name: "NEXT next step" })).toHaveAttribute("title", "Go to your next step.");
+    expect(screen.getByRole("button", { name: "NEXT skip step" })).toHaveAttribute("title", "Go to your next step.");
     // END says what your belt does: started on a still belt, it pauses.
-    expect(screen.getByRole("button", { name: "END belt pauses" })).toHaveAttribute("title", "End your program and pause your belt.");
+    expect(screen.getByRole("button", { name: "END pause belt" })).toHaveAttribute("title", "End your program and pause your belt.");
   });
 
   it("send HOLD from the main button as the program's pause", async () => {
@@ -156,7 +156,7 @@ describe("HUD belt buttons", () => {
         s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null, end_back_kmh: 3 };
       }),
     );
-    expect(screen.getByRole("button", { name: "END back to 3.0 km/h" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
+    expect(screen.getByRole("button", { name: "END set 3.0" })).toHaveAttribute("title", "End your program and go back to 3.0 km/h.");
     vi.mocked(invoke).mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "HOLD pause program" })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });
@@ -192,20 +192,33 @@ describe("HUD program list offline", () => {
   const offline = (state: object, saved = true) =>
     panel((s) => Object.assign(s.connection, { connected: false, has_saved_device: saved, link: state }));
 
-  it("says why the program buttons are off and offers RETRY NOW while RELINK counts down", async () => {
+  it("leaves a countdown and its retry to the header's label, which carries the row's sentence", async () => {
     vi.mocked(invoke).mockClear();
     show(offline({ state: "reconnecting", attempt: 1, next_retry_s: 9 }));
-    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Link lost. RELINK in 9 s.");
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "RETRY NOW" })));
+    expect(screen.queryByTestId("hud-offline")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "RETRY NOW" })).not.toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "RELINK 9S. Link lost. RELINK in 9 s. Click to reconnect now." });
+    expect(chip).toHaveAttribute("title", "Link lost. RELINK in 9 s. Click to reconnect now.");
+    await act(async () => fireEvent.click(chip));
     expect(dispatched()).toEqual([{ command: { type: "connect_now" } }]);
   });
 
-  it("offers RETRY NOW once a try failed, and CONNECT before any", () => {
-    const { unmount } = show(offline({ state: "failed" }));
-    expect(screen.getByRole("button", { name: "RETRY NOW" })).toBeInTheDocument();
+  it("leaves a failed try to the header's label, and keeps CONNECT with Bluetooth off", () => {
+    const { unmount } = show(offline({ state: "failed", message: "Treadmill not found." }));
+    expect(screen.queryByTestId("hud-offline")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "NO_CARRIER. Treadmill offline. Treadmill not found. Click to reconnect now." })).toBeInTheDocument();
     unmount();
     show(offline({ state: "adapter_unavailable" }));
+    expect(screen.getByTestId("hud-offline")).toHaveTextContent("Bluetooth off.");
     expect(screen.getByRole("button", { name: "CONNECT" })).toBeInTheDocument();
+  });
+
+  it("shows a refused retry from the header's label as the panel's note", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    show(offline({ state: "failed", message: "Treadmill not found." }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^NO_CARRIER\./ })));
+    expect(screen.getByTestId("hud-note")).toHaveTextContent("TREADMILL NOT CONNECTED");
   });
 
   it("opens the dashboard's connect dialog when no treadmill is saved", async () => {

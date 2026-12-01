@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { AppSnapshot, Command, HudWidget } from "../ipc";
 import { heldRun, stepLengthS } from "../dashboard/programs/stepMap";
-import { stepLineForms } from "./programLine";
+import { stepLineForms, stripLine } from "./programLine";
 import { formatClock } from "../format";
 import { statTitle, statWidget } from "../widgets/registry";
 import { QuotaBar } from "../widgets/QuotaBar";
@@ -27,9 +27,11 @@ function RestCell({ name, left, length }: { name: string; left: number; length: 
   return (
     <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · rest · next walk in ${clock}`} data-testid="hud-strip-rest">
       <span className="hud-label hud-program-name">{name}</span>
-      <span className="hud-plain">next walk</span>
-      <span className="hud-value hud-value-sm">
-        <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+      <span className="hud-strip-rest-line">
+        <span className="hud-plain">next walk</span>
+        <span className="hud-value hud-value-sm">
+          <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
+        </span>
       </span>
     </div>
   );
@@ -252,7 +254,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
               </span>
             )}
           </span>
-          <ProgramLine name={a.name} detail={stepLineForms(a)[0]} held={stepLineForms(heldRun(a))[0]} />
+          <ProgramLine name={a.name} detail={stripLine(a)} held={stripLine(heldRun(a))} />
         </div>
       ) : clock !== null ? (
         <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
@@ -262,12 +264,12 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       ) : (
         <div className="hud-run-program hud-reserve" aria-hidden="true" />
       )}
-      <div className="hud-strip-row">
+      <div className="hud-strip-row hud-lineup">
         <NotePop note={note} />
         <EngageButton snapshot={snapshot} send={send} sub />
         <button
           type="button"
-          className="hud-btn hud-btn-stop hud-btn-stack hud-btn-dump"
+          className="hud-btn hud-btn-stop hud-btn-stack hud-lineup-item hud-btn-dump"
           disabled={!connection.connected || stopped}
           title={dumpTitle(snapshot)}
           onClick={() => void send({ type: "stop" })}

@@ -64,21 +64,31 @@ describe("the STASIS clock's word", () => {
 });
 
 describe("the program readout", () => {
-  it("keeps the step's clock in a part of its own, so a short line gives way around it", () => {
+  it("sets the step's clock apart on the NOW row, the code before it and the cycle on the progress row", () => {
     panel();
-    const status = screen.getByTestId("hud-run-status");
-    const clock = status.querySelector(".hud-run-part.is-time .hud-run-time");
-    expect(clock).toHaveTextContent("04:12");
-    expect(status).toHaveTextContent("WALK · 04:12 left · cycle 3");
+    const status = screen.getAllByTestId("hud-run-status")[0];
+    expect(status.previousElementSibling).toHaveTextContent("NOW");
+    expect(status.querySelector(".hud-now-reading .hud-run-time")).toHaveTextContent("04:12");
+    expect(status).toHaveTextContent("WALK 04:12 left");
+    expect(document.querySelector(".hud-auto-readout:not(.hud-reserve) [data-testid='hud-progress']")).toHaveTextContent("cycle 3");
   });
 
-  it("shows the program's name as saved, and T-MINUS with its plain line", () => {
+  it("shows the program's name as saved, and the program's end on the DONE row", () => {
     panel((s) => {
       if (s.active_program) Object.assign(s.active_program, { repeat_every_minutes: null, program_seconds_remaining: 1028 });
     });
     expect(screen.getByText("Workday", { selector: ".is-shown" })).toHaveClass("hud-program-name");
-    expect(screen.getByTestId("hud-t-minus")).toHaveTextContent(/^T-MINUS 17:08/);
-    expect(screen.getByText("program time left")).toHaveClass("hud-plain");
+    const done = screen.getByTestId("hud-done");
+    expect(done.previousElementSibling).toHaveTextContent("DONE");
+    expect(done).toHaveTextContent(/· 18 min left$/);
+  });
+
+  it("labels the readout's rows with words for when, none of them a button's word", () => {
+    panel((s) => {
+      if (s.active_program) Object.assign(s.active_program, { repeat_every_minutes: null, program_seconds_remaining: 1028 });
+    });
+    const labels = [...document.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-row-label")].map((e) => e.textContent);
+    expect(labels).toEqual(["NOW", "THEN", "DONE"]);
   });
 });
 
