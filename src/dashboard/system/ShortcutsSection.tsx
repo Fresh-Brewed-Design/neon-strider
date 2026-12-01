@@ -117,8 +117,10 @@ function ShortcutRow({
     // in their own columns, on the name's baseline; what it does on the second line, under the name.
     <div className={cx(SHORTCUT_ROW, "items-baseline gap-y-0.5")} data-testid="shortcut-row">
       <span className="min-w-0 font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
-      {/* The keys' and ADD's padding overhangs the name's line (-my-2) rather than growing it. */}
-      <div className="-my-2 flex flex-wrap items-baseline justify-end gap-1.5" style={{ gridColumn: 2, gridRow: 1 }}>
+      {/* The keys' and ADD's padding overhangs the name's line (-my-2) rather than growing it. Where
+          the list is narrow (150 % text and up) the keys take a line of their own under what the
+          shortcut does, and ADD stays on the name's line. */}
+      <div className="col-start-1 row-start-3 mt-1 flex flex-wrap items-baseline justify-start gap-1.5 @min-[28rem]:col-start-2 @min-[28rem]:row-start-1 @min-[28rem]:-my-2 @min-[28rem]:justify-end">
         {view.keys.length === 0 && !recording && (
           <span className="font-mono text-xs uppercase tracking-[0.15em] text-white/60">Off</span>
         )}
@@ -158,13 +160,12 @@ function ShortcutRow({
           disabled={change.pending}
           onClick={onRecord}
           aria-label={`Add a shortcut for ${text.name}`}
-          className="-my-2 justify-self-end"
-          style={{ gridColumn: 3, gridRow: 1 }}
+          className="col-start-2 row-start-1 -my-2 justify-self-end @min-[28rem]:col-start-3"
         >
           Add
         </OutlineButton>
       )}
-      <Hint className="col-start-1">{text.does}</Hint>
+      <Hint className="col-start-1 row-start-2">{text.does}</Hint>
       {view.keys.some((k) => k.taken) && (
         <Hint className="col-span-full mt-0.5 text-red-300/90">Another app already uses the crossed-out key. Pick another.</Hint>
       )}
@@ -190,17 +191,20 @@ export function ShortcutsSection() {
           : "Shortcuts work from any app and need Ctrl, Alt or the Windows key, with Shift optional."
       }
     >
-      {/* One grid for the list: name and what it does | keys | ADD, each row a subgrid. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2 gap-y-4" data-testid="shortcut-list">
-        {s.shortcuts.list.map((view) => (
-          <ShortcutRow
-            key={view.shortcut}
-            view={view}
-            recording={recording === view.shortcut}
-            onRecord={() => setRecording(view.shortcut)}
-            onRecorded={() => setRecording(null)}
-          />
-        ))}
+      {/* One grid for the list: name and what it does | keys | ADD, each row a subgrid; narrow,
+          name and what it does | ADD, with the keys on a line under them. */}
+      <div className="@container">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-4 @min-[28rem]:grid-cols-[minmax(0,1fr)_auto_auto]" data-testid="shortcut-list">
+          {s.shortcuts.list.map((view) => (
+            <ShortcutRow
+              key={view.shortcut}
+              view={view}
+              recording={recording === view.shortcut}
+              onRecord={() => setRecording(view.shortcut)}
+              onRecorded={() => setRecording(null)}
+            />
+          ))}
+        </div>
       </div>
       {s.shortcuts.changed && (
         <div className="flex flex-col items-start gap-1">

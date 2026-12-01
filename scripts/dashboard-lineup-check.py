@@ -221,7 +221,9 @@ CORE = """() => {
     const name = r.firstElementChild;
     const keys = r.children[1];
     const add = [...r.children].find((c) => c.tagName === 'BUTTON');
-    for (const e of [keys, add].filter(Boolean)) {
+    // Narrow (150 %% text), the keys take a line of their own; ADD stays on the name's line.
+    const keysOnLine1 = getComputedStyle(keys).gridRowStart === '1';
+    for (const e of [keysOnLine1 && keys, add].filter(Boolean)) {
       if (Math.abs(bl(e) - bl(name)) > tol) bad.push(`shortcuts: ${name.textContent} ${e.textContent.trim().slice(0, 12)} off the name's baseline`);
     }
   }
