@@ -1,0 +1,1 @@
+- The Past year calendar in History leaves out a month name that would be cut off at larger Windows text sizes.
