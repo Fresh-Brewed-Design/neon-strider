@@ -1,1 +1,0 @@
-- The minified HUD no longer keeps an empty band over ENGAGE and DUMP. At a top corner the program line shows under the buttons.

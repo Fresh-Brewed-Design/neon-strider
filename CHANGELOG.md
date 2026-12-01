@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.2 (2026-12-01)
+
+### Fixed
+
+- The minified HUD no longer keeps an empty band over ENGAGE and DUMP. At a top corner the program line shows under the buttons.
+
 ## 2.14.1 (2026-12-01)
 
 ### Fixed
