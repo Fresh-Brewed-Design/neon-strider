@@ -13,3 +13,20 @@
 - History: the weekly panel and the totals keep their values level when a label wraps.
 - History: DESK_SYNC's title sits level with its line.
 - System: each switch sits on its setting's codename line, and opening More leaves it in place.
+- HUD: each widget's name, HUD label and move buttons line up in columns down both lists.
+- HUD: each widget's HUD label and buttons sit on its codename line.
+- System: a saved limit's "Saved." moves its neighbour's hint down with its own.
+- System: a wrapped limit label moves its neighbour's field down with its own.
+- System: DECK_PROFILE's Forget all and START FRESH sit on their first line.
+- System: LOCKED ON TOP sits on GROUND_TRUTH's codename line.
+- System: GROUND_TRUTH's points line up SPEED, STRIDE, FACTOR, RUNS and RUN in columns.
+- System: a point's FACTOR note no longer moves the point's other readings.
+- System: each shortcut's keys and ADD sit on its name's line, with ADD in one column.
+- System: each permission's OPEN SETTINGS sits on its name's line.
+- System: BELT_LOOP, ADD_SPEED and STRIDE_FIT keep each field, unit and button on one line.
+- System: RUN, NEXT and STOP share one height and one line for their names.
+- System: Maintenance's readings and service status share one line.
+- System: the Updates title and its build number share one line.
+- Rail: every page name, PIN OPEN and the treadmill link start at one edge.
+- Rail: the treadmill link's plain line sits under its label.
+- Calibrate offer: Don't ask again, Not now and Calibrate share one line for their names.

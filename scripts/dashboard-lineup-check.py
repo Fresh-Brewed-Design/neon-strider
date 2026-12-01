@@ -14,6 +14,14 @@ Each page is opened in the 760x600 dashboard preview with ?textscale=<n> (src/de
 - History's session list: the time, km, duration, kcal and km/h start or end at one x in every
   row, the actions end at one x, and on a row's first line the time and stats share a baseline;
 - System's switches sit on their codename's line, and opening a More leaves its switch in place;
+- the HUD settings page's widget lists: names, HUD labels and buttons start or end at one x in the
+  header and every row, and a HUD label sits on its codename's baseline;
+- System: the limit fields of a row start each line (label, input, status, hint) at one y; a
+  codename header's trailing action (Forget all, LOCKED ON TOP, START FRESH) sits on the first
+  line's baseline; GROUND_TRUTH's points start each column at one x, share each card's label and
+  value baselines and end RUN at one x; shortcut rows (keys, ADD) and permission rows (OPEN
+  SETTINGS) sit on the name's baseline, and ADD ends at one x;
+- the nav rail (with labels, 100 %): every label and the link's plain line start at one x;
 - no page scrolls sideways.
 It is not a project dependency, like scripts/screenshots.py.
 """
@@ -102,12 +110,150 @@ TOGGLES = """async () => {
   return bad;
 }""" % TOL
 
+# A text's baseline: a zero-size inline-block probe put before its first character sits on it.
+BL = """const bl = (el) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? 1 : 3) });
+    const t = w.nextNode();
+    if (!t) return null;
+    const s = document.createElement('span');
+    t.parentNode.insertBefore(s, t);
+    s.appendChild(t);
+    const p = document.createElement('span');
+    p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    s.insertBefore(p, s.firstChild);
+    const y = p.getBoundingClientRect().top;
+    p.remove();
+    s.replaceWith(t);
+    return y;
+  };
+  const fmt = (vs) => vs.map((v) => v.toFixed(1)).join(', ');
+  const edge = (els, side) => els.filter(Boolean).map((e) => e.getBoundingClientRect()[side]);"""
+
+HUD_LISTS = """() => {
+  %s
+  %s
+  const bad = [];
+  for (const id of ['hud-list-pinned', 'hud-list-available']) {
+    const list = document.querySelector(`[data-testid=${id}]`);
+    if (!list) { bad.push(`hud: no ${id}`); continue; }
+    const head = list.firstElementChild;
+    const rows = [...list.querySelectorAll('li')].map((li) => li.querySelector('button.grid') ?? li);
+    const names = rows.map((r) => r.querySelector('.uppercase'));
+    const shorts = rows.map((r) => r.querySelector('[data-testid=hud-short]'));
+    const lefts = edge([head.children[0], ...names], 'left');
+    if (spread(lefts) > tol) bad.push(`hud ${id}: name starts ${fmt(lefts)}`);
+    const rights = edge([head.children[1], ...shorts.filter((s) => s.textContent)], 'right');
+    if (spread(rights) > tol) bad.push(`hud ${id}: HUD label ends ${fmt(rights)}`);
+    rows.forEach((r, i) => {
+      if (!shorts[i].textContent) return;
+      if (Math.abs(bl(names[i]) - bl(shorts[i])) > tol) bad.push(`hud ${id}: ${names[i].textContent} label off its codename's baseline`);
+    });
+    if (id === 'hud-list-pinned') {
+      const groups = rows.map((r) => r.querySelector('[aria-label=Remove]')?.parentElement);
+      const ends = edge(groups, 'right');
+      if (spread(ends) > tol) bad.push(`hud ${id}: buttons end ${fmt(ends)}`);
+      groups.forEach((g, i) => {
+        if (g && Math.abs(mid(g) - (bl(names[i]) - 4 * z)) > 3 * z) bad.push(`hud ${id}: ${names[i].textContent} buttons off its codename's line`);
+      });
+    }
+  }
+  return bad;
+}""" % (TOL, BL)
+
+# DECK: the limits and GROUND_TRUTH's points (details opened).
+DECK = """async () => {
+  %s
+  %s
+  const bad = [];
+  [...document.querySelectorAll('button')].find((b) => /GROUND_TRUTH details/.test(b.textContent) && b.getAttribute('aria-expanded') === 'false')?.click();
+  await new Promise((r) => setTimeout(r, 300));
+  for (const lineup of document.querySelectorAll('[data-testid=treadmill-limits]')) {
+    const items = [...lineup.children];
+    for (let line = 0; line < 4; line++) {
+      const tops = items.map((it) => it.children[line]).filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top);
+      if (tops.length === items.length && spread(tops) > tol) bad.push(`limits: line ${line + 1} starts at ${fmt(tops)}`);
+    }
+  }
+  const cards = [...document.querySelectorAll('[data-testid=point-card]')];
+  if (cards.length < 2) bad.push(`points: only ${cards.length} cards`);
+  const tiles = cards.map((c) => [...c.children].filter((t) => t.children.length >= 2 && /^(SPEED|STRIDE|FACTOR|RUNS)$/.test(t.firstElementChild.textContent)));
+  for (let col = 0; col < 4; col++) {
+    const xs = tiles.map((t) => t[col]).filter(Boolean).map((t) => t.getBoundingClientRect().left);
+    if (spread(xs) > tol) bad.push(`points: column ${col + 1} starts at ${fmt(xs)}`);
+  }
+  tiles.forEach((t) => {
+    for (const line of [0, 1]) {
+      const bs = t.map((x) => bl(x.children[line]));
+      if (spread(bs) > tol) bad.push(`points: a card's line ${line + 1} baselines ${fmt(bs)}`);
+    }
+  });
+  const runs = cards.map((c) => [...c.querySelectorAll('button')].find((b) => /RUN/.test(b.textContent))).filter(Boolean);
+  const runEnds = edge(runs, 'right');
+  if (spread(runEnds) > tol) bad.push(`points: RUN ends at ${fmt(runEnds)}`);
+  return bad;
+}""" % (TOL, BL)
+
+# System's codename headers with a trailing action: the action on the first line's baseline.
+HEADERS = """() => {
+  %s
+  %s
+  const bad = [];
+  if (!document.querySelector('[data-testid=header-with-action]')) bad.push('headers: none with an action');
+  for (const h of document.querySelectorAll('[data-testid=header-with-action]')) {
+    const action = h.lastElementChild;
+    if (action === h.children[1] || getComputedStyle(action).gridColumnStart !== '2') continue;
+    if (Math.abs(bl(action) - bl(h.firstElementChild)) > tol) bad.push(`header: ${action.textContent.trim()} off ${h.firstElementChild.textContent.trim()}'s baseline`);
+  }
+  return bad;
+}""" % (TOL, BL)
+
+# CORE on a Mac with a changed shortcut: shortcut and permission rows share their first baseline.
+CORE = """() => {
+  %s
+  %s
+  const bad = [];
+  const rows = [...document.querySelectorAll('[data-testid=shortcut-row]')];
+  if (rows.length < 5) bad.push(`shortcuts: only ${rows.length} rows`);
+  for (const r of rows) {
+    const name = r.firstElementChild;
+    const keys = r.children[1];
+    const add = [...r.children].find((c) => c.tagName === 'BUTTON');
+    for (const e of [keys, add].filter(Boolean)) {
+      if (Math.abs(bl(e) - bl(name)) > tol) bad.push(`shortcuts: ${name.textContent} ${e.textContent.trim().slice(0, 12)} off the name's baseline`);
+    }
+  }
+  const adds = edge(rows.map((r) => [...r.children].find((c) => c.tagName === 'BUTTON')), 'right');
+  if (spread(adds) > tol) bad.push(`shortcuts: ADD ends at ${fmt(adds)}`);
+  for (const r of document.querySelectorAll('[data-testid=permission-row]')) {
+    const name = r.querySelector('span');
+    const open = [...r.querySelectorAll('button')].find((b) => /open settings/i.test(b.textContent));
+    if (Math.abs(bl(open) - bl(name)) > tol) bad.push(`permissions: ${name.textContent} OPEN SETTINGS off the name's baseline`);
+  }
+  return bad;
+}""" % (TOL, BL)
+
+# The rail with labels (100 %): every label and the link's plain line start at one x.
+RAIL = """() => {
+  %s
+  const bad = [];
+  const rail = document.querySelector('[data-testid=rail]');
+  if (rail.getBoundingClientRect().width < 100) return bad;
+  const texts = [...rail.querySelectorAll('.dash-rail-item .dash-rail-text')].filter((t) => getComputedStyle(t).position !== 'absolute' && t.getBoundingClientRect().width > 1);
+  const xs = texts.map((t) => t.getBoundingClientRect().left);
+  if (texts.length < 7) bad.push(`rail: only ${texts.length} labels`);
+  if (spread(xs) > tol) bad.push(`rail: labels start at ${xs.map((v) => v.toFixed(1)).join(', ')}`);
+  return bad;
+}""" % TOL
+
 PAGES = [
-    ("Live", "stepmap=closed&hrspark=steady&quota=5", None, [LINEUPS, LIVE_STATS]),
+    ("Live", "stepmap=closed&hrspark=steady&quota=5", None, [LINEUPS, LIVE_STATS, RAIL]),
     ("Live", "noprogram", None, [LINEUPS, LIVE_STATS]),
     ("Programs", "", None, [LINEUPS]),
     ("History", "stravatoday=ready", "30 days", [LINEUPS, HISTORY_LIST]),
+    ("HUD", "", None, [HUD_LISTS]),
     ("System", "", None, [TOGGLES]),
+    ("System", "calwizard=oldpoint&guided", None, [DECK, HEADERS]),
+    ("System", "mac&shortcuts=changed&deckprofile", "CORE", [CORE, HEADERS]),
 ]
 
 failures = []
