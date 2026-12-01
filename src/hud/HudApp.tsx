@@ -1,6 +1,5 @@
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { useAppSnapshot } from "../state/useAppState";
-import { statWidget } from "../widgets/registry";
 import { HudCardView } from "./HudCards";
 import { useEyeBreakTones } from "./eyeBreakTones";
 import { useProgramTones } from "./programTones";
@@ -21,6 +20,7 @@ import { useHudSend } from "./useHudSend";
 import { useRelink } from "./useRelink";
 import { useToasts } from "./useToasts";
 import { useGrowsUp } from "./useGrowsUp";
+import { panelParts } from "./panelParts";
 import "./hud.css";
 
 /**
@@ -62,9 +62,14 @@ export function HudApp() {
   // The program card's headline is the one prompt while it shows.
   const promptOnProgramCard = full && wait !== null && widgets.includes("PROGRAMS");
   const hasPanel = snapshot !== null && widgets.length > 0 && view !== "hidden";
-  // A program block shows under the controls (a running program or a saved one to start).
+  // A program block shows under the controls (a running program or a saved one to start), pinned
+  // after them or with no controls pinned. It then holds the status row; else the row goes under
+  // the controls, or last.
+  const controlsAt = widgets.indexOf("CONTROLS");
   const programsBelow =
-    widgets.includes("PROGRAMS") && snapshot !== null && (snapshot.active_program !== null || snapshot.programs.length > 0);
+    widgets.indexOf("PROGRAMS") > controlsAt &&
+    snapshot !== null &&
+    (snapshot.active_program !== null || snapshot.programs.length > 0);
   // "wake deck first" shows once: on the panel's ENGAGE when there is one (the strips always
   // have it), else on the program card's GO, else on the program toast.
   const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
@@ -82,7 +87,6 @@ export function HudApp() {
     )
     // A wait for GO's toast drops "// PRESS GO" while a panel shows the filled GO, as the panel's headline does.
     .map((t) => (engageOnPanel && t.type === "AUTOMATION" && t.message ? { ...t, message: t.message.replace(/ \/\/ PRESS GO$/, "") } : t));
-  const stats = widgets.filter((w) => statWidget(w) !== undefined);
   // One card at a time: Rust ranks the cards due, holds them while
   // presenting and names the one to show.
   const card = snapshot?.hud_card ?? "none";
@@ -173,29 +177,38 @@ export function HudApp() {
             <div className="hud-body">
               {full ? (
                 <>
-                  {stats.length > 0 && (
-                    <div className="hud-stats lineup">
-                      {stats.map((id) => (
-                        <StatCell key={id} id={id} snapshot={snapshot} />
-                      ))}
-                    </div>
+                  {panelParts(widgets).map((part) =>
+                    "stats" in part ? (
+                      <div key={`stats-${part.stats[0]}`} className="hud-stats lineup">
+                        {part.stats.map((id) => (
+                          <StatCell key={id} id={id} snapshot={snapshot} />
+                        ))}
+                      </div>
+                    ) : part.module === "CONTROLS" ? (
+                      <Fragment key="CONTROLS">
+                        <Controls snapshot={snapshot} send={panel.send} />
+                        {/* The status row comes right under the controls and takes no room while it has
+                            nothing to say. With no program block under it, a panel that grows upward keeps
+                            its room, so a line that comes never moves a control. The panel's note is the
+                            row's line while it shows, one line, so it takes only the row's room: right
+                            under the controls, where the press was. */}
+                        {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />}
+                      </Fragment>
+                    ) : part.module === "PROGRAMS" ? (
+                      /* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */
+                      <ProgramsModule
+                        key="PROGRAMS"
+                        snapshot={snapshot}
+                        send={panel.send}
+                        reserve={growsUp}
+                        hold={!widgets.includes("CONTROLS")}
+                        status={programsBelow ? <StatusRow snapshot={snapshot} relink={relink} note={note} inProgram /> : null}
+                      />
+                    ) : null,
                   )}
-                  {widgets.includes("CONTROLS") && <Controls snapshot={snapshot} send={panel.send} />}
-                  {/* The status row comes right under the controls and takes no room while it has
-                      nothing to say. With no program block under it, a panel that grows upward keeps
-                      its line as the panel's last, so a line that comes never moves a control. */}
-                  {/* The panel's note is the row's line while it shows, one line, so it takes only the
-                      row's room: right under the controls, where the press was. */}
-                  {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />}
-                  {/* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */}
-                  {widgets.includes("PROGRAMS") && (
-                    <ProgramsModule
-                      snapshot={snapshot}
-                      send={panel.send}
-                      reserve={growsUp}
-                      hold={!widgets.includes("CONTROLS")}
-                      status={<StatusRow snapshot={snapshot} relink={relink} note={note} inProgram />}
-                    />
+                  {/* No controls and no program block: the status row is the panel's last. */}
+                  {!programsBelow && !widgets.includes("CONTROLS") && (
+                    <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />
                   )}
                 </>
               ) : minified ? (

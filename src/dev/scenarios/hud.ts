@@ -1,7 +1,8 @@
 // The HUD's place and layout. ?anchor=top_left (or any corner) picks its corner,
 // ?onemonitor leaves a single display, ?custom puts it where it was dragged,
 // ?minified shows the running strip (combine with ?program=resting|paused,
-// ?noprogram or ?idle), and ?minifykey=off|pause|scroll_lock sets the minify hotkey.
+// ?noprogram or ?idle), ?minifykey=off|pause|scroll_lock sets the minify hotkey, and
+// ?pins=CONTROLS,PROGRAMS,TIMER pins those widgets in that order.
 import { emit } from "@tauri-apps/api/event";
 import type { AppSnapshot } from "../../ipc";
 import { expandHud, params, publish, snapshot } from "../mockState";
@@ -52,6 +53,8 @@ export const hud: Scenario = {
     if (params.has("onemonitor")) snapshot.hud_monitors = snapshot.hud_monitors.slice(0, 1);
     if (params.has("custom")) snapshot.hud.custom = { dx: 400, top: 120 };
     if (params.has("minified")) snapshot.hud.minified = true;
+    const pins = params.get("pins");
+    if (pins) snapshot.hud.widgets = pins.split(",").filter(Boolean) as AppSnapshot["hud"]["widgets"];
   },
   commands: {
     hud_toggle_widget: ({ widget }) => {
