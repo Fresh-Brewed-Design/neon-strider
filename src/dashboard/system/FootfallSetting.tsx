@@ -28,7 +28,6 @@ export function FootfallSetting() {
         label={label}
         description="Footsteps on your treadmill hold off the idle pause."
         hint={[
-          "Your walk carries on without keyboard or mouse input while you keep stepping.",
           "Idle minutes count from your last footstep.",
           "FOOTFALL changes nothing on a treadmill with no step counter.",
         ]}

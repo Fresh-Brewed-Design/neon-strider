@@ -72,6 +72,12 @@ describe("Toggle More", () => {
     expect(screen.getByText("Second fact.")).toBeTruthy();
   });
 
+  it("shows a single extra fact as it is, with no More", () => {
+    render(<Toggle label="Easy stop" description="One sentence." hint="Only fact." checked={false} onChange={() => {}} />);
+    expect(screen.getByText("Only fact.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+  });
+
   it("has no More without extra facts", () => {
     render(<Toggle label="Easy stop" description="One sentence." checked={false} onChange={() => {}} />);
     expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
@@ -138,7 +144,16 @@ describe("NumberField decimals", () => {
 
 describe("Toggle lines", () => {
   it("puts the switch on the codename's line and opens More in rows below it", () => {
-    render(<Toggle label="EASE_IN: Easy start" description="Belt starts slowly." hint="More facts." checked onChange={() => {}} />);
+    // Two facts, so they sit behind More (a single fact shows without it).
+    render(
+      <Toggle
+        label="EASE_IN: Easy start"
+        description="Belt starts slowly."
+        hint={["More facts.", "Even more facts."]}
+        checked
+        onChange={() => {}}
+      />,
+    );
     const grid = screen.getByTestId("toggle");
     const sw = screen.getByRole("switch");
     // The switch takes the grid's second column on its first line, the codename's.
