@@ -232,7 +232,7 @@ function minified(patch: (s: AppSnapshot) => void = () => {}): AppSnapshot {
 
 describe("HUD minified", () => {
   it("shows speed, time, distance, the program step, expand, HOLD and Dump", () => {
-    const { container } = show(minified());
+    const { container } = show(minified((s) => (s.hud.widgets = ["VELOCITY", "TIMER", "DISTANCE", "CONTROLS", "PROGRAMS"])));
     expect(screen.getByText("VEL")).toBeInTheDocument();
     expect(screen.getByText("TIME")).toBeInTheDocument();
     expect(screen.getByText("DIST")).toBeInTheDocument();
@@ -269,34 +269,61 @@ describe("HUD minified", () => {
     expect(screen.getByText("VEL")).toBeInTheDocument();
   });
 
-  it("leaves heart rate off the strip without a sensor", () => {
-    const { container } = show(minified());
+  it("leaves heart rate off the strip without a sensor, even when pinned", () => {
+    const { container } = show(minified((s) => (s.hud.widgets = ["TIMER", "HEART_RATE"])));
     expect(screen.queryByText("HR")).not.toBeInTheDocument();
     expect(container.querySelector("[data-testid=hud-run-pulse]")).toBeNull();
     expect(container.querySelector("[data-testid=sparkline]")).toBeNull();
   });
 
-  it("adds PULSE_RATE with its spark chart once a sensor is picked", () => {
+  it("shows the pinned stats in pin order and leaves the others out", () => {
+    const { container } = show(minified((s) => (s.hud.widgets = ["CONTROLS", "TIMER", "STEPS", "PROGRAMS"])));
+    const labels = Array.from(container.querySelectorAll(".hud-run-stats .hud-label")).map((e) => e.textContent);
+    expect(labels).toEqual(["TIME", "STEPS"]);
+    expect(screen.queryByText("VEL")).not.toBeInTheDocument();
+    expect(screen.queryByText("DIST")).not.toBeInTheDocument();
+    expect(screen.getByText("PROGRAM")).toBeInTheDocument();
+  });
+
+  it("drops the stats line when no stat is pinned", () => {
+    const { container } = show(minified((s) => (s.hud.widgets = ["CONTROLS", "PROGRAMS"])));
+    expect(container.querySelector(".hud-run-stats")).toBeNull();
+    expect(screen.getByText("PROGRAM")).toBeInTheDocument();
+    expect(screen.getByText("DUMP")).toBeInTheDocument();
+  });
+
+  it("leaves PULSE_RATE off when it is not pinned, even with a sensor picked", () => {
     const { container } = show(
-      minified((s) =>
+      minified((s) => Object.assign(s.heart_rate, { sensor: { id: "x", name: "Watch" }, status: "connected", bpm: 128, history: [120, 128] })),
+    );
+    expect(container.querySelector("[data-testid=hud-run-pulse]")).toBeNull();
+  });
+
+  it("adds PULSE_RATE with its spark chart when pinned and a sensor is picked", () => {
+    const { container } = show(
+      minified((s) => {
+        s.hud.widgets = ["VELOCITY", "TIMER", "HEART_RATE", "DISTANCE", "CONTROLS"];
         Object.assign(s.heart_rate, {
           sensor: { id: "x", name: "Watch" },
           status: "connected",
           bpm: 128,
           history: [120, null, 124, 128],
-        }),
-      ),
+        });
+      }),
     );
     const row = container.querySelector("[data-testid=hud-run-pulse]");
     expect(row).toHaveTextContent("HR128BPM");
     expect(row?.querySelector("[data-testid=sparkline]")).not.toBeNull();
-    // Speed, time and distance stay on their own line.
+    // Speed, time and distance stay on their own line, without the pulse.
     expect(container.querySelectorAll(".hud-run-stats .hud-strip-total")).toHaveLength(3);
   });
 
   it("shows -- and no chart while a picked sensor is not sending yet", () => {
     const { container } = show(
-      minified((s) => Object.assign(s.heart_rate, { sensor: { id: "x", name: "Watch" }, status: "waiting", bpm: null, history: [] })),
+      minified((s) => {
+        s.hud.widgets = ["TIMER", "HEART_RATE"];
+        Object.assign(s.heart_rate, { sensor: { id: "x", name: "Watch" }, status: "waiting", bpm: null, history: [] });
+      }),
     );
     expect(container.querySelector("[data-testid=hud-run-pulse]")).toHaveTextContent("HR--BPM");
     expect(container.querySelector("[data-testid=sparkline]")).toBeNull();

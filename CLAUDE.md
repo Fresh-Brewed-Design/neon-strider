@@ -149,7 +149,7 @@ Quiet now (`calls.rs`, #345; the HUD's QUIET in CONTROLS, the tray's QUIET NOW, 
     (`HudStrip.tsx`) or hide it (`hud.idle_mode`); a linked deck that is off (standby) hides it in
     every mode, a GO prompt and minify included, and a wait for GO gets its 30 s hold once the deck wakes; minified by the user (`hud.minified`, the
     panel's turned-down top-right corner, the size button in `HudHeader.tsx`, or its shortcut, `toggle_minified` in System -> Shortcuts) it shows the running strip instead of the whole panel
-    until expanded (PULSE_RATE and its chart join the strip while a heart rate sensor is picked). Both are decided in `snapshot/stasis.rs` as `snapshot.hud_view`; cards and
+    until expanded (the stats pinned for the HUD, in pin order; PULSE_RATE gets its own row with its chart when pinned and a heart rate sensor is picked). Both are decided in `snapshot/stasis.rs` as `snapshot.hud_view`; cards and
     toasts always show (unless held while presenting, `presenting.rs`)
 - **Shared**: `src/widgets/registry.ts` defines every stat once for the HUD and dashboard.
 - **Live state**: Rust owns it. Every window reads one `AppSnapshot` via `src/state/useAppState.ts`

@@ -70,14 +70,13 @@ export function HudApp() {
   const engageOnPanel = hasPanel && (!full || widgets.includes("CONTROLS"));
   const goOnPanel = hasPanel && full && widgets.includes("PROGRAMS") && snapshot?.active_program?.paused === true;
   // A toast is redundant while the panel already shows the same thing live
-  // (the running strip shows speed; the still strip shows neither). The
+  // (the running strip shows speed when it is pinned; the still strip never does). The
   // header shows the belt's state and the link in every view of the panel.
   const toasts = allToasts
     .filter(
       (t) =>
         !(hasPanel && (t.type === "DECK" || t.type === "LINK")) &&
-        !(full && t.type === "VELOCITY" && widgets.includes("VELOCITY")) &&
-        !(minified && t.type === "VELOCITY") &&
+        !((full || minified) && t.type === "VELOCITY" && widgets.includes("VELOCITY")) &&
         !(full && t.type === "ELEVATION" && widgets.includes("INCLINE")) &&
         !(promptOnProgramCard && t.type === "AUTOMATION" && t.message === waitHeadline(wait)),
     )
