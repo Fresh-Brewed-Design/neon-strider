@@ -626,6 +626,16 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             super::desk_sync::light_shown();
             Ok(())
         }
+
+        // ---- Dashboard window ----
+        Command::DashboardPainted => {
+            crate::dashboard::note_painted();
+            Ok(())
+        }
+        Command::DashboardReady { show } => {
+            crate::dashboard::page_ready(&app, show);
+            Ok(())
+        }
     }
 }
 

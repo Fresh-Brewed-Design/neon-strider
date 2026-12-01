@@ -1,6 +1,7 @@
 // Keeps the History list current: it reloads when a session starts or ends,
 // once a minute while one is open, and when Rust reports a new Strava result.
 
+import { dashboardShown } from "../dashboard/windowLife";
 import type { AppSnapshot } from "../ipc";
 import { subscribeAppSnapshot } from "../state/useAppState";
 import { useTreadmillStore } from "../store/treadmillStore";
@@ -17,8 +18,8 @@ let lastSessionId: number | null = null;
 let lastStravaResultAt: number | null | undefined = undefined;
 
 function onSnapshot(snapshot: AppSnapshot) {
-  // Only the History page uses this, and a hidden window shows no page.
-  if (document.hidden) return;
+  // Only the History page uses this, and a hidden dashboard has no page mounted.
+  if (!dashboardShown()) return;
   const { triggerHistoryRefresh } = useTreadmillStore.getState();
 
   const sessionId = snapshot.session.active_id;

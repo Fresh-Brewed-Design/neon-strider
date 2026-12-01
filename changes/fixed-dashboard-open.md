@@ -1,0 +1,2 @@
+- The dashboard opens at once from the tray icon, the first time after start-up too.
+- A tray icon click right after the dashboard closes now opens the dashboard again.

@@ -146,6 +146,38 @@ pub fn app_instance_running(identifier: &str) -> bool {
     }
 }
 
+pub fn set_webview_visible(window: &tauri::WebviewWindow, visible: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+    let asked = window.with_webview(move |webview| {
+        let controller = webview.controller();
+        // SAFETY: the controller is the live one of this web view, and the
+        // calls run on the main thread, as WebView2 requires.
+        if let Err(e) = unsafe { controller.SetIsVisible(visible) } {
+            log::warn!("WebView2 visibility not set: {}", e);
+        }
+        // Hidden, WebView2 may also give back memory it can rebuild.
+        let level = if visible {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        };
+        // SAFETY: as above; an older WebView2 without the interface is skipped.
+        let core = unsafe { controller.CoreWebView2() };
+        if let Ok(core) = core.and_then(|c| c.cast::<ICoreWebView2_19>()) {
+            if let Err(e) = unsafe { core.SetMemoryUsageTargetLevel(level) } {
+                log::warn!("WebView2 memory target not set: {}", e);
+            }
+        }
+    });
+    if let Err(e) = asked {
+        log::warn!("WebView2 visibility not set: {}", e);
+    }
+}
+
 pub fn remember_hud_window(window: &tauri::WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         HUD_HWND.store(hwnd.0 as isize, Ordering::SeqCst);

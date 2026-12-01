@@ -6,8 +6,7 @@
 //! tray menu's Quit does.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::OnceLock;
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager,
@@ -100,11 +99,6 @@ fn app_context() -> tauri::Context {
 
 /// Argument the autostart entry passes, so a login launch can be told apart.
 const AUTOSTART_ARG: &str = "--autostart";
-/// A tray click this soon after the dashboard closed on blur is the click that
-/// took its focus away: opening it again would make the click a no-op toggle.
-/// The blur from the same click lands within a few frames; 300 ms is shorter
-/// than a deliberate second click.
-const TRAY_CLICK_DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The app, once it has started. Read by the input hooks, which must not wait
 /// for it.
@@ -113,8 +107,6 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 static CLOSING: AtomicBool = AtomicBool::new(false);
 /// Quit was chosen in the tray menu: let the app exit.
 static QUITTING: AtomicBool = AtomicBool::new(false);
-/// When the dashboard was last closed by `close_to_tray` or a blur.
-static DASHBOARD_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Let the app exit (or restart) next time it asks: Quit, or an update
 /// relaunching it (`update.rs`). Otherwise closing never quits it.
@@ -124,19 +116,6 @@ pub(crate) fn allow_exit() {
 
 pub(crate) fn app_handle() -> Option<&'static tauri::AppHandle> {
     APP.get()
-}
-
-fn note_dashboard_closed() {
-    *DASHBOARD_CLOSED_AT
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
-}
-
-fn dashboard_just_closed() -> bool {
-    DASHBOARD_CLOSED_AT
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_some_and(|t| t.elapsed() < TRAY_CLICK_DEBOUNCE)
 }
 
 /// Whether the app opens at login (`platform`: the autostart entry on Windows,
@@ -171,8 +150,9 @@ fn set_launch_at_login(enabled: bool) -> Result<bool, String> {
     }
 }
 
-/// Close the windows down to the tray: the dashboard unless pinned, the HUD
-/// unless it has pinned widgets. Anything else stays.
+/// Close the windows down to the tray: the dashboard unless pinned (hidden,
+/// never destroyed: `dashboard.rs`), the HUD unless it has pinned widgets.
+/// Anything else stays.
 fn close_to_tray(app: &tauri::AppHandle) {
     if CLOSING.swap(true, Ordering::SeqCst) {
         return;
@@ -189,8 +169,7 @@ fn close_to_tray(app: &tauri::AppHandle) {
                 }
                 dashboard::DASHBOARD_LABEL => {
                     log::debug!("Closing the dashboard");
-                    let _ = window.destroy();
-                    note_dashboard_closed();
+                    dashboard::hide_dashboard(app);
                 }
                 hud::HUD_LABEL if !hud_pinned => {
                     log::debug!("Closing the HUD (no pins)");
@@ -209,14 +188,21 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
     let is_dashboard = window.label() == dashboard::DASHBOARD_LABEL;
     match event {
-        tauri::WindowEvent::CloseRequested { .. } => {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
             log::info!("Close requested on {}; closing to the tray", window.label());
+            if is_dashboard {
+                // The dashboard lives as long as the app (#523): closing it hides
+                // it, pinned or not, as closing it destroyed it before.
+                api.prevent_close();
+                dashboard::hide_dashboard(window.app_handle());
+            }
             close_to_tray(window.app_handle());
         }
         tauri::WindowEvent::Focused(false) if is_dashboard => {
-            if dashboard::should_close_on_blur(window.app_handle()) {
-                let _ = window.destroy();
-                note_dashboard_closed();
+            // Hiding the focused dashboard blurs it too: only a shown one closes.
+            let shown = window.is_visible().unwrap_or(false);
+            if shown && dashboard::should_close_on_blur(window.app_handle()) {
+                dashboard::hide_dashboard(window.app_handle());
                 close_to_tray(window.app_handle());
             }
         }
@@ -252,17 +238,23 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .on_tray_icon_event(|tray, event| {
             let TrayIconEvent::Click {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button_state,
                 ..
             } = event
             else {
                 return;
             };
-            if dashboard_just_closed() {
-                log::debug!("Tray click ignored (Debounce vs Blur)");
-                return;
+            // A click on the icon while the dashboard shows closes it (the press
+            // takes its focus); every other click opens it (`tray_click_opens`).
+            match button_state {
+                MouseButtonState::Down => dashboard::note_tray_press(),
+                MouseButtonState::Up if dashboard::tray_release_opens() => {
+                    dashboard::show_dashboard(tray.app_handle(), dashboard::OpenFrom::TrayClick)
+                }
+                MouseButtonState::Up => {
+                    log::debug!("Tray click closed the dashboard; not opening it again")
+                }
             }
-            dashboard::show_dashboard(tray.app_handle());
         });
     // The tray's own art (icons/tray.png): the app icon's thin lines vanish at
     // tray size. Dimmed to start with: nothing is connected yet. In the macOS
@@ -321,6 +313,9 @@ async fn start_backend(app: tauri::AppHandle) {
         log::info!("Pinned elements found. Auto-spawning HUD.");
         hud::ensure_hud_native(&app);
     }
+    // Built hidden once the HUD and the first link attempt are under way, so
+    // the first open only shows it.
+    dashboard::build_hidden_later(app.clone());
 
     run_link_watchdog(&app).await;
 }
@@ -372,7 +367,7 @@ pub fn run() {
         // here instead (except an autostart launch, which stays tray-only).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !args.iter().any(|a| a == AUTOSTART_ARG) {
-                dashboard::show_dashboard(app);
+                dashboard::show_dashboard(app, dashboard::OpenFrom::SecondLaunch);
             }
         }))
         .plugin(tauri_plugin_autostart::init(

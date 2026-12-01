@@ -1123,6 +1123,17 @@ pub enum Command {
     /// History's DESK_SYNC card played today's light switching on
     /// (`DeskSync::today_lit`), so no window plays it again today.
     DeskSyncLightShown,
+
+    // ---- Dashboard window ----
+    /// The dashboard painted its first frame after a show: Rust logs the time
+    /// from the open request (#523). Sent by the dashboard window only.
+    DashboardPainted,
+    /// The dashboard page has mounted afresh for show request `show`, so Rust
+    /// shows the window (`dashboard::page_ready`); 0 is the page saying it has
+    /// loaded and follows show requests. Sent by the dashboard window only.
+    DashboardReady {
+        show: u32,
+    },
 }
 
 #[cfg(test)]
