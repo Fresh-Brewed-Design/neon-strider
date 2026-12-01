@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Swap } from "../../components/Swap";
 import {
   AlertCircle,
   ChevronDown,
@@ -27,13 +26,11 @@ import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
 
-/**
- * The Strava state beside the upload icon, only where it adds something: on Strava, recording,
- * uploading, failed, or saved for a manual upload. A walk not uploaded yet shows the upload icon
- * alone, so the list doesn't repeat "not uploaded" on every row. One cell keeps the room of the
- * longest, so the delete icon beside it never moves (#454).
+/*
+ * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
+ * with the state's word leading its tooltip and accessible name, so the stats and ALTITUDE_GAIN
+ * fit one line at 100 % text; the icon's fixed size keeps the delete icon beside it in place (#454).
  */
-const UPLOAD_WORDS = { uploaded: "Uploaded", live: "Recording", uploading: "Uploading", error: "Failed", saved: "Saved", none: "" };
 export type UploadState = "idle" | "uploading" | "success" | "error";
 
 /** One stat in its column of the list (session-list.css): the number, then its unit. */
@@ -160,30 +157,18 @@ export function SessionRow({
     if (p) setEchoId(p.id);
   };
   const showSavedLine = saved && !uploaded;
+  // The icon shows the state; its word leads the tooltip and the accessible name.
   const uploadLabel = uploaded
-    ? "Uploaded to Strava"
+    ? "Uploaded to Strava."
     : live
-      ? "Still recording. Upload once your walk has ended."
+      ? "Recording. Upload once your walk has ended."
       : uploadState === "uploading"
-        ? (step ?? "Uploading to Strava…")
+        ? `Uploading. ${step ?? "Sending your walk to Strava…"}`
         : uploadState === "error"
-          ? `${error ?? "Upload failed."} Click to try again.`
-          : "Upload to Strava";
-  // The words beside the icon, so the state reads without hovering.
-  const uploadWord =
-    UPLOAD_WORDS[
-      uploaded
-        ? "uploaded"
-        : live
-          ? "live"
-          : uploadState === "uploading"
-            ? "uploading"
-            : uploadState === "error"
-              ? "error"
-              : showSavedLine
-                ? "saved"
-                : "none"
-    ];
+          ? `Upload failed. ${error ? `${error} ` : ""}Click to try again.`
+          : showSavedLine
+            ? "Saved for Strava, not uploaded. Click to upload."
+            : "Not uploaded. Click to upload to Strava.";
   const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const programs = programNames(s.program_name);
@@ -255,7 +240,7 @@ export function SessionRow({
               disabled={uploaded || live || uploadState === "uploading"}
               onClick={onUpload}
               className={cx(
-                "flex min-h-6 min-w-6 items-center gap-1.5 px-2!",
+                "flex min-h-6 min-w-6 items-center px-2!",
                 uploaded && "text-neon-cyan! opacity-100!",
                 uploadState === "error" && "text-red-400!",
               )}
@@ -269,7 +254,6 @@ export function SessionRow({
               ) : (
                 <CloudUpload size={15} />
               )}
-              <Swap className="text-[11px] normal-case tracking-normal" shown={uploadWord} all={Object.values(UPLOAD_WORDS)} glitch />
             </GhostButton>
           )}
           <GhostButton

@@ -11,8 +11,9 @@ Each page is opened in the 760x600 dashboard preview with ?textscale=<n> (src/de
   scripts/hud-layout-check.py makes on the HUD (its LINEUPS script, read from that file);
 - Live's stats: in each column every number ends at one x and every unit starts at one x, and each
   HUD pin is centred on its number's line;
-- History's session list: the time, km, duration, kcal and km/h start or end at one x in every
-  row, the actions end at one x, and on a row's first line the time and stats share a baseline;
+- History's session list: the time, km, duration, kcal, km/h and climb start or end at one x in
+  every row, the actions end at one x, and on a row's first line the time and stats (with the climb
+  at 100 %) share a baseline;
 - System's switches sit on their codename's line, and opening a More leaves its switch in place;
 - the HUD settings page's widget lists: names, HUD labels and buttons start or end at one x in the
   header and every row, and a HUD label sits on its codename's baseline;
@@ -75,13 +76,15 @@ HISTORY_LIST = """() => {
   const rows = [...document.querySelectorAll('.session-row')];
   if (rows.length < 3) return [`history: only ${rows.length} rows`];
   const edge = (sel, side) => rows.map((r) => r.querySelector(sel)).filter(Boolean).map((e) => e.getBoundingClientRect()[side]);
-  for (const [sel, side] of [['.sr-time', 'left'], ['.sr-km', 'right'], ['.sr-dur', 'right'], ['.sr-kcal', 'right'], ['.sr-kmh', 'right'], ['.sr-act', 'right']]) {
+  for (const [sel, side] of [['.sr-time', 'left'], ['.sr-km', 'right'], ['.sr-dur', 'right'], ['.sr-kcal', 'right'], ['.sr-kmh', 'right'], ['.sr-climb', 'right'], ['.sr-act', 'right']]) {
     const xs = edge(sel, side);
     if (spread(xs) > tol) bad.push(`history: ${sel} ${side} edges ${xs.map((v) => v.toFixed(1)).join(', ')}`);
   }
   const base = (e) => { const r = document.createRange(); const t = e.querySelector('.font-digital') || e; r.selectNodeContents(t); return r.getBoundingClientRect().bottom; };
   for (const r of rows) {
-    const line1 = ['.sr-km', '.sr-dur', '.sr-kcal', '.sr-kmh'].map((s) => r.querySelector(s));
+    // Roomy (the list 560 px wide or more, 100 %% text): ALTITUDE_GAIN shares the stats' first line.
+    const roomy = document.querySelector('.session-list').getBoundingClientRect().width >= 560 * z;
+    const line1 = ['.sr-km', '.sr-dur', '.sr-kcal', '.sr-kmh', ...(roomy ? ['.sr-climb'] : [])].map((s) => r.querySelector(s)).filter(Boolean);
     const tops = line1.map((e) => e.getBoundingClientRect().top);
     if (spread(tops) > tol) bad.push(`history: a row's stats start at ${tops.map((v) => v.toFixed(1)).join(', ')}`);
     const bs = line1.map(base);

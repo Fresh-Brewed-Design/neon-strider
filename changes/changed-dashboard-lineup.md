@@ -9,7 +9,9 @@
 - Programs: Edit, Copy and Delete sit level with FIT_TO_DECK's name.
 - Programs: the step editor's fields line up under their column names.
 - History: every walk's time, km, duration, kcal and speed line up in columns.
-- History: ALTITUDE_GAIN and program tags take a line under a walk's stats.
+- History: ALTITUDE_GAIN sits on a walk's first line with its stats at 100 % text.
+- History: program tags take a line under a walk's stats, and a walk with no tags keeps one line.
+- History: the upload button shows its state as an icon, with the word in its tooltip.
 - History: the weekly panel and the totals keep their values level when a label wraps.
 - History: DESK_SYNC's title sits level with its line.
 - System: each switch sits on its setting's codename line, and opening More leaves it in place.

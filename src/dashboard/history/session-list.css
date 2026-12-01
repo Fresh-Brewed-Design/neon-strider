@@ -7,8 +7,9 @@
    The list's box (`.session-list-box`) is the size container: a lineup can't query itself, and a
    row can't be one (containment would cut it off the list's columns). Three layouts, each with
    columns shared across all rows:
-   - roomy (560 px at 100 % text): time and four stats on the first line, Ã—N and the actions at
-     its end; ALTITUDE_GAIN, then the program tags, on the second line under the stats.
+   - roomy (560 px at 100 % text): time, four stats and ALTITUDE_GAIN on the first line (a row
+     with no climb leaves its column empty), Ã—N and the actions at its end; the program
+     tags on the second line under the stats, so a row with no tags is one line.
    - medium (from 330 px): the time on the first line with Ã—N and the actions, the five stats on
      the second line under it, the tags on the third.
    - narrow (a large Windows text size): three stats on the second line, two on the third, the
@@ -21,7 +22,7 @@
 .session-list {
   display: grid;
   grid-template-columns:
-    [chev] auto [time] auto [km] auto [dur] auto [kcal] auto [kmh] auto
+    [chev] auto [time] auto [km] auto [dur] auto [kcal] auto [kmh] auto [climb] auto
     [fill] minmax(0, 1fr) [n] auto [act] auto [end];
   row-gap: 6px;
 }
@@ -60,7 +61,6 @@
   grid-row: 1;
 }
 /* 2 px between a row's lines: on the items below the first, so a row with nothing below keeps no gap. */
-.session-head > .sr-climb,
 .session-head > .sr-tags {
   margin-top: 2px;
 }
@@ -72,9 +72,10 @@
   grid-column: time;
   padding-left: 0.75rem;
 }
+/* Roomy, the stats' gaps are 8 px so the climb fits on the first line in 560 px. */
 .sr-stat {
   justify-self: end;
-  padding-left: 0.75rem;
+  padding-left: 0.5rem;
 }
 .sr-km {
   grid-column: km;
@@ -89,17 +90,12 @@
   grid-column: kmh;
 }
 .session-head > .sr-climb {
-  grid-column: km;
-  grid-row: 2;
-  justify-self: start;
+  grid-column: climb;
 }
 .session-head > .sr-tags {
   grid-column: km / n;
   grid-row: 2;
-  padding-left: 0.75rem;
-}
-.session-row.has-climb .sr-tags {
-  grid-column: dur / n;
+  padding-left: 0.5rem;
 }
 .sr-n {
   grid-column: n;
@@ -141,15 +137,16 @@
   .sr-stat {
     grid-row: 2;
     margin-top: 2px;
+    padding-left: 0.75rem;
   }
   .session-head > .sr-climb {
     grid-column: climb;
     justify-self: end;
   }
-  .session-head > .sr-tags,
-  .session-row.has-climb .sr-tags {
+  .session-head > .sr-tags {
     grid-column: km / end;
     grid-row: 3;
+    padding-left: 0.75rem;
   }
   .sr-act {
     grid-column: kcal / end;
@@ -181,8 +178,7 @@
     grid-column: dur;
     grid-row: 3;
   }
-  .session-head > .sr-tags,
-  .session-row.has-climb .sr-tags {
+  .session-head > .sr-tags {
     grid-row: 4;
   }
   .sr-act {

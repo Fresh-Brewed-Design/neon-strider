@@ -67,7 +67,7 @@ function row(
 }
 
 describe("SessionRow Strava state", () => {
-  it("writes the upload state beside the icon", () => {
+  it("shows the upload state as its icon, with the word in its tooltip and name", () => {
     render(
       <SessionRow
         session={walk()}
@@ -86,9 +86,12 @@ describe("SessionRow Strava state", () => {
         onOpenProgram={vi.fn()}
       />,
     );
-    // Not on Strava yet is the upload icon alone: the list doesn't repeat it on every row.
+    // The row shows the icon alone; the word leads the tooltip and the accessible name.
     expect(screen.queryByText("Not uploaded")).toBeNull();
-    expect(screen.getByRole("button", { name: "Upload to Strava" })).toBeInTheDocument();
+    const up = screen.getByRole("button", { name: /^Not uploaded\./ });
+    expect(up.title).toBe("Not uploaded. Click to upload to Strava.");
+    expect(up.querySelector("svg")).not.toBeNull();
+    expect(up.textContent).toBe("");
   });
 });
 
@@ -196,7 +199,7 @@ function actionRow(expanded: boolean, stravaLinked: boolean, onSave = vi.fn()) {
 describe("SessionRow actions", () => {
   it("keeps Upload and Delete as icons and puts the rest in the expanded row", () => {
     const { rerender } = render(actionRow(false, true));
-    expect(screen.getByRole("button", { name: "Upload to Strava" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Not uploaded\./ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete session" })).toBeTruthy();
     for (const name of ["Save for Strava", "Preview TCX", "ECHO"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
@@ -280,8 +283,8 @@ describe("SessionRow sweep (STYLE.md)", () => {
 
   it("says Saved once for a walk saved for a manual upload, with OPEN FOLDER and MARK AS ON STRAVA as buttons", () => {
     listed({ saved: true });
-    expect(screen.getByText("Saved")).toBeInTheDocument();
-    expect(screen.queryByText("Not uploaded")).toBeNull();
+    expect(screen.getByRole("button", { name: "Saved for Strava, not uploaded. Click to upload." })).toBeInTheDocument();
+    expect(screen.queryByText("Saved")).toBeNull();
     expect(screen.getByText("Upload your TCX file to Strava, then press MARK AS ON STRAVA.")).toBeInTheDocument();
     for (const name of [/Open folder/, /Mark as on Strava/]) {
       expect(screen.getByRole("button", { name }).className).toContain("border-neon-cyan/60");
@@ -295,9 +298,19 @@ describe("SessionRow sweep (STYLE.md)", () => {
     expect(onOpenFolder).toHaveBeenCalledOnce();
   });
 
+  it("names an upload running or failed in the icon's tooltip, and keeps a failure's line under the row", () => {
+    listed({ uploadState: "uploading", step: "Waiting for Strava…" });
+    expect(screen.getByRole("button", { name: "Uploading. Waiting for Strava…" })).toBeDisabled();
+    cleanup();
+    listed({ uploadState: "error", error: "Strava is down." });
+    const up = screen.getByRole("button", { name: "Upload failed. Strava is down. Click to try again." });
+    expect(up.className).toContain("text-red-400!");
+    expect(screen.getByRole("alert")).toHaveTextContent("Strava is down.");
+  });
+
   it("ticks an uploaded walk in cyan, not green, and draws delete in magenta", () => {
     listed({ session: walk({ strava_id: "42" }) });
-    const up = screen.getByRole("button", { name: "Uploaded to Strava" });
+    const up = screen.getByRole("button", { name: "Uploaded to Strava." });
     expect(up.className).toContain("text-neon-cyan!");
     expect(up.className).not.toContain("emerald");
     expect(screen.getByRole("button", { name: "Delete session" }).className).toContain("text-neon-magenta/80!");
