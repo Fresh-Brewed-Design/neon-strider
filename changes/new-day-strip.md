@@ -1,0 +1,3 @@
+- History: a day picked in the Past year calendar shows its own strip of walking, PC time and time away, under the day's date.
+- A day picked in the calendar with no saved 5-minute slots says so in one line.
+- With no day picked, or today picked, the Today strip shows today from your first PC input to now.

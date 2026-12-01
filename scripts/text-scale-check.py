@@ -21,7 +21,8 @@ SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "-" else None
 SCALES = [int(v) for v in sys.argv[3].split(",")] if len(sys.argv) > 3 else [100, 150, 200, 225]
 
 # (name, nav button, preview flags, then an optional press on the page: a button's name,
-# "expand" for the first expandable row, or "tab:<name>" for one of System's group tabs)
+# "expand" for the first expandable row, "tab:<name>" for one of System's group tabs, or "pickday"
+# for the newest past day with walks in History's calendar)
 VIEWS = [
     # stepmap=open: live-stats-warning below leaves STEP_MAP switched off in the browser's storage.
     ("live", "Live", "stepmap=open", None),
@@ -37,6 +38,9 @@ VIEWS = [
     ("programs-editor", "Programs", "", "New"),
     ("history", "History", "", None),
     ("history-walk", "History", "heart=on", "expand"),
+    ("history-today", "History", "today", None),
+    ("history-daystrip", "History", "today&daystrip", "pickday"),
+    ("history-daynone", "History", "daystrip=none", "pickday"),
     ("hud", "HUD", "", None),
     ("system", "System", "", "tab:DECK"),
     ("system-links", "System", "", "tab:LINKS"),
@@ -144,6 +148,11 @@ def open_view(page, scale, nav, flags, press):
     page.locator("nav[aria-label='Sections'] button", has_text=nav).first.click()
     if press and press.startswith("tab:"):
         page.get_by_role("radio", name=press[4:]).click()
+    elif press == "pickday":
+        cells = page.locator("[aria-label='Distance by day, past year'] button:not([aria-disabled]):not(.outline-white\\/70)")
+        cells.last.click()
+        # The mock answers the day's strip after 300 ms.
+        page.wait_for_timeout(500)
     elif press == "expand":
         page.locator("button[aria-expanded]").first.click()
     elif press:
