@@ -58,3 +58,9 @@ export function ButtonRow({ even = false, className, children, ...rest }: Compon
  * Its padding, not a set height, makes its size, so the lines are the row's own.
  */
 export const ROW_BUTTON = cx(LINEUP_ITEM, "justify-items-center");
+
+/**
+ * A row of a list grid that takes the list's columns through subgrid (the nav rail's items, a
+ * list's rows), so a column's contents start at one x down the list whatever each row holds.
+ */
+export const SUBGRID_ROW = "col-span-full grid grid-cols-subgrid";

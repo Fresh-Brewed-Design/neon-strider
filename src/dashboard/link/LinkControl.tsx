@@ -9,7 +9,8 @@ import { readPref, writePref } from "../localPrefs";
 import { PLAIN } from "../../names";
 import { StatusPill } from "../StatusPill";
 import { PlainLine } from "../ui";
-import { OPEN_LINK_EVENT } from "../util";
+import { SUBGRID_ROW } from "../lineup";
+import { cx, OPEN_LINK_EVENT } from "../util";
 import { BleDiscoveryModal, type BleDevice, type ConnectFailure } from "./BleDiscoveryModal";
 import { CONNECT_SHOWN_KEY, isNewConnectRequest } from "./connectRequest";
 
@@ -96,28 +97,29 @@ export function LinkControl() {
         type="button"
         onClick={() => void scan()}
         title={view?.title ?? "Find and connect a treadmill"}
-        className="dash-rail-item flex w-full items-center gap-2 rounded px-2.5 py-2 text-left transition-colors hover:bg-white/5"
+        className={cx(SUBGRID_ROW, "dash-rail-item items-center rounded px-2.5 py-2 text-left transition-colors hover:bg-white/5")}
       >
-        <span className="flex min-w-0 flex-col">
-          <StatusPill
-            bare
-            icon="bluetooth"
-            tone={view?.tone ?? "problem"}
-            label={view?.label ?? "NO_CARRIER"}
-            labels={conn ? linkViews(conn).map((v) => v.label) : []}
-            className="tracking-[0.12em]"
-            labelClassName="dash-rail-text"
-            toneIconClassName="dash-rail-state"
-          />
-          {/* The plain line's room stays while the link is up, so the rail above it never moves (#454). */}
-          <PlainLine
-            text={<Swap glitch shown={sub ?? ""} all={[PLAIN.NO_CARRIER, ...(conn ? linkViews(conn).map((v) => v.sub ?? "") : [])]} align="start" />}
-            className="dash-rail-text pl-5"
-          />
-        </span>
+        {/* The pill's glyph and label take the rail's icon and label columns (its own box steps
+            aside, `contents`), so the plain line goes under the label by placement. */}
+        <StatusPill
+          bare
+          icon="bluetooth"
+          tone={view?.tone ?? "problem"}
+          label={view?.label ?? "NO_CARRIER"}
+          labels={conn ? linkViews(conn).map((v) => v.label) : []}
+          className="contents! tracking-[0.12em]"
+          labelClassName="dash-rail-text"
+          toneIconClassName="dash-rail-state"
+        />
+        {/* The plain line's room stays while the link is up, so the rail above it never moves (#454). */}
+        <PlainLine
+          text={<Swap glitch shown={sub ?? ""} all={[PLAIN.NO_CARRIER, ...(conn ? linkViews(conn).map((v) => v.sub ?? "") : [])]} align="start" />}
+          className="dash-rail-text col-start-2"
+        />
+        {/* Under the label and its plain line, in the label column (dev builds only). */}
         {conn?.simulated && (
           <span
-            className="ml-auto shrink-0 rounded border border-neon-yellow/60 px-1 text-[11px] font-bold tracking-[0.12em] text-neon-yellow"
+            className="col-start-2 justify-self-start rounded border border-neon-yellow/60 px-1 text-[11px] font-bold tracking-[0.12em] text-neon-yellow"
             title="Simulated treadmill (dev build)"
           >
             SIM

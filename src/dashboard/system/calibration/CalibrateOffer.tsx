@@ -3,6 +3,7 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { PLAIN } from "../../../names";
 import { Hint, NeonButton, PlainLine, SecondaryButton } from "../../ui";
+import { ButtonRow, ROW_BUTTON } from "../../lineup";
 import { cx } from "../../util";
 
 import { hideOfferForNow, useCalibrateOfferShown } from "./offerNotNow";
@@ -39,21 +40,24 @@ export function CalibrateOffer({
       </div>
       <p className="font-mono text-xs text-white/85">Your treadmill has no calibration yet.</p>
       {!compact && <Hint>GROUND_TRUTH times your belt at a few speeds, so distance matches what you walk.</Hint>}
-      <div className="flex flex-wrap items-stretch justify-end gap-2">
+      {/* One line of buttons: they take its height and their names its first baseline, so a name
+          that wraps at a large text size keeps the others on its first line. */}
+      <ButtonRow lines={1} className="justify-end gap-x-2">
         <SecondaryButton
+          className={ROW_BUTTON}
           disabled={skip.pending}
           title="Never offer calibration for your treadmill again. GROUND_TRUTH stays in System, DECK."
           onClick={() => void skip.run(() => dispatch({ type: "calibration_offer_skip" }))}
         >
           Don't ask again
         </SecondaryButton>
-        <SecondaryButton title="Hide until Neon Strider starts again." onClick={hideOfferForNow}>
+        <SecondaryButton className={ROW_BUTTON} title="Hide until Neon Strider starts again." onClick={hideOfferForNow}>
           Not now
         </SecondaryButton>
-        <NeonButton className="px-3 py-1.5" onClick={onCalibrate}>
+        <NeonButton className={cx(ROW_BUTTON, "px-3 py-1.5")} onClick={onCalibrate}>
           Calibrate
         </NeonButton>
-      </div>
+      </ButtonRow>
       <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
     </div>
   );

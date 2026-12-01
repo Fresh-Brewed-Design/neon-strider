@@ -136,9 +136,12 @@
   .dash-rail-list {
     padding-inline: 0.375rem;
   }
+  /* Icons only: an item's icons centre in a row of their own; the label column is hidden. */
   .dash-rail-item {
+    display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    column-gap: 0.375rem;
     padding-inline: 0;
   }
   .dash-rail-text {
