@@ -852,7 +852,7 @@ function RunReserve({ hold }: { hold: boolean }) {
 }
 
 /**
- * One row per quick program (`seated.program_ids`, picked in System, Desk: the same up to three
+ * One row per quick program (`seated.program_ids`, picked on the dashboard's HUD page: the same up to three
  * the sit-too-long card offers, by default the first three saved); one tap starts it. A row is the
  * name, then its first step's speed at the right.
  */

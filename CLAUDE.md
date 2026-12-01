@@ -138,7 +138,10 @@ Quiet now (`calls.rs`, #345; the HUD's QUIET in CONTROLS, the tray's QUIET NOW, 
   - `main` → `index.html` → `src/main.tsx` → `src/dashboard/DashboardApp.tsx` (760×600 tray
     popup: nav rail with Live, Programs, History, HUD, System pages in `src/dashboard/pages/`).
     Each page's pieces live in a folder beside it: `system/` (with `calibration/`, `strava/` and
-    `updates/` inside), `history/`, `live/`, `programs/` and `link/` (Bluetooth scan and link control).
+    `updates/` inside), `history/`, `live/`, `programs/`, `hud/` (the HUD page's quick programs
+    picker, `seated.program_ids`: RUN PROGRAM and the sit-too-long card) and `link/` (Bluetooth
+    scan and link control). A link inside one page opens another with `jumpToPage` (`pageJump.ts`,
+    followed by `DashboardApp`; System, Desk's link to the HUD page's programs).
     System shows its sections on four group tabs, DECK, LINKS, AUTOMATION (id `routine`) and CORE
     (`system/systemTabs.ts`, the open one kept in `localPrefs`; Shortcuts is on CORE); a link from elsewhere calls
     `showSystemSection(<section id>)`, which opens the section's tab and scrolls to it
