@@ -44,7 +44,7 @@ function WalkAwaySettings() {
           onChange={(lock_enabled) => void lockAction.run(() => save({ lock_enabled }))}
           description={
             mac
-              ? "Locking the Mac (âŒƒâŒ˜Q) pauses your belt and any program."
+              ? "Locking the Mac (⌃⌘Q) pauses your belt and any program."
               : "Locking Windows (Win+L) pauses your belt and any program."
           }
           hint={["Your session is kept and your belt never restarts by itself.", "The HUD asks for RE-JACK or DUMP."]}
