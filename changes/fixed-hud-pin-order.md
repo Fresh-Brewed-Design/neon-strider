@@ -1,1 +1,0 @@
-- The HUD now follows the order on the HUD page for CONTROLS and PROGRAMS too, not just the stats.
