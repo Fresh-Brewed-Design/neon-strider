@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.0 (2026-12-01)
+
+### Changed
+
+- RUN PROGRAM on the HUD shows up to three programs, one compact row each: the ones picked in System, Desk, Programs on the HUD (the first three until you pick). The sit-too-long card uses the same picks.
+
 ## 2.14.2 (2026-12-01)
 
 ### Fixed
