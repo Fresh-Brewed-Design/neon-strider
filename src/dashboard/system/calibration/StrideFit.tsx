@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { dispatch } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
@@ -40,15 +40,21 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
   const [value, setValue] = useState(fit === null ? "" : fit.toFixed(1));
   const speed = useAppState((s) => s.deck.speed_kmh) ?? 0;
   const moving = speed >= STILL_KMH;
+  const fieldId = useId();
   const submit = () => {
     if (value.trim() === "" || save.pending) return;
     void save.run(() => dispatch({ type: "stride_fit_set", kmh: Number(value) }), { done: "STRIDE_FIT saved." });
   };
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="block">
+    <div>
+      <label htmlFor={fieldId} className="block">
         <Label>Speed</Label>
+      </label>
+      {/* The field, its unit and the buttons share the field's text baseline: the label goes above
+          the row and the row aligns first baselines (a number field's last baseline sits low). */}
+      <div className="mt-1 flex flex-wrap items-baseline gap-2">
         <input
+          id={fieldId}
           type="number"
           min={0}
           step={0.1}
@@ -56,29 +62,29 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
           placeholder="off"
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
-          className={cx(INPUT_CLASS, "mt-1 block w-24")}
+          className={cx(INPUT_CLASS, "w-24")}
           aria-label="STRIDE_FIT speed in km/h"
         />
-      </label>
-      <span className="pb-2 font-mono text-xs text-white/60">km/h</span>
-      <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
-        SAVE
-      </NeonButton>
-      {moving && (
-        <OutlineButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
-          USE CURRENT
-        </OutlineButton>
-      )}
-      {fit !== null && (
-        <OutlineButton
-          disabled={save.pending}
-          onClick={() =>
-            void save.run(() => dispatch({ type: "stride_fit_set", kmh: null }), { done: "STRIDE_FIT cleared." })
-          }
-        >
-          CLEAR
-        </OutlineButton>
-      )}
+        <span className="font-mono text-xs text-white/60">km/h</span>
+        <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
+          SAVE
+        </NeonButton>
+        {moving && (
+          <OutlineButton title="Fill in your belt's speed now" onClick={() => setValue(speed.toFixed(1))}>
+            USE CURRENT
+          </OutlineButton>
+        )}
+        {fit !== null && (
+          <OutlineButton
+            disabled={save.pending}
+            onClick={() =>
+              void save.run(() => dispatch({ type: "stride_fit_set", kmh: null }), { done: "STRIDE_FIT cleared." })
+            }
+          >
+            CLEAR
+          </OutlineButton>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Either } from "../../../components/Swap";
 import { Check, ChevronDown, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import {
@@ -16,6 +16,7 @@ import type { CalibrationPoint } from "../../../store/types";
 import { useGuidedTask } from "../../guided/useGuidedTask";
 import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
+import { ROW_BUTTON } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx, send } from "../../util";
 import { HEADER_ACTION, HEADER_GRID, INPUT_CLASS } from "../fields";
@@ -32,7 +33,7 @@ import {
   type CalibrationRow,
 } from "./guided";
 import { PointsAside, StartFresh } from "./FreshStart";
-import { GuidePanel, TopSpeedQuestion } from "./GuidePanel";
+import { GuidePanel, RunRow, TopSpeedQuestion } from "./GuidePanel";
 import { appliedScale } from "./math";
 import { StepPanel } from "./StepPanel";
 import { StrideFit } from "./StrideFit";
@@ -236,7 +237,7 @@ export function GuidedCalibration() {
           <Hint>Press RUN, then tap each time the mark passes.</Hint>
         </div>
       )}
-      {beltSet && guide && <GuidePanel guide={guide} running={running} stop={<StopButton />} />}
+      {beltSet && guide && <GuidePanel guide={guide} running={running} stop={<StopButton inRow />} />}
       {beltSet && sweep && <SweepPanel sweep={sweep} running={running} />}
       {cal.aside_count !== null && !run && <PointsAside count={cal.aside_count} newPoints={points.length} />}
       {listed.length > 0 && <Label>POINTS</Label>}
@@ -418,6 +419,7 @@ function BeltLoopStep({
 }) {
   // Only a loop already measured for this treadmill fills the field; a new one starts empty.
   const [value, setValue] = useState(current === null ? "" : String(current));
+  const lengthId = useId();
   const save = useAction();
   const submit = () => {
     if (value.trim() === "" || save.pending) return;
@@ -437,10 +439,16 @@ function BeltLoopStep({
         <li>Measure along the top from the mark, pushing your belt round by hand until the mark comes back.</li>
         <li>Enter the whole loop in cm, a little over twice your treadmill's length.</li>
       </ol>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="block">
+      <div>
+        <label htmlFor={lengthId} className="block">
           <Label>LENGTH</Label>
+        </label>
+        {/* The field, its unit, SAVE and the note share the field's text baseline. A number field's
+            last baseline sits under its text (the spin buttons), so the label goes above the row
+            rather than around the field, and the row aligns first baselines. */}
+        <div className="mt-1 flex flex-wrap items-baseline gap-2">
           <input
+            id={lengthId}
             type="number"
             min={limits.min_belt_cm}
             max={limits.max_belt_cm}
@@ -448,16 +456,16 @@ function BeltLoopStep({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()}
-            className={cx(INPUT_CLASS, "mt-1 block w-28")}
+            className={cx(INPUT_CLASS, "w-28")}
             aria-label="Belt loop length in cm"
           />
-        </label>
-        <span className="pb-2 font-mono text-xs text-white/60">cm</span>
-        <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
-          SAVE
-        </NeonButton>
-        {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
-        {current === null && <span className="pb-2 font-mono text-[11px] text-white/60">{BELT_FIRST}</span>}
+          <span className="font-mono text-xs text-white/60">cm</span>
+          <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
+            SAVE
+          </NeonButton>
+          {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
+          {current === null && <span className="font-mono text-[11px] text-white/60">{BELT_FIRST}</span>}
+        </div>
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
       {!treadmillKnown && <Hint>Connect your treadmill first so your belt length is saved per treadmill.</Hint>}
@@ -469,6 +477,7 @@ function BeltLoopStep({
 function AddSpeed() {
   const add = useAction();
   const [value, setValue] = useState("");
+  const speedId = useId();
   const submit = () => {
     if (value.trim() === "" || add.pending) return;
     void add
@@ -479,19 +488,21 @@ function AddSpeed() {
   };
   return (
     <div>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="block">
-          <Label>ADD_SPEED</Label>
-          <input
-            type="number"
-            min={0}
-            step={0.1}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
-            className={cx(INPUT_CLASS, "mt-1 block w-24")}
-          />
-        </label>
+      <label htmlFor={speedId} className="block">
+        <Label>ADD_SPEED</Label>
+      </label>
+      {/* The field and ADD share the field's text baseline (first baselines, as BELT_LOOP's row). */}
+      <div className="mt-1 flex flex-wrap items-baseline gap-2">
+        <input
+          id={speedId}
+          type="number"
+          min={0}
+          step={0.1}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          className={cx(INPUT_CLASS, "w-24")}
+        />
         <GhostButton className={OUTLINED} disabled={add.pending || value.trim() === ""} onClick={submit}>
           <Plus size={14} className="mr-1 inline" />
           ADD
@@ -747,9 +758,21 @@ function RunPanel({
   );
 }
 
-/** STOP: the belt stops, as with the HUD's STOP. Never disabled. */
-function StopButton() {
+/**
+ * STOP: the belt stops, as with the HUD's STOP. Never disabled. `inRow`: STOP is a button of a
+ * `RunRow` beside RUN and NEXT, and its status line goes under the whole row, at its end.
+ */
+function StopButton({ inRow = false }: { inRow?: boolean }) {
   const stop = useAction();
+  if (inRow)
+    return (
+      <>
+        <NeonButton tone="magenta" className={cx(ROW_BUTTON, "px-3 py-1.5")} onClick={() => void stop.run(() => dispatch({ type: "stop" }))}>
+          STOP
+        </NeonButton>
+        <ActionStatus pending={stop.pending && "Stopping your belt…"} error={stop.error} className="col-span-full justify-self-end" />
+      </>
+    );
   return (
     <div className="flex flex-col items-end">
       {/* Destructive, so a magenta outline (red is only for a lost link or a failure). */}
@@ -815,22 +838,22 @@ function SweepPanel({ sweep, running }: { sweep: CalibrationSweepView; running: 
       {nextKmh !== null && !running && (
         <div>
           <Hint>RUN sets your belt to the next speed, {nextKmh.toFixed(1)} km/h.</Hint>
-          <div className="mt-2 flex items-start gap-2">
+          <RunRow className="mt-2">
             <NeonButton
-              className="flex-1 py-2"
+              className={cx(ROW_BUTTON, "py-2")}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_sweep_run" }))}
             >
               RUN {nextKmh.toFixed(1)} km/h
             </NeonButton>
-            <GhostButton className={OUTLINED}
+            <GhostButton className={cx(ROW_BUTTON, OUTLINED)}
               disabled={next.pending}
               onClick={() => void next.run(() => dispatch({ type: "calibration_sweep_next", saved: false }))}
             >
               NEXT
             </GhostButton>
-            <StopButton />
-          </div>
+            <StopButton inRow />
+          </RunRow>
           <ActionStatus pending={next.pending && "Setting your belt speed…"} error={next.error} className="mt-1" />
         </div>
       )}
