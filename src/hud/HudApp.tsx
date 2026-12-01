@@ -199,7 +199,7 @@ export function HudApp() {
                   )}
                 </>
               ) : minified ? (
-                <RunStripRow snapshot={snapshot} send={panel.send} note={note} />
+                <RunStripRow snapshot={snapshot} send={panel.send} note={note} growsUp={growsUp} />
               ) : (
                 <StripRow snapshot={snapshot} send={panel.send} note={note} />
               )}

@@ -215,18 +215,51 @@ function PulseRow({ snapshot }: { snapshot: AppSnapshot }) {
 
 /**
  * The panel minified by the user (`hud_view` "minified"): the pinned stats
- * (`runStats`), PULSE_RATE when pinned with a sensor picked, the program step
- * (its room kept while none runs),
- * then Engage/Stasis and Dump with their plain lines, as on the whole panel.
+ * (`runStats`), PULSE_RATE when pinned with a sensor picked, then Engage/Stasis
+ * and Dump with their plain lines, as on the whole panel. The program step (or
+ * the STASIS clock) sits on the side away from the HUD's corner: over the
+ * buttons when the panel grows upward, under them when it grows down, so the
+ * buttons never move when it comes or goes and no empty room is kept for it.
  * Expand is in the header. A note covers the readings over the buttons, so the
  * buttons never move for it. It stays until expanded again.
  */
-export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send: Send; note: PanelNote | null }) {
+export function RunStripRow({
+  snapshot,
+  send,
+  note,
+  growsUp = true,
+}: {
+  snapshot: AppSnapshot;
+  send: Send;
+  note: PanelNote | null;
+  /** The panel grows upward (a bottom corner), so the program line goes over the buttons. */
+  growsUp?: boolean;
+}) {
   const { deck, connection } = snapshot;
   const a = snapshot.active_program;
   const stopped = deck.status === "Stopped" || deck.status === "Stopping";
   const clock = stasisClockOf(snapshot);
   const stats = runStats(snapshot.hud.widgets);
+  // While the belt is paused the line carries the STASIS clock: after the program's label, or alone.
+  const programLine = a ? (
+    <div className="hud-run-program accent-yellow" title={`${a.name} · ${stepLineForms(a)[0]}`}>
+      <span className="hud-label">
+        <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" glitch />
+        {clock !== null && " "}
+        {clock !== null && (
+          <span className="hud-run-clock" data-testid="hud-run-clock" title={STASIS_CLOCK_TITLE}>
+            <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="start" />
+          </span>
+        )}
+      </span>
+      <ProgramLine name={a.name} detail={stripLine(a)} held={stripLine(heldRun(a))} />
+    </div>
+  ) : clock !== null ? (
+    <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
+      <span className="hud-label">STASIS</span>{" "}
+      <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
+    </div>
+  ) : null;
   return (
     <div className="hud-strip hud-run-strip">
       {stats.length > 0 && (
@@ -248,29 +281,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
       </div>
       )}
       {snapshot.hud.widgets.includes("HEART_RATE") && <PulseRow snapshot={snapshot} />}
-      {/* With no program the line keeps its room, so STASIS and DUMP stay put when a program starts or ends.
-          While the belt is paused the line carries the STASIS clock: after the program's label, or alone. */}
-      {a ? (
-        <div className="hud-run-program accent-yellow" title={`${a.name} · ${stepLineForms(a)[0]}`}>
-          <span className="hud-label">
-            <Swap shown={programLabel(a.paused)} all={PROGRAM_LABELS} align="start" glitch />
-            {clock !== null && " "}
-            {clock !== null && (
-              <span className="hud-run-clock" data-testid="hud-run-clock" title={STASIS_CLOCK_TITLE}>
-                <Swap shown={clock} all={STASIS_CLOCK_FORMS} align="start" />
-              </span>
-            )}
-          </span>
-          <ProgramLine name={a.name} detail={stripLine(a)} held={stripLine(heldRun(a))} />
-        </div>
-      ) : clock !== null ? (
-        <div className="hud-run-program hud-run-stasis accent-cyan" data-testid="hud-run-stasis" title={STASIS_CLOCK_TITLE}>
-          <span className="hud-label">STASIS</span>{" "}
-          <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
-        </div>
-      ) : (
-        <div className="hud-run-program hud-reserve" aria-hidden="true" />
-      )}
+      {growsUp && programLine}
       <div className="hud-strip-row lineup">
         <NotePop note={note} />
         <EngageButton snapshot={snapshot} send={send} sub />
@@ -285,6 +296,7 @@ export function RunStripRow({ snapshot, send, note }: { snapshot: AppSnapshot; s
           <Swap glitch className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
         </button>
       </div>
+      {!growsUp && programLine}
     </div>
   );
 }
