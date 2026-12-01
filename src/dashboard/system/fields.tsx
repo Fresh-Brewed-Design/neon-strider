@@ -59,7 +59,9 @@ export function Section({
  * row each, and whose second holds the action on the first line, baseline to baseline. Give every
  * line after the first `col-start-1` and the action `HEADER_ACTION`.
  */
-export const HEADER_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3";
+// The first column never narrows past its longest word, so at a large text size the action's words
+// wrap instead of running into the codename.
+export const HEADER_GRID = "grid grid-cols-[minmax(min-content,1fr)_auto] items-baseline gap-x-3";
 
 /**
  * The trailing action's place: the first line, second column. A button's padding overhangs the
