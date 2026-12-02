@@ -50,7 +50,8 @@ export function Credentials({ strava }: { strava: StravaSnapshot }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3">
+      {/* Side by side while each field gets 12rem (its placeholder whole), else one under the other. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
         <label className="block">
           <Label>Client ID</Label>
           <input
@@ -156,26 +157,32 @@ export function Account({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-3">
+      {/* CONNECT ACCOUNT with its line beside it, or the line under it once it gets less than the
+          side row's text minimum (the button then takes the full width). */}
+      <SideRow gap="0.375rem 0.75rem">
         <NeonButton
           disabled={!strava.has_credentials || connect.pending || authorizing}
           onClick={startConnect}
-          className="flex items-center gap-2 px-4 py-2"
+          className={cx(SIDE_CONTROLS, "flex items-center justify-center gap-2 px-4 py-2")}
         >
           {connect.pending || authorizing ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
           <Swap shown={CONNECT_WORDS[authorizing ? 2 : connect.pending ? 1 : 0]} all={CONNECT_WORDS} glitch />
         </NeonButton>
         {authorizing && (
-          <OutlineButton disabled={cancel.pending} onClick={() => void cancel.run(post({ type: "strava_cancel_connect" }))}>
+          <OutlineButton
+            className={SIDE_CONTROLS}
+            disabled={cancel.pending}
+            onClick={() => void cancel.run(post({ type: "strava_cancel_connect" }))}
+          >
             Cancel
           </OutlineButton>
         )}
         {!authorizing && !connect.pending && (
-          <span className="font-mono text-xs text-white/60">
+          <span className={cx(SIDE_TEXT, "font-mono text-xs text-white/60")}>
             {strava.has_credentials ? "Uploads to Strava need a linked account." : "Save your credentials first."}
           </span>
         )}
-      </div>
+      </SideRow>
       <ActionStatus
         pending={(connect.pending || authorizing) && working}
         error={cancel.error ?? connect.error}
