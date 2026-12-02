@@ -68,10 +68,12 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
 }
 
 /**
- * The widest words Rust gives a zone and a cool-down's pulse target (`heart_rate.rs`: ZONE //
- * SETTLING, PULSE // LOW with its seconds), so the word's cell keeps their room in every state.
+ * The widest zone word Rust gives (`heart_rate.rs`: ZONE // SETTLING), so the word's cell keeps its
+ * room in every state. A cool-down's PULSE // LOW with its seconds is wider than a half-width cell
+ * at 100 % text size, where main cut it; holding its second line would make the panel taller than
+ * main's, so it is not held (an owner decision, see the HUD report).
  */
-const ZONE_WORDS = ["ZONE // SETTLING", "PULSE // LOW 00\u00a0s"];
+const ZONE_WORDS = ["ZONE // SETTLING"];
 
 /**
  * Rust's zone word ("ZONE // LOCKED") in a cell that holds the widest words it takes: a cell too
@@ -1144,7 +1146,9 @@ export function StatusRow({
       <EasyStopLine snapshot={snapshot} reserve />
       <QuietNowLine snapshot={snapshot} reserve />
       <StrideFitLine snapshot={snapshot} reserve />
-      <NeuralLine snapshot={snapshot} reserve />
+      {/* NEURAL_FLUIDITY // 100% with its reading needs two lines at 100 % text size, where main
+          cut the label; holding that room would make the panel taller than main's, so its second
+          line is not held (an owner decision, see the HUD report). */}
       <SpeedDriftLine snapshot={snapshot} reserve />
       <PresentingLine snapshot={snapshot} reserve />
       <SeatedLine snapshot={snapshot} reserve />

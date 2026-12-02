@@ -31,6 +31,13 @@
   --hud-fold-hit: 40px;
 }
 
+/* The stats' width, worked out on a cell (where 100cqi is the stats') and passed down as a length. */
+@property --stats-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 html,
 body,
 #root {
@@ -474,7 +481,7 @@ body,
    rather than end in an ellipsis: its reading goes under its label where the two don't fit. */
 .hud-status-row {
   /* The quiet lines' padding over and under their words. */
-  --status-pad-y: 0.4375rem;
+  --status-pad-y: 0.46875rem;
   display: grid;
   border-bottom: 1px solid var(--hud-line);
 }
@@ -497,7 +504,7 @@ body,
   border-bottom: none;
 }
 /* The offline reason takes two lines beside CONNECT in the room of one quiet line. */
-.hud-status-row :is(.hud-status-line, .hud-status-reserve) > .hud-offline { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+.hud-status-row :is(.hud-status-line, .hud-status-reserve) > .hud-offline { padding-top: 0.1125rem; padding-bottom: 0.1125rem; }
 
 /* Neural flow easing the belt off, or the belt above STRIDE_FIT: one quiet
    row under the stats each, never a toast per change. */
@@ -832,8 +839,7 @@ body,
   grid-template-columns: repeat(auto-fit, minmax(max(5.625rem, 34%), 1fr));
   /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- a hairline rule */
   column-gap: 1px;
-  /* The size reference for the values (cqi below): the stats' width, the same for every cell,
-     whether it sits in a column or spans the row. */
+  /* The stats' width, for a cell that spans the row (--stats-w, below). */
   container-type: inline-size;
   background: var(--hud-line);
   border-bottom: 1px solid var(--hud-line);
@@ -855,20 +861,37 @@ body,
 /* The value's line and the line under it never widen the cell: a value or a zone wraps inside it. */
 .hud-stat-line,
 .hud-stat-more { min-width: 0; }
-.hud-stat-line { display: flex; }
+/* The value's line is the size reference for its number (cqi below): the cell's width less its
+   padding. The cell itself can't be the container: that would lay its lines out on their own
+   instead of the lineup's. */
+.hud-stat-line { display: flex; container-type: inline-size; }
+/* An odd last cell spans the row; its number takes the size a cell beside another gets, so the
+   value line it measures against is that wide: the stats' width shared by its columns (two while
+   a column keeps its minimum, as the grid lays them out), less the 1px rule and the padding. */
+.hud-stat { --stats-w: 100cqi; }
+.hud-stat:last-child:nth-child(odd) > .hud-stat-line {
+  --columns: clamp(1, round(down, calc((var(--stats-w) + 1px) / (max(5.625rem, 0.34 * var(--stats-w)) + 1px)), 1), 2);
+  /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- the 1px hairline rule between the columns */
+  max-width: calc((var(--stats-w) - (var(--columns) - 1) * 1px) / var(--columns) - 1.5rem);
+}
 /* Under the value: a spark, a zone or pulse target line, a detail line, or nothing. */
 .hud-stat-more { display: flex; flex-direction: column; gap: 0.125rem; }
 
 /* Windows' text size zooms the whole HUD (WebView2 treats it like browser zoom), so at 121 % the
-   340 px window lays out only 281 px wide. A value is 22px while the stats have room and shrinks
-   with them (8 % of the stats' width, about half a cell's 17 %), never under 15px; every cell takes
-   the same size, as the stats' width is the reference for all of them. Where the unit doesn't fit
-   beside its number it wraps under it, on the cell's value line, which grows for the cell beside
-   it too (the lineup), so the two stay level. */
+   340 px window lays out only 281 px wide. A value is 22px while its cell has room and shrinks
+   with the cell, continuously: 17 % of the value line (about six digits a line), and in a narrow
+   cell 18 % (never under 11px), with its unit closing up from 12px to 11px, so the number and
+   its unit share their line. Where even then they don't, the unit wraps under the number, on the
+   cell's value line, which grows for the cell beside it too (the lineup). */
 .hud-stat .hud-value {
   flex-wrap: wrap;
   row-gap: 0;
-  font-size: clamp(0.9375rem, 8cqi, 1.375rem);
+  column-gap: clamp(0.1875rem, calc(0.1875rem + (100cqi - 5.5rem) * 0.2), 0.3125rem);
+  font-size: clamp(0.6875rem, max(17cqi, min(18cqi, 0.9375rem)), 1.375rem);
+}
+.hud-stat .hud-value > .hud-unit {
+  font-size: clamp(0.6875rem, calc(0.6875rem + (100cqi - 5.5rem) * 0.1), 0.75rem);
+  letter-spacing: clamp(0.04em, calc(0.04em + (100cqi - 5.5rem) * 0.1), 0.12em);
 }
 /* A stat of the last walk while the belt is still: dimmed, so the next action outranks it. */
 .hud-stat.is-still .hud-value { opacity: 0.55; text-shadow: none; }
@@ -1128,7 +1151,8 @@ body,
   font-size: 0.75rem;
   line-height: 1.35;
 }
-.hud-row-label { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
+/* A line box inside its row's, so the smaller label, set on the value's baseline, never makes the row taller. */
+.hud-row-label { font-size: 0.6875rem; line-height: 1; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
 /* THEN's and DONE's value: the first of its forms that shows whole on one line (FitLine), the
    last ending in an ellipsis where even it can't. */
 .hud-row-value {
@@ -1158,8 +1182,10 @@ body,
 /* The reserve's reading: every shape it takes, in one cell. */
 .hud-now-held { display: inline-grid; }
 .hud-now-held > * { grid-area: 1 / 1; }
-.hud-now-words { font-size: 0.6875rem; letter-spacing: 0.02em; color: var(--hud-dim); }
-.hud-row-now .hud-run-time { font-size: 1.125rem; line-height: 1; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
+/* Inside the row's line, like the label. */
+.hud-now-words { line-height: 1; font-size: 0.6875rem; letter-spacing: 0.02em; color: var(--hud-dim); }
+/* The clock sits on the row's baseline and takes no line height of its own: the row's 20px holds it. */
+.hud-row-now .hud-run-time { font-size: 1.125rem; line-height: 0; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
 /* THEN and DONE in the programs' yellow, quieter than the clock; DONE's time left quieter still. */
 .hud-then,
 .hud-done { color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
