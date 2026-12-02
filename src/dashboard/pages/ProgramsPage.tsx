@@ -44,6 +44,7 @@ export function ProgramsPage() {
     <Page
       codename="ROUTINE_LIBRARY"
       title="Programs"
+      stickyFoot={Boolean(editing)}
       actions={
         !editing && (
           <NeonButton className={NEW_BUTTON} onClick={() => setPicked(NEW_PROGRAM)}>

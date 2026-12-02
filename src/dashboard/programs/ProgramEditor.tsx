@@ -6,8 +6,7 @@ import { dispatch, SETTING_LIMITS, type StepKind, type ZoneTrim } from "../../ip
 import { roundSpeed, snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { WRAP_ITEM } from "../lineup";
-import { GhostButton, Hint, Label, NeonButton, OptionPicker, Panel } from "../ui";
+import { GhostButton, Hint, Label, NeonButton, Panel } from "../ui";
 import { ChoiceGroup } from "../system/fields";
 import { cx } from "../util";
 import {
@@ -37,11 +36,6 @@ const ZONE_UNITS: readonly { value: ZoneUnit; label: string }[] = [
   { value: "bpm", label: "bpm" },
 ];
 
-/** A trim choice, as System's ChoiceGroup draws its options: the chosen one cyan (selected). */
-const TRIM_CHOICE = "rounded border px-3 py-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors";
-const TRIM_ON = "border-neon-cyan bg-neon-cyan/15 text-neon-cyan";
-const TRIM_OFF = "border-white/15 bg-black/40 text-white/60 hover:border-neon-cyan/50";
-
 /** What a zone step trims, offered while System -> Labs ZONE_TILT is on. */
 const ZONE_TRIMS: readonly { value: ZoneTrim; label: string }[] = [
   { value: "speed", label: "Speed" },
@@ -66,10 +60,10 @@ function Field({ label, children, className }: { label: string; children: ReactN
 }
 
 /**
- * The step number's cell, 2 characters of its own digits wide (step 10 is the most two digits
- * hold), in every step line and in the column names' line, so the cells after it start at one x.
+ * The step number's cell, 2rem wide (room for step 10), in every step's line and in the lines under
+ * it, so what follows it starts at one x.
  */
-const NUMBER_CELL = "w-[2ch] flex-none font-digital text-xs";
+const NUMBER_CELL = "w-8 flex-none font-digital text-xs";
 
 /** Lines under a step's line (its errors, zone, pulse target), indented past its number to its kind. */
 function UnderStep({ children }: { children: ReactNode }) {
@@ -106,41 +100,32 @@ const invalid = (error: string | undefined, id: string) =>
 type ColumnName = { name: string; unit?: string };
 
 /**
- * A column's name as text, or as a ghost (swap.css): drawn from CSS, it takes the name's room but
- * adds no text to the page.
+ * One cell of a step's line: its field's name over its control, on every step, so a field keeps
+ * its name wherever the line wraps (a large Windows text size). The cells of a line are one
+ * height (the line stretches them), the name at the top and the control at the foot, so names
+ * share a line and controls share a line whatever a name wraps to.
  */
-function ColumnLabel({ col, ghost }: { col: ColumnName; ghost: boolean }) {
-  const text = (t: string, className?: string) => (ghost ? <span className={cx("ghost", className)} data-text={t} /> : <span className={className}>{t}</span>);
+function StepCell({ col, className, children }: { col?: ColumnName; className?: string; children: ReactNode }) {
   return (
-    <Label>
-      {text(col.name)}
-      {col.unit && <> {text(col.unit, "normal-case tracking-normal")}</>}
-    </Label>
-  );
-}
-
-/**
- * One cell of a step's line, or of the column names' line over the steps (`head`). Both kinds of
- * line are built from the same cells, each holding its column's name and its control in one grid
- * cell, one of them unseen and of no height: so a cell is as wide as the wider of its name and its
- * control in every line, every line is the same row of widths, and the lines wrap alike where
- * the editor is narrow (a large Windows text size), the names over the fields they name.
- */
-function StepCell({ col, head, className, children }: { col?: ColumnName; head: boolean; className?: string; children: ReactNode }) {
-  const unseen = "invisible h-0 overflow-hidden";
-  return (
-    <div className={cx("grid items-end", className)}>
+    <div className={cx("flex flex-col justify-end gap-1", className)}>
       {col && (
-        <span className={cx("col-start-1 row-start-1", !head && unseen)} aria-hidden={head ? undefined : true}>
-          <ColumnLabel col={col} ghost={!head} />
-        </span>
+        <Label className="mb-auto">
+          {col.name}
+          {col.unit && (
+            <>
+              {" "}
+              <span className="normal-case tracking-normal">{col.unit}</span>
+            </>
+          )}
+        </Label>
       )}
-      <div className={cx("col-start-1 row-start-1 min-w-0", head && unseen)} aria-hidden={head || undefined} inert={head}>
-        {children}
-      </div>
+      {children}
     </div>
   );
 }
+
+/** The kind's cell, 7rem: room for the longest kind (COOL_DOWN) with the picker's arrow. */
+const KIND_CELL = "w-28 flex-none";
 
 /**
  * A number field's cell: at least 12 characters of the field's text wide (a few digits with room
@@ -171,7 +156,7 @@ const COLUMNS = {
   zone: { name: "Zone" },
 } satisfies Record<string, ColumnName>;
 
-/** The kind picker's options, the same in every step's line and in the column names' line. */
+/** The kind picker's options. */
 function KindOptions() {
   return (
     <>
@@ -182,39 +167,6 @@ function KindOptions() {
         </option>
       ))}
     </>
-  );
-}
-
-/** The line of column names over the steps: a step's line with its names shown and its controls unseen. */
-function StepHead() {
-  return (
-    <div className="flex flex-wrap items-end gap-x-2 gap-y-1.5 font-mono text-xs">
-      <span className={NUMBER_CELL} />
-      <StepCell head col={COLUMNS.kind}>
-        <select className={cx(input, "px-1")} tabIndex={-1}>
-          <KindOptions />
-        </select>
-      </StepCell>
-      <StepCell head col={COLUMNS.minutes} className={NUMBER_FIELD}>
-        <input className={input} tabIndex={-1} />
-      </StepCell>
-      <StepCell head col={COLUMNS.speed} className={NUMBER_FIELD}>
-        <input className={input} tabIndex={-1} />
-      </StepCell>
-      <StepCell head col={COLUMNS.tilt} className={NUMBER_FIELD}>
-        <input className={input} tabIndex={-1} />
-      </StepCell>
-      <StepCell head col={COLUMNS.zone}>
-        <IconToggle on={false} tabIndex={-1}>
-          <HeartPulse size={14} />
-        </IconToggle>
-      </StepCell>
-      <StepCell head>
-        <GhostButton icon danger tabIndex={-1}>
-          <X size={14} />
-        </GhostButton>
-      </StepCell>
-    </div>
   );
 }
 
@@ -366,11 +318,10 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         <FieldErrors id={`${ids}-name`} lines={[errors.name]} indent={false} />
       </div>
 
-      {/* The column names' line, then each step's line, all built from the same cells, so each
-          field sits under its name by construction, at one height whatever wraps, and where the
-          editor is narrow (a large Windows text size) every line wraps at the same cell. */}
+      {/* Each step's line: its number, then each field with its name over it, the controls on the
+          line's foot. Every line is the same row of widths, so the fields line up down the list
+          and every line wraps at the same cell where the editor is narrow. */}
       <div className="flex flex-col gap-2">
-        <StepHead />
         {d.steps.map((s, i) => {
           const e: StepErrors = errors.steps[i] ?? {};
           const rowId = `${ids}-step${i}`;
@@ -378,9 +329,11 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           const above = aboveFit.includes(i + 1);
           return (
           <div key={i} className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-mono text-xs">
-            <span className={cx(NUMBER_CELL, "text-white/60")}>{i + 1}</span>
-            <StepCell head={false} col={COLUMNS.kind}>
+          <div className="flex flex-wrap items-stretch gap-x-2 gap-y-1.5 font-mono text-xs">
+            {/* On the controls' line, in a field's own box (its border and padding, unseen), so the
+                number sits level with the fields' text. */}
+            <span className={cx(NUMBER_CELL, "self-end border border-transparent py-1.5 text-white/60")}>{i + 1}</span>
+            <StepCell col={COLUMNS.kind} className={KIND_CELL}>
               <select
                 className={cx(input, "px-1")}
                 aria-label={`Step ${i + 1} kind`}
@@ -390,7 +343,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 <KindOptions />
               </select>
             </StepCell>
-            <StepCell head={false} col={COLUMNS.minutes} className={NUMBER_FIELD}>
+            <StepCell col={COLUMNS.minutes} className={NUMBER_FIELD}>
               <input
                 className={input}
                 inputMode="decimal"
@@ -402,7 +355,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onChange={(ev) => patchStep(i, { minutes: ev.target.value })}
               />
             </StepCell>
-            <StepCell head={false} col={COLUMNS.speed} className={NUMBER_FIELD}>
+            <StepCell col={COLUMNS.speed} className={NUMBER_FIELD}>
               <input
                 className={cx(fieldBox, "w-full", above ? "text-neon-yellow" : "text-white")}
                 title={above && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
@@ -414,7 +367,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
               />
             </StepCell>
-            <StepCell head={false} col={COLUMNS.tilt} className={NUMBER_FIELD}>
+            <StepCell col={COLUMNS.tilt} className={NUMBER_FIELD}>
               <input
                 className={input}
                 inputMode="decimal"
@@ -425,7 +378,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 onBlur={() => patchStep(i, { incline: snapInclineText(s.incline) })}
               />
             </StepCell>
-            <StepCell head={false} col={COLUMNS.zone}>
+            <StepCell col={COLUMNS.zone}>
               <IconToggle
                 on={s.zone}
                 aria-label={`Heart zone on step ${i + 1}`}
@@ -436,7 +389,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 <HeartPulse size={14} />
               </IconToggle>
             </StepCell>
-            <StepCell head={false}>
+            <StepCell>
               <GhostButton
                 icon
                 danger
@@ -543,16 +496,19 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
             />
             Repeat every
           </label>
-          <input
-            className={cx(field, "w-16 shrink-0")}
-            inputMode="decimal"
-            aria-label="Repeat interval in minutes"
-            disabled={!d.repeat}
-            value={d.repeatMinutes}
-            {...invalid(errors.repeat, `${ids}-repeat`)}
-            onChange={(e) => setD({ ...d, repeatMinutes: e.target.value })}
-          />
-          <span className={cx(!d.repeat && "opacity-40")}>minutes</span>
+          {/* The number and its unit stay together where the line wraps. */}
+          <span className="flex items-center gap-2">
+            <input
+              className={cx(field, "w-16 shrink-0")}
+              inputMode="decimal"
+              aria-label="Repeat interval in minutes"
+              disabled={!d.repeat}
+              value={d.repeatMinutes}
+              {...invalid(errors.repeat, `${ids}-repeat`)}
+              onChange={(e) => setD({ ...d, repeatMinutes: e.target.value })}
+            />
+            <span className={cx(!d.repeat && "opacity-40")}>minutes</span>
+          </span>
         </div>
         <FieldErrors id={`${ids}-repeat`} lines={[errors.repeat]} indent={false} />
       </div>
@@ -681,18 +637,15 @@ function ZoneRow({
         />
         <span>{unitText}</span>
         {other && <span className="text-white/60">{other}</span>}
-        {/* "trims" and its choices together. Where they don't fit beside it the choices go under
-            it as a wrap row (lineup.css), filling the line edge to edge. */}
+        {/* "trims" and its choices on a line of their own under the zone. */}
         {inclineTrim && (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex basis-full flex-wrap items-center gap-2">
             <span>trims</span>
-            <OptionPicker
+            <ChoiceGroup
               label={`Step ${n} heart zone trims`}
               options={ZONE_TRIMS}
               value={step.zoneTrim}
               onChange={(zoneTrim) => onChange({ zoneTrim })}
-              className="wrap-row flex-auto"
-              optionClassName={(active) => cx(WRAP_ITEM, TRIM_CHOICE, active ? TRIM_ON : TRIM_OFF)}
             />
           </span>
         )}

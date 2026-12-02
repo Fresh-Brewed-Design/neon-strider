@@ -27,6 +27,7 @@ export function Page({
   title,
   actions,
   fitHeader = false,
+  stickyFoot = false,
   children,
 }: {
   codename: string;
@@ -34,6 +35,12 @@ export function Page({
   actions?: ReactNode;
   /** In a short window (index.css, `.dash-page-fit`) the codename and title are hidden but still read out; the actions stay. */
   fitHeader?: boolean;
+  /**
+   * The page holds something stuck to the bottom of the scrolling area (the program editor's
+   * Save bar): the space after the content goes inside it rather than on the scroller, whose
+   * padding would hold a sticky bar that far above the bottom edge.
+   */
+  stickyFoot?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -53,7 +60,9 @@ export function Page({
         </div>
         {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
-      <div className="dash-page-body min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
+      <div className={cx("dash-page-body min-h-0 flex-1 overflow-y-auto px-5", !stickyFoot && "pb-5")}>
+        {stickyFoot ? <div className="pb-5">{children}</div> : children}
+      </div>
     </section>
   );
 }

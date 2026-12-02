@@ -104,8 +104,10 @@ export function ProgramRow({
         {/* Run and its length on top, FIT_TO_DECK when Rust offers it, then the program's own
             actions, each named, in a row: one block as wide as its widest row. */}
         <div className={cx(SIDE_CONTROLS, "flex flex-col gap-1.5")}>
-          {/* Run and its length share the block's width, one under the other once they don't fit
-              side by side. 2.25rem tall: the card's main action, a larger press than the actions. */}
+          {/* Run and its length share the block's width in equal halves (a wrap row's items start
+              from no width), one under the other once they don't fit side by side; Run's padding
+              is light so its label never needs more than its half. 2.25rem tall: the card's main
+              action, a larger press than the actions. */}
           <WrapRow gap="0.75rem">
           {fitToTime && (
             <select
@@ -129,7 +131,7 @@ export function ProgramRow({
           )}
           <NeonButton
             tone="yellow"
-            className="flex min-h-9 items-center justify-center gap-1.5 px-3"
+            className="flex min-h-9 items-center justify-center gap-1.5 px-1.5"
             disabled={!connected || running || run.pending}
             title={connected ? describePlan(p) : "Connect your treadmill first"}
             onClick={() => void run.run(() => dispatch(runCommand(p.id, minutes)))}

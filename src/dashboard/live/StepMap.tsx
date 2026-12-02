@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ActiveProgram } from "../../ipc";
 import { planRows, rowTime, stepChart, zoneText, type PlanRow, type StepChart } from "../programs/stepMap";
 import { Swap } from "../../components/Swap";
@@ -82,10 +82,10 @@ function columnsOf(rows: PlanRow[]): Columns {
 const NBSP = "\u00a0";
 
 /**
- * One step on a row that wraps by itself: each cell keeps the room of its column's longest value
- * in any row (`Swap`), so the cells line up down the list, and since every row's cells are the
- * same widths, every row wraps at the same place, its time, speed, incline and zone going under
- * its code together where the list is narrow (a large Windows text size).
+ * One step: its marker in a column of its own, then its cells. Each cell keeps the room of its
+ * column's longest value in any row (`Swap`) and the cells sit a set gap apart, so they line up
+ * down the list; since every row's cells are the same widths, every row wraps at the same place,
+ * and a wrapped line starts under the step's code (a large Windows text size).
  */
 function Row({ row, columns, offline }: { row: PlanRow; columns: Columns; offline: boolean }) {
   // Offline, no step is running for sure: the current row loses its yellow with the rest.
@@ -97,57 +97,47 @@ function Row({ row, columns, offline }: { row: PlanRow; columns: Columns; offlin
       data-state={row.state}
       aria-current={current ? "step" : undefined}
       className={cx(
-        "flex flex-wrap items-baseline gap-x-4 rounded px-1.5",
+        // The marker's 1.5rem column, 0.5rem before the code: the list's columns as they were.
+        "grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 rounded px-1.5",
         current && !offline ? "bg-neon-yellow/10 text-neon-yellow" : current ? "bg-white/5 text-white/70" : row.state === "done" ? "text-white/50" : "text-white/70",
       )}
     >
       <Swap shown={t.marker} all={columns.marker} align="start" />
-      {/* The cells share the line's spare width alike, as a table's columns would. */}
-      <Swap className="flex-auto font-bold tracking-[0.08em]" shown={t.code} all={columns.code} align="start" />
-      <Swap className="flex-auto" shown={t.time} all={columns.time} align="start" />
-      {/* A rest row has no speed or incline of its own: its words take both their places. Both
-          forms share one cell in every row, so the cell is the wider of the two everywhere. */}
-      <span className="inline-grid flex-auto">
-        <span className="col-start-1 row-start-1 flex gap-x-4">
-          <Swap className="flex-auto" shown={t.speed} all={columns.speed} align="start" />
-          <Swap className="flex-auto" shown={t.incline} all={columns.incline} align="start" />
+      {/* 3rem between columns: room to read each value as its own column. */}
+      <span className="flex flex-wrap items-baseline gap-x-12">
+        <Swap className="font-bold tracking-[0.08em]" shown={t.code} all={columns.code} align="start" />
+        <Swap shown={t.time} all={columns.time} align="start" />
+        {/* A rest row has no speed or incline of its own: its words take both their places. Both
+            forms share one cell in every row, so the cell is the wider of the two everywhere. */}
+        <span className="inline-grid">
+          <span className="col-start-1 row-start-1 flex gap-x-12">
+            <Swap shown={t.speed} all={columns.speed} align="start" />
+            <Swap shown={t.incline} all={columns.incline} align="start" />
+          </span>
+          <span className="col-start-1 row-start-1">
+            <Swap shown={rest ? REST_PACE : ""} all={[REST_PACE]} align="start" />
+          </span>
         </span>
-        <span className="col-start-1 row-start-1">
-          <Swap shown={rest ? REST_PACE : ""} all={[REST_PACE]} align="start" />
-        </span>
+        {columns.zone.some(Boolean) && <Swap shown={t.zone} all={columns.zone} align="start" />}
       </span>
-      {columns.zone.some(Boolean) && <Swap className="flex-auto" shown={t.zone} all={columns.zone} align="start" />}
     </li>
   );
 }
 
 /**
  * STEP_MAP on the Live page: the running program's steps and a stepped speed
- * and incline chart with a "you are here" line. It takes the stats' place and
- * the height left on the page (at least three list rows: the step before, the current one and
- * the next), so the page still fits 760x600; the list scrolls inside it. `readout` sits in its header (the Live
+ * and incline chart with a "you are here" line. It takes the stats' place and at least the height
+ * left on the page, more where its steps need it (the page then scrolls). `readout` sits in its header (the Live
  * page's time and distances), so those stay in view while the map is open. `offline`: no treadmill
  * is linked, so the map is the last state it sent: it dims and its heading says OFFLINE.
  */
 export function StepMap({ a, readout, offline = false }: { a: ActiveProgram; readout?: ReactNode; offline?: boolean }) {
   const rows = planRows(a);
   const columns = columnsOf(rows);
-  const listRef = useRef<HTMLOListElement>(null);
-  const currentKey = rows.find((r) => r.state === "current")?.key;
-
-  // Keep the current step in view inside the list as the program moves on.
-  useEffect(() => {
-    const list = listRef.current;
-    const row = list?.querySelector<HTMLElement>("[aria-current='step']");
-    if (!list || !row) return;
-    // The row above the current one stays in sight, so done steps show too.
-    list.scrollTop = Math.max(0, row.offsetTop - row.offsetHeight);
-  }, [currentKey]);
-
   const repeat = a.repeat_every_minutes;
   const chart = stepChart(a, W, H);
   return (
-    <Panel className="flex min-h-min flex-1 basis-0 flex-col gap-1.5 px-3 py-2">
+    <Panel className="flex flex-auto flex-col gap-1.5 px-3 py-2">
       <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 font-mono text-2xs">
         <Label className={offline ? "text-white/60" : "text-neon-yellow/80"}>{offline ? "STEP_MAP // OFFLINE" : "STEP_MAP"}</Label>
         {repeat != null && <Joined className={cx("text-white/60", offline && "opacity-45")} text={`Cycle ${a.cycle} · repeats every ${num(repeat)} min`} />}
@@ -168,15 +158,12 @@ export function StepMap({ a, readout, offline = false }: { a: ActiveProgram; rea
           </span>
         </div>
       </div>
-      {/* The list's box keeps three rows of height however short the page is; the list scrolls
-          inside it, so its length never adds to the panel's own minimum. */}
-      <div className={cx("relative min-h-12 flex-1", offline && "opacity-45")}>
-        <ol ref={listRef} aria-label="Program steps" className="absolute inset-0 overflow-y-auto font-mono text-2xs leading-4">
-          {rows.map((r) => (
-            <Row key={r.key} row={r} columns={columns} offline={offline} />
-          ))}
-        </ol>
-      </div>
+      {/* Every step in full: the list is as tall as its rows, and the page scrolls if they don't fit. */}
+      <ol aria-label="Program steps" className={cx("font-mono text-2xs leading-4", offline && "opacity-45")}>
+        {rows.map((r) => (
+          <Row key={r.key} row={r} columns={columns} offline={offline} />
+        ))}
+      </ol>
     </Panel>
   );
 }

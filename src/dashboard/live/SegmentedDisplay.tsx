@@ -27,13 +27,16 @@ const PATHS = [
   "M10 39 L40 39 L45 44 L40 49 L10 49 L5 44 Z",
 ];
 
-// The drawing's own units (one digit cell is 50 x 90): the gap between cells, and the decimal
-// point's dot, its centre just above the foot of the middle bar.
-const DIGIT_W = 50;
+// The drawing's own units, the 50 x 90 digit drawn at the display's full height (90 units). The
+// layout the readings always had, at that scale: each digit in a 5:8 cell (56.25 wide, the digit
+// centred in it), 8px gaps between cells at a 2rem display (22.5 units), and the decimal point a
+// 6px dot (r 8.4) raised to the digits' upper half, its centre 8px down a 2rem display (22.5).
+const CELL_W = 56.25;
+const DIGIT_INSET = (CELL_W - 50) / 2;
 const HEIGHT = 90;
-const GAP = 18;
-const DOT_R = 7;
-const DOT_Y = 47;
+const GAP = 22.5;
+const DOT_R = 8.4;
+const DOT_Y = 22.5;
 
 const INACTIVE = "rgba(255, 255, 255, 0.02)";
 
@@ -63,12 +66,12 @@ export const SegmentedDisplay = memo(function SegmentedDisplay({
     const at = i === 0 ? 0 : x + GAP;
     if (char === ".") {
       x = at + 2 * DOT_R;
-      return <circle key={i} cx={at + DOT_R} cy={DOT_Y} r={DOT_R} fill={color} filter={`url(#${glow})`} />;
+      return <circle key={i} cx={at + DOT_R} cy={DOT_Y} r={DOT_R} fill={color} filter={`url(#${glow}-dot)`} />;
     }
-    x = at + DIGIT_W;
+    x = at + CELL_W;
     const segments = SEGMENTS[char] ?? BLANK;
     return (
-      <g key={i} transform={`translate(${at} 0)`} filter={segments.some(Boolean) ? `url(#${glow})` : undefined}>
+      <g key={i} transform={`translate(${at + DIGIT_INSET} 0)`} filter={segments.some(Boolean) ? `url(#${glow})` : undefined}>
         {PATHS.map((d, j) => (
           <path key={j} d={d} fill={segments[j] ? color : INACTIVE} />
         ))}
@@ -78,9 +81,13 @@ export const SegmentedDisplay = memo(function SegmentedDisplay({
   return (
     <svg viewBox={`0 0 ${x} ${HEIGHT}`} preserveAspectRatio="xMidYMax meet" className={`overflow-visible ${className}`} aria-hidden>
       <defs>
-        {/* The digits' glow, in the drawing's units: about the 4 px the readings glow at 2.5rem. */}
+        {/* The glows the readings always had, in the drawing's units: 4px on a digit, 10px on the
+            point, at a 2rem display. */}
         <filter id={glow} x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor={color} />
+          <feDropShadow dx="0" dy="0" stdDeviation="5.6" floodColor={color} />
+        </filter>
+        <filter id={`${glow}-dot`} x="-200%" y="-200%" width="500%" height="500%">
+          <feDropShadow dx="0" dy="0" stdDeviation="14" floodColor={color} />
         </filter>
       </defs>
       {cells}

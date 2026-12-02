@@ -35,12 +35,12 @@ function shownStats(group: StatGroup, s: AppSnapshot): StatWidget[] {
 
 /**
  * One stat on one row of its column's grid (`Column`): its codename over its plain line, the
- * number on the codename's line, its unit, then the HUD pin. The row takes the column's tracks
- * (subgrid), so every number ends at one edge and every unit starts there, and a column of stats
- * reads down like a ledger. Off the HUD a plain number is white; today's stats keep their green
- * and the climb its magenta.
+ * number on the codename's line, its unit, then the HUD pin on the number's line. The row takes the
+ * column's tracks (subgrid), so every number ends at one edge and every unit starts there, and a
+ * column of stats reads down like a ledger. Off the HUD a plain number is white; today's stats keep
+ * their green and the climb its magenta.
  */
-function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: boolean }) {
+function StatRow({ w, s, pinned, roomy }: { w: StatWidget; s: AppSnapshot; pinned: boolean; roomy: boolean }) {
   const { of, unit } = w.read(s);
   const spark = w.spark?.(s);
   const zone = w.zone?.(s);
@@ -54,19 +54,23 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
   // Offline, the reading is the treadmill's last one, dimmed as on the HUD.
   const dim = offline && "opacity-45";
   return (
-    // Lines: the codename with the number and unit on its baseline, the plain line with the line
-    // under the number, then a zone or cool-down target. The row's content sizes it; spare height
-    // in the column (no program card above) is shared out between the rows, and each row centres
-    // its lines in its share.
-    <div data-stat={w.id} className="group relative col-span-full grid grid-cols-subgrid content-center items-baseline">
-      <Label tight className="col-start-1 row-start-1 block min-w-0 text-2xs leading-tight text-white/75 [overflow-wrap:anywhere]">
+    // Lines: the codename with the number, unit and pin on its baseline, the plain line with the
+    // line under the number, then a zone or cool-down target. The row's content sizes it; with no
+    // program card above, rows are at least 2.5rem, the room that page has for them. 0.125rem on
+    // top: the room a quota bar at the foot of the row above takes, so the number under
+    // DAILY_TOTAL clears its bar as every number clears the row above it.
+    <div
+      data-stat={w.id}
+      className={cx("group relative col-span-full grid grid-cols-subgrid content-center items-baseline pt-0.5", roomy && "min-h-10")}
+    >
+      <Label tight className="col-start-1 row-start-1 block min-w-0 text-2xs leading-tight text-white/75">
         <Codename text={w.codename} />
       </Label>
       {/* The plain line, PULSE_RATE's chart and the line under the number share the row under the
-          name and the number: the chart takes the width between, and the line under the number
-          wraps under the plain line once both don't fit. */}
+          name, the number and the pin: the chart takes the width between, and the line under the
+          number wraps under the plain line once both don't fit. */}
       {(w.plain || spark || beside) && (
-        <div className="col-span-3 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+        <div className="col-span-full col-start-1 row-start-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
           {w.plain && <PlainLine className={cx("min-w-0", SMALL_LINE)} text={w.plain} />}
           {spark && <Sparkline data={spark} className="block h-3.5 min-w-6 flex-1 text-white/70" />}
           {beside && (
@@ -77,7 +81,7 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
         </div>
       )}
       <div data-testid="stat-reading" className="contents">
-        <span className={cx("col-start-2 row-start-1 ml-2 justify-self-end whitespace-nowrap font-digital text-base leading-4 tracking-wider", valueTone(w.accent), dim)}>
+        <span className={cx("col-start-2 row-start-1 ml-2 min-w-0 justify-self-end whitespace-nowrap font-digital text-base leading-4 tracking-wider", valueTone(w.accent), dim)}>
           <StatValue def={w} snapshot={s} end />
         </span>
         {/* "%" takes the space the other units write, as padding, so every unit starts one space
@@ -86,11 +90,9 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
           {unit ? unitText(unit) : ""}
         </span>
       </div>
-      {/* The pin's column, its box centred across the name's line and the plain line's, so the
-          rows take their height from their text, not from the pin. Its box's own padding around
-          the icon is the space before it. */}
-      <span className="col-start-4 row-span-2 row-start-1 flex self-center">
-        <PinToggle widget={w.id} pinned={pinned} quiet />
+      {/* On the number's line, one reading line tall, so it adds no height to the row. */}
+      <span className="col-start-4 row-start-1 flex">
+        <PinToggle widget={w.id} pinned={pinned} quiet onLine />
       </span>
       {/* A zone or cool-down target has a line of its own under PULSE_RATE, ending under the unit. */}
       {(zone || target) && (
@@ -107,42 +109,52 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
   );
 }
 
-function Group({ group, s, pinned }: { group: StatGroup; s: AppSnapshot; pinned: Set<HudWidget> }) {
+/** How many rows of the panel's grid a column's groups take: each group's heading and its stats. */
+function rowCount(groups: StatGroup[], s: AppSnapshot): number {
+  return groups
+    .map((g) => shownStats(g, s).length)
+    .filter((n) => n > 0)
+    .reduce((sum, n) => sum + n + 1, 0);
+}
+
+function Group({ group, s, pinned, roomy }: { group: StatGroup; s: AppSnapshot; pinned: Set<HudWidget>; roomy: boolean }) {
   const stats = shownStats(group, s);
   if (stats.length === 0) return null;
   return (
-    // The group's heading and rows are rows of the column's grid (subgrid), so the column shares
-    // its spare height out between all of them.
+    // The group's heading and rows are rows of the panel's grid (subgrid through its column), so a
+    // row lines up with the other column's row beside it.
     <section
       aria-label={group.title}
       className="col-span-full grid grid-cols-subgrid grid-rows-subgrid"
       style={{ gridRow: `span ${stats.length + 1}` }}
     >
-      {/* The heading and the rule that runs on from it, at the foot of its share, on top of the
-          group it heads. */}
-      <h2 className="col-span-full flex h-4 items-center gap-2 self-end font-mono text-2xs font-normal uppercase leading-none tracking-[0.25em] text-white/55">
+      {/* The heading and the rule that runs on from it, at the top of its row, right after what is
+          above it. 0.375rem above it (the panel has no top padding of its own), so every heading
+          stands as clear of what is above it: the panel's edge, or the row before. */}
+      <h2 className="col-span-full flex items-center gap-2 self-start pt-1.5 font-mono text-2xs font-normal uppercase leading-4 tracking-[0.25em] text-white/55">
         {group.title}
         <span aria-hidden className="h-px flex-1 bg-white/10" />
       </h2>
       {stats.map((w) => (
-        <StatRow key={w.id} w={w} s={s} pinned={pinned.has(w.id)} />
+        <StatRow key={w.id} w={w} s={s} pinned={pinned.has(w.id)} roomy={roomy} />
       ))}
     </section>
   );
 }
 
 /**
- * One column of groups: one grid (name and chart, number, unit, pin) whose rows take its columns, so
- * every number ends at one edge and every unit starts at the next, whatever the units' lengths. Its
- * rows stretch to share out any height the column has spare.
+ * One column of groups, with the name and chart, number, unit and pin tracks of its own, so every
+ * number ends at one edge and every unit starts at the next, whatever the units' lengths. Its rows
+ * are the panel's (subgrid), shared with the column beside it. The name track is never narrower
+ * than a codename's longest part, so a codename breaks only after an underscore; the number track
+ * keeps the room of the longest reading while there is room and gives it up first where there
+ * isn't (its reading still shows whole, at the track's end).
  */
-function Column({ groups, s, pinned }: { groups: StatGroup[]; s: AppSnapshot; pinned: Set<HudWidget> }) {
+function Column({ groups, s, pinned, roomy }: { groups: StatGroup[]; s: AppSnapshot; pinned: Set<HudWidget>; roomy: boolean }) {
   return (
-    // 0.125rem between rows: the room a quota bar at the foot of a row takes, so the number under
-    // DAILY_TOTAL clears its bar as every number clears the row above it.
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-y-0.5">
+    <div className="grid grid-cols-[minmax(min-content,1fr)_minmax(0,max-content)_auto_auto] grid-rows-subgrid" style={{ gridRow: `span ${rowCount(groups, s)}` }}>
       {groups.map((g) => (
-        <Group key={g.title} group={g} s={s} pinned={pinned} />
+        <Group key={g.title} group={g} s={s} pinned={pinned} roomy={roomy} />
       ))}
     </div>
   );
@@ -150,16 +162,18 @@ function Column({ groups, s, pinned }: { groups: StatGroup[]; s: AppSnapshot; pi
 
 /**
  * Every stat on one panel, grouped by the time it covers: THIS WALK in the first column, TODAY AND
- * ALL TIME and NOW in the second; the columns stack once one would get under 14rem (room for a
- * codename beside its reading). The panel takes the page's spare height, which its rows share.
+ * ALL TIME and NOW in the second. The two columns share one set of rows, so a stat lines up with
+ * the one beside it; they stack once one would get under 14rem (room for a codename beside its
+ * reading), the second column's rows then following the first's.
  */
-export function LiveStats({ s }: { s: AppSnapshot }) {
+export function LiveStats({ s, roomy = false }: { s: AppSnapshot; /** Taller rows, for the room a page with no program card has. */ roomy?: boolean }) {
   const pinned = new Set<HudWidget>(s.hud.widgets);
   return (
-    <Panel className="flex flex-1 flex-col px-3 py-1.5">
-      <div data-testid="live-stats" className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-5">
-        <Column groups={[WALK_GROUP]} s={s} pinned={pinned} />
-        <Column groups={OTHER_GROUPS} s={s} pinned={pinned} />
+    // No top padding: each heading's own stands it clear of the panel's edge.
+    <Panel className="px-3 pb-1.5">
+      <div data-testid="live-stats" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-5">
+        <Column groups={[WALK_GROUP]} s={s} pinned={pinned} roomy={roomy} />
+        <Column groups={OTHER_GROUPS} s={s} pinned={pinned} roomy={roomy} />
       </div>
     </Panel>
   );

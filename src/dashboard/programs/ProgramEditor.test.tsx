@@ -367,7 +367,8 @@ describe("ProgramEditor labels", () => {
     render(<ProgramEditor initial={toDraft(vo2Max())} onDone={() => {}} />);
     expect(screen.getByRole("button", { name: "Heart zone on step 1" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Remove step 1" })).toHaveAttribute("title", "Remove step 1");
-    expect(screen.getByText("Zone")).toBeInTheDocument();
+    // Every step names its fields, so a wrapped line keeps its names.
+    expect(screen.getAllByText("Zone")).toHaveLength(vo2Max().steps.length);
     // TILT names the % column, its unit after it as on every label off the HUD, and Remove is a delete, in magenta.
     expect(screen.getAllByText("Tilt").length).toBeGreaterThan(0);
     expect(screen.getAllByText("km/h")[0]).toHaveClass("normal-case");

@@ -20,6 +20,9 @@ import { Page, Waiting } from "../ui";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
+/** The units the VELOCITY and TILT cards show, so each card's unit keeps the room of the longer. */
+const AXIS_UNITS = ["km/h", "%"];
+
 /** Keeps a number with its unit where a line wraps. */
 const NBSP = "\u00a0";
 
@@ -198,6 +201,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             wheelHint="Scroll to change speed."
             tone="cyan"
             unit="km/h"
+            units={AXIS_UNITS}
             actual={deck.speed_kmh}
             target={deck.target_speed_kmh}
             // The lowest setting is the belt's floor: only Pause or Stop take it to 0.
@@ -227,6 +231,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             wheelHint="Scroll to change incline."
             tone="magenta"
             unit="%"
+            units={AXIS_UNITS}
             actual={deck.incline_pct}
             target={deck.target_incline_pct}
             min={deck.incline_offset_pct}
@@ -260,7 +265,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
         ) : showMap && s.active_program ? (
           <StepMap a={s.active_program} readout={<WalkReadout s={s} />} offline={offline} />
         ) : (
-          <LiveStats s={s} />
+          <LiveStats s={s} roomy={!s.active_program} />
         )}
       </div>
     </Page>

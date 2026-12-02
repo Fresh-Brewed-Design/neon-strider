@@ -43,6 +43,7 @@ export function DialogFrame({
   footer,
   bodyClassName = "p-5",
   bodyId,
+  scrollWhole = false,
   children,
 }: {
   boxRef: Ref<HTMLDivElement>;
@@ -70,6 +71,12 @@ export function DialogFrame({
   footer?: ReactNode;
   bodyClassName?: string;
   bodyId?: string;
+  /**
+   * The body is as tall as its content and the whole dialog scrolls when the window is shorter, in
+   * place of the body scrolling between a fixed header and footer: for a short body whose words
+   * must show without scrolling (the connect dialog's state).
+   */
+  scrollWhole?: boolean;
   children: ReactNode;
 }) {
   const magenta = tone === "magenta";
@@ -93,7 +100,8 @@ export function DialogFrame({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 16 }}
         className={cx(
-          "relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl border bg-zinc-900/95 outline-none",
+          "relative flex max-h-full w-full flex-col rounded-2xl border bg-zinc-900/95 outline-none",
+          scrollWhole ? "overflow-y-auto" : "overflow-hidden",
           WIDTH[size],
           tall && "h-full max-h-[34rem]",
           magenta
@@ -131,7 +139,7 @@ export function DialogFrame({
             <X size={18} />
           </button>
         </header>
-        <div id={bodyId} className={cx("min-h-0 flex-1 overflow-y-auto", bodyClassName)}>
+        <div id={bodyId} className={cx(scrollWhole ? "shrink-0" : "min-h-0 flex-1 overflow-y-auto", bodyClassName)}>
           {children}
         </div>
         {footer && (

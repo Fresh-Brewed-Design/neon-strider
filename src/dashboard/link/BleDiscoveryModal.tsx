@@ -104,7 +104,8 @@ export function BleDiscoveryModal({
           subline={PLAIN.HARDWARE_LINK}
           onClose={onClose}
           onBackdrop={onClose}
-          bodyClassName="max-h-[60vh] p-4"
+          bodyClassName="p-4"
+          scrollWhole
           footer={
             <DialogButtons>
               <DialogConfirmButton onClick={onScan} disabled={busy}>
@@ -120,21 +121,13 @@ export function BleDiscoveryModal({
                   scan starts, ends or finds a treadmill. */}
               <div className="grid">
               <div
-                className={cx("col-start-1 row-start-1 flex flex-col items-center justify-center gap-3 py-10 text-center", listed && "invisible")}
+                // 3rem above and below: the empty state's breathing room in the dialog.
+                className={cx("col-start-1 row-start-1 flex flex-col items-center justify-center gap-3 py-12 text-center", listed && "invisible")}
                 role={listed ? undefined : "status"}
                 aria-hidden={listed || undefined}
               >
-                  <div className="w-12 h-12 rounded-full border border-dashed border-white/10 flex items-center justify-center">
-                    {adapterOff ? (
-                      <BluetoothOff className="text-red-400" size={24} />
-                    ) : isScanning ? (
-                      <RefreshCw className="text-neon-cyan animate-spin" size={24} />
-                    ) : scanError ? (
-                      <BluetoothOff className="text-red-400" size={24} />
-                    ) : (
-                      <SearchX className="text-white/60" size={24} />
-                    )}
-                  </div>
+                  {/* The state's words first, so they show without scrolling in a short window;
+                      its icon under them. */}
                   <div className="grid">
                     <Wording shown={!listed && adapterOff} lines={[
                       { text: "Bluetooth is off", className: HEAD_RED },
@@ -155,6 +148,17 @@ export function BleDiscoveryModal({
                       { text: `Switch your treadmill on and keep your ${computer} in Bluetooth range.`, className: BODY },
                       { text: "Then press SCAN AGAIN.", className: BODY },
                     ]} />
+                  </div>
+                  <div className="w-12 h-12 rounded-full border border-dashed border-white/10 flex items-center justify-center">
+                    {adapterOff ? (
+                      <BluetoothOff className="text-red-400" size={24} />
+                    ) : isScanning ? (
+                      <RefreshCw className="text-neon-cyan animate-spin" size={24} />
+                    ) : scanError ? (
+                      <BluetoothOff className="text-red-400" size={24} />
+                    ) : (
+                      <SearchX className="text-white/60" size={24} />
+                    )}
                   </div>
               </div>
               {listed && (

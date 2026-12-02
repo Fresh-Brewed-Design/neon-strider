@@ -210,14 +210,18 @@ describe("Live page STEP_MAP", () => {
     expect(within(statRow("NEURAL")).getByTestId("stat-reading")).toHaveTextContent(/^94%$/);
   });
 
-  it("sizes the rows by their text and shares the page's spare height between them", () => {
+  it("lines the two columns' rows up on one set of rows, taller while no program card takes the room", () => {
+    localStorage.setItem("liveStepMap", "closed");
+    const first = render(<LivePage />);
+    expect(statRow("TIMER")).not.toHaveClass("min-h-10");
+    first.unmount();
     current!.active_program = null;
     render(<LivePage />);
-    // No set height on a row: the panel takes the page's spare height and the column's rows
-    // stretch into it, the groups' rows being the column's own (subgrid).
-    expect(statRow("TIMER").className).not.toMatch(/(^|\s)min-h-/);
-    expect(screen.getByTestId("live-stats").closest(".hacker-panel")).toHaveClass("flex-1");
+    expect(statRow("TIMER")).toHaveClass("min-h-10");
+    // The groups' rows are their column's, and the columns' the panel's (subgrid), not stretched.
     expect(screen.getByRole("region", { name: "This walk" })).toHaveClass("grid-rows-subgrid");
+    expect(screen.getByRole("region", { name: "This walk" }).parentElement).toHaveClass("grid-rows-subgrid");
+    expect(screen.getByTestId("live-stats").closest(".hacker-panel")).not.toHaveClass("flex-1");
   });
 
   it("shows no stat while STEP_MAP holds the stats' place", () => {
@@ -301,9 +305,10 @@ describe("Live page STASIS clock", () => {
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
     expect(clock).toHaveAttribute("title", "Time since your belt paused.");
     // At the end of Velocity's title row, beside its pin (wrapping under the name when the row is short).
-    const end = clock.parentElement!;
-    expect(within(end).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
-    expect(end.parentElement).toHaveTextContent(/^Velocity/);
+    // Between the name and the pin, which keeps the title line's end.
+    const title = clock.closest(".grid")!;
+    expect(title.firstElementChild).toHaveTextContent(/^Velocity$/);
+    expect(within(title.lastElementChild as HTMLElement).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });
 
