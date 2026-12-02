@@ -52,8 +52,9 @@ describe("FIT_TO_DECK", () => {
     expect(button).toHaveTextContent(/^FIT_TO_DECK\s*fit your stride$/);
     // A row of its own in the block that holds Run and the actions: Edit is in that block, in another row.
     const edit = screen.getByRole("button", { name: "Edit Interval walk" });
-    expect(button.parentElement).not.toContainElement(edit);
-    expect(button.parentElement?.parentElement).toContainElement(edit);
+    const row = button.closest(".wrap-row");
+    expect(row).not.toContainElement(edit);
+    expect(row?.parentElement).toContainElement(edit);
     expect(button.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

@@ -5,7 +5,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
-import { BUTTONS_WRAP_NARROW, ButtonRow, ROW_BUTTON } from "../lineup";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WRAP_ITEM, WrapRow } from "../lineup";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
 import { activeLabel, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
@@ -96,7 +96,7 @@ function CardButton({
     <button
       type="button"
       className={cx(
-        ROW_BUTTON,
+        WRAP_ITEM,
         "rounded border px-2 py-0.5 font-digital text-xs font-bold uppercase leading-tight tracking-[0.15em] transition-colors",
         "disabled:cursor-default disabled:opacity-30",
         CARD_TONE[tone],
@@ -142,26 +142,29 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
   return (
     <Panel
       className={cx(
-        // The status lines sit in a row of their own under the buttons, so the buttons never squeeze them onto two lines.
-        // The name keeps at least 8rem beside the buttons; with less room (a large Windows text
-        // size, or HOLD on the Programs page) the buttons wrap under it instead of crushing it.
-        // 4 px between the rows, so STEP_MAP's switch stands clear of the buttons above it.
-        "@container flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2",
+        // The head with the buttons beside it, then the status lines and the step lines each in a
+        // row of their own, so the buttons never squeeze them. 0.25rem between the rows, so
+        // STEP_MAP's switch stands clear of the buttons above it.
+        "flex flex-col gap-1 px-3 py-2",
         wait ? "border-l-4 border-neon-yellow bg-neon-yellow/10" : "border-neon-yellow/30",
         offline && "border-white/10 bg-transparent",
       )}
     >
+      {/* The name keeps at least 8rem beside the buttons (a label and a program's name, a word or
+          two a line, not a sentence); with less room the buttons wrap under it and take the
+          card's width (lineup.css, side row and wrap row). */}
+      <SideRow textMin="8rem" gap="0.5rem">
       {/* Offline, the program's state is the last your treadmill sent: it recedes as the stats do,
           and its label says so in place of RUNNING. */}
-      <div className={cx("min-w-0 flex-1 basis-32", offline && "opacity-45")} data-testid="program-head">
+      <div className={cx(SIDE_TEXT, offline && "opacity-45")} data-testid="program-head">
         {wait && !offline ? (
           <div role="alert" className="break-words font-digital text-xs font-bold tracking-wider text-neon-yellow">{waitTitle(wait)}</div>
         ) : (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="program-label-line">
             {offline ? (
-              <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em]">Treadmill offline</Label>
+              <Label className="min-w-0 !tracking-[0.12em]">Treadmill offline</Label>
             ) : (
-              <Label className="shrink-0 whitespace-nowrap !tracking-[0.12em] text-neon-yellow/70">
+              <Label className="min-w-0 !tracking-[0.12em] text-neon-yellow/70">
                 <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
               </Label>
             )}
@@ -174,9 +177,8 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         )}
         <div className="line-clamp-2 break-words font-digital text-base font-bold leading-tight tracking-wider text-neon-yellow">{a.name}</div>
       </div>
-      {/* The buttons share a name line and a plain line (lineup.css): a plain line that wraps grows
-          that line for all of them, so no button re-centres on its own. */}
-      <ButtonRow className={cx("gap-x-1", BUTTONS_WRAP_NARROW)} lineGap="0px">
+      {/* Up to four buttons, in twos once they don't fit one row: HOLD and NEXT, then PASS and END. */}
+      <WrapRow className={SIDE_CONTROLS} gap="0.25rem">
         {!mainHold && (
           <CardButton
             tone={wait ? "go" : "yellow"}
@@ -226,14 +228,15 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           onClick={() => void control.run(post({ type: "program_end" }))}
           title={endTitle(a, moving)}
         />
-      </ButtonRow>
+      </WrapRow>
+      </SideRow>
       <ActionStatus
         pending={goWaiting && "Waiting for your treadmill to start…"}
         error={control.error ?? go.error ?? own?.failure}
-        className="basis-full justify-end text-right"
+        className="justify-end text-right"
       />
       {/* The step lines, with the Live page's view switch at their end, a row apart from the program's buttons. */}
-      <div className="flex min-w-0 basis-full flex-wrap items-end justify-between gap-x-3 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className={cx("min-w-0 flex-1 basis-48", offline && "opacity-45")}>
           {/* The HUD's rows: NOW (THEN while the program waits for GO), then DONE, each value after
               the HUD's label in one label column, so both values start at one edge. */}
