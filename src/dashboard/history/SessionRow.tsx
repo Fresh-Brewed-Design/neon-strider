@@ -36,7 +36,7 @@ export type UploadState = "idle" | "uploading" | "success" | "error";
 /** One stat in its column of the list (session-list.css): the number, then its unit. */
 function Stat({ value, unit, tone, title, className }: { value: ReactNode; unit: string; tone?: string; title?: string; className: string }) {
   return (
-    <span className={cx("sr-stat sr-line flex items-baseline gap-1 whitespace-nowrap", className)} title={title}>
+    <span className={cx("sr-stat flex items-baseline gap-1 whitespace-nowrap", className)} title={title}>
       <span className={cx("font-digital text-sm", tone ?? "text-white")}>{value}</span>
       {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
     </span>
@@ -66,6 +66,9 @@ function MarkUploaded({ pending, onClick }: { pending: boolean; onClick: () => v
   );
 }
 
+/** A row button's cyan while its state is on (saved for Strava, uploaded). */
+const TEXT_ACTIVE = "text-neon-cyan hover:text-neon-cyan";
+
 function TextAction({
   icon,
   label,
@@ -87,7 +90,7 @@ function TextAction({
       title={label}
       disabled={disabled || pending}
       onClick={onClick}
-      className={cx("flex items-center gap-1.5 border border-white/10", active && "text-neon-cyan!")}
+      className={cx("flex items-center gap-1.5 border border-white/10", active && TEXT_ACTIVE)}
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : icon}
       {label}
@@ -189,81 +192,90 @@ export function SessionRow({
         onClick={onToggle}
         className="session-head transition-colors hover:bg-white/[0.03]"
       >
-        {expanded ? (
-          <ChevronDown size={14} className="sr-chev text-neon-cyan" />
-        ) : (
-          <ChevronRight size={14} className="sr-chev text-white/60" />
-        )}
-        <span className="sr-time sr-line whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
-        {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
-        <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
-        <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
-        <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
-        <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
-        {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the room
-            of one glyph. */}
-        {s.climb_m > 0 && (
-          <Stat
-            className="sr-climb"
-            value={
-              <>
-                <Mountain size={12} aria-hidden className="mr-0.5 inline align-[-1px]" />
-                {climbM(s.climb_m)}
-              </>
-            }
-            unit="m"
-            tone={TONE_TEXT.magenta}
-            title="ALTITUDE_GAIN: metres climbed"
-          />
-        )}
-        {/* The programs the walk ran, on a line of their own under the stats; a tag wraps under the
-            one before it, and only a name longer than the room is cut short. */}
-        {programs.length > 0 && (
-          <span className="sr-tags flex min-w-0 flex-wrap gap-1">
-            {programs.map((name) => (
-              <ProgramTag key={name} name={name} />
-            ))}
-          </span>
-        )}
-        {s.mergedIds.length > 1 && (
-          <span title={`${s.mergedIds.length} sessions joined into one walk`} className="sr-n justify-self-start">
-            <span className="rounded border border-white/15 px-1.5 font-mono text-xs text-white/60">×{s.mergedIds.length}</span>
-          </span>
-        )}
+        {/* A line of the words' text, so the chevron centres on their letters. */}
+        <span className="sr-chev font-mono text-xs">
+          {expanded ? (
+            <ChevronDown size={14} className="inline align-middle text-neon-cyan" />
+          ) : (
+            <ChevronRight size={14} className="inline align-middle text-white/60" />
+          )}
+        </span>
+        <span className="sr-main">
+          <span className="sr-time whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
+          {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
+          <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
+          <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
+          <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
+          <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+          {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the room
+              of one glyph, centred on the digits' letters. */}
+          {s.climb_m > 0 && (
+            <Stat
+              className="sr-climb"
+              value={
+                <>
+                  <Mountain size={12} aria-hidden className="mr-0.5 inline align-middle" />
+                  {climbM(s.climb_m)}
+                </>
+              }
+              unit="m"
+              tone={TONE_TEXT.magenta}
+              title="ALTITUDE_GAIN: metres climbed"
+            />
+          )}
+          <span className="sr-act-cell" aria-hidden />
+          {/* A walk joined from several sessions (×N) and the programs it ran, on a line of their own
+              under the stats; a tag wraps under the one before it, and a long name wraps in its tag. */}
+          {(s.mergedIds.length > 1 || programs.length > 0) && (
+            <span className="sr-tags flex min-w-0 flex-wrap items-baseline gap-1">
+              {s.mergedIds.length > 1 && (
+                <span
+                  title={`${s.mergedIds.length} sessions joined into one walk`}
+                  className="sr-n rounded border border-white/15 px-1.5 font-mono text-xs text-white/60"
+                >
+                  ×{s.mergedIds.length}
+                </span>
+              )}
+              {programs.map((name) => (
+                <ProgramTag key={name} name={name} />
+              ))}
+            </span>
+          )}
+        </span>
       </button>
 
-      <div className="sr-act flex items-center pr-2">
+      {/* On the header's first line, in the cell it keeps free; each icon on a line of text, so it
+          centres on the words' letters and sits on their baseline. */}
+      <div className="sr-act flex items-baseline gap-1">
           {stravaLinked && (
-            <GhostButton
+            <button
+              type="button"
               aria-label={uploadLabel}
               title={uploadLabel}
               disabled={uploaded || live || uploadState === "uploading"}
               onClick={onUpload}
               className={cx(
-                "flex min-h-6 min-w-6 items-center px-2!",
-                uploaded && "text-neon-cyan! opacity-100!",
-                uploadState === "error" && "text-red-400!",
+                "rounded px-2 py-1 font-mono text-xs transition-colors",
+                uploaded
+                  ? "text-neon-cyan"
+                  : uploadState === "error"
+                    ? "text-red-400 hover:bg-white/5"
+                    : "text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-30",
               )}
             >
               {uploadState === "uploading" ? (
-                <Loader2 size={15} className="animate-spin" />
+                <Loader2 size={15} className="inline animate-spin align-middle" />
               ) : uploaded ? (
-                <CheckCircle2 size={15} />
+                <CheckCircle2 size={15} className="inline align-middle" />
               ) : uploadState === "error" ? (
-                <AlertCircle size={15} />
+                <AlertCircle size={15} className="inline align-middle" />
               ) : (
-                <CloudUpload size={15} />
+                <CloudUpload size={15} className="inline align-middle" />
               )}
-            </GhostButton>
+            </button>
           )}
-          <GhostButton
-            aria-label={deleteLabel}
-            title={deleteLabel}
-            disabled={live}
-            onClick={onDelete}
-            className="ml-1 min-h-6 min-w-6 px-2! text-neon-magenta/80! hover:bg-neon-magenta/15! hover:text-neon-magenta!"
-          >
-            <Trash2 size={15} />
+          <GhostButton danger aria-label={deleteLabel} title={deleteLabel} disabled={live} onClick={onDelete}>
+            <Trash2 size={15} className="inline align-middle" />
           </GhostButton>
         </div>
 

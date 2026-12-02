@@ -1,187 +1,76 @@
 /* History's session list: one grid whose columns every row shares (src/components/lineup.css's rule,
    for a list). Each row (`.session-row`, a panel) spans the list's columns with
-   `grid-template-columns: subgrid`, and its header button (`.session-head`) is a subgrid of the
-   row's columns and lines, so the time, every stat, the Ã—N badge and the actions sit at one x in
-   every row whatever the numbers' widths, and the words on a line share its baseline.
+   `grid-template-columns: subgrid`, and so do its header button (`.session-head`) and the header's
+   cells (`.sr-main`), so the time, every stat and the actions sit at one x in every row whatever
+   the numbers' widths, and the words on a line share its baseline.
 
-   The list's box (`.session-list-box`) is the size container: a lineup can't query itself, and a
-   row can't be one (containment would cut it off the list's columns). Three layouts, each with
-   columns shared across all rows:
-   - roomy (560 px at 100 % text): time, four stats and ALTITUDE_GAIN on the first line (a row
-     with no climb leaves its column empty), Ã—N and the actions at its end; the program
-     tags on the second line under the stats, so a row with no tags is one line.
-   - medium (from 330 px): the time on the first line with Ã—N and the actions, the five stats on
-     the second line under it, the tags on the third.
-   - narrow (a large Windows text size): three stats on the second line, two on the third, the
-     tags on the fourth.
-   Every number is right-aligned in its column with its unit after it. Line 1's words carry a
-   24 px line, the actions' height, so the icons centred on it sit level with the words. */
-.session-list-box {
-  container-type: inline-size;
-}
+   The columns: the chevron's, then as many cells as the list's width holds (`auto-fit`), each at
+   least `--sr-cell` and at most as wide as its widest content down the list. The time and the
+   stats take the cells in order and wrap by themselves onto more lines of the same cells, the
+   actions keep the last cell of the first line, and the program tags take a line of their own
+   under the stats. The last cell ends at the list's edge (`space-between`), so the actions do. A
+   cell's least width only counts how many fit: 4rem holds most stats (a walk's km, minutes,
+   kcal under 1000, km/h), and a wider one, such as 1234 kcal, widens its cell for every row.
+
+   The actions are buttons, so they sit beside the header button rather than in it; the header keeps
+   their cell free (`.sr-act-cell`), and the row puts them on it, on the header's first baseline. */
 .session-list {
+  /* The least width of a cell; see above. */
+  --sr-cell: 4rem;
   display: grid;
-  grid-template-columns:
-    [chev] auto [time] auto [km] auto [dur] auto [kcal] auto [kmh] auto [climb] auto
-    [fill] minmax(0, 1fr) [n] auto [act] auto [end];
-  row-gap: 6px;
+  /* 2rem: the chevron's column, its 14 px icon and the row's inset either side of it. */
+  grid-template-columns: [chev] 2rem repeat(auto-fit, minmax(var(--sr-cell), max-content));
+  justify-content: space-between;
+  column-gap: 0.5rem;
+  row-gap: 0.375rem;
 }
 .session-list > * {
-  grid-column: chev / end;
+  grid-column: 1 / -1;
 }
 .session-row {
   display: grid;
   grid-template-columns: subgrid;
+  align-items: baseline;
   align-content: start;
 }
 .session-row > .sr-full {
-  grid-column: chev / end;
+  grid-column: 1 / -1;
 }
 .session-head {
-  grid-column: chev / act;
-  grid-row: 1 / span 2;
+  grid-column: 1 / -1;
+  grid-row: 1;
   display: grid;
   grid-template-columns: subgrid;
-  grid-template-rows: subgrid;
   align-items: baseline;
-  padding: 0 0.75rem 8px;
+  padding: 0.375rem 0 0.5rem;
   text-align: left;
-}
-/* The header's top padding belongs to the row, so the actions beside the header take the same
-   first line as its words. The header reaches up over it (net zero for the shared lines), so its
-   hover and click area still runs to the row's top edge. */
-.session-row {
-  padding-top: 6px;
-}
-.session-head {
-  margin-top: -6px;
-  padding-top: 6px;
-}
-.session-head > * {
-  grid-row: 1;
-}
-/* 2 px between a row's lines: on the items below the first, so a row with nothing below keeps no gap. */
-.session-head > .sr-tags {
-  margin-top: 2px;
 }
 .sr-chev {
   grid-column: chev;
-  align-self: center;
+  justify-self: center;
 }
-.sr-time {
-  grid-column: time;
-  padding-left: 0.75rem;
+.sr-main {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  row-gap: 0.125rem;
 }
-/* Roomy, the stats' gaps are 8 px so the climb fits on the first line in 560 px. */
+/* The actions' cell, kept free so the stats flow around it. */
+.sr-act-cell {
+  grid-column: -2 / -1;
+  grid-row: 1;
+}
+/* Every number ends at its cell's right edge, its unit after it. */
 .sr-stat {
   justify-self: end;
-  padding-left: 0.5rem;
 }
-.sr-km {
-  grid-column: km;
-}
-.sr-dur {
-  grid-column: dur;
-}
-.sr-kcal {
-  grid-column: kcal;
-}
-.sr-kmh {
-  grid-column: kmh;
-}
-.session-head > .sr-climb {
-  grid-column: climb;
-}
-.session-head > .sr-tags {
-  grid-column: km / n;
-  grid-row: 2;
-  padding-left: 0.5rem;
-}
-.sr-n {
-  grid-column: n;
-  padding-left: 0.5rem;
+.sr-tags {
+  grid-column: 1 / -1;
 }
 .sr-act {
-  grid-column: act;
+  grid-column: -2 / -1;
   grid-row: 1;
-  align-self: center;
-}
-.sr-line {
-  line-height: 1.5rem;
-}
-
-/* Medium: the five stats on the second line, under the time. The first line has no columns of its
-   own: the time takes the first stat's, ×N the second's, and the actions end over the last three,
-   so the stats' columns are the row's whole width. The header runs under the actions (they sit
-   over it), as it runs the row's width. */
-@container (width < 560px) {
-  .session-list {
-    grid-template-columns:
-      [chev] auto [km] auto [dur] auto [kcal] auto [kmh] auto [climb] auto
-      [fill] minmax(0, 1fr) [end];
-  }
-  .session-head {
-    grid-column: chev / end;
-    grid-row: 1 / span 3;
-  }
-  /* The first line holds only the time and ×N beside the actions: they centre on it as the
-     actions do (the upload button can be taller than the words' 24 px line). */
-  .sr-time {
-    grid-column: km;
-    align-self: center;
-  }
-  .sr-n {
-    grid-column: dur;
-    align-self: center;
-  }
-  .sr-stat {
-    grid-row: 2;
-    margin-top: 2px;
-    padding-left: 0.75rem;
-  }
-  .session-head > .sr-climb {
-    grid-column: climb;
-    justify-self: end;
-  }
-  .session-head > .sr-tags {
-    grid-column: km / end;
-    grid-row: 3;
-    padding-left: 0.75rem;
-  }
-  .sr-act {
-    grid-column: kcal / end;
-    justify-self: end;
-    position: relative;
-  }
-}
-
-/* Narrow: three stats on the second line, two and ×N on the third; the actions end over the
-   second and third stats' columns. */
-@container (width < 330px) {
-  .session-list {
-    grid-template-columns: [chev] auto [km] auto [dur] auto [kcal] auto [fill] minmax(0, 1fr) [end];
-  }
-  .session-head {
-    grid-row: 1 / span 4;
-  }
-  .sr-n {
-    grid-column: kcal;
-    grid-row: 3;
-    margin-top: 2px;
-    align-self: baseline;
-  }
-  .sr-kmh {
-    grid-column: km;
-    grid-row: 3;
-  }
-  .session-head > .sr-climb {
-    grid-column: dur;
-    grid-row: 3;
-  }
-  .session-head > .sr-tags {
-    grid-row: 4;
-  }
-  .sr-act {
-    grid-column: dur / end;
-  }
+  justify-self: end;
+  padding-right: 0.5rem;
 }

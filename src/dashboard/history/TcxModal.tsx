@@ -56,13 +56,15 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
             {copyAction.done ? <Check size={14} /> : <Clipboard size={14} />}
             <Either on={Boolean(copyAction.done)} yes="Copied" no="Copy" glitch />
           </GhostButton>
-          <ActionStatus error={copyAction.error} done={copyAction.done} className="max-w-[16rem] justify-end text-right" />
+          <ActionStatus error={copyAction.error} done={copyAction.done} align="end" className="max-w-[16rem]" />
         </div>
       }
       bodyClassName="flex flex-col"
     >
-      {/* The four stats share two lines (name, value), so a wrapped name keeps every value level. */}
-      <dl className="lineup shrink-0 grid-cols-4 gap-x-3 border-b border-white/10 px-4 py-3 [--line-gap:0px]">
+      {/* The four stats share two lines (name, value), so a wrapped name keeps every value level;
+          one row while each gets 6rem (its label and a value like 12h 30m, as History's totals),
+          else two by two or one a row. */}
+      <dl className="lineup shrink-0 grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-x-3 border-b border-white/10 px-4 py-3 [--line-gap:0]">
         {stats.map(([k, v]) => (
           <div key={k} className="lineup-item">
             <dt><Label>{k}</Label></dt>
