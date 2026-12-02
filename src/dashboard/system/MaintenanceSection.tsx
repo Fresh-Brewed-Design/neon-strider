@@ -108,7 +108,7 @@ export function MaintenanceSection() {
             </NeonButton>
             <ActionStatus pending={serviced.pending} error={serviced.error} />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[14rem] flex-1">
             <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
             <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
           </div>

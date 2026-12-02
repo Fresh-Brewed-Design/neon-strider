@@ -1,0 +1,1 @@
+- System, DECK: your belt service note moves under MARK SERVICED at a Windows text size of 200 % and up, so every line reads whole.
