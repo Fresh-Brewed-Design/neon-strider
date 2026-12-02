@@ -1,0 +1,1 @@
+- Your walk chart in History draws GAIT_TEMPO as a dashed white line on its own spm axis.

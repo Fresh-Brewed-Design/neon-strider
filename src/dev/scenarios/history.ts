@@ -74,7 +74,8 @@ function mockSamples(sessionId: number) {
     speed: 3 + Math.sin(i / 10), raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
     distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
     heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
-    cadence: avgCadence !== null ? Math.round(avgCadence + 6 * Math.sin(i / 10)) : null,
+    // Cadence (?cadence) wanders on its own beat and drops out for a short stretch.
+    cadence: avgCadence !== null && (i < 30 || i > 35) ? Math.round(avgCadence + 7 * Math.cos(i / 7)) : null,
   }));
 }
 

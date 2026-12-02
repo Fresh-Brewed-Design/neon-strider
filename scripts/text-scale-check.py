@@ -37,6 +37,7 @@ VIEWS = [
     ("programs-editor", "Programs", "", "New"),
     ("history", "History", "", None),
     ("history-walk", "History", "heart=on", "expand"),
+    ("history-walk-cadence", "History", "heart=on&cadence", "expand"),
     ("hud", "HUD", "", None),
     ("system", "System", "", "tab:DECK"),
     ("system-links", "System", "", "tab:LINKS"),
