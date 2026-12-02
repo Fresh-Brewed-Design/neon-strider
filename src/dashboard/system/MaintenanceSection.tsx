@@ -108,6 +108,7 @@ export function MaintenanceSection() {
             </NeonButton>
             <ActionStatus pending={serviced.pending} error={serviced.error} />
           </div>
+          {/* 14rem: about four words of the note per line, so a narrower row wraps the note under the button. */}
           <div className="min-w-[14rem] flex-1">
             <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
             <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
