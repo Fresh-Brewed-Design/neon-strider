@@ -5,6 +5,7 @@ import { ActionStatus, InlineAction } from "../../../components/ActionStatus";
 import { useAction, type BackendAction } from "../../../components/useAction";
 import { dispatch, type StravaSnapshot } from "../../../ipc";
 import { useTreadmillStore } from "../../../store/treadmillStore";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
 import { Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
 import { INPUT_CLASS, OutlineButton } from "../fields";
@@ -116,14 +117,16 @@ export function Account({
     const needsReconnect = result !== null && !result.ok && result.hint === "reconnect";
     return (
       <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
-          <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.12em] text-neon-cyan">
+        {/* The account's name with DISCONNECT beside it, or under it at the bar's full width. */}
+        <SideRow gap="0.375rem 0.75rem" className="rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
+          <span className={cx(SIDE_TEXT, "flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.12em] text-neon-cyan")}>
             <ShieldCheck size={14} className="shrink-0" />
             {/* The section's LINKED chip says the account is linked, so the bar only names it. */}
             <span className="min-w-0 [overflow-wrap:anywhere]">{strava.athlete_name ?? "Strava account"}</span>
           </span>
           <OutlineButton
             danger
+            className={SIDE_CONTROLS}
             disabled={disconnect.pending}
             onClick={() =>
               useTreadmillStore.getState().confirm({
@@ -137,7 +140,7 @@ export function Account({
           >
             <Either on={disconnect.pending} yes="Disconnecting…" no="Disconnect" glitch />
           </OutlineButton>
-        </div>
+        </SideRow>
         <ActionStatus error={disconnect.error}>
           {needsReconnect && (
             <InlineAction onClick={startConnect} disabled={connect.pending}>
