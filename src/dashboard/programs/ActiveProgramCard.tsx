@@ -1,5 +1,5 @@
 import { ChartNoAxesColumn } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, CSSProperties } from "react";
 import { Swap } from "../../components/Swap";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
@@ -22,16 +22,18 @@ export interface StepMapToggle {
  * apart from HOLD, NEXT and END because it changes the view, not the program.
  */
 function ViewSwitch({ open, onToggle }: StepMapToggle) {
+  // The two halves share the switch's width, so it can take a line's width once it wraps under
+  // the step lines.
   const option = (on: boolean) =>
     cx(
-      "flex items-center gap-1 px-2 uppercase leading-[14px] transition-colors",
+      "flex flex-1 items-center justify-center gap-1 px-2 uppercase leading-tight transition-colors",
       on ? "bg-neon-yellow/15 text-neon-yellow" : "text-white/60 hover:bg-white/5 hover:text-white",
     );
   return (
     <div
       role="group"
       aria-label="Step map or stats"
-      className="flex shrink-0 overflow-hidden rounded border border-white/15 font-mono text-[11px] font-bold tracking-[0.12em]"
+      className={cx(SIDE_CONTROLS, "flex overflow-hidden rounded border border-white/15 font-mono text-2xs font-bold tracking-[0.12em]")}
     >
       <button
         type="button"
@@ -65,6 +67,12 @@ const PRESS_WORDS = ["GO", "HOLD"];
 const PRESS_SUBS = Object.values(PRESS).map((p) => p.sub);
 const PROGRAM_LABELS = ["Program running", "Program paused"];
 const OFFLINE_TITLE = "Treadmill not connected.";
+
+/** Keeps a number with its unit where a line wraps. */
+const NBSP = "\u00a0";
+
+/** The STEP_MAP switch sits level with the foot of the step lines beside it (`--side-align`). */
+const SWITCH_AT_FOOT = { "--side-align": "end" } as CSSProperties;
 
 /**
  * The card's buttons, as the HUD draws them: a 1px outline at 60 % over an 8 % fill, a codename
@@ -107,7 +115,7 @@ function CardButton({
       {/* Each keeps the room of its longest form, so the buttons beside it stay put (#454). */}
       {/* The space reads the name and its line apart; a grid draws no blank text. */}
       <Swap shown={word} all={words} glitch />{" "}
-      <Swap className="font-mono text-[11px] font-normal normal-case tracking-normal opacity-80" shown={sub} all={subs} glitch />
+      <Swap className="font-mono text-2xs font-normal normal-case tracking-normal opacity-80" shown={sub} all={subs} glitch />
     </button>
   );
 }
@@ -168,14 +176,16 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
                 <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
               </Label>
             )}
+            {/* Wraps at its separator where it must, a speed never apart from its unit. */}
             {a.phase === "walking" && !offline && (
-              <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/60">
-                {a.speed_kmh.toFixed(1)}{" "}km/h · {a.incline_pct.toFixed(1)}%
+              <span className="font-mono text-xs text-white/60">
+                {a.speed_kmh.toFixed(1)}
+                {NBSP}km/h · {a.incline_pct.toFixed(1)}%
               </span>
             )}
           </div>
         )}
-        <div className="line-clamp-2 break-words font-digital text-base font-bold leading-tight tracking-wider text-neon-yellow">{a.name}</div>
+        <div className="break-words font-digital text-base font-bold leading-tight tracking-wider text-neon-yellow">{a.name}</div>
       </div>
       {/* Up to four buttons, in twos once they don't fit one row: HOLD and NEXT, then PASS and END. */}
       <WrapRow className={SIDE_CONTROLS} gap="0.25rem">
@@ -235,9 +245,11 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         error={control.error ?? go.error ?? own?.failure}
         align="end"
       />
-      {/* The step lines, with the Live page's view switch at their end, a row apart from the program's buttons. */}
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-        <div className={cx("min-w-0 flex-1 basis-48", offline && "opacity-45")}>
+      {/* The step lines, with the Live page's view switch at their end, a row apart from the
+          program's buttons: a side row, the switch beside the lines' foot while the lines keep
+          12rem (a NOW line's few parts), else under them at the card's width. */}
+      <SideRow gap="0.25rem 0.75rem" style={SWITCH_AT_FOOT}>
+        <div className={cx(SIDE_TEXT, offline && "opacity-45")}>
           {/* The HUD's rows: NOW (THEN while the program waits for GO), then DONE, each value after
               the HUD's label in one label column, so both values start at one edge. */}
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
@@ -260,7 +272,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           )}
         </div>
         {stepMap && <ViewSwitch {...stepMap} />}
-      </div>
+      </SideRow>
     </Panel>
   );
 }

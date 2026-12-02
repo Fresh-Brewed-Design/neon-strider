@@ -21,8 +21,8 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
       type="button"
       className={cx(
         WRAP_ITEM,
-        // 0.6875rem (11 px): the smallest UI text there is.
-        "min-h-6 rounded border px-1.5 py-1 font-mono text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
+        // text-2xs: the smallest UI text there is (11 px at 100 %).
+        "min-h-6 rounded border px-1.5 py-1 font-mono text-2xs font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
         destructive
           ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
           : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",
@@ -33,8 +33,9 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
   );
 }
 
-/** An action's icon and word, on one line: the icon centred on the word, off its baseline. */
-const ACTION_LINE = "flex items-baseline gap-1 [&>svg]:self-center";
+/** An action's icon and word, on one line: the icon (`ACTION_ICON`) centred on the word, off its baseline. */
+const ACTION_LINE = "flex items-baseline gap-1";
+const ACTION_ICON = "self-center";
 
 /** The `program_run` a press sends: the picked length, or none to run the program as saved. */
 function runCommand(id: number, minutes: number | null): Command {
@@ -89,7 +90,7 @@ export function ProgramRow({
             {/* The running row already reads Running, so the tag only marks a program at rest. */}
             {lastRun && !running && (
               <span
-                className="shrink-0 rounded border border-neon-cyan/60 px-1 font-mono text-[11px] font-bold leading-tight tracking-[0.12em] text-neon-cyan"
+                className="shrink-0 rounded border border-neon-cyan/60 px-1 font-mono text-2xs font-bold leading-tight tracking-[0.12em] text-neon-cyan"
                 title="Program run last"
               >
                 LAST_RUN
@@ -147,12 +148,12 @@ export function ProgramRow({
           <WrapRow gap="0.25rem">
             <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <span className={ACTION_LINE}>
-                <Pencil size={12} aria-hidden /> Edit
+                <Pencil size={12} className={ACTION_ICON} aria-hidden /> Edit
               </span>
             </RowAction>
             <RowAction aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
               <span className={ACTION_LINE}>
-                <Copy size={12} aria-hidden /> Copy
+                <Copy size={12} className={ACTION_ICON} aria-hidden /> Copy
               </span>
             </RowAction>
             <RowAction
@@ -163,7 +164,7 @@ export function ProgramRow({
               onClick={() => onDelete(() => void remove.run(post({ type: "program_delete", id: p.id })))}
             >
               <span className={ACTION_LINE}>
-                <Trash2 size={12} aria-hidden /> Delete
+                <Trash2 size={12} className={ACTION_ICON} aria-hidden /> Delete
               </span>
             </RowAction>
           </WrapRow>

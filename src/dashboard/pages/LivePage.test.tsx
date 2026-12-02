@@ -96,20 +96,20 @@ describe("Live page STEP_MAP", () => {
     expect(screen.getByText("DECK_CYCLES")).toBeInTheDocument();
   });
 
-  it("shows today's walking time under DAILY_TOTAL's km, and DESK TIME WALKED's hours under its name", () => {
+  it("shows today's walking time and DESK TIME WALKED's hours under the number, on the plain line's row", () => {
     current!.active_program = null;
     current!.session.daily_distance_m = 6_200;
     current!.session.daily_time_s = 8_040;
     render(<LivePage />);
-    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
-    expect(reading).toHaveTextContent("6.20 km");
-    expect(reading).toHaveTextContent("2h 14m");
+    expect(within(statRow("DAILY")).getByTestId("stat-reading")).toHaveTextContent("6.20 km");
+    expect(within(statRow("DAILY")).getByTestId("stat-beside")).toHaveTextContent("2h 14m");
     const walked = statRow("PC_WALK_SHARE");
-    // The hours can break, so they take the line under the name and the plain line goes to the tooltip.
-    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent(/of/);
+    // One place for every detail, whatever its words: the plain line keeps its place under the name.
+    const plain = within(walked).getByText("PC time spent walking");
+    expect(plain.parentElement).toContainElement(within(walked).getByTestId("stat-beside"));
+    expect(within(walked).getByTestId("stat-beside")).toHaveTextContent(/of/);
     expect(within(walked).getByTestId("stat-reading")).not.toHaveTextContent(/of/);
-    expect(walked).toHaveAttribute("title", expect.stringMatching(/^DESK TIME WALKED: PC time spent walking · .+ of /));
-    expect(within(walked).queryByText("PC time spent walking")).toBeNull();
+    expect(walked).not.toHaveAttribute("title");
   });
 
   it("keeps DESK TIME WALKED's plain line under its name until desk time is measured", () => {
@@ -117,8 +117,8 @@ describe("Live page STEP_MAP", () => {
     current!.pc_walk_share = { ...current!.pc_walk_share, active_s: 0, walked_s: 0 };
     render(<LivePage />);
     const walked = statRow("PC_WALK_SHARE");
-    expect(within(walked).getByText("DESK TIME WALKED").nextElementSibling).toHaveTextContent("PC time spent walking");
-    expect(walked).not.toHaveAttribute("title");
+    expect(within(walked).getByText("PC time spent walking").parentElement!.previousElementSibling).toHaveTextContent("DESK TIME WALKED");
+    expect(within(walked).queryByTestId("stat-beside")).toBeNull();
   });
 
   it("writes a daily target under DAILY_TOTAL's km, before today's walking time", () => {
@@ -127,8 +127,8 @@ describe("Live page STEP_MAP", () => {
     current!.session.daily_time_s = 4_740;
     current!.daily_quota = { ...current!.daily_quota, target_km: 5 };
     render(<LivePage />);
-    const reading = within(statRow("DAILY")).getByTestId("stat-reading");
-    expect(reading).toHaveTextContent("3.20 km/ 5.0 km · 1h 19m");
+    expect(within(statRow("DAILY")).getByTestId("stat-reading")).toHaveTextContent(/^3\.20 km$/);
+    expect(within(statRow("DAILY")).getByTestId("stat-beside")).toHaveTextContent(/^\/ 5\.0 km · 1h 19m$/);
     expect(within(statRow("DAILY")).getByTestId("quota-bar")).toBeInTheDocument();
   });
 
@@ -210,14 +210,14 @@ describe("Live page STEP_MAP", () => {
     expect(within(statRow("NEURAL")).getByTestId("stat-reading")).toHaveTextContent(/^94%$/);
   });
 
-  it("gives the rows more height while no program card takes the room", () => {
-    localStorage.setItem("liveStepMap", "closed");
-    const first = render(<LivePage />);
-    expect(statRow("TIMER")).toHaveClass("min-h-[31px]");
-    first.unmount();
+  it("sizes the rows by their text and shares the page's spare height between them", () => {
     current!.active_program = null;
     render(<LivePage />);
-    expect(statRow("TIMER")).toHaveClass("min-h-10");
+    // No set height on a row: the panel takes the page's spare height and the column's rows
+    // stretch into it, the groups' rows being the column's own (subgrid).
+    expect(statRow("TIMER").className).not.toMatch(/(^|\s)min-h-/);
+    expect(screen.getByTestId("live-stats").closest(".hacker-panel")).toHaveClass("flex-1");
+    expect(screen.getByRole("region", { name: "This walk" })).toHaveClass("grid-rows-subgrid");
   });
 
   it("shows no stat while STEP_MAP holds the stats' place", () => {
@@ -236,7 +236,7 @@ describe("Live page STEP_MAP", () => {
       ["LIFETIME_ODOMETER", "all-time distance"],
     ]) {
       const line = screen.getByText(plain);
-      expect(line.previousElementSibling?.textContent).toBe(codename);
+      expect(line.parentElement!.previousElementSibling?.textContent).toBe(codename);
     }
   });
 });
@@ -300,10 +300,10 @@ describe("Live page STASIS clock", () => {
     render(<LivePage />);
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
     expect(clock).toHaveAttribute("title", "Time since your belt paused.");
-    // In Velocity's title row, beside its pin (in a box that lets it give way when the row is short).
-    const row = clock.parentElement!.parentElement!.parentElement!;
-    expect(within(row).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
-    expect(row.parentElement).toHaveTextContent(/^Velocity/);
+    // At the end of Velocity's title row, beside its pin (wrapping under the name when the row is short).
+    const end = clock.parentElement!;
+    expect(within(end).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
+    expect(end.parentElement).toHaveTextContent(/^Velocity/);
     expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });
 
@@ -388,7 +388,7 @@ describe("Live page units (STYLE.md rules 14 and 15)", () => {
   it("writes tilt presets with one decimal and % against the number", () => {
     current!.active_program = null;
     render(<LivePage />);
-    const tilt = screen.getByRole("slider", { name: "Tilt target" }).closest("[class*='@container']")!;
+    const tilt = screen.getByRole("slider", { name: "Tilt target" }).closest(".lineup-item")!;
     expect(within(tilt as HTMLElement).getByRole("button", { name: "0.0%" })).toBeInTheDocument();
     expect(within(tilt as HTMLElement).queryByRole("button", { name: "0%" })).toBeNull();
   });
@@ -440,7 +440,7 @@ describe("Live page header", () => {
 
 describe("Live page speed trace", () => {
   it("draws VELOCITY's trace in the speed panel only while Rust sends one", () => {
-    const velocity = () => screen.getAllByRole("slider")[0].closest("[class*='@container']") as HTMLElement;
+    const velocity = () => screen.getAllByRole("slider")[0].closest(".lineup-item") as HTMLElement;
     const { rerender } = render(<LivePage />);
     expect(within(velocity()).queryByTestId("sparkline")).toBeNull();
     current = { ...(current as AppSnapshot), speed_trace: [3.4, 3.5, null, 3.5] };
@@ -458,20 +458,22 @@ describe("Live page lineups", () => {
     expect((cards[0].parentElement as HTMLElement).style.getPropertyValue("--lines")).toBe("4");
     // Each card's rows (name, reading, slider, presets with their status) are its direct children.
     for (const card of cards) expect(card.querySelectorAll(":scope > :not(:empty)")).toHaveLength(4);
-    // The narrow layout reads the pair's width: a lineup item can't be a size container.
-    expect(cards[0].className).not.toMatch(/@container/);
-    expect(cards[0].parentElement!.parentElement).toHaveClass("@container/axes");
+    // No layout of its own for a narrow card: nothing reads a measured width.
+    expect(cards[0].className).not.toMatch(/@container|axis-narrow/);
+    expect(cards[0].parentElement!.parentElement!.className).not.toMatch(/@container/);
   });
 
-  it("puts ENGAGE and DUMP in one button row with one text size", () => {
+  it("puts ENGAGE and DUMP in one wrap row with one text size, their padding making their height", () => {
     current!.active_program = null;
     render(<LivePage />);
     const dump = screen.getByRole("button", { name: /dump/i });
-    const row = dump.parentElement!;
-    expect(row).toHaveClass("lineup", "grid-flow-col");
-    for (const b of Array.from(row.children)) {
-      expect(b).toHaveClass("lineup-item", "min-h-11");
-      expect(b.className).not.toMatch(/(^|\s)(h-11|text-sm)(\s|$)/);
+    const group = dump.parentElement!;
+    expect(group).toHaveClass("wrap-group");
+    expect(group.parentElement).toHaveClass("wrap-row");
+    expect(group.children).toHaveLength(2);
+    for (const b of Array.from(group.children)) {
+      expect(b).toHaveClass("wrap-item");
+      expect(b.className).not.toMatch(/(^|\s)(min-h-\S+|h-11|w-32|text-sm)(\s|$)/);
     }
   });
 
