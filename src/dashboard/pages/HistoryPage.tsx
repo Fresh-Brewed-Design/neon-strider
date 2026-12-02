@@ -21,6 +21,7 @@ import { TodayPanel } from "../history/Today";
 import { monthName, useHistoryWalks } from "../history/useHistoryWalks";
 import { useSessionUploads } from "../history/useSessionUploads";
 import { WallClockPanel } from "../history/WallClock";
+import { SIDE_TEXT, SideRow } from "../lineup";
 import { GhostButton, Label, NeonButton, OptionPicker, Page, Panel } from "../ui";
 import { cx } from "../util";
 import { formatDate } from "../../format";
@@ -222,12 +223,12 @@ export function HistoryPage() {
             <section key={g.key} className="session-list grid-cols-subgrid gap-y-1.5">
               {/* Today's heading carries DAILY_UPLINK while a Strava account is linked, like the rows' upload buttons. */}
               {strava?.connected && g.key === todayKey() ? (
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-1">
-                  {/* The heading takes a line the height of UPLINK TODAY (28 px) and centres on it,
-                      as the button centres its words: a bordered button beside plain text centres. */}
-                  <h2 className="flex min-h-7 items-center font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
+                // The heading sits on UPLINK TODAY's words' baseline; the button and its line end at
+                // the list's edge, or go under the heading at the full width once they don't fit.
+                <SideRow align="baseline" gap="0.25rem 0.75rem" className="px-1">
+                  <h2 className={cx(SIDE_TEXT, "font-mono text-xs font-bold tracking-[0.08em] text-white/60")}>{g.heading}</h2>
                   <DailyUplink strava={strava} action={uplink} compact onDone={reload} />
-                </div>
+                </SideRow>
               ) : (
                 <h2 className="px-1 font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
               )}

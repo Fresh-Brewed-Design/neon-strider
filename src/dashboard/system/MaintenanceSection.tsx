@@ -3,6 +3,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, SETTING_LIMITS, type MaintenanceBasis } from "../../ipc";
 import { useAppSnapshot } from "../../state/useAppState";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
 import { INPUT_CLASS, NumberField, Section } from "./fields";
@@ -96,8 +97,10 @@ export function MaintenanceSection() {
             style={{ width: `${pct}%` }}
           />
         </div>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <div className="flex shrink-0 flex-col items-start gap-1">
+        {/* MARK SERVICED with the note beside it; once the note would get narrower than the side
+            row's 12rem the note goes under the button, which takes the section's width. */}
+        <SideRow align="start" gap="0.5rem 1rem">
+          <div className={cx(SIDE_CONTROLS, "flex flex-col gap-1")}>
             <NeonButton
               tone={m.due ? "yellow" : "cyan"}
               className="px-4 py-2"
@@ -108,11 +111,11 @@ export function MaintenanceSection() {
             </NeonButton>
             <ActionStatus pending={serviced.pending} error={serviced.error} />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className={SIDE_TEXT}>
             <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
             <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
           </div>
-        </div>
+        </SideRow>
       </div>
 
       <div>
