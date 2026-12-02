@@ -5,7 +5,7 @@ import { useTreadmillStore } from "../../../store/treadmillStore";
 import { PLAIN } from "../../../names";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx } from "../../util";
-import { HEADER_ACTION, HEADER_GRID } from "../fields";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -19,19 +19,22 @@ export function StartFresh() {
   const action = useAction();
   return (
     <div className="space-y-1">
-      {/* The two lines down the first column, START FRESH on the first line's baseline. */}
-      <div className={cx(HEADER_GRID, "gap-y-0.5")} data-testid="header-with-action">
+      {/* The two lines with START FRESH beside them on the first line's baseline, or under them at
+          the full width once they would get less than the side row's text minimum. */}
+      <SideRow align="baseline" gap="0.25rem 0.75rem" data-testid="header-with-action">
         {/* Says the points are kept, so START FRESH never reads as a delete. */}
-        <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
-        <Hint className="col-start-1">Nothing is deleted. You can bring your points back later.</Hint>
+        <div className={cx(SIDE_TEXT, "flex flex-col gap-0.5")}>
+          <Hint>START FRESH sets your saved points aside for a new walk.</Hint>
+          <Hint>Nothing is deleted. You can bring your points back later.</Hint>
+        </div>
         <GhostButton
-          className={cx(HEADER_ACTION, "border border-white/15")}
+          className={cx(SIDE_CONTROLS, "border border-white/15")}
           disabled={action.pending}
           onClick={() => void action.run(() => dispatch({ type: "calibration_start_fresh" }))}
         >
           START FRESH
         </GhostButton>
-      </div>
+      </SideRow>
       <ActionStatus pending={action.pending} error={action.error} />
     </div>
   );
