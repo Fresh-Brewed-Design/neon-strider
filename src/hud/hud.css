@@ -1088,7 +1088,8 @@ body,
 .hud-progress-step { flex: 1 1 0; min-width: 1px; background: color-mix(in srgb, var(--hud-yellow) 20%, transparent); }
 .hud-progress-step.is-done { background: color-mix(in srgb, var(--hud-yellow) 55%, transparent); }
 .hud-progress-step.is-now { background: var(--hud-yellow); box-shadow: 0 0 6px color-mix(in srgb, var(--hud-yellow) 60%, transparent); }
-.hud-progress-text { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+/* The count wraps at its " · " where it is wider than the row. */
+.hud-progress-text { flex: 0 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }
 
 /* NOW, THEN and DONE share the readout's two columns (subgrid): one label column, as wide as the
    widest label (each label holds the room of all three, HudPanel's ROW_LABELS), then the values. */
