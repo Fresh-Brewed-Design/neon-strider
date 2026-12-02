@@ -6,8 +6,8 @@ import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { post } from "../util";
 import { confirmServiced } from "./maintenance";
 
-/** Keeps a number with its unit where the line wraps. */
-const NBSP = " ";
+/** Keeps a number with its unit, and each separator with the words before it, where the line wraps. */
+const NBSP = "\u00a0";
 
 /**
  * The "belt service due" notice with a Mark serviced action. It sits in the Live page header, where
@@ -31,8 +31,8 @@ export function MaintenanceBanner() {
         <span className={`${SIDE_TEXT} flex items-baseline gap-2 font-mono text-2xs font-bold uppercase tracking-[0.04em] text-neon-yellow`}>
           <Wrench size={14} className="shrink-0 self-center" aria-hidden />
           <span>
-            Belt service due · {Math.round(m.distance_since_km)}
-            {NBSP}km · {m.days_since}
+            Belt service due{NBSP}· {Math.round(m.distance_since_km)}
+            {NBSP}km{NBSP}· {m.days_since}
             {NBSP}days
           </span>
         </span>

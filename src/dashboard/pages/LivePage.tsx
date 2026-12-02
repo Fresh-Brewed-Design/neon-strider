@@ -21,7 +21,7 @@ import { Page, Waiting } from "../ui";
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
 /** Keeps a number with its unit where a line wraps. */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /**
  * Tilt presets from this treadmill's own range: its lowest step, a third,

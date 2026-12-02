@@ -69,7 +69,7 @@ const PROGRAM_LABELS = ["Program running", "Program paused"];
 const OFFLINE_TITLE = "Treadmill not connected.";
 
 /** Keeps a number with its unit where a line wraps. */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /** The STEP_MAP switch sits level with the foot of the step lines beside it (`--side-align`). */
 const SWITCH_AT_FOOT = { "--side-align": "end" } as CSSProperties;

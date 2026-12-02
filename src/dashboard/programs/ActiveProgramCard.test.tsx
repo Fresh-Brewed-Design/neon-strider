@@ -33,7 +33,7 @@ describe("ActiveProgramCard step line", () => {
     const label = screen.getByTestId("program-label-line");
     expect(label).toHaveTextContent("6.0 km/h · 5.0%");
     // It may wrap at its separator, the speed never apart from its unit.
-    expect(label.lastElementChild!.textContent).toContain("6.0 km/h");
+    expect(label.lastElementChild!.textContent).toContain("6.0\u00a0km/h");
     expect(label.lastElementChild).not.toHaveClass("whitespace-nowrap");
     expect(screen.getByText(/left/)).not.toHaveTextContent("km/h");
   });

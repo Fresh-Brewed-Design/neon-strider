@@ -79,7 +79,7 @@ function columnsOf(rows: PlanRow[]): Columns {
 }
 
 /** Keeps a number with its unit where a row wraps. */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /**
  * One step on a row that wraps by itself: each cell keeps the room of its column's longest value
