@@ -33,7 +33,10 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
       <Label className="text-neon-yellow">Fastest walk</Label>
       <div className="font-mono text-xs text-white/85">Pick the fastest speed you walk at, as shown on your treadmill.</div>
       <Hint>GROUND_TRUTH times the slowest speed and your top speed, then checks the speed halfway between.</Hint>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* As wide as its contents while they fit one line; past that START goes under the stepper
+          at the whole width. */}
+      <div className="flex w-fit max-w-full flex-wrap items-center gap-2">
+        <span className="flex items-center gap-2">
         <button
           type="button"
           className={STEP_CLASS}
@@ -57,7 +60,8 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
         >
           +
         </button>
-        <NeonButton className="px-3 py-1.5" disabled={start.pending || value === undefined} onClick={submit}>
+        </span>
+        <NeonButton className="grow px-3 py-1.5" disabled={start.pending || value === undefined} onClick={submit}>
           START
         </NeonButton>
       </div>

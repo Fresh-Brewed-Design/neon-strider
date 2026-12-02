@@ -237,7 +237,9 @@ export function ChoiceGroup<T extends string>({
       options={options}
       value={value}
       onChange={onChange}
-      className="flex flex-wrap gap-2"
+      // A wrap row of the options (lineup.css, 2), as wide as they are while they fit one line;
+      // past that every row of options fills the whole width.
+      className="wrap-row w-fit max-w-full [--wrap-gap:0.5rem]"
       optionClassName={(active) =>
         cx(
           "rounded border px-3 py-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",

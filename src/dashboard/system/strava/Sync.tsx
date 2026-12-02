@@ -9,6 +9,7 @@ import { systemLabel } from "../../../names";
 import { DailyUplink, STRAVA_ACTION } from "../../DailyUplink";
 import { activityText as describeActivity } from "../../stravaStatus";
 import { useDailyUplink } from "../../dailyUplinkText";
+import { WrapRow } from "../../lineup";
 import { Hint, Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
 import { dayTimeText } from "../dates";
@@ -78,12 +79,14 @@ export function AutoSyncOptions({
                     ))}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-2xs">
+                {/* As wide as its buttons while they fit one line; past that one under the other at
+                    the whole width. */}
+                <WrapRow gap="0.5rem" className="w-fit max-w-full font-mono text-2xs">
                   <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
                     Retry now
                   </OutlineButton>
                   {activity.state === "paused" && <ApiSettingsLink />}
-                </div>
+                </WrapRow>
               </>
             ) : (
               <ActionStatus
