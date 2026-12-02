@@ -276,26 +276,26 @@ function PinnedRow({ widgets, index: i }: { widgets: HudWidget[]; index: number 
     void action.run(post({ type: "hud_set_widgets", widgets: next }));
   };
   return (
-    // The codename, its HUD label and the buttons centred on each other on the first line, which
-    // the buttons make their own height.
-    <li className={cx(LIST_ROW, ROW_BOX, "items-center border-white/10 bg-black/30 py-1.5")}>
+    // The codename, its HUD label and the buttons on the first line's baseline, which the buttons'
+    // padding makes as tall as they are; each icon sits on a line of text, centred on its letters,
+    // so the buttons keep to that first line when the codename wraps.
+    <li className={cx(LIST_ROW, ROW_BOX, "items-baseline border-white/10 bg-black/30 py-1.5")}>
       <WidgetName id={id} tone="text-neon-cyan" column={1} />
-      <span className="flex items-center gap-1" style={{ gridColumn: 3, gridRow: 1 }}>
-        <GhostButton icon aria-label="Move up" title="Move up" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
-          <ArrowUp size={14} />
+      <span className="flex items-baseline gap-1" style={{ gridColumn: 3, gridRow: 1 }}>
+        <GhostButton aria-label="Move up" title="Move up" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
+          <ArrowUp size={14} className="inline align-middle" />
         </GhostButton>
-        <GhostButton icon aria-label="Move down" title="Move down" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
-          <ArrowDown size={14} />
+        <GhostButton aria-label="Move down" title="Move down" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
+          <ArrowDown size={14} className="inline align-middle" />
         </GhostButton>
         <GhostButton
-          icon
           aria-label="Remove"
           title="Remove"
           className="ml-1"
           disabled={action.pending}
           onClick={() => void action.run(post({ type: "hud_toggle_widget", widget: id }))}
         >
-          <X size={14} />
+          <X size={14} className="inline align-middle" />
         </GhostButton>
       </span>
       <ActionStatus pending={action.pending} error={action.error} align="end" className="col-span-full mt-1" />
