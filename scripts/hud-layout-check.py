@@ -23,7 +23,8 @@ Each state is opened in the 340 px wide HUD preview with ?textscale=<n> (src/dev
 - at 100 % and 150 %, every row of siblings built as a lineup (src/components/lineup.css: the
   transport row, the steppers, NEXT / PASS / END, the RUN PROGRAM tiles, card action rows, the
   running strip's buttons, the stat cells) keeps its siblings on one top and one height, each of
-  their lines on one baseline, and every sibling's words inside it (#522);
+  their lines on one baseline, and every sibling's words inside it (#522), and so does every
+  wrap row, each of its rows meeting both its edges;
 - at 100 % and 150 %, in a bottom corner, the belt controls keep their place while the link drops
   and comes back, a status line comes and goes, and the program walks, pauses, waits or ends;
   and in a bottom and a top corner they keep it when a deck note shows.
@@ -72,8 +73,9 @@ LINEUP_STATES = {
     "walk-away": "walkaway=paused",
     "running strip": "minified&program=interval",
 }
-# Each lineup's siblings, grouped by the row they sit on: their tops, heights and every line's
-# baseline (a line's first text, Swap's unseen wordings left out). Only the live copy: the program
+# Each lineup's siblings and each wrap row's buttons, grouped by the row they sit on: their tops,
+# heights and every line's baseline (a line's first text, Swap's unseen wordings left out), and
+# for a wrap row that every row meets both its edges. Only the live copy: the program
 # block's unseen reserve copy holds height and is never checked.
 LINEUPS = """() => {
   const z = parseFloat(document.documentElement.style.zoom || '1');
@@ -98,9 +100,15 @@ LINEUPS = """() => {
     return r.top + r.height * m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
   };
   const bad = [];
-  for (const lu of document.querySelectorAll('.lineup')) {
+  // Lineups, and wrap rows (lineup.css): a wrap row's buttons sit in groups, and every row of them
+  // must also meet both edges of the wrap row.
+  const sets = [
+    ...[...document.querySelectorAll('.lineup')].map((lu) => [lu, [...lu.children].filter((c) => c.classList.contains('lineup-item'))]),
+    ...[...document.querySelectorAll('.wrap-row')].map((w) => [w, [...w.querySelectorAll(':scope > .wrap-item, :scope > .wrap-group > .wrap-item')]]),
+  ];
+  for (const [lu, all] of sets) {
     if (lu.closest('.hud-reserve')) continue;
-    const items = [...lu.children].filter((c) => c.classList.contains('lineup-item') && c.getBoundingClientRect().height > 0);
+    const items = all.filter((c) => c.getBoundingClientRect().height > 0);
     const rows = [];
     for (const it of items) {
       const b = it.getBoundingClientRect();
@@ -110,6 +118,16 @@ LINEUPS = """() => {
     const name = lu.className.split(' ')[0];
     for (const it of items) {
       if (it.scrollWidth > it.clientWidth + 1) bad.push(`${name}: words past the edge of ${it.textContent.trim().slice(0, 10)} (${it.scrollWidth} > ${it.clientWidth})`);
+    }
+    if (lu.classList.contains('wrap-row') && items.length > 0) {
+      const box = lu.getBoundingClientRect();
+      for (const row of rows) {
+        const left = Math.min(...row.items.map((it) => it.getBoundingClientRect().left));
+        const right = Math.max(...row.items.map((it) => it.getBoundingClientRect().right));
+        if (Math.abs(left - box.left) > tol || Math.abs(right - box.right) > tol) {
+          bad.push(`${name}: a row of ${row.items.map((it) => it.textContent.trim().slice(0, 10)).join(' | ')} spans ${left.toFixed(1)} to ${right.toFixed(1)}, not ${box.left.toFixed(1)} to ${box.right.toFixed(1)}`);
+        }
+      }
     }
     for (const row of rows) {
       if (row.items.length < 2) continue;

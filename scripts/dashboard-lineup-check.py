@@ -6,8 +6,9 @@ Optional arguments: a base URL (default http://localhost:5192) and the text size
 (default 100,150). Exits 1 when a check fails.
 
 Each page is opened in the 760x600 dashboard preview with ?textscale=<n> (src/dev/textScale.ts):
-- every lineup (src/components/lineup.css) on Live, Programs and History keeps its siblings on one
-  top and one height and each of their lines on one baseline, the same check
+- every lineup and wrap row (src/components/lineup.css) on Live, Programs and History keeps the
+  siblings of each row on one top and one height, each of their lines on one baseline and their
+  words inside them, and every row of a wrap row meets both its edges, the same check
   scripts/hud-layout-check.py makes on the HUD (its LINEUPS script, read from that file);
 - Live's stats: in each column every number ends at one x and every unit starts at one x, and each
   HUD pin is centred on its number's line;
@@ -254,6 +255,9 @@ PAGES = [
     ("Live", "stepmap=closed&hrspark=steady&quota=5", None, [LINEUPS, LIVE_STATS, RAIL]),
     ("Live", "noprogram", None, [LINEUPS, LIVE_STATS]),
     ("Programs", "", None, [LINEUPS]),
+    # The wrap rows: FIT_TO_DECK's rows, and the calibration offer over the Live page.
+    ("Programs", "stridefit=4.5", None, [LINEUPS]),
+    ("Live", "caloffer&noprogram", None, [LINEUPS]),
     ("History", "stravatoday=ready", "30 days", [LINEUPS, HISTORY_LIST]),
     ("HUD", "", None, [HUD_LISTS]),
     ("System", "", None, [TOGGLES]),
