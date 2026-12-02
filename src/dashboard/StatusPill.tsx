@@ -52,7 +52,7 @@ export function StatusPill({
     <span
       title={title}
       className={cx(
-        "inline-flex max-w-full items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em]",
+        "inline-flex max-w-full items-center gap-1.5 font-mono text-2xs font-bold uppercase tracking-[0.14em]",
         t.text,
         !bare && cx("rounded border px-2 py-0.5", t.border),
         className,

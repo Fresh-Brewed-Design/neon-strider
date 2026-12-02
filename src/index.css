@@ -203,17 +203,6 @@
   }
 }
 
-/* The HUD page: the widget lists need about 15rem beside the 14rem placement column, so
-   under 30rem (a large Windows text size) the placement column goes under the lists. */
-.hud-page {
-  container-type: inline-size;
-}
-@container (max-width: 30rem) {
-  .hud-page-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* DESK_SYNC: today's mark pulses on once, the moment today first counts (`today_lit`). */
 @keyframes desk-sync-light {
   0% { opacity: 0.25; box-shadow: 0 0 0 rgba(0, 243, 255, 0); }

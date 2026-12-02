@@ -95,8 +95,9 @@ const SEPARATOR = { "·": /\s·\s/, "//": /\s\/\/\s/ } as const;
 /**
  * A monospace line of parts joined by " · " (or " // "), such as a program's step line. Each part
  * stays whole while it fits a line, and where the line wraps the separator that would start the
- * new line is clipped, so no line starts or ends with a lone separator. The separator is three (or
- * four) characters wide, so this is for monospace text with no letter spacing.
+ * new line is not seen, so no line starts or ends with a lone separator. A part longer than a whole
+ * line wraps inside itself rather than running out of the box. The separator is three (or four)
+ * characters wide, so this is for monospace text with no letter spacing.
  */
 export function Joined({
   text,
@@ -114,14 +115,15 @@ export function Joined({
   const held = hold ? hold.split(SEPARATOR[sep]) : [];
   const width = `${sep.length + 2}ch`;
   return (
-    <span data-joined className={cx("block overflow-hidden", className)}>
-      {/* Every part opens with its separator (the first with as much space), and the row is pulled
-          left by that width, so the one at the start of each line falls outside the box. */}
-      <span className="flex flex-wrap" style={{ marginLeft: `-${width}` }}>
+    // The parts wrap with a separator's width between them, and each part's separator hangs in that
+    // gap, out of the part's own box. The one before a part that opens a line hangs past the line's
+    // start, outside the box, which clips across only (a part never runs out of it: it wraps).
+    <span data-joined className={cx("block overflow-x-clip", className)}>
+      <span className="flex flex-wrap" style={{ columnGap: width }}>
         {parts.map((part, i) => (
-          <span key={i} className="min-w-0" style={i === 0 ? { paddingLeft: width } : undefined}>
+          <span key={i} className="relative min-w-0 [overflow-wrap:anywhere]">
             {i > 0 && (
-              <span data-joined-sep className="whitespace-pre">
+              <span data-joined-sep className="absolute right-full whitespace-pre">
                 {` ${sep} `}
               </span>
             )}
@@ -135,7 +137,7 @@ export function Joined({
 
 /** A codename's plain meaning: the small grey line under it (`PLAIN` in src/names.ts). */
 export function PlainLine({ text, className }: { text: ReactNode; className?: string }) {
-  return <span className={cx("block font-mono text-[11px] font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
+  return <span className={cx("block font-mono text-2xs font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
 }
 
 /** Small grey explanation under or beside a control. */
@@ -188,21 +190,30 @@ export function SecondaryButton({ className, children, ...rest }: ButtonHTMLAttr
 /**
  * Small borderless control for secondary actions. `icon`: an icon alone, centred in a box at least
  * 1.5rem square (a comfortable press). `danger`: magenta, for an action that can't be undone
- * (a walk's delete).
+ * (a walk's delete). `active`: cyan, for an action whose state is on (a walk saved for Strava).
+ * `narrow`: 0.25rem each side in place of 0.5rem, for an icon alone on a line of text in a
+ * crowded row (the HUD page's move and remove buttons), the icon centred on the text's letters.
  */
 export function GhostButton({
   icon = false,
   danger = false,
+  active = false,
+  narrow = false,
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean; active?: boolean; narrow?: boolean }) {
   return (
     <button
       type="button"
       className={cx(
-        "rounded px-2 py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
-        danger ? "text-neon-magenta/80 hover:bg-neon-magenta/15 hover:text-neon-magenta" : "text-white/60 hover:bg-white/5 hover:text-white",
+        "rounded py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
+        narrow ? "px-1" : "px-2",
+        danger
+          ? "text-neon-magenta/80 hover:bg-neon-magenta/15 hover:text-neon-magenta"
+          : active
+            ? "text-neon-cyan hover:bg-white/5"
+            : "text-white/60 hover:bg-white/5 hover:text-white",
         icon && "flex min-h-6 min-w-6 items-center justify-center",
         className,
       )}

@@ -17,8 +17,7 @@ function WeekCell({ title, week, change, className }: { title: string; week: Wee
   return (
     // A lineup item: the title, the km and the detail sit on the panel's three lines.
     <div className={cx(LINEUP_ITEM, "min-w-0", className)}>
-      {/* 24 px: the line the label had as text in a block, so the panel keeps its height. */}
-      <Label className="leading-6">{title}</Label>
+      <Label>{title}</Label>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-digital text-xl text-white">{week.distance_km.toFixed(1)}</span>
         <span className="font-mono text-xs text-white/60">km</span>
@@ -43,7 +42,7 @@ export function WeeklyPanel({ weekly }: { weekly: WeeklySummary }) {
     // The weeks share three lines (title, km, detail), so a wrapped change or detail in one week
     // moves the other's lines with it.
     <Panel className="p-3">
-      <Lineup lines={3} gap="12px" lineGap="0px" className="grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-3">
+      <Lineup lines={3} gap="0.75rem" lineGap="0rem" className="grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-3">
         <WeekCell title="This week" week={weekly.this_week} />
         <WeekCell title="Last week" week={weekly.last_week} change={weekly.distance_change} className="border-l border-white/10 pl-3" />
       </Lineup>
@@ -56,7 +55,7 @@ function SummaryStat({ label, value, unit, tone = "text-white" }: { label: strin
   return (
     // A lineup item: a wrapped label grows the label line for every total, so values stay level.
     <div className={cx(LINEUP_ITEM, "min-w-0")}>
-      <Label className="leading-6">{label}</Label>
+      <Label>{label}</Label>
       <div className="flex items-baseline gap-1">
         <span className={cx("font-digital text-xl", tone)}>{value}</span>
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
@@ -102,14 +101,14 @@ export function TotalsPanel({
     // One row of four while each total gets 6rem (its label and a value like 12h 30m); a large
     // Windows text size wraps them onto more rows.
     <Panel className="p-3">
-      <Lineup gap="12px" lineGap="0px" className="grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-3">
+      <Lineup gap="0.75rem" lineGap="0rem" className="grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-3">
       <div className="col-span-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex min-w-0 items-center gap-2">
           <Label className="shrink-0 text-neon-cyan">{heading}</Label>
           {program && <ProgramTag name={program} />}
         </span>
         {picker}
-        {note && <p className="basis-full font-mono text-[11px] text-white/60">{note}</p>}
+        {note && <p className="basis-full font-mono text-2xs text-white/60">{note}</p>}
       </div>
       <SummaryStat label="Distance" value={t ? (t.meters / 1000).toFixed(1) : "--"} unit="km" />
       <SummaryStat label="Time" value={t ? formatDuration(t.seconds) : "--"} />

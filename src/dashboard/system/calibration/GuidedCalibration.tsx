@@ -16,7 +16,7 @@ import type { CalibrationPoint } from "../../../store/types";
 import { useGuidedTask } from "../../guided/useGuidedTask";
 import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
-import { ROW_BUTTON } from "../../lineup";
+import { ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx, send } from "../../util";
 import { HEADER_ACTION, HEADER_GRID, INPUT_CLASS } from "../fields";
@@ -169,11 +169,11 @@ export function GuidedCalibration() {
     <div
       ref={rootRef}
       data-testid="ground-truth"
-      // The frame is always there (clear until the pin), so the pin's cyan mark moves nothing.
-      // The negative side margins keep the content lined up with the other sections.
+      // The pin's cyan frame is an outline 0.75rem out from the content, so it takes no room: the
+      // content lines up with the other sections and the frame moves nothing.
       className={cx(
-        "-mx-3 scroll-mt-2 space-y-3 rounded-lg border px-3 py-2",
-        held ? "border-neon-cyan/60" : "border-transparent",
+        "scroll-mt-2 space-y-3 rounded-lg py-2 outline-offset-[0.75rem]",
+        held ? "outline outline-neon-cyan/60" : "outline-none",
       )}
     >
       {/* GROUND_TRUTH and its plain line down the first column; LOCKED ON TOP on the codename's line. */}
@@ -181,7 +181,7 @@ export function GuidedCalibration() {
         <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
         <PlainLine text={PLAIN.GROUND_TRUTH} className="col-start-1" />
         {held && (
-          <span className={cx(HEADER_ACTION, "font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
+          <span className={cx(HEADER_ACTION, "font-mono text-2xs font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
             LOCKED ON TOP
           </span>
         )}
@@ -241,11 +241,10 @@ export function GuidedCalibration() {
       {beltSet && sweep && <SweepPanel sweep={sweep} running={running} />}
       {cal.aside_count !== null && !run && <PointsAside count={cal.aside_count} newPoints={points.length} />}
       {listed.length > 0 && <Label>POINTS</Label>}
-      <div className="@container space-y-2">
-        {/* One grid for the points: each point's card takes its columns, so SPEED, STRIDE, FACTOR,
-            RUNS and RUN start at one x down the list, and each tile's label, value and hint take
-            the card's lines. Where the row can't hold the tiles and RUN, RUN goes under them;
-            narrower still, the tiles go two by two. */}
+      <div className="space-y-2">
+        {/* The points, a card each: its tiles in columns of one width (POINT_TILES), so SPEED,
+            STRIDE, FACTOR and RUNS start at one x down the list, with RUN and remove beside them,
+            or under them at the card's width once the four tiles would not fit one line. */}
         <div className={POINTS_GRID} data-testid="points-grid">
         {listed.map((row) => {
           const listed = listedTarget(cal.targets, row.targetKmh);
@@ -255,32 +254,34 @@ export function GuidedCalibration() {
           const removable = listed !== null && !row.point && !(run && row === runRow);
           return (
           <div key={row.targetKmh} className={POINT_CARD} data-testid="point-card">
-                <PointTile label="SPEED" value={`${row.targetKmh.toFixed(1)} km/h`} className="text-neon-cyan" place={TILE_PLACE[0]} />
+            <SideRow textMin={POINT_TILES_MIN} gap="0.5rem 0.75rem">
+              <div className={cx(SIDE_TEXT, POINT_TILES)}>
+                <Readout label="SPEED" value={`${row.targetKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
                 {row.point ? (
                   <>
-                    <PointTile label="STRIDE" value={`${row.point.stride_length_cm.toFixed(1)} cm`} className="text-white" place={TILE_PLACE[1]} />
-                    <PointTile
+                    <Readout label="STRIDE" value={`${row.point.stride_length_cm.toFixed(1)} cm`} className="text-white" />
+                    <Readout
                       label="FACTOR"
                       value={row.point.stride_only ? "--" : `${row.point.distance_scale.toFixed(3)}x`}
                       className="text-white"
                       hint={row.point.stride_only ? undefined : appliedHint(row.point.distance_scale, cal.limits)}
-                      place={TILE_PLACE[2]}
                     />
-                    <PointTile label="RUNS" value={String(row.point.runs ?? 1)} className="text-white" place={TILE_PLACE[3]} />
+                    <Readout label="RUNS" value={String(row.point.runs ?? 1)} className="text-white" />
                   </>
                 ) : (
-                  // On the value line, in the columns the point's tiles would take; two by two, on its own line under SPEED.
-                  <span className="col-span-full row-start-4 font-mono text-xs uppercase tracking-[0.15em] text-white/60 @min-[20rem]:col-[2/span_3] @min-[20rem]:row-start-2">
+                  // On SPEED's value line, across the columns the point's tiles would take.
+                  <span className="col-[2/-1] self-baseline-last font-mono text-xs uppercase tracking-[0.15em] text-white/60">
                     Uncalibrated
                   </span>
                 )}
-              <div className={POINT_ACTIONS}>
+              </div>
+              <div className={cx(SIDE_CONTROLS, POINT_ACTIONS)}>
                 {walk === null && beltSet && (
                   <NeonButton
                     onClick={() => start(row)}
                     disabled={runAction.pending || outOfRange}
                     title={rowReason ?? undefined}
-                    className="px-3 py-1.5"
+                    className="grow px-3 py-1.5"
                   >
                     <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" glitch />
                   </NeonButton>
@@ -312,9 +313,10 @@ export function GuidedCalibration() {
                   </button>
                 )}
               </div>
+            </SideRow>
             {row.point && <LearnedStride point={row.point} />}
             {walk === null && rowReason && (
-              <Hint className="col-span-full mt-2">
+              <Hint className="mt-2">
                 <span className="font-bold text-white/80">RUN is off.</span> {rowReason} RUN ALL skips the speed.
               </Hint>
             )}
@@ -322,11 +324,11 @@ export function GuidedCalibration() {
               <ActionStatus
                 pending={runAction.pending && "Setting your belt speed…"}
                 error={runAction.error}
-                className="col-span-full mt-2"
+                className="mt-2"
               />
             )}
             {removing === row.targetKmh && (
-              <ActionStatus pending={removeAction.pending} error={removeAction.error} className="col-span-full mt-2" />
+              <ActionStatus pending={removeAction.pending} error={removeAction.error} className="mt-2" />
             )}
           </div>
           );
@@ -390,7 +392,7 @@ function LearnedStride({ point }: { point: CalibrationPoint }) {
   const lines = learnedLines(point);
   if (lines.length === 0) return null;
   return (
-    <div className="col-span-full mt-2 space-y-0.5">
+    <div className="mt-2 space-y-0.5">
       <div className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-neon-cyan">DECK_GAIT</div>
       {lines.map((line) => (
         <PlainLine key={line} text={line} />
@@ -434,7 +436,7 @@ function BeltLoopStep({
         <PlainLine text={PLAIN.BELT_LOOP} />
       </div>
       <Hint>GROUND_TRUTH times your belt, so it needs your belt loop's length once for each treadmill.</Hint>
-      <ol className="list-decimal space-y-1 pl-5 font-mono text-[11px] text-white/70">
+      <ol className="list-decimal space-y-1 pl-5 font-mono text-2xs text-white/70">
         <li>With your treadmill off, stick a strip of tape across your belt as a mark.</li>
         <li>Measure along the top from the mark, pushing your belt round by hand until the mark comes back.</li>
         <li>Enter the whole loop in cm, a little over twice your treadmill's length.</li>
@@ -464,7 +466,7 @@ function BeltLoopStep({
             SAVE
           </NeonButton>
           {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
-          {current === null && <span className="font-mono text-[11px] text-white/60">{BELT_FIRST}</span>}
+          {current === null && <span className="font-mono text-2xs text-white/60">{BELT_FIRST}</span>}
         </div>
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
@@ -514,53 +516,33 @@ function AddSpeed() {
   );
 }
 
-/**
- * The points grid (container widths in the page's own CSS px): wide, the four tiles, room, then
- * RUN and remove; under 30rem RUN goes on its own line under the tiles; under 20rem the tiles go
- * two by two. Every card takes these columns (POINT_CARD), so each tile starts at one x.
- */
-const POINTS_GRID = cx(
-  "grid gap-x-4 gap-y-2",
-  "grid-cols-[auto_auto_minmax(0,1fr)] @min-[20rem]:grid-cols-[auto_auto_auto_auto_minmax(0,1fr)] @min-[30rem]:grid-cols-[auto_auto_auto_auto_minmax(0,1fr)_auto]",
-);
+/** The points: one card each, under each other. */
+const POINTS_GRID = "flex flex-col gap-2";
 
-/** A point's card: the list's columns, its own lines (label, value, hint, then RUN or notes). */
-const POINT_CARD = "hacker-panel col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 rounded-lg border-white/5 bg-white/[0.02] p-3";
-
-/** Where each tile sits: SPEED, STRIDE, FACTOR, RUNS; two by two in the narrowest grid. */
-const TILE_PLACE = [
-  "col-start-1 row-[1/span_3]",
-  "col-start-2 row-[1/span_3]",
-  "col-start-1 row-[4/span_3] @min-[20rem]:col-start-3 @min-[20rem]:row-[1/span_3]",
-  "col-start-2 row-[4/span_3] @min-[20rem]:col-start-4 @min-[20rem]:row-[1/span_3]",
-] as const;
+/** A point's card: its tiles and actions, then any notes under them. */
+const POINT_CARD = "hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3";
 
 /**
- * RUN and remove: wide, at the row's end on the value line (their padding overhangs it, -my-2);
- * otherwise on the first line free under the tiles.
+ * A point's tiles (SPEED, STRIDE, FACTOR, RUNS), each a label over its value, in columns of one
+ * width packed from the left, wrapping by themselves, so every card's columns fall at the same x.
+ * 4.5rem holds a tile's value in the digit face (4.5 km/h, 74.1 cm, 0.887x); a two-digit speed
+ * such as 14.0 km/h reaches a little into the gap after it.
  */
-const POINT_ACTIONS = cx(
-  "col-span-full mt-2 flex items-center gap-1 empty:hidden",
-  "@min-[30rem]:col-[6] @min-[30rem]:row-start-2 @min-[30rem]:-my-2 @min-[30rem]:justify-self-end",
-);
+const POINT_TILES = "grid grid-cols-[repeat(auto-fill,4.5rem)] items-start gap-x-3 gap-y-2";
 
-/** A point's tile: label, value and any hint on the card's first three lines. */
-function PointTile({ label, value, className, hint, place }: { label: string; value: string; className: string; hint?: string; place: string }) {
-  return (
-    <div className={cx("grid grid-rows-subgrid items-baseline", place)}>
-      <div className="font-mono text-xs uppercase text-white/60">{label}</div>
-      <div className={cx("font-digital text-sm", className)}>{value}</div>
-      {hint && <div className="font-mono text-[11px] text-neon-yellow">{hint}</div>}
-    </div>
-  );
-}
+/** Four tile columns and their gaps (4 x 4.5rem + 3 x 0.75rem): with less, RUN and remove go under the tiles. */
+const POINT_TILES_MIN = "20.25rem";
+
+/** RUN and remove: beside the tiles at their own width, or under them at the card's width, RUN taking what remove leaves. */
+const POINT_ACTIONS = "flex items-center justify-end gap-1 empty:hidden";
 
 function Readout({ label, value, className, hint }: { label: string; value: string; className: string; hint?: string }) {
   return (
     <div className="space-y-0.5">
       <div className="font-mono text-xs uppercase text-white/60">{label}</div>
-      <div className={cx("font-digital text-sm", className)}>{value}</div>
-      {hint && <div className="font-mono text-[11px] text-neon-yellow">{hint}</div>}
+      {/* A value and its unit stay on one line. */}
+      <div className={cx("whitespace-nowrap font-digital text-sm", className)}>{value}</div>
+      {hint && <div className="font-mono text-2xs text-neon-yellow">{hint}</div>}
     </div>
   );
 }
@@ -697,7 +679,7 @@ function RunPanel({
             </div>
           )}
           {dropped && <Hint>{dropped}</Hint>}
-          {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
+          {run.note && <div className="font-mono text-2xs text-neon-yellow">{run.note}</div>}
           {/* STOP (above) stops your belt and the run. This one ends the run and leaves your belt going. */}
           <div className="flex items-center justify-end gap-3">
             <Hint className="text-right">
@@ -707,7 +689,7 @@ function RunPanel({
               <Either on={inSweep} yes="NEXT" no="END RUN" glitch />
             </GhostButton>
           </div>
-          <ActionStatus pending={closing.pending} error={closing.error} className="justify-end text-right" />
+          <ActionStatus pending={closing.pending} error={closing.error} align="end" />
         </div>
       )}
 

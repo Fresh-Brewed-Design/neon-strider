@@ -42,8 +42,8 @@ export function DeckProfile() {
       </div>
       <Hint>DECK_PROFILE learns your treadmill's speeds and tilt levels from its replies while you walk.</Hint>
       <div className="mt-2 flex flex-col gap-1">
-        <span className="font-mono text-[11px] text-white/70">{profileSummary(profile)}</span>
-        <span className="font-mono text-[11px] text-white/70">{inclineSummary(profile)}</span>
+        <span className="font-mono text-2xs text-white/70">{profileSummary(profile)}</span>
+        <span className="font-mono text-2xs text-white/70">{inclineSummary(profile)}</span>
       </div>
       <ActionStatus pending={forget.pending} error={forget.error && `Could not forget: ${forget.error}`} className="mt-1" />
       <div className="mt-3">
@@ -65,7 +65,7 @@ export function DeckProfile() {
             <div className="mt-2 flex flex-wrap items-center gap-3">
               {profile.sweep ? (
                 <>
-                  <span className="font-mono text-[11px] text-white/70">
+                  <span className="font-mono text-2xs text-white/70">
                     {profile.sweep.level == null
                       ? `${profile.sweep.done} / ${profile.sweep.total} speeds, now ${profile.sweep.kmh.toFixed(1)} km/h`
                       : `${profile.sweep.done} / ${profile.sweep.total} tilt levels, now level ${profile.sweep.level}`}

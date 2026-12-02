@@ -114,7 +114,7 @@ export function UpdatesSection() {
           <ActionStatus
             pending={progress ?? (install.pending && "Starting…")}
             error={install.error ?? notNow.error}
-            className="justify-end text-right"
+            align="end"
           />
         </div>
       )}

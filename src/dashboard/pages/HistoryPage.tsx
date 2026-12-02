@@ -134,7 +134,7 @@ export function HistoryPage() {
       }}
       optionClassName={(active) =>
         cx(
-          "px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors",
+          "px-2.5 py-1 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
           active ? "bg-neon-cyan/15 text-neon-cyan" : "text-white/60 hover:bg-white/5 hover:text-white",
         )
       }
@@ -147,7 +147,8 @@ export function HistoryPage() {
       title="History"
       actions={
         <NeonButton
-          className="h-7 px-3"
+          // The xs line, 0.3125rem padding and the border: 1.75rem tall, the height it always had.
+          className="px-3 py-1.25"
           onClick={exportCsv}
           // With no walks saved there is nothing to export.
           disabled={exportAction.pending || nothingYet}
@@ -190,11 +191,12 @@ export function HistoryPage() {
         )}
 
         {!nothingYet && (
-        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Label>Sessions</Label>
-          {/* The program select keeps a set width whatever its names; a large text size wraps it under the clear button. */}
+          {/* The clear button and the program select, one height on their line; a large text size
+              wraps the select under the clear button. */}
           {(day || programs.length > 0) && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-stretch gap-x-2 gap-y-1">
               {day && (
                 <GhostButton onClick={() => setDay(null)} className="border border-white/15">
                   Clear day filter

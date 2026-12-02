@@ -282,7 +282,7 @@ export function DeskSection() {
                       disabled={(!picked && full) || chipsAction.pending}
                       onClick={() => toggleProgram(p.id)}
                       className={cx(
-                        "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
+                        "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-2xs transition-colors",
                         "disabled:cursor-default disabled:opacity-35",
                         picked
                           ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"

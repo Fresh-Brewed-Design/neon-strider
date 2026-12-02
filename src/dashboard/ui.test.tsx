@@ -172,15 +172,17 @@ describe("Joined", () => {
     expect(row.children[1].textContent).toBe(" · 5%");
   });
 
-  // The row is pulled left by one separator's width and the box clips it, so the separator that
-  // opens a wrapped line is never seen; the first part is padded by the same width.
-  it("hides the separator that would start a wrapped line", () => {
+  // The parts are a separator's width apart, and each separator hangs in that gap outside its
+  // part; the box clips across only, so the one that opens a wrapped line is never seen.
+  it("hangs each separator in the gap before its part, clipped where a line starts", () => {
     const { container } = render(<Joined text="a · b" />);
     const line = container.querySelector("[data-joined]") as HTMLElement;
-    expect(line).toHaveClass("overflow-hidden");
+    expect(line).toHaveClass("overflow-x-clip");
+    expect(line).not.toHaveClass("overflow-hidden");
     const row = line.firstElementChild as HTMLElement;
-    expect(row.style.marginLeft).toBe("-3ch");
-    expect((row.children[0] as HTMLElement).style.paddingLeft).toBe("3ch");
+    expect(row.style.marginLeft).toBe("");
+    expect(row.style.columnGap).toBe("3ch");
+    expect(row.querySelector("[data-joined-sep]")).toHaveClass("absolute", "right-full");
   });
 
   it("splits at a separator with a no-break space beside it, and at //", () => {
@@ -193,11 +195,10 @@ describe("Joined", () => {
     const [a, b] = [...container.querySelectorAll("[data-joined]")].map((l) => l.firstElementChild!);
     expect(a.children).toHaveLength(2);
     expect(b.children).toHaveLength(2);
-    expect((b as HTMLElement).style.marginLeft).toBe("-4ch");
+    expect((b as HTMLElement).style.columnGap).toBe("4ch");
   });
 });
 
-// The variants stand in for `!` overrides at the call sites.
 describe("NeonButton tones", () => {
   it("outlines in the tone's colour, and fills yellow for go", () => {
     render(

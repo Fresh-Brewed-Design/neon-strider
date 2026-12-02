@@ -23,10 +23,9 @@ export function ProgramFilter({
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
       className={cx(
-        // 12rem: a 40-character name is cut short in the closed select, so the Sessions line
-        // keeps its label and the day filter's clear button beside it at 760 px. 1.625rem: the
-        // height of that bordered button, so the two controls line up.
-        "h-[1.625rem] min-w-0 max-w-[12rem] truncate rounded border px-1.5 font-mono text-xs [color-scheme:dark] focus:outline-none focus-visible:border-neon-cyan",
+        // As wide as its longest name, narrowing with its line; the line stretches it to the
+        // clear button's height.
+        "min-w-0 max-w-full rounded border px-1.5 font-mono text-xs [color-scheme:dark] focus:outline-none focus-visible:border-neon-cyan",
         value === null
           ? "border-white/15 bg-black/40 text-white/80"
           : "border-neon-yellow/60 bg-neon-yellow/10 text-neon-yellow",

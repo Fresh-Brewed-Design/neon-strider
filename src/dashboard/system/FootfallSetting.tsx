@@ -59,7 +59,7 @@ export function DeckStepsLine() {
   return (
     <div>
       <Label className="mb-1 block">STEP COUNTER</Label>
-      <span className="font-mono text-[11px] text-white/70">{deckStepsText(r)}</span>
+      <span className="font-mono text-2xs text-white/70">{deckStepsText(r)}</span>
       <Hint className="mt-0.5">Walk, then step off your belt: a step sensor stops counting.</Hint>
     </div>
   );

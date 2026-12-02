@@ -74,7 +74,7 @@ export function MaintenanceSection() {
           <Reading label="Time" value={`${m.days_since} days`} limit={daysLimit} />
           <span
             className={cx(
-              "font-mono text-[11px] font-bold uppercase tracking-[0.2em]",
+              "font-mono text-2xs font-bold uppercase tracking-[0.2em]",
               m.due ? "text-neon-yellow" : "text-white/60",
             )}
           >
@@ -132,7 +132,7 @@ export function MaintenanceSection() {
                 void basis.run(post({ type: "maintenance_set_basis", basis: b.id, hours: m.interval_hours }))
               }
               className={cx(
-                "rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors",
+                "rounded border px-2.5 py-1.5 font-mono text-2xs transition-colors",
                 m.basis === b.id
                   ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"
                   : "border-white/15 text-white/70 hover:border-neon-cyan/50",
