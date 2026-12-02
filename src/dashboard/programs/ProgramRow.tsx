@@ -3,7 +3,7 @@ import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
-import { BUTTONS_WRAP_NARROW, ButtonRow, LINEUP_ITEM } from "../lineup";
+import { ButtonRow, LEAD_ROW_NARROW, LINEUP_ITEM, REST_BUTTON_NARROW } from "../lineup";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeckSummary } from "./FitToDeck";
@@ -77,6 +77,7 @@ export function ProgramRow({
   const minutes = picked !== null && fitToTime?.lengths.includes(picked) ? picked : null;
   const note = minutes !== null ? (fitToTime?.note.split("\n") ?? []) : [];
   const fit = useFitToDeck(fitToDeck);
+  const rest = fit.button ? REST_BUTTON_NARROW : undefined;
   return (
     <Panel className={cx("@container flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
       {/* The text keeps at least 12rem beside the buttons; with less room (a large Windows text
@@ -139,22 +140,23 @@ export function ProgramRow({
           </div>
           {/* A lineup (lineup.css): FIT_TO_DECK's codename and the others' words share the first line
               and its plain line the second, so every action is as tall and reads level. Without
-              FIT_TO_DECK there is one line, and the three short buttons fit a card at every text
-              size, so only a row with FIT_TO_DECK wraps. */}
-          <ButtonRow className={cx("gap-x-1", fit.button && BUTTONS_WRAP_NARROW)}lines={fit.button ? 2 : 1} lineGap="0px">
+              FIT_TO_DECK there is one line. In a narrow card (a large Windows text size) FIT_TO_DECK
+              takes a row of its own and the three actions sit under it, one line tall. */}
+          <ButtonRow className={cx("gap-x-1", fit.button && LEAD_ROW_NARROW)} lines={fit.button ? 2 : 1} lineGap="0px">
             {fit.button}
-            <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
+            <RowAction className={rest} aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <span className={ACTION_LINE}>
                 <Pencil size={12} aria-hidden /> Edit
               </span>
             </RowAction>
-            <RowAction aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
+            <RowAction className={rest} aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
               <span className={ACTION_LINE}>
                 <Copy size={12} aria-hidden /> Copy
               </span>
             </RowAction>
             <RowAction
               destructive
+              className={rest}
               aria-label={`Delete ${p.name}`}
               title={`Delete ${p.name}.`}
               disabled={remove.pending}

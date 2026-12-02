@@ -67,8 +67,20 @@ export const SUBGRID_ROW = "col-span-full grid grid-cols-subgrid";
 
 /**
  * For a `ButtonRow` inside a card that is a size container (`@container`): under 24rem of card
- * width (a large Windows text size) the buttons take two columns and wrap into rows of their own,
- * each row with its own pair of lines, so no button runs past the card. 24rem: a card is about
- * 27rem wide at 200 % text and 46rem at 100 %, so four two-line buttons stay on one row until 200 %.
+ * width (a large Windows text size) the buttons wrap into rows of two equal columns, each row with
+ * its own pair of lines, so no button runs past the card and every button is one size. 24rem: a
+ * card is about 27rem wide at 200 % text and 46rem at 100 %, so four two-line buttons stay on one
+ * row until 200 %.
  */
-export const BUTTONS_WRAP_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-[repeat(2,auto)]";
+export const BUTTONS_WRAP_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-2";
+
+/**
+ * For a `ButtonRow` whose first button carries two lines and the rest one (FIT_TO_DECK before
+ * Edit, Copy, Delete), under the same 24rem: the first button (`LEAD_BUTTON_NARROW`) takes a row
+ * of its own across the card's buttons and the rest (`REST_BUTTON_NARROW`) sit under it as one row
+ * that fills the same width (auto columns, so the longest word keeps its padding), each one line
+ * tall, the same row a card without the first button shows.
+ */
+export const LEAD_ROW_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-[repeat(3,auto)]";
+export const LEAD_BUTTON_NARROW = "@max-[24rem]:col-span-full";
+export const REST_BUTTON_NARROW = "@max-[24rem]:[grid-row:span_1] @max-[24rem]:justify-items-center";
