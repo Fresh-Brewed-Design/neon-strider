@@ -51,9 +51,9 @@ export function DailyUplink({
         // The words on the button's baseline (the icon centred on them), so a heading beside it
         // sits on its words' line. Compact, the 0.3125rem padding, the xs line and the border make
         // it 1.75rem tall, the height it always had.
-        className={cx("flex shrink-0 items-baseline justify-center gap-2 [&>svg]:self-center", compact ? "px-2.5 py-1.25" : "px-3 py-2")}
+        className={cx("flex shrink-0 items-baseline justify-center gap-2", compact ? "px-2.5 py-1.25" : "px-3 py-2")}
       >
-        {working ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />}
+        {working ? <Loader2 size={14} className="animate-spin self-center" /> : <CloudUpload size={14} className="self-center" />}
         {working ? "Uploading…" : "UPLINK TODAY"}
       </NeonButton>
       {!working && <Hint data-testid="daily-uplink-line">{dailyUplinkLine(today)}</Hint>}
