@@ -4,11 +4,21 @@ import { Fragment, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type 
 import { Swap } from "../components/Swap";
 import { cx, type Tone } from "./util";
 
-const TONE_BUTTON: Record<Tone, string> = {
-  cyan: "border-neon-cyan/60 text-neon-cyan bg-neon-cyan/5 hover:bg-neon-cyan/15",
-  magenta: "border-neon-magenta/60 text-neon-magenta bg-neon-magenta/5 hover:bg-neon-magenta/15",
-  yellow: "border-neon-yellow/60 text-neon-yellow bg-neon-yellow/5 hover:bg-neon-yellow/15",
-  green: "border-emerald-400/60 text-emerald-400 bg-emerald-400/5 hover:bg-emerald-400/15",
+/**
+ * A NeonButton's colours: an outline at 60 % over a 5 % fill in the tone's colour, or `go`, filled
+ * yellow with dark words and the digits' glow, for the press a program waits for (GO on the Live
+ * page's main button, as on the HUD). Yellow is the programs' colour: HOLD and GO take it.
+ */
+export type ButtonTone = Tone | "go";
+
+const DIM_HOVER = "disabled:hover:bg-transparent";
+const TONE_BUTTON: Record<ButtonTone, string> = {
+  cyan: cx("border-neon-cyan/60 text-neon-cyan bg-neon-cyan/5 hover:bg-neon-cyan/15", DIM_HOVER),
+  magenta: cx("border-neon-magenta/60 text-neon-magenta bg-neon-magenta/5 hover:bg-neon-magenta/15", DIM_HOVER),
+  yellow: cx("border-neon-yellow/60 text-neon-yellow bg-neon-yellow/5 hover:bg-neon-yellow/15", DIM_HOVER),
+  green: cx("border-emerald-400/60 text-emerald-400 bg-emerald-400/5 hover:bg-emerald-400/15", DIM_HOVER),
+  // The glow is a drawn effect, in px like the HUD's: 14px at rest, 20px on hover.
+  go: "border-neon-yellow bg-neon-yellow text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]",
 };
 
 /** Page frame: a small themed codename over a plain title, then content. */
@@ -52,9 +62,13 @@ export function Panel({ className, children }: { className?: string; children: R
   return <div className={cx("hacker-panel rounded-lg border-white/10", className)}>{children}</div>;
 }
 
-export function Label({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * A small upper-case grey label. `tight` spaces its letters 0.12em in place of 0.2em, for a label
+ * that leads a line of values (NOW, DONE, PROGRAM RUNNING), as the HUD's do.
+ */
+export function Label({ children, className, tight = false }: { children: ReactNode; className?: string; tight?: boolean }) {
   return (
-    <span className={cx("font-mono text-xs font-bold uppercase tracking-[0.2em] text-white/60", className)}>
+    <span className={cx("font-mono text-xs font-bold uppercase text-white/60", tight ? "tracking-[0.12em]" : "tracking-[0.2em]", className)}>
       {children}
     </span>
   );
@@ -134,13 +148,13 @@ export function NeonButton({
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; ref?: Ref<HTMLButtonElement> }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: ButtonTone; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       type="button"
       className={cx(
         "rounded border font-digital text-xs font-bold uppercase tracking-[0.18em] transition-colors",
-        "disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent",
+        "disabled:cursor-default disabled:opacity-30",
         TONE_BUTTON[tone],
         className,
       )}
@@ -171,14 +185,25 @@ export function SecondaryButton({ className, children, ...rest }: ButtonHTMLAttr
   );
 }
 
-/** Small borderless control for secondary actions. */
-export function GhostButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+/**
+ * Small borderless control for secondary actions. `icon`: an icon alone, centred in a box at least
+ * 1.5rem square (a comfortable press). `danger`: magenta, for an action that can't be undone
+ * (a walk's delete).
+ */
+export function GhostButton({
+  icon = false,
+  danger = false,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean }) {
   return (
     <button
       type="button"
       className={cx(
-        "rounded px-2 py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] text-white/60",
-        "transition-colors hover:bg-white/5 hover:text-white disabled:opacity-30",
+        "rounded px-2 py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
+        danger ? "text-neon-magenta/80 hover:bg-neon-magenta/15 hover:text-neon-magenta" : "text-white/60 hover:bg-white/5 hover:text-white",
+        icon && "flex min-h-6 min-w-6 items-center justify-center",
         className,
       )}
       {...rest}

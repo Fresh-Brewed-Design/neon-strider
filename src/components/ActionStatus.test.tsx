@@ -43,3 +43,12 @@ describe("ActionStatus colours", () => {
     expect(line.className).not.toContain("yellow");
   });
 });
+
+describe("ActionStatus align", () => {
+  it("ends its line at the row's right edge with end", () => {
+    const { getByRole, rerender } = render(<ActionStatus error="no" />);
+    expect(getByRole("alert")).not.toHaveClass("justify-end");
+    rerender(<ActionStatus error="no" align="end" />);
+    expect(getByRole("alert")).toHaveClass("justify-end", "text-right");
+  });
+});

@@ -19,7 +19,10 @@ export function ActionStatus({
   children,
   className = "",
   ambient = false,
+  align = "start",
 }: {
+  /** `end`: the line ends at its row's right edge, under a control that ends there. */
+  align?: "start" | "end";
   /** Text while working; `true` shows the spinner alone. */
   pending?: string | boolean | null;
   error?: string | null;
@@ -45,7 +48,8 @@ export function ActionStatus({
     <div
       ref={ref}
       role={error ? "alert" : "status"}
-      className={`flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 font-mono text-[11px] leading-relaxed ${className}`}
+      // 0.6875rem (11 px): the smallest UI text there is.
+      className={`flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 font-mono text-[0.6875rem] leading-relaxed ${align === "end" ? "justify-end text-right" : ""} ${className}`}
     >
       {pending ? (
         <span className="flex min-w-0 items-start gap-1.5 text-white/70">

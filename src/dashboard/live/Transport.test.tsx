@@ -92,7 +92,8 @@ describe("Transport belt buttons", () => {
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null };
     });
     const hold = screen.getByRole("button", { name: "HOLD pause program" });
-    expect(hold.className).toContain("text-neon-yellow!");
+    expect(hold.className).toContain("text-neon-yellow");
+    expect(hold.className).not.toContain("text-neon-cyan");
     await act(async () => fireEvent.click(hold));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });
   });
@@ -110,7 +111,9 @@ describe("Transport belt buttons", () => {
       s.deck = { ...s.deck, status: "Stopped", speed_kmh: 0 };
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: "rest_complete" };
     });
-    expect(screen.getByRole("button", { name: "GO start belt" }).className).toContain("bg-neon-yellow!");
+    const go = screen.getByRole("button", { name: "GO start belt" });
+    expect(go.className).toContain("bg-neon-yellow ");
+    expect(go.className).not.toContain("text-neon-cyan");
   });
 
   it("gives the offline line at least the belt buttons' height, so nothing under it jumps", () => {

@@ -58,7 +58,7 @@ export function CalibrateOffer({
           Calibrate
         </NeonButton>
       </WrapRow>
-      <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
+      <ActionStatus pending={skip.pending} error={skip.error} align="end" />
     </div>
   );
 }

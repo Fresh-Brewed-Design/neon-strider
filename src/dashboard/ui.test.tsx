@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Codename, Joined, OptionPicker } from "./ui";
+import { Codename, GhostButton, Joined, Label, NeonButton, OptionPicker } from "./ui";
 
 const OPTIONS = [
   { value: "a", label: "Alpha" },
@@ -194,5 +194,58 @@ describe("Joined", () => {
     expect(a.children).toHaveLength(2);
     expect(b.children).toHaveLength(2);
     expect((b as HTMLElement).style.marginLeft).toBe("-4ch");
+  });
+});
+
+// The variants stand in for `!` overrides at the call sites.
+describe("NeonButton tones", () => {
+  it("outlines in the tone's colour, and fills yellow for go", () => {
+    render(
+      <>
+        <NeonButton tone="yellow">HOLD</NeonButton>
+        <NeonButton tone="go">GO</NeonButton>
+      </>,
+    );
+    const hold = screen.getByRole("button", { name: "HOLD" }).className;
+    expect(hold).toContain("border-neon-yellow/60");
+    expect(hold).toContain("disabled:hover:bg-transparent");
+    const go = screen.getByRole("button", { name: "GO" }).className;
+    expect(go).toContain("bg-neon-yellow ");
+    expect(go).toContain("text-black");
+    // A disabled GO keeps its fill under the pointer.
+    expect(go).not.toContain("disabled:hover:bg-transparent");
+  });
+});
+
+describe("GhostButton variants", () => {
+  it("is grey by default, magenta with danger, a centred square with icon", () => {
+    render(
+      <>
+        <GhostButton>plain</GhostButton>
+        <GhostButton danger icon aria-label="delete" />
+      </>,
+    );
+    const plain = screen.getByRole("button", { name: "plain" }).className;
+    expect(plain).toContain("text-white/60");
+    expect(plain).not.toContain("min-w-6");
+    const del = screen.getByRole("button", { name: "delete" }).className;
+    expect(del).toContain("text-neon-magenta/80");
+    expect(del).not.toContain("text-white/60");
+    expect(del).toContain("min-w-6");
+    expect(del).toContain("justify-center");
+  });
+});
+
+describe("Label", () => {
+  it("spaces its letters 0.2em, or 0.12em tight", () => {
+    render(
+      <>
+        <Label>wide</Label>
+        <Label tight>tight</Label>
+      </>,
+    );
+    expect(screen.getByText("wide")).toHaveClass("tracking-[0.2em]");
+    expect(screen.getByText("tight")).toHaveClass("tracking-[0.12em]");
+    expect(screen.getByText("tight")).not.toHaveClass("tracking-[0.2em]");
   });
 });

@@ -33,13 +33,6 @@ const DUMP_BUTTON = cx(
   "disabled:cursor-default disabled:border disabled:opacity-30",
 );
 
-/**
- * The programs' yellow on the main button while it is the program's HOLD or GO, as on the HUD.
- * A wait for GO fills it: the press the program is waiting for.
- */
-const PROGRAM_PRESS = "border-neon-yellow/60! bg-neon-yellow/5! text-neon-yellow! hover:bg-neon-yellow/15!";
-const WAIT_PRESS =
-  "border-neon-yellow! bg-neon-yellow! text-black! shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]";
 
 /**
  * The main button and DUMP, or, while offline, the link state with Connect or Retry. The main
@@ -76,23 +69,26 @@ export function Transport({ s }: { s: AppSnapshot }) {
   return (
     <div className="flex flex-col gap-2">
       {/* One row of two buttons sharing a name line and a plain line (lineup.css), so a plain line
-          that wraps in one grows that line for both and the names stay level. The lines (18 and
-          14 px), the padding and the borders make the 44 px; min-h-11 only holds it. */}
-      <ButtonRow className="grid-cols-[minmax(0,1fr)_auto] gap-x-3" lineGap="0px">
+          that wraps in one grows that line for both and the names stay level. The lines (1.125
+          and 0.875rem), the padding and the borders make the 2.75rem; min-h-11 only holds it.
+          The programs' yellow while the main button is the program's HOLD or GO, as on the HUD;
+          a wait for GO fills it, the press the program is waiting for. */}
+      <ButtonRow className="grid-cols-[minmax(0,1fr)_auto] gap-x-3" lineGap="0">
         <NeonButton
-          className={cx(ROW_BUTTON, "min-h-11 px-2 py-[5px]", wait ? WAIT_PRESS : programPress && PROGRAM_PRESS)}
+          tone={wait ? "go" : programPress ? "yellow" : "cyan"}
+          className={cx(ROW_BUTTON, "min-h-11 px-2 py-1.25")}
           disabled={control.pending || starting}
           title={engageTitle(s)}
           onClick={() => void engage.run(() => dispatch(engageCommand(s)))}
         >
           {/* The spinner is centred on the word and left out of its baseline. */}
-          <span className="flex items-baseline gap-2 leading-[18px]">
+          <span className="flex items-baseline gap-2 leading-[1.125rem]">
             {waiting && <Loader2 size={14} className="animate-spin self-center" />}
             <Swap shown={word} all={ENGAGE_WORDS} glitch />
           </span>{" "}
           <Swap
             glitch
-            className="font-mono text-[11px] font-normal normal-case leading-[14px] tracking-normal opacity-90"
+            className="font-mono text-[0.6875rem] font-normal normal-case leading-3.5 tracking-normal opacity-90"
             shown={engageSub(s)}
             all={engageSubs(s)}
             tight={[WAKE_FIRST_SUB]}
@@ -105,11 +101,11 @@ export function Transport({ s }: { s: AppSnapshot }) {
           onClick={() => void control.run(() => dispatch({ type: "stop" }))}
           title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}
         >
-          <span className="flex items-baseline gap-1.5 leading-[18px]">
+          <span className="flex items-baseline gap-1.5 leading-[1.125rem]">
             <span aria-hidden className="h-2 w-2 shrink-0 self-center bg-current" />
             Dump
           </span>{" "}
-          <Swap className="font-mono text-[11px] font-normal normal-case leading-[14px] tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
+          <Swap className="font-mono text-[0.6875rem] font-normal normal-case leading-3.5 tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
         </button>
       </ButtonRow>
       <ActionStatus

@@ -176,8 +176,8 @@ export function ProgramRow({
         </div>
       )}
       {fit.status}
-      <ActionStatus pending={remove.pending} error={remove.error} className="justify-end text-right" />
-      <ActionStatus pending={run.pending} error={run.error} className="justify-end text-right" />
+      <ActionStatus pending={remove.pending} error={remove.error} align="end" />
+      <ActionStatus pending={run.pending} error={run.error} align="end" />
     </Panel>
   );
 }

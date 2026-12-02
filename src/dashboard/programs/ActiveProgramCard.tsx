@@ -162,9 +162,9 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         ) : (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="program-label-line">
             {offline ? (
-              <Label className="min-w-0 !tracking-[0.12em]">Treadmill offline</Label>
+              <Label tight className="min-w-0">Treadmill offline</Label>
             ) : (
-              <Label className="min-w-0 !tracking-[0.12em] text-neon-yellow/70">
+              <Label tight className="min-w-0 text-neon-yellow/70">
                 <Swap shown={a.paused ? PROGRAM_LABELS[1] : PROGRAM_LABELS[0]} all={PROGRAM_LABELS} align="start" glitch />
               </Label>
             )}
@@ -233,7 +233,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
       <ActionStatus
         pending={goWaiting && "Waiting for your treadmill to start…"}
         error={control.error ?? go.error ?? own?.failure}
-        className="justify-end text-right"
+        align="end"
       />
       {/* The step lines, with the Live page's view switch at their end, a row apart from the program's buttons. */}
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1">
@@ -242,12 +242,12 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
               the HUD's label in one label column, so both values start at one edge. */}
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
             <div className="contents" data-testid="program-now">
-              <Label className="!tracking-[0.12em]">{activeLabel(a)}</Label>
+              <Label tight>{activeLabel(a)}</Label>
               <Joined className="min-w-0 font-mono text-xs text-white/80" text={describeActive(a)} hold={describeActive(heldRun(a))} />
             </div>
             {timeLeft && (
               <div className="contents" data-testid="program-time-left">
-                <Label className="!tracking-[0.12em]">{READOUT.done}</Label>
+                <Label tight>{READOUT.done}</Label>
                 <Joined className="min-w-0 font-mono text-xs text-neon-yellow/70" text={timeLeft} hold={describeTimeLeft(heldRun(a))} />
               </div>
             )}
