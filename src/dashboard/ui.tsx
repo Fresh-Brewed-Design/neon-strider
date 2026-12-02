@@ -95,8 +95,9 @@ const SEPARATOR = { "·": /\s·\s/, "//": /\s\/\/\s/ } as const;
 /**
  * A monospace line of parts joined by " · " (or " // "), such as a program's step line. Each part
  * stays whole while it fits a line, and where the line wraps the separator that would start the
- * new line is clipped, so no line starts or ends with a lone separator. The separator is three (or
- * four) characters wide, so this is for monospace text with no letter spacing.
+ * new line is not seen, so no line starts or ends with a lone separator. A part longer than a whole
+ * line wraps inside itself rather than running out of the box. The separator is three (or four)
+ * characters wide, so this is for monospace text with no letter spacing.
  */
 export function Joined({
   text,
@@ -114,14 +115,15 @@ export function Joined({
   const held = hold ? hold.split(SEPARATOR[sep]) : [];
   const width = `${sep.length + 2}ch`;
   return (
-    <span data-joined className={cx("block overflow-hidden", className)}>
-      {/* Every part opens with its separator (the first with as much space), and the row is pulled
-          left by that width, so the one at the start of each line falls outside the box. */}
-      <span className="flex flex-wrap" style={{ marginLeft: `-${width}` }}>
+    // The parts wrap with a separator's width between them, and each part's separator hangs in that
+    // gap, out of the part's own box. The one before a part that opens a line hangs past the line's
+    // start, outside the box, which clips across only (a part never runs out of it: it wraps).
+    <span data-joined className={cx("block overflow-x-clip", className)}>
+      <span className="flex flex-wrap" style={{ columnGap: width }}>
         {parts.map((part, i) => (
-          <span key={i} className="min-w-0" style={i === 0 ? { paddingLeft: width } : undefined}>
+          <span key={i} className="relative min-w-0 [overflow-wrap:anywhere]">
             {i > 0 && (
-              <span data-joined-sep className="whitespace-pre">
+              <span data-joined-sep className="absolute right-full whitespace-pre">
                 {` ${sep} `}
               </span>
             )}
