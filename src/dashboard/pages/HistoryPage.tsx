@@ -134,7 +134,7 @@ export function HistoryPage() {
       }}
       optionClassName={(active) =>
         cx(
-          "px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors",
+          "px-2.5 py-1 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
           active ? "bg-neon-cyan/15 text-neon-cyan" : "text-white/60 hover:bg-white/5 hover:text-white",
         )
       }

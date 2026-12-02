@@ -50,7 +50,7 @@ function SmallAction({ pending = false, icon, children, ...rest }: { pending?: b
       type="button"
       {...rest}
       disabled={rest.disabled || pending}
-      className="flex min-h-6 w-fit items-center gap-1 rounded border border-neon-cyan/60 bg-neon-cyan/5 px-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-30"
+      className="flex min-h-6 w-fit items-center gap-1 rounded border border-neon-cyan/60 bg-neon-cyan/5 px-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-30"
     >
       {pending ? <Loader2 size={12} className="animate-spin" /> : icon}
       {children}
@@ -283,7 +283,7 @@ export function SessionRow({
           )}
           {/* Saved for a manual upload: the row's state says Saved; this line says what is left. */}
           {showSavedLine && !markHere && !save.pending && (
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] text-white/60">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-2xs text-white/60">
               <span>Upload your TCX file to Strava, then press MARK AS ON STRAVA.</span>
               <span className="flex flex-wrap items-center gap-1">
                 <SmallAction pending={folder.pending} icon={<FolderOpen size={12} />} onClick={() => void folder.run(onOpenFolder)}>
@@ -376,7 +376,7 @@ export function SessionRow({
             </div>
           </div>
           {live && (
-            <p className="mt-1 font-mono text-[11px] text-white/55">Save for Strava and ECHO wait for your walk to end.</p>
+            <p className="mt-1 font-mono text-2xs text-white/55">Save for Strava and ECHO wait for your walk to end.</p>
           )}
         </div>
       )}

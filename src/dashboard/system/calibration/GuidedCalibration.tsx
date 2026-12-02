@@ -181,7 +181,7 @@ export function GuidedCalibration() {
         <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
         <PlainLine text={PLAIN.GROUND_TRUTH} className="col-start-1" />
         {held && (
-          <span className={cx(HEADER_ACTION, "font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
+          <span className={cx(HEADER_ACTION, "font-mono text-2xs font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
             LOCKED ON TOP
           </span>
         )}
@@ -434,7 +434,7 @@ function BeltLoopStep({
         <PlainLine text={PLAIN.BELT_LOOP} />
       </div>
       <Hint>GROUND_TRUTH times your belt, so it needs your belt loop's length once for each treadmill.</Hint>
-      <ol className="list-decimal space-y-1 pl-5 font-mono text-[11px] text-white/70">
+      <ol className="list-decimal space-y-1 pl-5 font-mono text-2xs text-white/70">
         <li>With your treadmill off, stick a strip of tape across your belt as a mark.</li>
         <li>Measure along the top from the mark, pushing your belt round by hand until the mark comes back.</li>
         <li>Enter the whole loop in cm, a little over twice your treadmill's length.</li>
@@ -464,7 +464,7 @@ function BeltLoopStep({
             SAVE
           </NeonButton>
           {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
-          {current === null && <span className="font-mono text-[11px] text-white/60">{BELT_FIRST}</span>}
+          {current === null && <span className="font-mono text-2xs text-white/60">{BELT_FIRST}</span>}
         </div>
       </div>
       <ActionStatus pending={save.pending} error={save.error} />
@@ -550,7 +550,7 @@ function PointTile({ label, value, className, hint, place }: { label: string; va
     <div className={cx("grid grid-rows-subgrid items-baseline", place)}>
       <div className="font-mono text-xs uppercase text-white/60">{label}</div>
       <div className={cx("font-digital text-sm", className)}>{value}</div>
-      {hint && <div className="font-mono text-[11px] text-neon-yellow">{hint}</div>}
+      {hint && <div className="font-mono text-2xs text-neon-yellow">{hint}</div>}
     </div>
   );
 }
@@ -560,7 +560,7 @@ function Readout({ label, value, className, hint }: { label: string; value: stri
     <div className="space-y-0.5">
       <div className="font-mono text-xs uppercase text-white/60">{label}</div>
       <div className={cx("font-digital text-sm", className)}>{value}</div>
-      {hint && <div className="font-mono text-[11px] text-neon-yellow">{hint}</div>}
+      {hint && <div className="font-mono text-2xs text-neon-yellow">{hint}</div>}
     </div>
   );
 }
@@ -697,7 +697,7 @@ function RunPanel({
             </div>
           )}
           {dropped && <Hint>{dropped}</Hint>}
-          {run.note && <div className="font-mono text-[11px] text-neon-yellow">{run.note}</div>}
+          {run.note && <div className="font-mono text-2xs text-neon-yellow">{run.note}</div>}
           {/* STOP (above) stops your belt and the run. This one ends the run and leaves your belt going. */}
           <div className="flex items-center justify-end gap-3">
             <Hint className="text-right">

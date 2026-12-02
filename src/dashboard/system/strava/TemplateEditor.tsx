@@ -107,7 +107,7 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
 
       <div
         aria-label="Preview from a sample walk"
-        className="select-text rounded border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-relaxed"
+        className="select-text rounded border border-white/10 bg-black/30 p-3 font-mono text-2xs leading-relaxed"
       >
         <div className="text-white/60">Preview · sample walk</div>
         {preview ? (
@@ -135,14 +135,14 @@ function TemplateFields() {
         aria-expanded={open}
         aria-controls={open ? panel : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-fit items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
+        className="flex w-fit items-center gap-1 font-mono text-2xs font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
         Template fields
       </button>
       {open && (
         <div id={panel} className="flex flex-col gap-1">
-          <dl aria-label="Template fields" className="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-[11px] leading-relaxed">
+          <dl aria-label="Template fields" className="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-2xs leading-relaxed">
             {TEMPLATE_FIELDS.map((f) => (
               <div key={f.name} className="contents">
                 <dt className="select-text text-cyan-300/80">{`{${f.name}}`}</dt>

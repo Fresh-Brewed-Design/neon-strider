@@ -65,7 +65,7 @@ export function AutoSyncOptions({
         <div className="-mt-2 flex flex-col gap-1">
           {stalled && !retry.pending ? (
             <>
-              <div role="alert" className="flex min-w-0 items-start gap-1.5 font-mono text-[11px] leading-relaxed text-red-400">
+              <div role="alert" className="flex min-w-0 items-start gap-1.5 font-mono text-2xs leading-relaxed text-red-400">
                 <AlertCircle size={12} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 break-words">
                   {sentences(stallText ?? "").map((line) => (
@@ -75,7 +75,7 @@ export function AutoSyncOptions({
                   ))}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-2xs">
                 <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
                   Retry now
                 </OutlineButton>

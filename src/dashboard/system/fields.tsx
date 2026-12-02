@@ -76,7 +76,7 @@ export function CodenameLabel({ label, tag, className }: { label: string; tag?: 
     <div className={className}>
       <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
         {code}
-        {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
+        {tag && <span className="ml-2 text-2xs tracking-[0.15em] text-neon-cyan">{tag}</span>}
       </div>
       {plain && <PlainLine text={plain} className="mt-0.5" />}
     </div>
@@ -128,7 +128,7 @@ export function More({ lines, label }: { lines: string[]; label: string }) {
         aria-controls={open ? panel : undefined}
         aria-label={`More about ${label}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
+        className="flex items-center gap-1 font-mono text-2xs font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
         More
@@ -225,7 +225,7 @@ export function ChoiceGroup<T extends string>({
       className="flex flex-wrap gap-2"
       optionClassName={(active) =>
         cx(
-          "rounded border px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors",
+          "rounded border px-3 py-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
           active ? CHOICE_ON : CHOICE_OFF,
         )
       }

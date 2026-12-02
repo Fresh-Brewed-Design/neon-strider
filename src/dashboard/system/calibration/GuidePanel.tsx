@@ -137,9 +137,9 @@ export function GuidePanel({
         })}
       </ol>
       <ActionStatus pending={false} error={end.error} />
-      {guide.note && <div className="font-mono text-[11px] text-neon-yellow">{guide.note}</div>}
+      {guide.note && <div className="font-mono text-2xs text-neon-yellow">{guide.note}</div>}
       {guide.checks.length > 0 && (
-        <ul className="space-y-1 font-mono text-[11px] text-white/70" aria-label="Midpoint checks">
+        <ul className="space-y-1 font-mono text-2xs text-white/70" aria-label="Midpoint checks">
           {guide.checks.map((c) => (
             <li key={`${c.lo_kmh}-${c.hi_kmh}`}>{checkLine(c, guide.tolerance_pct)}</li>
           ))}
@@ -148,7 +148,7 @@ export function GuidePanel({
       {done && (
         <div className="space-y-1 rounded border border-neon-cyan/30 bg-neon-cyan/5 p-2">
           {guideSummary(guide).map((line) => (
-            <div key={line} className="font-mono text-[11px] text-white">
+            <div key={line} className="font-mono text-2xs text-white">
               {line}
             </div>
           ))}

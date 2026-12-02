@@ -55,14 +55,14 @@ function WidgetName({ id, tone, column }: { id: HudWidget; tone: string; /** The
         <Codename text={widgetName(id)} />
       </span>
       <span
-        className="justify-self-end font-mono text-[11px] leading-4 font-bold tracking-[0.12em] text-white/70"
+        className="justify-self-end font-mono text-2xs leading-4 font-bold tracking-[0.12em] text-white/70"
         style={{ gridColumn: column + 1, gridRow: 1 }}
         data-testid="hud-short"
       >
         {info?.short ?? ""}
       </span>
       {info?.description && (
-        <span className="min-w-0 truncate font-mono text-[11px] text-white/60" style={{ gridColumn: column, gridRow: 2 }} title={info.description}>
+        <span className="min-w-0 truncate font-mono text-2xs text-white/60" style={{ gridColumn: column, gridRow: 2 }} title={info.description}>
           {info.description}
         </span>
       )}
@@ -80,7 +80,7 @@ function ListHead({ title, hudColumn }: { title: ReactNode; hudColumn: number })
       <span className="min-w-0" style={{ gridColumn: hudColumn - 1 }}>
         {title}
       </span>
-      <span className="justify-self-end font-mono text-[11px] font-bold tracking-[0.2em] text-white/60" style={{ gridColumn: hudColumn }}>
+      <span className="justify-self-end font-mono text-2xs font-bold tracking-[0.2em] text-white/60" style={{ gridColumn: hudColumn }}>
         HUD
       </span>
     </div>
@@ -132,7 +132,7 @@ function PlacementRow({ anchor, custom }: { anchor: HudAnchor; custom: boolean }
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-white/70" aria-live="polite">
+        <span className="font-mono text-2xs text-white/70" aria-live="polite">
           {custom ? "Custom position" : `${corner} corner`}
         </span>
         {custom && (
@@ -153,7 +153,7 @@ function PlacementRow({ anchor, custom }: { anchor: HudAnchor; custom: boolean }
 /** The look of one row in the HUD page's pick-one lists. */
 const rowOption = (active: boolean) =>
   cx(
-    "w-full rounded border px-2 py-1.5 text-left font-mono text-[11px] transition-colors",
+    "w-full rounded border px-2 py-1.5 text-left font-mono text-2xs transition-colors",
     active ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan" : "border-white/15 text-white/70 hover:border-neon-cyan/50",
   );
 
@@ -193,7 +193,7 @@ function MonitorPicker({ monitors, selected }: { monitors: HudMonitor[]; selecte
       />
       <ActionStatus pending={set.pending} error={set.error} />
       {missing && (
-        <p className="font-mono text-[11px] leading-relaxed text-neon-yellow/80">
+        <p className="font-mono text-2xs leading-relaxed text-neon-yellow/80">
           The chosen display is not connected, so the HUD sits on the primary display.
         </p>
       )}
@@ -340,7 +340,7 @@ export function HudPage() {
                   title={
                     <>
                       <Label className="block">On the HUD</Label>
-                      <span className="block font-mono text-[11px] text-white/60">top to bottom</span>
+                      <span className="block font-mono text-2xs text-white/60">top to bottom</span>
                     </>
                   }
                 />

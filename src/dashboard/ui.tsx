@@ -135,7 +135,7 @@ export function Joined({
 
 /** A codename's plain meaning: the small grey line under it (`PLAIN` in src/names.ts). */
 export function PlainLine({ text, className }: { text: ReactNode; className?: string }) {
-  return <span className={cx("block font-mono text-[11px] font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
+  return <span className={cx("block font-mono text-2xs font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
 }
 
 /** Small grey explanation under or beside a control. */

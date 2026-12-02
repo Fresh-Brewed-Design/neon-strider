@@ -109,7 +109,7 @@ export function TotalsPanel({
           {program && <ProgramTag name={program} />}
         </span>
         {picker}
-        {note && <p className="basis-full font-mono text-[11px] text-white/60">{note}</p>}
+        {note && <p className="basis-full font-mono text-2xs text-white/60">{note}</p>}
       </div>
       <SummaryStat label="Distance" value={t ? (t.meters / 1000).toFixed(1) : "--"} unit="km" />
       <SummaryStat label="Time" value={t ? formatDuration(t.seconds) : "--"} />

@@ -15,7 +15,7 @@ export function TypingSpeedTable({ data }: { data: TypingSpeedSnapshot }) {
         <div
           role="table"
           aria-label="Key presses per minute by walking speed"
-          className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 font-mono text-[11px]"
+          className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 font-mono text-2xs"
         >
           <div role="row" className="contents text-white/60 uppercase tracking-[0.12em]">
             <span role="columnheader">Speed</span>
