@@ -97,6 +97,7 @@ function pairUp<T>(items: readonly T[]): T[][] {
  */
 export function WrapRow({
   gap,
+  rowGap,
   lineGap,
   className,
   style,
@@ -105,12 +106,15 @@ export function WrapRow({
 }: HTMLAttributes<HTMLDivElement> & {
   /** The gap between buttons and between rows, in CSS (`--wrap-gap`). */
   gap?: string;
+  /** The gap between rows where it differs from `gap` (`--wrap-row-gap`). */
+  rowGap?: string;
   /** The gap between a button's own lines (`--line-gap`). */
   lineGap?: string;
   children: ReactNode;
 }) {
   const vars = {
     ...(gap === undefined ? {} : { "--wrap-gap": gap }),
+    ...(rowGap === undefined ? {} : { "--wrap-row-gap": rowGap }),
     ...(lineGap === undefined ? {} : { "--line-gap": lineGap }),
     ...style,
   } as CSSProperties;

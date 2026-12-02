@@ -21,7 +21,8 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
       type="button"
       className={cx(
         WRAP_ITEM,
-        "min-h-6 rounded border px-1.5 py-1 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
+        // 0.6875rem (11 px): the smallest UI text there is.
+        "min-h-6 rounded border px-1.5 py-1 font-mono text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
         destructive
           ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
           : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",

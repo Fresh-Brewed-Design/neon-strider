@@ -68,7 +68,7 @@ describe("WrapRow", () => {
 
   it("puts its buttons in groups of two inside a wrapping row, leaving out what renders nothing", () => {
     const { container } = render(
-      <WrapRow gap="0.25rem" lineGap="0.125rem">
+      <WrapRow gap="0.25rem" rowGap="0.5rem" lineGap="0.125rem">
         <button type="button" className={WRAP_ITEM}>HOLD</button>
         {false}
         <button type="button" className={WRAP_ITEM}>NEXT</button>
@@ -79,6 +79,7 @@ describe("WrapRow", () => {
     const row = container.firstElementChild as HTMLElement;
     expect(row).toHaveClass("wrap-row");
     expect(row.style.getPropertyValue("--wrap-gap")).toBe("0.25rem");
+    expect(row.style.getPropertyValue("--wrap-row-gap")).toBe("0.5rem");
     expect(row.style.getPropertyValue("--line-gap")).toBe("0.125rem");
     const groups = [...row.children];
     expect(groups.map((g) => g.className)).toEqual(["wrap-group", "wrap-group"]);

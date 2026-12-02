@@ -16,7 +16,8 @@ export function FitToDeckButton({ className, ...rest }: ButtonHTMLAttributes<HTM
       type="button"
       className={cx(
         WRAP_ITEM,
-        "rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
+        // 0.6875rem (11 px): the smallest UI text there is.
+        "rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
         className,
       )}
       {...rest}

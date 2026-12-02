@@ -62,7 +62,8 @@
    stay level at every size.
 
    `--wrap-gap` is the gap between buttons and rows (0.375rem by default: the dashboard's
-   gap-1.5); `--line-gap` the gap between a button's own lines (none by default). `--grow` on a
+   gap-1.5), `--wrap-row-gap` the gap between rows where it differs; `--line-gap` the gap between
+   a button's own lines (none by default). `--grow` on a
    group or button weighs how it shares a row's spare width (1 by default): 9999 makes it take
    all of it, as the HUD's STASIS does beside DUMP and QUIET.
 
@@ -103,7 +104,7 @@
 .wrap-group {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--wrap-gap, 0.375rem);
+  gap: var(--wrap-row-gap, var(--wrap-gap, 0.375rem)) var(--wrap-gap, 0.375rem);
 }
 .wrap-row > *,
 .wrap-group > * {
