@@ -89,7 +89,7 @@ function TextAction({
       disabled={disabled || pending}
       onClick={onClick}
       active={active}
-      className="flex items-center gap-1.5 border border-white/10"
+      className="flex items-center justify-center gap-1.5 border border-white/10"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : icon}
       {label}
@@ -349,9 +349,12 @@ export function SessionRow({
               </div>
             )}
           </dl>
-          <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-white/5 pt-3">
+          {/* The walk's actions, each a button over its status, as wide as they are while they fit one
+              line; past that they fill each line they take, every button at its action's width. */}
+          <div className="mt-3 border-t border-white/5 pt-3">
+          <div className="flex w-fit max-w-full flex-wrap items-start gap-x-4 gap-y-2">
             {!uploaded && (
-              <div className="flex max-w-full flex-col items-start gap-1">
+              <div className="flex max-w-full grow flex-col gap-1">
                 <TextAction
                   icon={<FileDown size={13} />}
                   label="Save for Strava"
@@ -366,18 +369,20 @@ export function SessionRow({
                 />
                 <ActionStatus pending={save.pending && "Writing your TCX file…"} error={save.error} done={save.done} />
                 {save.done && (
-                  <span className="flex flex-wrap items-center gap-1">
+                  <WrapRow gap="0.25rem">
                     <SmallAction pending={folder.pending} icon={<FolderOpen size={12} />} onClick={() => void folder.run(onOpenFolder)}>
                       Open folder
                     </SmallAction>
                     {markHere && <MarkUploaded pending={mark.pending} onClick={() => void mark.run(onMarkUploaded)} />}
-                  </span>
+                  </WrapRow>
                 )}
                 <ActionStatus error={folder.error ?? (markHere ? mark.error : null)} />
               </div>
             )}
-            <TextAction icon={<FileSearch size={13} />} label="Preview TCX" onClick={onInspect} />
-            <div className="flex max-w-full flex-col items-start gap-1">
+            <div className="flex max-w-full grow flex-col">
+              <TextAction icon={<FileSearch size={13} />} label="Preview TCX" onClick={onInspect} />
+            </div>
+            <div className="flex max-w-full grow flex-col gap-1">
               <TextAction
                 icon={<Repeat size={13} />}
                 label="ECHO"
@@ -392,6 +397,7 @@ export function SessionRow({
                 </SmallAction>
               )}
             </div>
+          </div>
           </div>
           {live && (
             <p className="mt-1 font-mono text-2xs text-white/55">Save for Strava and ECHO wait for your walk to end.</p>

@@ -16,7 +16,7 @@ import type { CalibrationPoint } from "../../../store/types";
 import { useGuidedTask } from "../../guided/useGuidedTask";
 import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
-import { ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
+import { ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx, send } from "../../util";
 import { HEADER_ACTION, HEADER_GRID, INPUT_CLASS } from "../fields";
@@ -448,7 +448,8 @@ function BeltLoopStep({
         {/* The field, its unit, SAVE and the note share the field's text baseline. A number field's
             last baseline sits under its text (the spin buttons), so the label goes above the row
             rather than around the field, and the row aligns first baselines. */}
-        <div className="mt-1 flex flex-wrap items-baseline gap-2">
+        <div className="mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-2">
+          <span className="flex items-baseline gap-2">
           <input
             id={lengthId}
             type="number"
@@ -462,7 +463,9 @@ function BeltLoopStep({
             aria-label="Belt loop length in cm"
           />
           <span className="font-mono text-xs text-white/60">cm</span>
-          <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
+          </span>
+          {/* SAVE takes the line's width once it goes under the field. */}
+          <NeonButton className="grow px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
             SAVE
           </NeonButton>
           {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
@@ -494,7 +497,8 @@ function AddSpeed() {
         <Label>ADD_SPEED</Label>
       </label>
       {/* The field and ADD share the field's text baseline (first baselines, as BELT_LOOP's row). */}
-      <div className="mt-1 flex flex-wrap items-baseline gap-2">
+      {/* As wide as the field and ADD while they fit one line; past that ADD takes the line's width. */}
+      <div className="mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-2">
         <input
           id={speedId}
           type="number"
@@ -505,7 +509,7 @@ function AddSpeed() {
           onKeyDown={(e) => e.key === "Enter" && submit()}
           className={cx(INPUT_CLASS, "w-24")}
         />
-        <GhostButton className={OUTLINED} disabled={add.pending || value.trim() === ""} onClick={submit}>
+        <GhostButton className={cx(OUTLINED, "grow")} disabled={add.pending || value.trim() === ""} onClick={submit}>
           <Plus size={14} className="mr-1 inline" />
           ADD
         </GhostButton>
@@ -706,7 +710,11 @@ function RunPanel({
           </div>
           {dropped && <Hint>{dropped}</Hint>}
           {/* The point is already saved, so CLOSE is the way on; UNDO and TAP AGAIN are the second thoughts. */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* UNDO and TAP AGAIN at the start (a wrap row as wide as they are while they fit), CLOSE at
+              the end, or under them at the whole width once it doesn't fit beside them. */}
+          <SideRow gap="0.5rem">
+          <div className={SIDE_TEXT}>
+          <WrapRow gap="0.5rem" className="w-fit max-w-full">
             {run.saved && (
               <GhostButton
                 className={OUTLINED}
@@ -723,13 +731,15 @@ function RunPanel({
             >
               TAP AGAIN
             </GhostButton>
+          </WrapRow>
+          </div>
             {/* In a sweep or the walk, the panel above has RUN and SKIP for the speed. */}
             {!inSweep && (
-              <NeonButton className="ml-auto px-5 py-2" disabled={closing.pending} onClick={close}>
+              <NeonButton className={cx(SIDE_CONTROLS, "px-5 py-2")} disabled={closing.pending} onClick={close}>
                 CLOSE
               </NeonButton>
             )}
-          </div>
+          </SideRow>
           <ActionStatus pending={closing.pending} error={closing.error} />
           <ActionStatus pending={undo.pending} error={undo.error} />
           <ActionStatus pending={again.pending} error={again.error} />

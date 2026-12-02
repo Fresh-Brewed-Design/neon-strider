@@ -62,9 +62,10 @@ export function UpdatesSection() {
       }
     >
       <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {/* As wide as its contents while they fit one line; past that CHECK NOW takes the line's width. */}
+        <div className="flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2">
           <NeonButton
-            className="px-4 py-2"
+            className="grow px-4 py-2"
             disabled={busy || check.pending}
             onClick={() => void check.run(() => dispatch({ type: "update_check" }))}
           >

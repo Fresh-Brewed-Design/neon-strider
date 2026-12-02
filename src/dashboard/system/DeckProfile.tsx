@@ -62,7 +62,8 @@ export function DeckProfile() {
         {profile.sweep_enabled && (
           <>
             <Hint className="mt-1">DECK_SWEEP ends at once when your belt stops. A new speed, tilt or program ends DECK_SWEEP too.</Hint>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
+            {/* As wide as its contents while they fit one line; past that its buttons take the line's width. */}
+            <div className="mt-2 flex w-fit max-w-full flex-wrap items-center gap-3">
               {profile.sweep ? (
                 <>
                   <span className="font-mono text-2xs text-white/70">
@@ -71,6 +72,7 @@ export function DeckProfile() {
                       : `${profile.sweep.done} / ${profile.sweep.total} tilt levels, now level ${profile.sweep.level}`}
                   </span>
                   <OutlineButton
+                    className="grow"
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_stop" }))}
                     disabled={sweep.pending}
                   >
@@ -80,12 +82,14 @@ export function DeckProfile() {
               ) : (
                 <>
                   <OutlineButton
+                    className="grow"
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_start" }))}
                     disabled={sweep.pending || !running}
                   >
                     Sweep speeds
                   </OutlineButton>
                   <OutlineButton
+                    className="grow"
                     onClick={() => void sweep.run(() => dispatch({ type: "deck_profile_sweep_incline_start" }))}
                     disabled={sweep.pending || !running}
                   >
