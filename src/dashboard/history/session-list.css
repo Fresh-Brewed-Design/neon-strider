@@ -9,8 +9,9 @@
    stats take the cells in order and wrap by themselves onto more lines of the same cells, the
    actions keep the last cell of the first line, and the program tags take a line of their own
    under the stats. The last cell ends at the list's edge (`space-between`), so the actions do. A
-   cell's least width only counts how many fit: 4rem holds most stats (a walk's km, minutes,
-   kcal under 1000, km/h), and a wider one, such as 1234 kcal, widens its cell for every row.
+   cell's least width counts how many fit: 4rem is a short stat (0.81 km, 3.2 km/h). Where the
+   row has spare width a cell grows to its widest content; where it has none, a wider stat (192
+   kcal) runs left into the gap before it, since every number ends at its cell's right edge.
 
    The actions are buttons, so they sit beside the header button rather than in it; the header keeps
    their cell free (`.sr-act-cell`), and the row puts them on it, on the header's first baseline. */
