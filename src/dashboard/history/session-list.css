@@ -42,7 +42,9 @@
   display: grid;
   grid-template-columns: subgrid;
   align-items: baseline;
-  padding: 0.375rem 0 0.5rem;
+  /* On the right, the actions' own inset (.sr-act), so a stat wrapped into their column ends
+     where they do. */
+  padding: 0.375rem 0.5rem 0.5rem 0;
   text-align: left;
 }
 .sr-chev {
