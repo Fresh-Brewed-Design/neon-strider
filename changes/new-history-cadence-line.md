@@ -1,1 +1,1 @@
-- Your walk chart in History draws GAIT_TEMPO as a dashed white line on its own spm axis.
+- History: your walk chart draws GAIT_TEMPO, your cadence, as a dashed white line with its range in spm. A second with no steps leaves a gap in the line.
