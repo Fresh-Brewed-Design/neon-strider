@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
-import { Lineup, ROW_BUTTON } from "../../lineup";
+import { Lineup, ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton } from "../../ui";
 import { cx } from "../../util";
 import { checkLine, guideSummary } from "./guided";
@@ -114,17 +114,18 @@ export function GuidePanel({
   const nextIsCheck = guide.checks.some((c) => c.verdict === "pending" && c.mid_kmh === guide.next_kmh);
   return (
     <div className="hacker-panel space-y-3 rounded-lg border-neon-yellow/20 bg-white/[0.02] p-3">
-      <div className="flex items-center justify-between gap-3">
-        <Label className="text-neon-yellow">
+      {/* The walk's name with END WALK beside it, or under it at the whole width once narrow. */}
+      <SideRow gap="0.5rem 0.75rem">
+        <Label className={cx(SIDE_TEXT, "text-neon-yellow")}>
           WALK {guide.slow_kmh.toFixed(1)} TO {guide.top_kmh.toFixed(1)} <span className="normal-case">km/h</span>
         </Label>
-        <GhostButton className="border border-white/20"
+        <GhostButton className={cx(SIDE_CONTROLS, "whitespace-nowrap border border-white/20")}
           disabled={end.pending}
           onClick={() => void end.run(() => dispatch({ type: "calibration_guide_end" }))}
         >
           <Either on={done} yes="CLOSE" no="END WALK" glitch />
         </GhostButton>
-      </div>
+      </SideRow>
       <ol className="flex flex-wrap gap-1.5" aria-label="Walk speeds">
         {guide.speeds.map((s) => {
           const key = s.kmh === guide.next_kmh ? "next" : s.mark;
