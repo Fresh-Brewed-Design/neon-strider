@@ -139,8 +139,9 @@ export function ProgramRow({
           </div>
           {/* A lineup (lineup.css): FIT_TO_DECK's codename and the others' words share the first line
               and its plain line the second, so every action is as tall and reads level. Without
-              FIT_TO_DECK there is one line. */}
-          <ButtonRow className={cx("gap-x-1", BUTTONS_WRAP_NARROW)} lines={fit.button ? 2 : 1} lineGap="0px">
+              FIT_TO_DECK there is one line, and the three short buttons fit a card at every text
+              size, so only a row with FIT_TO_DECK wraps. */}
+          <ButtonRow className={cx("gap-x-1", fit.button && BUTTONS_WRAP_NARROW)}lines={fit.button ? 2 : 1} lineGap="0px">
             {fit.button}
             <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <span className={ACTION_LINE}>

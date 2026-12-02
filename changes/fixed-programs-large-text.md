@@ -1,1 +1,1 @@
-- Programs: FIT_TO_DECK and the running program card keep every label whole at a Windows text size of 200% and up.
+- Programs: FIT_TO_DECK and the running program card keep every label whole at a Windows text size of 200 % and up.
