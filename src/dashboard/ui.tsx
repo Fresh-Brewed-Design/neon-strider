@@ -191,20 +191,24 @@ export function SecondaryButton({ className, children, ...rest }: ButtonHTMLAttr
  * Small borderless control for secondary actions. `icon`: an icon alone, centred in a box at least
  * 1.5rem square (a comfortable press). `danger`: magenta, for an action that can't be undone
  * (a walk's delete). `active`: cyan, for an action whose state is on (a walk saved for Strava).
+ * `narrow`: 0.25rem each side in place of 0.5rem, for an icon alone on a line of text in a
+ * crowded row (the HUD page's move and remove buttons), the icon centred on the text's letters.
  */
 export function GhostButton({
   icon = false,
   danger = false,
   active = false,
+  narrow = false,
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean; active?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean; active?: boolean; narrow?: boolean }) {
   return (
     <button
       type="button"
       className={cx(
-        "rounded px-2 py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
+        "rounded py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
+        narrow ? "px-1" : "px-2",
         danger
           ? "text-neon-magenta/80 hover:bg-neon-magenta/15 hover:text-neon-magenta"
           : active

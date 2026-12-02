@@ -282,13 +282,14 @@ function PinnedRow({ widgets, index: i }: { widgets: HudWidget[]; index: number 
     <li className={cx(LIST_ROW, ROW_BOX, "items-baseline border-white/10 bg-black/30 py-1.5")}>
       <WidgetName id={id} tone="text-neon-cyan" column={1} />
       <span className="flex items-baseline gap-1" style={{ gridColumn: 3, gridRow: 1 }}>
-        <GhostButton aria-label="Move up" title="Move up" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
+        <GhostButton narrow aria-label="Move up" title="Move up" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
           <ArrowUp size={14} className="inline align-middle" />
         </GhostButton>
-        <GhostButton aria-label="Move down" title="Move down" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
+        <GhostButton narrow aria-label="Move down" title="Move down" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
           <ArrowDown size={14} className="inline align-middle" />
         </GhostButton>
         <GhostButton
+          narrow
           aria-label="Remove"
           title="Remove"
           className="ml-1"

@@ -244,7 +244,7 @@ export function GuidedCalibration() {
       <div className="space-y-2">
         {/* The points, a card each: its tiles in columns of one width (POINT_TILES), so SPEED,
             STRIDE, FACTOR and RUNS start at one x down the list, with RUN and remove beside them,
-            or under them at the card's width once the tiles would get less than two columns. */}
+            or under them at the card's width once the four tiles would not fit one line. */}
         <div className={POINTS_GRID} data-testid="points-grid">
         {listed.map((row) => {
           const listed = listedTarget(cal.targets, row.targetKmh);
@@ -281,7 +281,7 @@ export function GuidedCalibration() {
                     onClick={() => start(row)}
                     disabled={runAction.pending || outOfRange}
                     title={rowReason ?? undefined}
-                    className="px-3 py-1.5"
+                    className="grow px-3 py-1.5"
                   >
                     <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" glitch />
                   </NeonButton>
@@ -530,10 +530,10 @@ const POINT_CARD = "hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3";
  */
 const POINT_TILES = "grid grid-cols-[repeat(auto-fill,4.5rem)] items-start gap-x-3 gap-y-2";
 
-/** Two tile columns and the gap between them: narrower, RUN and remove go under the tiles. */
-const POINT_TILES_MIN = "9.75rem";
+/** Four tile columns and their gaps (4 x 4.5rem + 3 x 0.75rem): with less, RUN and remove go under the tiles. */
+const POINT_TILES_MIN = "20.25rem";
 
-/** RUN and remove: beside the tiles at their own width, or under them at the card's width, ending at its edge. */
+/** RUN and remove: beside the tiles at their own width, or under them at the card's width, RUN taking what remove leaves. */
 const POINT_ACTIONS = "flex items-center justify-end gap-1 empty:hidden";
 
 function Readout({ label, value, className, hint }: { label: string; value: string; className: string; hint?: string }) {
