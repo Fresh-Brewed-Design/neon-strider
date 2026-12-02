@@ -81,7 +81,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
           <WrapRow gap="0.75rem" className="h-full">
             <NeonButton
               tone={wait ? "go" : programPress ? "yellow" : "cyan"}
-              className={cx(WRAP_ITEM, "px-2 py-1.5")}
+              className={cx(WRAP_ITEM, "px-2 py-1.25")}
               style={ENGAGE_GROWS}
               disabled={control.pending || starting}
               title={engageTitle(s)}
@@ -101,10 +101,11 @@ export function Transport({ s }: { s: AppSnapshot }) {
               />
             </NeonButton>
             {/* Its padding, not a set width, sizes DUMP: room either side of its words, so the stop
-                press stands apart from ENGAGE. */}
+                press stands apart from ENGAGE. Its 2px outline takes the 1px more each side that
+                its padding gives up, so both buttons' boxes come out one height. */}
             <button
               type="button"
-              className={cx(DUMP_BUTTON, WRAP_ITEM, "px-6 py-1.5")}
+              className={cx(DUMP_BUTTON, WRAP_ITEM, "px-6 py-1")}
               disabled={deck.status === "Stopped" || deck.status === "Stopping" || control.pending}
               onClick={() => void control.run(() => dispatch({ type: "stop" }))}
               title={s.easy_stop.easing ? "Stop your belt at once" : "Stop your belt and end your session"}

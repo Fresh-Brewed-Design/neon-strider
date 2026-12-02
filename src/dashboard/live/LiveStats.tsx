@@ -10,6 +10,12 @@ import { OTHER_GROUPS, WALK_GROUP, type StatGroup } from "./statGroups";
 import { TargetReadout } from "./TargetReadout";
 import { ZoneReadout } from "./ZoneReadout";
 
+/**
+ * The line height of the small lines under a codename (its plain line, the line under its number):
+ * 1.2 of the 11 px text, a line close enough to read as one with the codename above it.
+ */
+const SMALL_LINE = "leading-[1.2]";
+
 /** A unit as the dashboard writes it: lower case after a space, and "%" against its number. */
 const unitText = (unit: string) => (unit === "%" ? unit : ` ${unit.toLowerCase()}`);
 
@@ -61,10 +67,10 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
           wraps under the plain line once both don't fit. */}
       {(w.plain || spark || beside) && (
         <div className="col-span-3 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
-          {w.plain && <PlainLine className="min-w-0" text={w.plain} />}
+          {w.plain && <PlainLine className={cx("min-w-0", SMALL_LINE)} text={w.plain} />}
           {spark && <Sparkline data={spark} className="block h-3.5 min-w-6 flex-1 text-white/70" />}
           {beside && (
-            <span data-testid="stat-beside" className={cx("ml-auto whitespace-nowrap font-mono text-2xs leading-tight text-white/60", dim)}>
+            <span data-testid="stat-beside" className={cx("ml-auto whitespace-nowrap font-mono text-2xs text-white/60", SMALL_LINE, dim)}>
               {beside}
             </span>
           )}
@@ -81,8 +87,9 @@ function StatRow({ w, s, pinned }: { w: StatWidget; s: AppSnapshot; pinned: bool
         </span>
       </div>
       {/* The pin's column, its box centred across the name's line and the plain line's, so the
-          rows take their height from their text, not from the pin. */}
-      <span className="col-start-4 row-span-2 row-start-1 ml-1 flex self-center">
+          rows take their height from their text, not from the pin. Its box's own padding around
+          the icon is the space before it. */}
+      <span className="col-start-4 row-span-2 row-start-1 flex self-center">
         <PinToggle widget={w.id} pinned={pinned} quiet />
       </span>
       {/* A zone or cool-down target has a line of its own under PULSE_RATE, ending under the unit. */}
