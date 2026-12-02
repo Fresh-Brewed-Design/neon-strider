@@ -53,7 +53,7 @@ export function DialogFrame({
   icon: LucideIcon;
   title: ReactNode;
   /** The title's plain meaning, the small grey line under it. */
-  subline?: string;
+  subline?: ReactNode;
   tone?: "cyan" | "magenta";
   size?: keyof typeof WIDTH;
   /** Fill the window's height (a long preview). */
@@ -101,14 +101,16 @@ export function DialogFrame({
             : "border-neon-cyan/30 shadow-[0_0_50px_rgba(0,243,255,0.1)]",
         )}
       >
+        {/* The icon and title keep their line while they fit; the controls go to a line of their own
+            at its end once they don't fit beside the title (a large Windows text size). */}
         <header
           className={cx(
-            "flex shrink-0 items-center gap-3 border-b p-4",
+            "flex shrink-0 flex-wrap items-center gap-3 border-b p-4",
             magenta ? "border-neon-magenta/25 bg-neon-magenta/5" : "border-neon-cyan/20 bg-neon-cyan/5",
           )}
         >
           <Icon className={cx("shrink-0", magenta ? "text-neon-magenta" : "text-neon-cyan")} size={18} />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-[1_1_auto]">
             <h2
               id={titleId}
               className={cx(
@@ -120,6 +122,7 @@ export function DialogFrame({
             </h2>
             {subline && <PlainLine text={subline} />}
           </div>
+          <div className="ml-auto flex items-center gap-3">
           {headerActions}
           <button
             type="button"
@@ -130,6 +133,7 @@ export function DialogFrame({
           >
             <X size={18} />
           </button>
+          </div>
         </header>
         <div id={bodyId} className={cx("min-h-0 flex-1 overflow-y-auto", bodyClassName)}>
           {children}

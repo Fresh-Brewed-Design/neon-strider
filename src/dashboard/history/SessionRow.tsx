@@ -22,6 +22,7 @@ import { GhostButton, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration, formatTimeOfDay, km } from "../../format";
 import { programNames } from "../../services/programNames";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
@@ -50,7 +51,7 @@ function SmallAction({ pending = false, icon, children, ...rest }: { pending?: b
       type="button"
       {...rest}
       disabled={rest.disabled || pending}
-      className="flex min-h-6 w-fit items-center gap-1 rounded border border-neon-cyan/60 bg-neon-cyan/5 px-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-30"
+      className="flex min-h-6 w-fit items-center justify-center gap-1 rounded border border-neon-cyan/60 bg-neon-cyan/5 px-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-30"
     >
       {pending ? <Loader2 size={12} className="animate-spin" /> : icon}
       {children}
@@ -181,8 +182,8 @@ export function SessionRow({
       : 0;
 
   return (
-    // One row of the list's grid (session-list.css): the header's time, stats, ×N and actions take
-    // the list's columns, so they sit at one x in every row.
+    // One row of the list (session-list.css): the header's time and stats cells take the same x in
+    // every row, since every row is the list's width.
     <Panel className={cx("session-row overflow-hidden", s.climb_m > 0 && "has-climb", expanded && "border-neon-cyan/40")}>
       <button
         type="button"
@@ -198,42 +199,48 @@ export function SessionRow({
             <ChevronRight size={14} className="inline align-middle text-white/60" />
           )}
         </span>
+        {/* One block of text lines: the actions' room and ×N at the first line's end, the time,
+            then the stats as one inline grid that stays on the time's line while all five cells
+            fit there, else takes the lines under it; the tags take a line of their own. */}
         <span className="sr-main">
+          <span className="sr-act-room">
+            {s.mergedIds.length > 1 && (
+              <span
+                title={`${s.mergedIds.length} sessions joined into one walk`}
+                className="sr-n rounded border border-white/15 px-1.5 font-mono text-xs text-white/60"
+              >
+                ×{s.mergedIds.length}
+              </span>
+            )}
+          </span>
           <span className="sr-time whitespace-nowrap font-mono text-xs text-white/60">{time}</span>
-          {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
-          <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
-          <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
-          <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
-          <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
-          {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the room
-              of one glyph, centred on the digits' letters. */}
-          {s.climb_m > 0 && (
-            <Stat
-              className="sr-climb"
-              value={
-                <>
-                  <Mountain size={12} aria-hidden className="mr-0.5 inline align-middle" />
-                  {climbM(s.climb_m)}
-                </>
-              }
-              unit="m"
-              tone={TONE_TEXT.magenta}
-              title="ALTITUDE_GAIN: metres climbed"
-            />
-          )}
-          <span className="sr-act-cell" aria-hidden />
-          {/* A walk joined from several sessions (×N) and the programs it ran, on a line of their own
-              under the stats; a tag wraps under the one before it, and a long name wraps in its tag. */}
-          {(s.mergedIds.length > 1 || programs.length > 0) && (
+          <span className="sr-stats">
+            {/* White numbers (plain numbers away from the HUD), CLIMB in its magenta. */}
+            <Stat className="sr-km" value={km(s.distance_meters)} unit="km" />
+            <Stat className="sr-dur" value={formatDuration(s.duration_seconds)} unit="" />
+            <Stat className="sr-kcal" value={Math.round(s.calories)} unit="kcal" />
+            <Stat className="sr-kmh" value={s.avg_speed > 0 ? s.avg_speed.toFixed(1) : "-"} unit="km/h" />
+            {/* ALTITUDE_GAIN, only for a walk that went uphill. The mountain says "climbed" in the
+                room of one glyph, centred on the digits' letters. */}
+            {s.climb_m > 0 && (
+              <Stat
+                className="sr-climb"
+                value={
+                  <>
+                    <Mountain size={12} aria-hidden className="mr-0.5 inline align-middle" />
+                    {climbM(s.climb_m)}
+                  </>
+                }
+                unit="m"
+                tone={TONE_TEXT.magenta}
+                title="ALTITUDE_GAIN: metres climbed"
+              />
+            )}
+          </span>
+          {/* The programs the walk ran, on a line of their own under the stats; a tag wraps under the
+              one before it, and a long name wraps in its tag. */}
+          {programs.length > 0 && (
             <span className="sr-tags flex min-w-0 flex-wrap items-baseline gap-1">
-              {s.mergedIds.length > 1 && (
-                <span
-                  title={`${s.mergedIds.length} sessions joined into one walk`}
-                  className="sr-n rounded border border-white/15 px-1.5 font-mono text-xs text-white/60"
-                >
-                  ×{s.mergedIds.length}
-                </span>
-              )}
               {programs.map((name) => (
                 <ProgramTag key={name} name={name} />
               ))}
@@ -242,8 +249,8 @@ export function SessionRow({
         </span>
       </button>
 
-      {/* On the header's first line, in the cell it keeps free; each icon on a line of text, so it
-          centres on the words' letters and sits on their baseline. */}
+      {/* At the row's end on the header's first baseline, over the room the header keeps for them;
+          each icon on a line of text, so it centres on the words' letters. */}
       <div className="sr-act flex items-baseline gap-1">
           {stravaLinked && (
             <button
@@ -293,15 +300,16 @@ export function SessionRow({
           )}
           {/* Saved for a manual upload: the row's state says Saved; this line says what is left. */}
           {showSavedLine && !markHere && !save.pending && (
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-2xs text-white/60">
-              <span>Upload your TCX file to Strava, then press MARK AS ON STRAVA.</span>
-              <span className="flex flex-wrap items-center gap-1">
+            // The line with its two buttons beside it, or under it as a wrap row at the full width.
+            <SideRow gap="0.25rem 0.75rem" className="font-mono text-2xs text-white/60">
+              <span className={SIDE_TEXT}>Upload your TCX file to Strava, then press MARK AS ON STRAVA.</span>
+              <WrapRow gap="0.25rem" className={SIDE_CONTROLS}>
                 <SmallAction pending={folder.pending} icon={<FolderOpen size={12} />} onClick={() => void folder.run(onOpenFolder)}>
                   Open folder
                 </SmallAction>
                 <MarkUploaded pending={mark.pending} onClick={() => void mark.run(onMarkUploaded)} />
-              </span>
-            </div>
+              </WrapRow>
+            </SideRow>
           )}
           {!markHere && <ActionStatus error={mark.error ?? folder.error} />}
         </div>

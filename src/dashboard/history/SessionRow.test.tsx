@@ -330,15 +330,17 @@ describe("SessionRow columns", () => {
     const panel = container.querySelector(".session-row")!;
     expect(panel).toHaveClass("has-climb");
     const head = panel.querySelector(":scope > .session-head")!;
-    // The chevron takes the list's first column; the time, stats, the actions' free cell and the
-    // tags are the cells' own grid items, so each takes a list column.
+    // The chevron beside one block of text lines: ×N in the room kept at the first line's end, the
+    // time, the stats as one grid of cells, and the tags.
     expect(head.querySelector(":scope > .sr-chev")).not.toBeNull();
-    const cells = head.querySelector(":scope > .sr-main")!;
-    for (const part of ["sr-time", "sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb", "sr-act-cell", "sr-tags"]) {
-      expect(cells.querySelector(`:scope > .${part}`), part).not.toBeNull();
+    const main = head.querySelector(":scope > .sr-main")!;
+    expect(main.querySelector(":scope > .sr-act-room > .sr-n")).toHaveTextContent("×2");
+    expect(main.querySelector(":scope > .sr-time")).not.toBeNull();
+    const stats = main.querySelector(":scope > .sr-stats")!;
+    for (const part of ["sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb"]) {
+      expect(stats.querySelector(`:scope > .${part}`), part).not.toBeNull();
     }
-    // ×N leads the tags' line.
-    expect(cells.querySelector(":scope > .sr-tags > .sr-n")).toHaveTextContent("×2");
+    expect(main.querySelector(":scope > .sr-tags")).not.toBeNull();
     expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
   });
 });
