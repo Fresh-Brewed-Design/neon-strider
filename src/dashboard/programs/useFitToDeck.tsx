@@ -2,7 +2,6 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type FitToDeckOffer } from "../../ipc";
 import { useTreadmillStore } from "../../store/treadmillStore";
-import { LEAD_BUTTON_NARROW } from "../lineup";
 import { FitToDeckButton } from "./FitToDeck";
 
 /**
@@ -27,7 +26,6 @@ export function useFitToDeck(offer: FitToDeckOffer | null) {
     });
   const button = offer ? (
     <FitToDeckButton
-      className={LEAD_BUTTON_NARROW}
       disabled={action.pending}
       onClick={() => ask(offer)}
       title="Set each step above STRIDE_FIT to your fit speed, with more tilt."

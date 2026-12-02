@@ -68,19 +68,19 @@ export const SUBGRID_ROW = "col-span-full grid grid-cols-subgrid";
 /**
  * For a `ButtonRow` inside a card that is a size container (`@container`): under 24rem of card
  * width (a large Windows text size) the buttons wrap into rows of two equal columns, each row with
- * its own pair of lines, so no button runs past the card and every button is one size. 24rem: a
- * card is about 27rem wide at 200 % text and 46rem at 100 %, so four two-line buttons stay on one
- * row until 200 %.
+ * its own pair of lines, so no button runs past the card and every button is one size. 24rem: the
+ * running program card's four buttons with their plain lines need about 22rem on one row.
  */
 export const BUTTONS_WRAP_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-2";
 
 /**
- * For a `ButtonRow` whose first button carries two lines and the rest one (FIT_TO_DECK before
- * Edit, Copy, Delete), under the same 24rem: the first button (`LEAD_BUTTON_NARROW`) takes a row
- * of its own across the card's buttons and the rest (`REST_BUTTON_NARROW`) sit under it as one row
- * that fills the same width (auto columns, so the longest word keeps its padding), each one line
- * tall, the same row a card without the first button shows.
+ * A card's text with its controls beside it: `SIDE_ROW` on the row, `SIDE_TEXT` on the text and
+ * `SIDE_CONTROLS` on the block of controls. While both fit on one row the text takes the spare
+ * width (it grows 9999 times as fast as the controls) and the controls keep their own. Once the
+ * controls no longer fit they wrap under the text, alone on their row, and grow to the card's
+ * width, so their edges meet the text's left edge and the card's right. No width is measured or
+ * named: the rows inside the block stretch with it at every text size.
  */
-export const LEAD_ROW_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-[repeat(3,auto)]";
-export const LEAD_BUTTON_NARROW = "@max-[24rem]:col-span-full";
-export const REST_BUTTON_NARROW = "@max-[24rem]:[grid-row:span_1] @max-[24rem]:justify-items-center";
+export const SIDE_ROW = "flex flex-wrap items-center gap-3";
+export const SIDE_TEXT = "min-w-0 shrink grow-[9999] basis-48";
+export const SIDE_CONTROLS = "flex max-w-full grow flex-col gap-1.5";

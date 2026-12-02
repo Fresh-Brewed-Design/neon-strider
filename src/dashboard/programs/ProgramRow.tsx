@@ -3,7 +3,7 @@ import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
-import { ButtonRow, LEAD_ROW_NARROW, LINEUP_ITEM, REST_BUTTON_NARROW } from "../lineup";
+import { ButtonRow, Lineup, LINEUP_ITEM, SIDE_CONTROLS, SIDE_ROW, SIDE_TEXT } from "../lineup";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeckSummary } from "./FitToDeck";
@@ -12,8 +12,8 @@ import { describePlan, describeProgram } from "./format";
 
 /**
  * A program's own action, named beside its icon: outlined grey, or magenta for Delete, which
- * can't be undone. An item of the actions' lineup: its words sit on the row's name line, so beside
- * FIT_TO_DECK they read level with its codename. Its padding makes its 24 px.
+ * can't be undone. An item of the actions' lineup, its icon and word centred across it. Its
+ * padding makes its 24 px.
  */
 function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { destructive?: boolean }) {
   return (
@@ -21,7 +21,7 @@ function RowAction({ destructive = false, className, ...rest }: ButtonHTMLAttrib
       type="button"
       className={cx(
         LINEUP_ITEM,
-        "min-h-6 rounded border px-1.5 py-1 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
+        "min-h-6 justify-items-center rounded border px-1.5 py-1 font-mono text-[11px] font-bold uppercase leading-tight tracking-[0.12em] transition-colors disabled:opacity-30",
         destructive
           ? "border-neon-magenta/50 text-neon-magenta hover:bg-neon-magenta/15"
           : "border-white/15 text-white/70 hover:border-white/35 hover:text-white",
@@ -77,13 +77,12 @@ export function ProgramRow({
   const minutes = picked !== null && fitToTime?.lengths.includes(picked) ? picked : null;
   const note = minutes !== null ? (fitToTime?.note.split("\n") ?? []) : [];
   const fit = useFitToDeck(fitToDeck);
-  const rest = fit.button ? REST_BUTTON_NARROW : undefined;
   return (
-    <Panel className={cx("@container flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
+    <Panel className={cx("flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
       {/* The text keeps at least 12rem beside the buttons; with less room (a large Windows text
-          size) the buttons wrap under it, so the name never breaks one letter per line. */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1 basis-48" title={describePlan(p)}>
+          size) the buttons wrap under it and take the card's width (lineup.tsx, SIDE_ROW). */}
+      <div className={SIDE_ROW}>
+        <div className={SIDE_TEXT} title={describePlan(p)}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <div className="min-w-0 break-words font-digital text-sm font-bold leading-tight tracking-wider text-white">{p.name}</div>
             {/* The running row already reads Running, so the tag only marks a program at rest. */}
@@ -100,15 +99,16 @@ export function ProgramRow({
           {p.note && <div className="text-pretty text-xs leading-snug text-white/60">{p.note}</div>}
           <FitToDeckSummary offer={fitToDeck} />
         </div>
-        {/* Run and its length on top; the program's own actions, each named, in a row under them,
-            so they take no room from the text beside them. */}
-        <div className="ml-auto flex max-w-full flex-col items-end gap-1.5">
-          <div className="flex flex-wrap items-center justify-end gap-3">
+        {/* Run and its length on top, FIT_TO_DECK when Rust offers it, then the program's own
+            actions, each named, in a row: one block as wide as its widest row. */}
+        <div className={SIDE_CONTROLS}>
+          {/* Run and its length share the block's width, each at least 6rem. */}
+          <div className="flex items-center gap-3">
           {fitToTime && (
             <select
               aria-label={`Length of ${p.name}`}
               title={`How long ${p.name} runs`}
-              className="h-9 w-24 shrink-0 rounded border border-white/15 bg-black/40 px-1.5 font-mono text-xs text-white focus:border-neon-cyan focus:outline-none disabled:opacity-40"
+              className="h-9 min-w-24 flex-1 rounded border border-white/15 bg-black/40 px-1.5 font-mono text-xs text-white focus:border-neon-cyan focus:outline-none disabled:opacity-40"
               value={minutes ?? ""}
               disabled={running || run.pending}
               onChange={(e) => {
@@ -126,7 +126,7 @@ export function ProgramRow({
           )}
           <NeonButton
             tone="yellow"
-            className="flex h-9 w-24 shrink-0 items-center justify-center gap-1.5"
+            className="flex h-9 min-w-24 flex-1 items-center justify-center gap-1.5"
             disabled={!connected || running || run.pending}
             title={connected ? describePlan(p) : "Connect your treadmill first"}
             onClick={() => void run.run(() => dispatch(runCommand(p.id, minutes)))}
@@ -138,25 +138,26 @@ export function ProgramRow({
             )}
           </NeonButton>
           </div>
-          {/* A lineup (lineup.css): FIT_TO_DECK's codename and the others' words share the first line
-              and its plain line the second, so every action is as tall and reads level. Without
-              FIT_TO_DECK there is one line. In a narrow card (a large Windows text size) FIT_TO_DECK
-              takes a row of its own and the three actions sit under it, one line tall. */}
-          <ButtonRow className={cx("gap-x-1", fit.button && LEAD_ROW_NARROW)} lines={fit.button ? 2 : 1} lineGap="0px">
-            {fit.button}
-            <RowAction className={rest} aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
+          {/* FIT_TO_DECK has a row of its own at every text size, so the three actions under it are
+              the same one-line row on every program. */}
+          {fit.button && (
+            <Lineup lines={2} lineGap="0px">
+              {fit.button}
+            </Lineup>
+          )}
+          <ButtonRow className="gap-x-1" lines={1}>
+            <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <span className={ACTION_LINE}>
                 <Pencil size={12} aria-hidden /> Edit
               </span>
             </RowAction>
-            <RowAction className={rest} aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
+            <RowAction aria-label={`Clone ${p.name}`} title="Copy the program into the editor as a new one." onClick={onClone}>
               <span className={ACTION_LINE}>
                 <Copy size={12} aria-hidden /> Copy
               </span>
             </RowAction>
             <RowAction
               destructive
-              className={rest}
               aria-label={`Delete ${p.name}`}
               title={`Delete ${p.name}.`}
               disabled={remove.pending}
