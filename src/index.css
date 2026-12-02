@@ -8,18 +8,6 @@
 @import "./components/lineup.css" layer(components);
 @import "./dashboard/history/session-list.css" layer(components);
 
-/* The Live page's VELOCITY and TILT cards are narrow under 14rem each, read from their pair (Axis.tsx
-   `AxisPair`, the `axes` container), since a card in a lineup can't be a container: side by side
-   (two 12rem columns and the 0.75rem gap from 24.75rem) under 28.75rem, or stacked under 14rem. */
-@custom-variant axis-narrow {
-  @container axes (width >= 24.75rem) and (width < 28.75rem) {
-    @slot;
-  }
-  @container axes (width < 14rem) {
-    @slot;
-  }
-}
-
 @theme {
   --color-neon-cyan: #00f3ff;
   --color-neon-magenta: #ff00ff;
@@ -212,27 +200,6 @@
   .dash-page-body {
     flex: none;
     overflow: visible;
-  }
-}
-
-/* STEP_MAP's step rows: the fixed time, speed, incline and zone columns take 25.5rem, so
-   under 30rem the step's name would get under 4.5rem. There (a large Windows text size) each
-   row wraps its cells onto as many lines as it needs instead. */
-.step-map-list {
-  container-type: inline-size;
-}
-@container (max-width: 30rem) {
-  .step-map-row {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 0.75rem;
-  }
-  .step-map-row > span {
-    overflow: visible;
-    white-space: normal;
-  }
-  .step-map-row > span:empty {
-    display: none;
   }
 }
 

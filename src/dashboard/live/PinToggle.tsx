@@ -42,13 +42,13 @@ export function PinToggle({ widget, pinned, quiet = false }: { widget: HudWidget
         <Pin size={14} fill={pinned ? "currentColor" : "none"} />
       </button>
       {error && (
-        <span className="absolute right-0 top-[calc(100%-2px)] z-10 block w-max max-w-40" onClick={reset}>
+        <span className="absolute right-0 top-full z-10 block w-max max-w-40" onClick={reset}>
           {/* Ambient: the note sits right by the pin just pressed, and scrolling it into view
               would scroll the tile's clipped content instead of the page. */}
           <ActionStatus
             ambient
             error={error}
-            className="rounded border border-red-400/40 bg-black px-1.5 !leading-snug text-left normal-case tracking-normal"
+            className="rounded border border-red-400/40 bg-black px-1.5 text-left normal-case tracking-normal"
           />
         </span>
       )}
