@@ -184,33 +184,36 @@ export function Toggle({
   const more = [hint ?? []].flat();
   return (
     // One grid: the label's lines (codename, plain line, description, More) down the first column,
-    // each a row of its own, and the switch on the codename's line, the two centred on each other
-    // (the switch makes that line its own height). Opening More adds rows below, so the switch
-    // never moves.
-    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+    // each a row of its own, and the switch on the codename's line. Opening More adds rows below,
+    // so the switch never moves.
+    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
       <CodenameLabel label={label} tag={tag} className="contents" lineClassName={LABEL_COLUMN} />
       {description && <Hint className={LABEL_COLUMN}>{description}</Hint>}
       {more.length > 0 && <More lines={more} label={label} className={LABEL_COLUMN} />}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        style={{ gridColumn: 2, gridRow: 1 }}
-        className={cx(
-          "relative h-5 w-10 rounded-full transition-colors",
-          checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
-        )}
-      >
-        <span
+      {/* The switch's place: one line of the codename's text-xs face tall (its 1rem line height),
+          the switch centred on it. The switch is taller than the line and spills over it evenly,
+          so the codename's line keeps its own height and the plain line sits right under it. */}
+      <span style={{ gridColumn: 2, gridRow: 1 }} className="flex h-4 items-center">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          onClick={() => onChange(!checked)}
           className={cx(
-            "absolute top-0.5 h-4 w-4 rounded-full transition-all",
-            // On, the knob sits as far in from the right (0.125rem) as it does from the left off.
-            checked ? cx("left-5.5", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
+            "relative h-5 w-10 shrink-0 rounded-full transition-colors",
+            checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
           )}
-        />
-      </button>
+        >
+          <span
+            className={cx(
+              "absolute top-0.5 h-4 w-4 rounded-full transition-all",
+              // On, the knob sits as far in from the right (0.125rem) as it does from the left off.
+              checked ? cx("left-5.5", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
+            )}
+          />
+        </button>
+      </span>
     </div>
   );
 }
