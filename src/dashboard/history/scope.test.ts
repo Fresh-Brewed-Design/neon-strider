@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sample } from "../../services/db/schema";
-import { readingRuns, runAxis, scopePoints } from "./scope";
+import { centredLabelsFit, readingRuns, runAxis, scopePoints } from "./scope";
 
 function sample(timestamp: number, heart_rate: number | null, cadence: number | null = null): Sample {
   return {
@@ -75,6 +75,21 @@ describe("readingRuns", () => {
     expect(runAxis(runs)).toBeNull();
     // The heart rate line is the same as before cadence was drawn.
     expect(readingRuns(points, "heartRate").map((r) => r.map((p) => p.value))).toEqual([[110, 112]]);
+  });
+});
+
+describe("centredLabelsFit", () => {
+  // Courier New at 11 px: "4.4 km/h" 53 px, "6.6% tilt" 59 px, "120 BPM" and "110 spm" 46 px each.
+  it("fits the BPM and spm pair between the corner labels on a dashboard-wide chart", () => {
+    expect(centredLabelsFit(534, 55, 61, [46, 46], 8)).toBe(true);
+  });
+
+  it("does not fit the pair on a chart narrowed by a large text size", () => {
+    expect(centredLabelsFit(220, 55, 61, [46, 46], 8)).toBe(false);
+  });
+
+  it("still fits one centred label on the narrow chart", () => {
+    expect(centredLabelsFit(220, 55, 61, [46], 8)).toBe(true);
   });
 });
 

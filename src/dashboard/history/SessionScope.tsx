@@ -3,7 +3,7 @@ import { SessionRepository } from "../../services/db/repositories/sessionReposit
 import type { Sample } from "../../services/db/schema";
 import type { MergedSession } from "../../services/sessionMerge";
 import { formatDuration } from "../../format";
-import { readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
+import { centredLabelsFit, readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
 
 const HEIGHT = 150;
 const SPEED = "#00f3ff";
@@ -19,9 +19,10 @@ interface Lines {
   cadence: RunPoint[][];
 }
 
-function draw(canvas: HTMLCanvasElement, width: number, points: ScopePoint[], lines: Lines) {
+/** Draws the chart; true when the cadence range labels fit on it. */
+function draw(canvas: HTMLCanvasElement, width: number, points: ScopePoint[], lines: Lines): boolean {
   const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  if (!ctx) return false;
   const dpr = window.devicePixelRatio || 1;
   canvas.width = width * dpr;
   canvas.height = HEIGHT * dpr;
@@ -110,20 +111,36 @@ function draw(canvas: HTMLCanvasElement, width: number, points: ScopePoint[], li
 
   ctx.font = "11px 'Courier New', monospace";
   ctx.textBaseline = "alphabetic";
+  const speedText = `${maxSpeed.toFixed(1)} km/h`;
+  const tiltText = `${maxIncline.toFixed(1)}% tilt`;
+  const durationText = formatDuration(span / 1000);
   ctx.fillStyle = "rgba(0,243,255,0.8)";
   ctx.textAlign = "left";
-  ctx.fillText(`${maxSpeed.toFixed(1)} km/h`, 2, 12);
+  ctx.fillText(speedText, 2, 12);
   ctx.fillStyle = "rgba(255,0,255,0.8)";
   ctx.textAlign = "right";
-  ctx.fillText(`${maxIncline.toFixed(1)}% tilt`, width - 2, 12);
+  ctx.fillText(tiltText, width - 2, 12);
   ctx.fillStyle = "rgba(255,255,255,0.45)";
   ctx.textAlign = "left";
   ctx.fillText("0:00", 2, HEIGHT - 4);
   ctx.textAlign = "right";
-  ctx.fillText(formatDuration(span / 1000), width - 2, HEIGHT - 4);
+  ctx.fillText(durationText, width - 2, HEIGHT - 4);
 
   // Axis ranges at the top and bottom centre: BPM alone, spm alone, or BPM left of spm.
-  const both = heartAxis !== null && cadenceAxis !== null;
+  // When the spm labels would run into the others (a narrow chart), they go to the legend.
+  const w = (text: string) => ctx.measureText(text).width;
+  const centre = (max: number, min: number, unit: string) => [w(`${max} ${unit}`), w(`${min} ${unit}`)];
+  let cadenceOnCanvas = false;
+  if (cadenceAxis) {
+    const [cadTop, cadBottom] = centre(cadenceAxis.max, cadenceAxis.min, "spm");
+    const [heartTop, heartBottom] = heartAxis ? centre(heartAxis.max, heartAxis.min, "BPM") : [0, 0];
+    const row = (left: string, right: string, labels: number[]) =>
+      centredLabelsFit(width, w(left) + 2, w(right) + 2, labels, PAIR_GAP);
+    cadenceOnCanvas =
+      row(speedText, tiltText, heartAxis ? [heartTop, cadTop] : [cadTop]) &&
+      row("0:00", durationText, heartAxis ? [heartBottom, cadBottom] : [cadBottom]);
+  }
+  const both = heartAxis !== null && cadenceAxis !== null && cadenceOnCanvas;
   if (heartAxis) {
     ctx.fillStyle = "rgba(255,243,0,0.8)";
     ctx.textAlign = both ? "right" : "center";
@@ -131,13 +148,14 @@ function draw(canvas: HTMLCanvasElement, width: number, points: ScopePoint[], li
     ctx.fillText(`${heartAxis.max} BPM`, hx, 12);
     ctx.fillText(`${heartAxis.min} BPM`, hx, HEIGHT - 4);
   }
-  if (cadenceAxis) {
+  if (cadenceAxis && cadenceOnCanvas) {
     ctx.fillStyle = "rgba(255,255,255,0.7)";
     ctx.textAlign = both ? "left" : "center";
     const cx = both ? width / 2 + PAIR_GAP / 2 : width / 2;
     ctx.fillText(`${cadenceAxis.max} spm`, cx, 12);
     ctx.fillText(`${cadenceAxis.min} spm`, cx, HEIGHT - 4);
   }
+  return cadenceOnCanvas;
 }
 
 function ariaLabel(lines: Lines): string {
@@ -160,6 +178,8 @@ export function SessionScope({ session }: { session: MergedSession }) {
     }),
     [points],
   );
+  const cadenceRange = useMemo(() => runAxis(lines.cadence), [lines]);
+  const [cadenceOnCanvas, setCadenceOnCanvas] = useState(true);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -184,8 +204,9 @@ export function SessionScope({ session }: { session: MergedSession }) {
     const canvas = canvasRef.current;
     if (!box || !canvas || !points || points.length < 2) return;
     const paint = () => {
-      const w = box.getBoundingClientRect().width;
-      if (w > 0) draw(canvas, w, points, lines);
+      // Layout width, so a zoom (the Windows text size) is not applied twice.
+      const w = box.clientWidth;
+      if (w > 0) setCadenceOnCanvas(draw(canvas, w, points, lines));
     };
     paint();
     const observer = new ResizeObserver(paint);
@@ -208,7 +229,12 @@ export function SessionScope({ session }: { session: MergedSession }) {
         <span><span className="text-neon-cyan">Cyan</span> speed</span>
         <span><span className="text-neon-magenta">Magenta</span> incline</span>
         {lines.heart.length > 0 && <span><span className="text-neon-yellow">Yellow</span> heart rate</span>}
-        {lines.cadence.length > 0 && <span><span className="text-white">Dashed white</span> cadence</span>}
+        {cadenceRange && (
+          <span>
+            <span className="text-white">Dashed white</span> cadence
+            {!cadenceOnCanvas && ` ${cadenceRange.min} to ${cadenceRange.max} spm`}
+          </span>
+        )}
       </div>
     </div>
   );

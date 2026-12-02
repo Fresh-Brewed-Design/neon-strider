@@ -59,6 +59,26 @@ export function readingRuns(points: ScopePoint[], key: RunKey): RunPoint[][] {
   return runs;
 }
 
+/** Space kept between a centred label and the corner labels beside it, in px. */
+export const LABEL_CLEARANCE = 6;
+
+/**
+ * Whether labels set side by side (`gap` px apart) and centred on a row of `width`
+ * px stay clear of the row's left and right labels, which take `leftWidth` and
+ * `rightWidth` px from each edge.
+ */
+export function centredLabelsFit(
+  width: number,
+  leftWidth: number,
+  rightWidth: number,
+  labels: number[],
+  gap: number,
+): boolean {
+  const total = labels.reduce((sum, l) => sum + l, 0) + gap * Math.max(0, labels.length - 1);
+  const start = width / 2 - total / 2;
+  return start >= leftWidth + LABEL_CLEARANCE && start + total <= width - rightWidth - LABEL_CLEARANCE;
+}
+
 /** The axis for a run line: the readings with some room, on round tens, at least 20 tall. */
 export function runAxis(runs: RunPoint[][]): { min: number; max: number } | null {
   const all = runs.flat().map((p) => p.value);
