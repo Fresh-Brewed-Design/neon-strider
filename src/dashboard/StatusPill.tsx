@@ -23,6 +23,7 @@ export function StatusPill({
   title,
   icon,
   bare = false,
+  parts = false,
   className,
   labelClassName,
   labels = [],
@@ -35,6 +36,9 @@ export function StatusPill({
   icon?: "bluetooth";
   /** No border: for use inside a button that already has its own frame. */
   bare?: boolean;
+  /** The pill's own box steps aside (`display: contents`), so its glyph and label sit in the
+   *  parent's grid columns (the nav rail's icon and label columns), at the rail's letter spacing. */
+  parts?: boolean;
   className?: string;
   /** Extra classes for the label text (the rail hides it when it shows icons only). */
   labelClassName?: string;
@@ -52,7 +56,8 @@ export function StatusPill({
     <span
       title={title}
       className={cx(
-        "inline-flex max-w-full items-center gap-1.5 font-mono text-2xs font-bold uppercase tracking-[0.14em]",
+        "font-mono text-2xs font-bold uppercase",
+        parts ? "contents tracking-[0.12em]" : "inline-flex max-w-full items-center gap-1.5 tracking-[0.14em]",
         t.text,
         !bare && cx("rounded border px-2 py-0.5", t.border),
         className,

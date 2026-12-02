@@ -107,7 +107,7 @@ export function LinkControl() {
           tone={view?.tone ?? "problem"}
           label={view?.label ?? "NO_CARRIER"}
           labels={conn ? linkViews(conn).map((v) => v.label) : []}
-          className="contents! tracking-[0.12em]"
+          parts
           labelClassName="dash-rail-text"
           toneIconClassName="dash-rail-state"
         />

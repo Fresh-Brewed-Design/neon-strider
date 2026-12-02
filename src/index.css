@@ -70,10 +70,12 @@
   scrollbar-color: rgba(0, 243, 255, 0.25) transparent;
 }
 
+/* stylelint-disable declaration-property-unit-disallowed-list -- a drawn shape: the scrollbar's thickness */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+/* stylelint-enable declaration-property-unit-disallowed-list */
 
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -106,6 +108,7 @@
 /* The pages are laid out for the 600 px beside the 160 px rail at 100 % (760 px). Any text
    size that takes the window under 740 px (above about 102 %) gives the rail's width to the
    page: the rail shows icons only, each with its name as a tooltip and accessible name. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-width: 739px) {
   .dash-rail {
     width: 3.25rem;
@@ -136,9 +139,11 @@
   }
   .dash-rail-text {
     position: absolute;
+    /* stylelint-disable declaration-property-unit-disallowed-list -- the visually hidden box: 1 px so screen readers still read the text */
     width: 1px;
     height: 1px;
     margin: -1px;
+    /* stylelint-enable declaration-property-unit-disallowed-list */
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -164,6 +169,7 @@
 }
 
 /* Under 340 px tall (200 % and up) the rail's wordmark gives its room to the page links. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 339px) {
   .dash-rail-logo {
     display: none;
@@ -173,15 +179,18 @@
 /* Under 450 px tall (above about 133 %) a page marked fitHeader (Live) hides its codename and
    title from view, so its controls get the height; screen readers still read the title, and the
    rail marks the page. Header actions (Live's warnings) keep their row. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 449px) {
   .dash-page-fit {
     padding-top: 0.5rem;
   }
   .dash-page-fit .dash-page-heading {
     position: absolute;
+    /* stylelint-disable declaration-property-unit-disallowed-list -- the visually hidden box: 1 px so screen readers still read the text */
     width: 1px;
     height: 1px;
     margin: -1px;
+    /* stylelint-enable declaration-property-unit-disallowed-list */
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -193,6 +202,7 @@
 
 /* Under 400 px tall (above 150 %) a page's header would hold a third of the height or more
    above its scrolling content, so the header scrolls away with the page instead. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 399px) {
   .dash-page {
     overflow-y: auto;
