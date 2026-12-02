@@ -442,6 +442,11 @@ never switches grammar to carry it.
   that line taller for all of them, and no blank line, min-height or tuned size is needed to keep
   them level. A lineup item can't be a size container (containment cuts it off the row's lines):
   put `container-type` on a child.
+- Layout is structural: the lineup, the wrap row (buttons that wrap by themselves, in pairs) and
+  the side row (text with its controls beside it or under it at the full width), all in
+  `src/components/lineup.css` (header: the rules) and `src/dashboard/lineup.tsx`, plus intrinsic
+  grid and flex. No breakpoint, container or media query whose number comes from measuring labels,
+  no per-row special case; px only for hairline borders, drawn shapes and sizes the window fixes.
 - No native dialogs (`alert`, `confirm`, `prompt`, or OS message boxes): confirmations use the
   store's `confirm` (`ConfirmDialog`) and results show under the control via `<ActionStatus>`;
   eslint enforces it.
