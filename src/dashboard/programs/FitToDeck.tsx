@@ -16,8 +16,8 @@ export function FitToDeckButton({ className, ...rest }: ButtonHTMLAttributes<HTM
       type="button"
       className={cx(
         WRAP_ITEM,
-        // 0.6875rem (11 px): the smallest UI text there is.
-        "rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
+        // text-2xs: the smallest UI text there is (11 px at 100 %).
+        "rounded border border-neon-yellow/60 bg-neon-yellow/[0.08] px-1.5 font-mono text-2xs font-bold uppercase leading-tight tracking-[0.06em] text-neon-yellow transition-colors enabled:hover:bg-neon-yellow/20 disabled:opacity-30",
         className,
       )}
       {...rest}
@@ -32,5 +32,5 @@ export function FitToDeckSummary({ offer }: { offer: FitToDeckOffer | null }) {
   if (!offer) return null;
   // "STRIDE_FIT 4.5 km/h." stays whole, so a narrow card never leaves its unit alone on a line.
   const summary = offer.summary.replace(/STRIDE_FIT (\S+) km\/h/g, "STRIDE_FIT $1 km/h");
-  return <div className="text-pretty font-mono text-[11px] text-neon-yellow/80">{summary}</div>;
+  return <div className="text-pretty font-mono text-2xs text-neon-yellow/80">{summary}</div>;
 }

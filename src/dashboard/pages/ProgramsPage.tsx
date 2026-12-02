@@ -10,6 +10,9 @@ import { ProgramRow } from "../programs/ProgramRow";
 import { NeonButton, Page, Panel, Waiting } from "../ui";
 import { LinkLine } from "../link/LinkLine";
 
+/** New: its icon and word centred in it; the padding and the xs line make it 2rem tall with its border. */
+const NEW_BUTTON = "flex items-center gap-1.5 px-3 py-1.75";
+
 export function ProgramsPage() {
   const s = useAppSnapshot();
   const confirm = useTreadmillStore((st) => st.confirm);
@@ -43,7 +46,7 @@ export function ProgramsPage() {
       title="Programs"
       actions={
         !editing && (
-          <NeonButton className="flex h-8 items-center gap-1.5 px-3" onClick={() => setPicked(NEW_PROGRAM)}>
+          <NeonButton className={NEW_BUTTON} onClick={() => setPicked(NEW_PROGRAM)}>
             <Plus size={14} /> New
           </NeonButton>
         )
@@ -60,7 +63,7 @@ export function ProgramsPage() {
               <p>No programs yet.</p>
               <p>Use New to build a program or ECHO on History to turn a walk into a program.</p>
             </div>
-            <NeonButton className="flex h-8 items-center gap-1.5 px-3" onClick={() => setPicked(NEW_PROGRAM)}>
+            <NeonButton className={NEW_BUTTON} onClick={() => setPicked(NEW_PROGRAM)}>
               <Plus size={14} /> New
             </NeonButton>
           </Panel>

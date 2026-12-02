@@ -59,6 +59,6 @@ describe("dashboard CSS at larger text sizes", () => {
   });
 
   it("leaves STEP_MAP's rows and the editor's steps to wrap by themselves, at no measured width", () => {
-    for (const gone of [".step-map", "axis-narrow"]) expect(css).not.toContain(gone);
+    for (const gone of [".step-map", ".program-step", "axis-narrow", "(max-width: 28rem)"]) expect(css).not.toContain(gone);
   });
 });
