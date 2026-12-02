@@ -66,9 +66,6 @@ function MarkUploaded({ pending, onClick }: { pending: boolean; onClick: () => v
   );
 }
 
-/** A row button's cyan while its state is on (saved for Strava, uploaded). */
-const TEXT_ACTIVE = "text-neon-cyan hover:text-neon-cyan";
-
 function TextAction({
   icon,
   label,
@@ -90,7 +87,8 @@ function TextAction({
       title={label}
       disabled={disabled || pending}
       onClick={onClick}
-      className={cx("flex items-center gap-1.5 border border-white/10", active && TEXT_ACTIVE)}
+      active={active}
+      className="flex items-center gap-1.5 border border-white/10"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : icon}
       {label}
