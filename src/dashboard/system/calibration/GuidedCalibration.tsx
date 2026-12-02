@@ -524,13 +524,14 @@ const POINT_CARD = "hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3";
 
 /**
  * A point's tiles (SPEED, STRIDE, FACTOR, RUNS), each a label over its value, in columns of one
- * width packed from the left, wrapping by themselves. 5rem holds a tile's widest value, a two-digit
- * speed such as 12.0 km/h in the digit face, so every card's columns fall at the same x.
+ * width packed from the left, wrapping by themselves, so every card's columns fall at the same x.
+ * 4.5rem holds a tile's value in the digit face (4.5 km/h, 74.1 cm, 0.887x); a two-digit speed
+ * such as 14.0 km/h reaches a little into the gap after it.
  */
-const POINT_TILES = "grid grid-cols-[repeat(auto-fill,5rem)] items-start gap-x-3 gap-y-2";
+const POINT_TILES = "grid grid-cols-[repeat(auto-fill,4.5rem)] items-start gap-x-3 gap-y-2";
 
 /** Two tile columns and the gap between them: narrower, RUN and remove go under the tiles. */
-const POINT_TILES_MIN = "10.75rem";
+const POINT_TILES_MIN = "9.75rem";
 
 /** RUN and remove: beside the tiles at their own width, or under them at the card's width, ending at its edge. */
 const POINT_ACTIONS = "flex items-center justify-end gap-1 empty:hidden";
@@ -539,7 +540,8 @@ function Readout({ label, value, className, hint }: { label: string; value: stri
   return (
     <div className="space-y-0.5">
       <div className="font-mono text-xs uppercase text-white/60">{label}</div>
-      <div className={cx("font-digital text-sm", className)}>{value}</div>
+      {/* A value and its unit stay on one line. */}
+      <div className={cx("whitespace-nowrap font-digital text-sm", className)}>{value}</div>
       {hint && <div className="font-mono text-2xs text-neon-yellow">{hint}</div>}
     </div>
   );

@@ -163,7 +163,9 @@ export function DashboardApp() {
                 >
                   {active && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-neon-cyan shadow-[0_0_8px_#00f3ff]" />}
                   <Icon size={16} />
-                  <span className="dash-rail-text font-mono text-xs font-bold uppercase tracking-[0.2em]">{label}</span>
+                  {/* The label's cell is named, so the update dot can share it: placed by itself, the
+                      label would give the dot its cell and drop to a line of its own. */}
+                  <span className="dash-rail-text col-start-2 row-start-1 font-mono text-xs font-bold uppercase tracking-[0.2em]">{label}</span>
                   {/* On the label's line at its end; the labels are short words, so the dot never meets one. */}
                   {id === "system" && updateBadge && <UpdateDot className="dash-rail-dot col-start-2 row-start-1 justify-self-end" />}
                 </button>
