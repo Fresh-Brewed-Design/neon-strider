@@ -10,7 +10,8 @@
     "build": "tsc && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "lint:css": "stylelint \"src/**/*.css\""
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.0",
@@ -38,6 +39,7 @@
     "eslint-plugin-react-refresh": "^0.4.26",
     "globals": "^17.14.0",
     "jsdom": "^27.4.0",
+    "stylelint": "^18.2.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.74.0",
