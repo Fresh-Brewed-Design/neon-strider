@@ -5,6 +5,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { Hint } from "../ui";
 import { cx } from "../util";
 import { OutlineButton, Section } from "./fields";
@@ -113,14 +114,17 @@ function ShortcutRow({
   });
 
   return (
-    // A row of the list's grid (ShortcutsSection): the name on the first line with its keys and ADD
-    // in their own columns, on the name's baseline; what it does on the second line, under the name.
+    // A row of the list's grid (ShortcutsSection): in the first column the name and what it does,
+    // with the keys beside them (a side row: their right edges line up down the list) or, where
+    // they don't fit, on a line under them at the column's width; ADD in the second column, on the
+    // name's baseline. A key chip's border and padding make the name's line as tall as the chip.
     <div className={cx(SHORTCUT_ROW, "items-baseline gap-y-0.5")} data-testid="shortcut-row">
-      <span className="min-w-0 font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
-      {/* The keys' and ADD's padding overhangs the name's line (-my-2) rather than growing it. Where
-          the list is narrow (150 % text and up) the keys take a line of their own under what the
-          shortcut does, and ADD stays on the name's line. */}
-      <div className="col-start-1 row-start-3 mt-1 flex flex-wrap items-baseline justify-start gap-1.5 @min-[28rem]:col-start-2 @min-[28rem]:row-start-1 @min-[28rem]:-my-2 @min-[28rem]:justify-end">
+      <SideRow align="baseline" gap="0.25rem 0.75rem" className="min-w-0">
+        <div className={SIDE_TEXT}>
+          <span className="block font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
+          <Hint className="mt-0.5">{text.does}</Hint>
+        </div>
+        <div className={cx(SIDE_CONTROLS, "flex flex-wrap items-baseline gap-1.5")}>
         {view.keys.length === 0 && !recording && (
           <span className="font-mono text-xs uppercase tracking-[0.15em] text-white/60">Off</span>
         )}
@@ -153,19 +157,19 @@ function ShortcutRow({
             Press the keys. Esc cancels.
           </span>
         )}
-      </div>
+        </div>
+      </SideRow>
       {/* ADD has the list's last column, so the chips and ADD line up down the list. */}
       {!recording && view.keys.length < MAX_KEYS && (
         <OutlineButton
           disabled={change.pending}
           onClick={onRecord}
           aria-label={`Add a shortcut for ${text.name}`}
-          className="col-start-2 row-start-1 -my-2 justify-self-end @min-[28rem]:col-start-3"
+          className="col-start-2 row-start-1"
         >
           Add
         </OutlineButton>
       )}
-      <Hint className="col-start-1 row-start-2">{text.does}</Hint>
       {view.keys.some((k) => k.taken) && (
         <Hint className="col-span-full mt-0.5 text-red-300/90">Another app already uses the crossed-out key. Pick another.</Hint>
       )}
@@ -191,10 +195,9 @@ export function ShortcutsSection() {
           : "Shortcuts work from any app and need Ctrl, Alt or the Windows key, with Shift optional."
       }
     >
-      {/* One grid for the list: name and what it does | keys | ADD, each row a subgrid; narrow,
-          name and what it does | ADD, with the keys on a line under them. */}
-      <div className="@container">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-4 @min-[28rem]:grid-cols-[minmax(0,1fr)_auto_auto]" data-testid="shortcut-list">
+      {/* One grid for the list: name, what it does and keys | ADD, each row a subgrid. */}
+      <div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-4" data-testid="shortcut-list">
           {s.shortcuts.list.map((view) => (
             <ShortcutRow
               key={view.shortcut}

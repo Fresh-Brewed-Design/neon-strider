@@ -13,6 +13,13 @@ import { cx, post } from "./util";
 export const DAILY_UPLINK_TITLE = "Uploads today's walks not on Strava yet as one activity.";
 
 /**
+ * One of the Strava actions (SYNC NOW, SAVE FOR STRAVA, UPLINK TODAY): its button over its line.
+ * The actions wrap by themselves and fill their row; 12rem is the narrowest an action's line gets
+ * beside another (the side row's text minimum: a few words a line), never a label's width.
+ */
+export const STRAVA_ACTION = "flex min-w-0 flex-[1_1_12rem] flex-col items-start gap-1.5";
+
+/**
  * UPLINK TODAY: today's walks not on Strava yet, uploaded now as one activity
  * (the daily rollup on demand). DAILY_UPLINK is the rollup's own switch, so the
  * button has its own name. Rust owns what goes up and why the button is
@@ -42,7 +49,8 @@ export function DailyUplink({
   return (
     // Compact, it is the controls of History's day heading (a side row): beside the heading at its
     // own width, its lines ending at the card's edge, or under it at the full width.
-    <div className={cx("flex flex-col gap-1.5", compact ? cx(SIDE_CONTROLS, "text-right") : "max-w-56 items-start")} data-testid="daily-uplink">
+    // Otherwise it is one of System's Strava actions (STRAVA_ACTION).
+    <div className={cx(compact ? cx("flex flex-col gap-1.5", SIDE_CONTROLS, "text-right") : STRAVA_ACTION)} data-testid="daily-uplink">
       <NeonButton
         disabled={!ready}
         title={DAILY_UPLINK_TITLE}

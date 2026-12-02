@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Either } from "../../../components/Swap";
+import { Either, Swap } from "../../../components/Swap";
 import { Check } from "lucide-react";
 import { dispatch, type CalibrationGuideView, type GuideMark } from "../../../ipc";
 import { ActionStatus } from "../../../components/ActionStatus";
@@ -43,8 +43,9 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
         >
           -
         </button>
-        <output className="w-14 text-center font-digital text-lg text-neon-cyan" aria-label="Fastest walking speed setting">
-          {value === undefined ? "--" : value.toFixed(1)}
+        {/* Holds the room of the widest speed offered, so the steppers never move. */}
+        <output className="font-digital text-lg text-neon-cyan" aria-label="Fastest walking speed setting">
+          <Swap shown={value === undefined ? "--" : value.toFixed(1)} all={["--", ...choices.map((c) => c.toFixed(1))]} align="center" />
         </output>
         <span className="font-mono text-xs text-white/60">km/h</span>
         <button
@@ -72,7 +73,7 @@ export function TopSpeedQuestion({ steps }: { steps: number[] }) {
  */
 export function RunRow({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <Lineup lines={1} gap="4px" className={cx("grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2", className)} data-testid="run-row">
+    <Lineup lines={1} gap="0.25rem" className={cx("grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2", className)} data-testid="run-row">
       {children}
     </Lineup>
   );

@@ -84,7 +84,7 @@ export function PointsAside({ count, newPoints }: { count: number; newPoints: nu
           RESTORE
         </NeonButton>
       </div>
-      <ActionStatus pending={action.pending} error={action.error} className="justify-end text-right" />
+      <ActionStatus pending={action.pending} error={action.error} align="end" />
     </div>
   );
 }

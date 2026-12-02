@@ -10,10 +10,10 @@ import { EasyStopSetting } from "./EasyStopSetting";
 import { NumberField, OutlineButton, Section, SliderField } from "./fields";
 
 /**
- * A row of two limit fields; where two can't fit side by side (200 % text and up) the fields stack,
- * each keeping its four lines.
+ * A row of two limit fields, side by side while each gets 12rem (a field's input and unit with a
+ * few words of its hint a line), else one under the other, each keeping its three lines.
  */
-const LIMITS_ROW = "grid-cols-2 gap-x-4 @max-[21rem]:flex @max-[21rem]:flex-col @max-[21rem]:gap-4";
+const LIMITS_ROW = "grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-4";
 
 /** Speed and tilt limits, tilt scaling and body weight. Labels say TILT; the setting keys keep their names. Saved by Rust as part of its config. */
 export function TreadmillSection() {
@@ -39,11 +39,12 @@ export function TreadmillSection() {
           <OutlineButton onClick={() => updateSettings(offer)}>Use treadmill limits</OutlineButton>
         </div>
       )}
-      <div className="@container flex flex-col gap-4">
-        {/* Each row of two fields shares its lines (label, input, status, hint), so a wrapped label
+      <div className="flex flex-col gap-4">
+        {/* Each row of two fields shares its lines (label, input and status, hint), so a wrapped label
             or a "Saved." under one field moves its neighbour's lines with it. One lineup per row: a
-            lineup's gap between rows would also open between a field's own lines. */}
-        <Lineup lines={4} gap="0px" lineGap="0px" className={LIMITS_ROW} data-testid="treadmill-limits">
+            lineup's gap between rows would also open between a field's own lines. Stacked, the
+            fields of a row keep the rows' 1rem apart (the lineup's gap). */}
+        <Lineup lines={3} gap="1rem" lineGap="0rem" className={LIMITS_ROW} data-testid="treadmill-limits">
           {/* Ranges from Rust (persistence.rs), which holds stored values to them too. */}
           <NumberField
             label="Slowest speed"
@@ -69,7 +70,7 @@ export function TreadmillSection() {
             onCommit={(v) => updateSettings({ maxSpeed: v })}
           />
         </Lineup>
-        <Lineup lines={4} gap="0px" lineGap="0px" className={LIMITS_ROW} data-testid="treadmill-limits">
+        <Lineup lines={3} gap="1rem" lineGap="0rem" className={LIMITS_ROW} data-testid="treadmill-limits">
           <NumberField
             label="Highest tilt level"
             unit="levels"

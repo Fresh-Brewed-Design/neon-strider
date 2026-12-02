@@ -3,6 +3,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { StatusTone } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { StatusPill } from "../StatusPill";
 import { Hint } from "../ui";
 import { cx } from "../util";
@@ -31,14 +32,14 @@ const STATE: Record<PermissionState, { label: string; tone: StatusTone; title: s
 function OpenSettingsButton({ kind, className }: { kind: PermissionKind; className?: string }) {
   const open = useAction();
   return (
-    <div className={cx("flex flex-col items-end gap-1", className)}>
+    <div className={cx("flex flex-col gap-1", className)}>
       <OutlineButton
         disabled={open.pending}
         onClick={() => void open.run(() => dispatch({ type: "open_permission_settings", permission: kind }))}
       >
         Open settings
       </OutlineButton>
-      <ActionStatus pending={open.pending} error={open.error} />
+      <ActionStatus pending={open.pending} error={open.error} align="end" />
     </div>
   );
 }
@@ -55,8 +56,8 @@ function PermissionRow({ permission }: { permission: Permission }) {
         <StatusPill tone={state.tone} label={state.label} title={state.title} />
       </div>
       <Hint className="col-start-1">{text.why}</Hint>
-      {/* The button's padding overhangs the name's line (-mt-2) rather than growing it. */}
-      <OpenSettingsButton kind={permission.kind} className="col-start-2 row-span-2 row-start-1 -mt-2" />
+      {/* On the name's baseline: the button's padding makes that line as tall as the button. */}
+      <OpenSettingsButton kind={permission.kind} className="col-start-2 row-span-2 row-start-1" />
     </div>
   );
 }
@@ -94,13 +95,14 @@ export function InputMonitoringNote() {
   const state = permissions.find((p) => p.kind === "input_monitoring")?.state;
   if (state === undefined || state === "allowed") return null;
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2 rounded border border-neon-yellow/30 bg-neon-yellow/5 px-3 py-2">
-      <Hint className="min-w-0 flex-1 text-neon-yellow/90">
+    // The note with OPEN SETTINGS beside it, or under it at the note's full width.
+    <SideRow align="start" gap="0.5rem" className="rounded border border-neon-yellow/30 bg-neon-yellow/5 px-3 py-2">
+      <Hint className={cx(SIDE_TEXT, "text-neon-yellow/90")}>
         {state === "denied"
           ? "macOS blocks key press counting until Neon Strider is allowed in Input Monitoring."
           : "Key presses are not counted until Input Monitoring is allowed in the macOS prompt."}
       </Hint>
-      <OpenSettingsButton kind="input_monitoring" />
-    </div>
+      <OpenSettingsButton kind="input_monitoring" className={SIDE_CONTROLS} />
+    </SideRow>
   );
 }

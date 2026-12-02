@@ -204,8 +204,8 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
           KEEP STRIDE
         </OutlineButton>
       </div>
-      <ActionStatus pending={tap.pending} error={tap.error} className="justify-end text-right" />
-      <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
+      <ActionStatus pending={tap.pending} error={tap.error} align="end" />
+      <ActionStatus pending={skip.pending} error={skip.error} align="end" />
     </div>
   );
 }
