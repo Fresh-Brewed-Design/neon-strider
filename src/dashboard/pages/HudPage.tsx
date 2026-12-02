@@ -14,6 +14,7 @@ import { useAppSnapshot } from "../../state/useAppState";
 import { shortcutLabel } from "../../hud/shortcutLabel";
 import { MODULE_WIDGETS, STAT_WIDGETS, widgetName } from "../../widgets/registry";
 import { Codename, GhostButton, Hint, Label, OptionPicker, Page, Panel, Waiting } from "../ui";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow, SUBGRID_ROW } from "../lineup";
 import { cx, post } from "../util";
 
 const CORNERS: { anchor: HudAnchor; label: string; className: string }[] = [
@@ -37,11 +38,17 @@ const widgetInfo = (id: HudWidget) => ALL.find((w) => w.id === id);
 
 /**
  * A widget list is one grid: its header and every row take the list's columns through subgrid
- * (`LIST_ROW`), so the names, the HUD labels and the buttons each start or end at one x down the
+ * (`SUBGRID_ROW`), so the names, the HUD labels and the buttons each start or end at one x down the
  * list with no set widths. A row's lines are its own: the codename, then the plain line, then any
  * status line. Pinned: name | HUD label | buttons. Available: add icon | name | HUD label.
  */
-const LIST_ROW = "col-span-full grid grid-cols-subgrid";
+const LIST_ROW = SUBGRID_ROW;
+
+/**
+ * A row's box: a subgrid's border and padding inset its columns, so the header takes the same box
+ * (its border clear) to keep its columns over the rows'.
+ */
+const ROW_BOX = "rounded border px-2.5";
 
 /** A widget's codename and HUD label on the row's first line, its plain line under the codename. */
 function WidgetName({ id, tone, column }: { id: HudWidget; tone: string; /** The name's column; the HUD label takes the next. */ column: number }) {
@@ -62,7 +69,7 @@ function WidgetName({ id, tone, column }: { id: HudWidget; tone: string; /** The
         {info?.short ?? ""}
       </span>
       {info?.description && (
-        <span className="min-w-0 truncate font-mono text-2xs text-white/60" style={{ gridColumn: column, gridRow: 2 }} title={info.description}>
+        <span className="min-w-0 break-words font-mono text-2xs text-white/60" style={{ gridColumn: column, gridRow: 2 }}>
           {info.description}
         </span>
       )}
@@ -70,13 +77,10 @@ function WidgetName({ id, tone, column }: { id: HudWidget; tone: string; /** The
   );
 }
 
-/**
- * A list's heading row, with HUD said once over the column of HUD labels. A clear border and the
- * rows' side padding put its columns where the rows' are.
- */
+/** A list's heading row, with HUD said once over the column of HUD labels; its box is the rows' (ROW_BOX). */
 function ListHead({ title, hudColumn }: { title: ReactNode; hudColumn: number }) {
   return (
-    <div className={cx(LIST_ROW, "mb-2 items-baseline border border-transparent px-2.5")}>
+    <div className={cx(LIST_ROW, ROW_BOX, "mb-2 items-baseline border-transparent")}>
       <span className="min-w-0" style={{ gridColumn: hudColumn - 1 }}>
         {title}
       </span>
@@ -272,28 +276,29 @@ function PinnedRow({ widgets, index: i }: { widgets: HudWidget[]; index: number 
     void action.run(post({ type: "hud_set_widgets", widgets: next }));
   };
   return (
-    <li className={cx(LIST_ROW, "items-baseline rounded border border-white/10 bg-black/30 px-2.5 py-1.5")}>
+    // The codename, its HUD label and the buttons centred on each other on the first line, which
+    // the buttons make their own height.
+    <li className={cx(LIST_ROW, ROW_BOX, "items-center border-white/10 bg-black/30 py-1.5")}>
       <WidgetName id={id} tone="text-neon-cyan" column={1} />
-      {/* On the codename's 16 px line: the 24 px buttons overhang it by 4 px each way (-my-1)
-          rather than growing it, and stay on that line when the codename wraps. */}
-      <span className="-my-1 flex items-center gap-1 self-start" style={{ gridColumn: 3, gridRow: 1 }}>
-        <GhostButton aria-label="Move up" title="Move up" className="min-h-6 min-w-6 px-1!" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
+      <span className="flex items-center gap-1" style={{ gridColumn: 3, gridRow: 1 }}>
+        <GhostButton icon aria-label="Move up" title="Move up" disabled={i === 0 || action.pending} onClick={() => move(-1)}>
           <ArrowUp size={14} />
         </GhostButton>
-        <GhostButton aria-label="Move down" title="Move down" className="min-h-6 min-w-6 px-1!" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
+        <GhostButton icon aria-label="Move down" title="Move down" disabled={i === widgets.length - 1 || action.pending} onClick={() => move(1)}>
           <ArrowDown size={14} />
         </GhostButton>
         <GhostButton
+          icon
           aria-label="Remove"
           title="Remove"
-          className="ml-1 min-h-6 min-w-6 px-1!"
+          className="ml-1"
           disabled={action.pending}
           onClick={() => void action.run(post({ type: "hud_toggle_widget", widget: id }))}
         >
           <X size={14} />
         </GhostButton>
       </span>
-      <ActionStatus pending={action.pending} error={action.error} className="col-span-full mt-1 justify-end text-right" />
+      <ActionStatus pending={action.pending} error={action.error} align="end" className="col-span-full mt-1" />
     </li>
   );
 }
@@ -307,11 +312,12 @@ function AvailableRow({ id }: { id: HudWidget }) {
         type="button"
         disabled={add.pending}
         onClick={() => void add.run(post({ type: "hud_toggle_widget", widget: id }))}
-        className={cx(LIST_ROW, "items-baseline rounded border border-white/10 px-2.5 py-1.5 text-left transition-colors hover:border-neon-cyan/50 hover:bg-neon-cyan/5")}
+        className={cx(LIST_ROW, ROW_BOX, "items-baseline border-white/10 py-1.5 text-left transition-colors hover:border-neon-cyan/50 hover:bg-neon-cyan/5")}
       >
-        {/* Centred on the codename's 16 px line, which stays its line when the codename wraps. */}
-        <span className="flex h-4 items-center self-start" style={{ gridColumn: 1, gridRow: 1 }}>
-          <Plus size={14} className="text-white/60" />
+        {/* A line of the codename's text, so the icon centres on its letters and keeps to its first
+            line when the codename wraps. */}
+        <span className="font-mono text-xs" style={{ gridColumn: 1, gridRow: 1 }}>
+          <Plus size={14} className="inline align-middle text-white/60" />
         </span>
         <WidgetName id={id} tone="text-white/80" column={2} />
       </button>
@@ -328,64 +334,63 @@ export function HudPage() {
 
   return (
     <Page codename="OVERLAY_CONFIG" title="HUD">
-      {/* The widget lists beside the 14rem placement column; narrow, the column goes under them (index.css). */}
-      <div className="hud-page">
-        <div className="hud-page-cols grid grid-cols-[minmax(0,1fr)_14rem] gap-3">
-          <div className="flex min-w-0 flex-col gap-3">
-            <Panel className="p-3">
-              {/* Name | HUD label | move and remove buttons, shared by the header and every row. */}
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2" data-testid="hud-list-pinned">
-                <ListHead
-                  hudColumn={2}
-                  title={
-                    <>
-                      <Label className="block">On the HUD</Label>
-                      <span className="block font-mono text-2xs text-white/60">top to bottom</span>
-                    </>
-                  }
-                />
-                {widgets.length === 0 ? (
-                  <p className="col-span-full px-1 py-3 font-mono text-xs text-white/60">
-                    Nothing pinned, so the HUD is hidden. Add a widget from Available.
-                  </p>
-                ) : (
-                  <ul className={cx(LIST_ROW, "gap-y-1")}>
-                    {widgets.map((id, i) => (
-                      <PinnedRow key={id} widgets={widgets} index={i} />
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {/* Said once for the list: it holds for VEL and TILT wherever they sit. */}
-              <Hint className="mt-2 px-1">Speed and tilt pop-ups stay hidden while VEL or TILT is on the HUD.</Hint>
-            </Panel>
-
-            {available.length > 0 && (
-              <Panel className="p-3">
-                {/* Add icon | name | HUD label: the header's title takes the name's column. */}
-                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2" data-testid="hud-list-available">
-                  <ListHead hudColumn={3} title={<Label>Available</Label>} />
-                  <ul className={cx(LIST_ROW, "gap-y-1")}>
-                    {available.map((w) => (
-                      <AvailableRow key={w.id} id={w.id} />
-                    ))}
-                  </ul>
-                </div>
-              </Panel>
-            )}
-          </div>
-
-          <Panel className="flex flex-col gap-3 p-3">
-            <Label>Corner</Label>
-            <CornerPicker anchor={anchor} custom={s.hud.custom !== null} />
-            <PlacementRow anchor={anchor} custom={s.hud.custom !== null} />
-            <MonitorPicker monitors={s.hud_monitors} selected={monitor} />
-            <IdleModePicker mode={s.hud.idle_mode} />
-            <MinifyShortcutNote shortcuts={s.shortcuts} />
-            <ClicksNote />
+      {/* The widget lists beside the 14rem placement column, or the column under them at the full
+          width once the lists would get less than the side row's text minimum. */}
+      <SideRow align="start">
+        <div className={cx(SIDE_TEXT, "flex flex-col gap-3")}>
+          <Panel className="p-3">
+            {/* Name | HUD label | move and remove buttons, shared by the header and every row. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2" data-testid="hud-list-pinned">
+              <ListHead
+                hudColumn={2}
+                title={
+                  <>
+                    <Label className="block">On the HUD</Label>
+                    <span className="block font-mono text-2xs text-white/60">top to bottom</span>
+                  </>
+                }
+              />
+              {widgets.length === 0 ? (
+                <p className="col-span-full px-1 py-3 font-mono text-xs text-white/60">
+                  Nothing pinned, so the HUD is hidden. Add a widget from Available.
+                </p>
+              ) : (
+                <ul className={cx(LIST_ROW, "gap-y-1")}>
+                  {widgets.map((id, i) => (
+                    <PinnedRow key={id} widgets={widgets} index={i} />
+                  ))}
+                </ul>
+              )}
+            </div>
+            {/* Said once for the list: it holds for VEL and TILT wherever they sit. */}
+            <Hint className="mt-2 px-1">Speed and tilt pop-ups stay hidden while VEL or TILT is on the HUD.</Hint>
           </Panel>
+
+          {available.length > 0 && (
+            <Panel className="p-3">
+              {/* Add icon | name | HUD label: the header's title takes the name's column. */}
+              <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2" data-testid="hud-list-available">
+                <ListHead hudColumn={3} title={<Label>Available</Label>} />
+                <ul className={cx(LIST_ROW, "gap-y-1")}>
+                  {available.map((w) => (
+                    <AvailableRow key={w.id} id={w.id} />
+                  ))}
+                </ul>
+              </div>
+            </Panel>
+          )}
         </div>
-      </div>
+
+        <Panel className={cx(SIDE_CONTROLS, "flex basis-56 flex-col gap-3 p-3")}>
+          <Label>Corner</Label>
+          <CornerPicker anchor={anchor} custom={s.hud.custom !== null} />
+          <PlacementRow anchor={anchor} custom={s.hud.custom !== null} />
+          <MonitorPicker monitors={s.hud_monitors} selected={monitor} />
+          <IdleModePicker mode={s.hud.idle_mode} />
+          <MinifyShortcutNote shortcuts={s.shortcuts} />
+          <ClicksNote />
+        </Panel>
+      </SideRow>
     </Page>
   );
 }
