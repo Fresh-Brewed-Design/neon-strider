@@ -6,6 +6,7 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { SETTING_LIMITS, TEMPLATE_FIELDS, type StravaSnapshot } from "../../../ipc";
 import { useTreadmillStore } from "../../../store/treadmillStore";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
 import { Hint, Label } from "../../ui";
 import { cx, post } from "../../util";
 import { INPUT_CLASS, OutlineButton } from "../fields";
@@ -59,12 +60,14 @@ export function TemplateEditor({ strava }: { strava: StravaSnapshot }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <Label>Title and description</Label>
-        <OutlineButton danger onClick={reset} disabled={saving.pending}>
+      {/* RESET TO DEFAULT beside the heading, or under it at the full width once the heading would
+          get less than the side row's text minimum. */}
+      <SideRow gap="0.375rem 0.75rem">
+        <Label className={SIDE_TEXT}>Title and description</Label>
+        <OutlineButton danger className={SIDE_CONTROLS} onClick={reset} disabled={saving.pending}>
           <Either on={saving.pending} yes="Saving…" no="Reset to default" glitch />
         </OutlineButton>
-      </div>
+      </SideRow>
       <ActionStatus pending={saving.pending && "Saving…"} error={saving.error} done={saving.done} />
 
       <label className="block">
