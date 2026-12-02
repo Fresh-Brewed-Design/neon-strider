@@ -933,9 +933,9 @@ body,
 }
 
 /* PULSE_RATE's heart rate zone: Rust's word in the position's colour, the range under it
-   ("133–152 BPM"). The word's cell holds the widest words it takes (HudPanel's ZONE_WORDS), so a
-   word that wraps in a narrow cell wraps in every state, and the reserve the cell keeps for a zone
-   step holds the same lines: a zone that comes mid-walk, or a word that changes, moves nothing. */
+   ("133–152 BPM"), one line each: the first of their forms that fits whole (FitLine: the word
+   without "ZONE //", the range without its unit), so the zone keeps the two lines the cell
+   reserves for it and a zone that comes mid-walk moves nothing. */
 .hud-zone {
   display: flex;
   flex-direction: column;
@@ -958,6 +958,9 @@ body,
 }
 
 .hud-zone .hud-sub { font-variant-numeric: tabular-nums; }
+.hud-zone > * { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Only where even the last form can't fit: it wraps, never cut. */
+.hud-zone > .is-wrapped { overflow: visible; white-space: normal; overflow-wrap: break-word; }
 
 /* A stat's short line under its value (DESK TIME WALKED's walked of PC time);
    wraps rather than clips in a half-width cell. */
@@ -1154,38 +1157,45 @@ body,
 /* A line box inside its row's, so the smaller label, set on the value's baseline, never makes the row taller. */
 .hud-row-label { font-size: 0.6875rem; line-height: 1; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
 /* THEN's and DONE's value: the first of its forms that shows whole on one line (FitLine), the
-   last ending in an ellipsis where even it can't. */
+   last wrapping where even it can't. */
 .hud-row-value {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
 }
+/* The last form, still wider than the column: it wraps (at a code's underscore), never cut. */
+.hud-row-value.is-wrapped { white-space: normal; overflow: visible; overflow-wrap: break-word; }
 /* NOW: 20px lines for its 18px clock. The step's code, then the clock and its words at the end;
    where the two don't fit side by side the clock goes under the code, and its words under the
    clock where even they don't fit. Neither is ever cut. */
 .hud-row-now { line-height: 1.25rem; }
+/* The code at the left and the reading at the right while both fit; else the reading takes the
+   next line, still at the right, and where it is wider than the value column (175 % text size and
+   up) it reaches left into the label column, which is empty on that line. A number keeps its words
+   ("04:12 left"). */
 .hud-row-now > .hud-row-value {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   column-gap: 0.5rem;
   overflow: visible;
   white-space: normal;
   color: var(--hud-ink);
 }
-/* A code wider than the whole column (CYCLE_REST at 225 % text size) breaks inside, never cut. */
-.hud-now-code { min-width: 0; overflow-wrap: anywhere; font-weight: 700; letter-spacing: 0.04em; }
+/* A code wider than the whole column breaks at its underscore or its space (CYCLE_REST at 225 %
+   text size: the <wbr> the readout puts after an underscore), never cut. */
+.hud-now-code { margin-right: auto; min-width: 0; font-weight: 700; letter-spacing: 0.04em; }
+.hud-now-reading { white-space: nowrap; }
 /* The reserve's reading: every shape it takes, in one cell. */
 .hud-now-held { display: inline-grid; }
 .hud-now-held > * { grid-area: 1 / 1; }
 /* Inside the row's line, like the label. */
 .hud-now-words { line-height: 1; font-size: 0.6875rem; letter-spacing: 0.02em; color: var(--hud-dim); }
 /* The clock sits on the row's baseline and takes no line height of its own: the row's 20px holds it. */
-.hud-row-now .hud-run-time { font-size: 1.125rem; line-height: 0; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
+.hud-row-now .hud-run-time { font-size: clamp(0.9375rem, calc((100cqi - 2.25rem) / 3.6), 1.125rem); line-height: 0; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
 /* THEN and DONE in the programs' yellow, quieter than the clock; DONE's time left quieter still. */
 .hud-then,
 .hud-done { color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }
@@ -1194,7 +1204,10 @@ body,
 /* Running program: name and status on top, the four controls on their own
    row below, so the row never gets wider than the HUD window. */
 /* Its rows keep their own heights and sit at the top of the cell its reserve sizes. */
-.hud-auto-readout { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; row-gap: 0.125rem; column-gap: 0.625rem; min-width: 0; }
+/* The size reference (cqi) for NOW's clock: 18px while the readout's width holds "00:00 left",
+   smaller with a narrower one (about 3.6 of its em for the clock and 2.25rem for its words), never
+   under 15px. */
+.hud-auto-readout { container-type: inline-size; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; row-gap: 0.125rem; column-gap: 0.625rem; min-width: 0; }
 .hud-auto-readout > * { grid-column: 1 / -1; }
 .hud-auto-readout .hud-value { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 

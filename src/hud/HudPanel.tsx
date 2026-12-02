@@ -12,6 +12,7 @@ import { targetAccent, targetRange, ZONE_ACCENT, zoneSpan } from "../widgets/zon
 import { NoteRow, type PanelNote } from "./HudNote";
 import { isMoving, linkState, linkView } from "../state/linkStatus";
 import { SmallButton } from "./SmallButton";
+import { Codename } from "./Codename";
 import { DumpName } from "./DumpName";
 import { beltPauseOnly, DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, linkDownTone, OFFLINE_LINES, offlineText, quietHold, spinningDown, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import { Swap } from "../components/Swap";
@@ -52,7 +53,7 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
       {/* Room for a zone or pulse target line that comes and goes with program steps, so the panel keeps its height. */}
       {!zone && !target && def.reserveZone?.(snapshot) && (
         <div className="hud-zone hud-reserve" aria-hidden="true">
-          <ZoneWord label={BLANK} accent={null} />
+          <span className="hud-zone-label">{BLANK}</span>
           <span className="hud-sub">{BLANK}</span>
         </div>
       )}
@@ -68,21 +69,35 @@ export function StatCell({ id, snapshot }: { id: HudWidget; snapshot: AppSnapsho
 }
 
 /**
- * The widest zone word Rust gives (`heart_rate.rs`: ZONE // SETTLING), so the word's cell keeps its
- * room in every state. A cool-down's PULSE // LOW with its seconds is wider than a half-width cell
- * at 100 % text size, where main cut it; holding its second line would make the panel taller than
- * main's, so it is not held (an owner decision, see the HUD report).
- */
-const ZONE_WORDS = ["ZONE // SETTLING"];
-
-/**
- * Rust's zone word ("ZONE // LOCKED") in a cell that holds the widest words it takes: a cell too
- * narrow for the word wraps it at its spaces, and wraps the widest the same way, so the zone line
- * is one height whichever word shows and the reserve under PULSE_RATE holds that height too.
+ * Rust's zone word ("ZONE // LOCKED") on one line: the whole word while it fits the cell, else its
+ * last part alone ("LOCKED"), never cut (`FitLine`, as main dropped "ZONE //" in a narrow cell). One
+ * line in every state, so the zone line keeps the reserve's height.
  */
 function ZoneWord({ label, accent }: { label: string; accent: string | null }) {
+  const cut = label.indexOf("// ");
+  const forms = cut >= 0 ? [label, label.slice(cut + 3)] : [label];
   const cls = accent ? `hud-zone-label is-placed accent-${accent}` : "hud-zone-label";
-  return <Swap className={cls} shown={label} all={ZONE_WORDS} align="start" />;
+  return <FitLine forms={forms} className={cls} render={(t) => t} />;
+}
+
+/** The zone's or the target's range in bpm on one line: with its unit while it fits, else the number alone. */
+function ZoneRange({ range }: { range: string }) {
+  return (
+    <FitLine
+      forms={[`${range} BPM`, range]}
+      className="hud-sub"
+      render={(t) =>
+        t === range ? (
+          t
+        ) : (
+          <>
+            {range}
+            <span className="hud-unit"> BPM</span>
+          </>
+        )
+      }
+    />
+  );
 }
 
 /** The heart rate zone under PULSE_RATE: Rust's word for under, in or over,
@@ -92,10 +107,7 @@ function ZoneLine({ zone }: { zone: ZoneBand }) {
   return (
     <div className="hud-zone" title={zone.message} data-testid="hud-zone">
       <ZoneWord label={zone.label} accent={accent} />
-      <span className="hud-sub">
-        {zoneSpan(zone)}
-        <span className="hud-unit"> BPM</span>
-      </span>
+      <ZoneRange range={zoneSpan(zone)} />
     </div>
   );
 }
@@ -107,10 +119,7 @@ function TargetLine({ target }: { target: PulseTarget }) {
   return (
     <div className="hud-zone" title={target.message} data-testid="hud-pulse-target">
       <ZoneWord label={target.label} accent={accent} />
-      <span className="hud-sub">
-        {targetRange(target)}
-        <span className="hud-unit"> BPM</span>
-      </span>
+      <ZoneRange range={targetRange(target)} />
     </div>
   );
 }
@@ -538,29 +547,34 @@ function isCut(el: HTMLElement): boolean {
 
 /**
  * One readout line in the first of its forms (longest first) that shows whole on one line, so the
- * least useful parts give way before anything is cut; only the last form may end in an ellipsis.
- * Each width starts again from the longest form and steps down while the line is cut.
+ * least useful parts give way before anything is cut. The last form, if even it can't show whole on
+ * one line, wraps (at a code's underscore, `Codename`) rather than end in an ellipsis. Each width
+ * starts again from the longest form and steps down while the line is cut.
  */
 function FitLine({ forms, className, testId, render }: { forms: string[]; className: string; testId?: string; render: (text: string) => ReactNode }) {
   const box = useRef<HTMLSpanElement>(null);
   const key = forms.join("|");
   // `round` counts each fresh start, so starting again from the longest form checks again even
   // when the longest was already the one shown.
-  const [fit, setFit] = useState({ key, pick: 0, round: 0 });
+  const [fit, setFit] = useState({ key, pick: 0, round: 0, wrap: false });
   const pick = fit.key === key ? fit.pick : 0;
-  // A cut line steps down one form; the next render checks again, until a form shows whole.
+  const wrap = fit.key === key && fit.wrap;
+  // A cut line steps down one form; the next render checks again, until a form shows whole, or the
+  // last one wraps.
   useLayoutEffect(() => {
     const el = box.current;
     const step = () => {
-      if (el && pick < forms.length - 1 && isCut(el)) setFit((f) => ({ key, pick: pick + 1, round: f.round }));
+      if (!el || wrap || !isCut(el)) return;
+      if (pick < forms.length - 1) setFit((f) => ({ key, pick: pick + 1, round: f.round, wrap: false }));
+      else setFit((f) => ({ key, pick, round: f.round, wrap: true }));
     };
     step();
-  }, [pick, key, forms.length, fit.round]);
+  }, [pick, wrap, key, forms.length, fit.round]);
   // A new width, or a font that loads late and widens the text, starts again from the longest form.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const again = () => setFit((f) => ({ key, pick: 0, round: f.round + 1 }));
+    const again = () => setFit((f) => ({ key, pick: 0, round: f.round + 1, wrap: false }));
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       let width = el.clientWidth;
@@ -579,7 +593,7 @@ function FitLine({ forms, className, testId, render }: { forms: string[]; classN
     };
   }, [key]);
   return (
-    <span ref={box} className={className} data-testid={testId}>
+    <span ref={box} className={`${className}${wrap ? " is-wrapped" : ""}`} data-testid={testId}>
       {render(forms[Math.min(pick, forms.length - 1)] ?? "")}
     </span>
   );
@@ -781,7 +795,9 @@ function ReadoutRow({ label, className = "", children }: { label: string; classN
 function NowValue({ now }: { now: NowReading }) {
   return (
     <span className="hud-row-value hud-run-status" data-testid="hud-run-status">
-      <span className="hud-now-code">{now.code}</span>
+      <span className="hud-now-code">
+        <Codename text={now.code} />
+      </span>
       {/* A space for copying and screen readers; the layout sets the two apart. */}
       {(now.glance || now.tail) && " "}
       {(now.glance || now.tail) && (
@@ -811,7 +827,6 @@ function NowReadingText({ now }: { now: NowReading }) {
  */
 function RunLayer({
   a,
-  plans,
   offline,
   asleep,
   hold,
@@ -820,8 +835,6 @@ function RunLayer({
   send,
 }: {
   a: ActiveProgram;
-  /** The programs that can run here, for the readout's reserve. */
-  plans: readonly Plan[];
   offline: boolean;
   asleep: boolean;
   hold: boolean;
@@ -849,16 +862,17 @@ function RunLayer({
   ].filter((l): l is string => !!l);
   return (
     <div className="hud-program-run">
-      {/* The readout shares its cell with a blank one, so the buttons under it keep their place. */}
+      {/* The readout, its rows as tall as they are; the room for its tallest rows is held at the
+          program block's foot (RunReserve), never between the rows and the buttons. */}
       <div className="hud-program-readout">
-        <ReadoutReserve plans={plans} done={a.repeat_every_minutes == null} />
         <div className="hud-auto-readout" title={lines.join(" · ")}>
-          {/* Heading forms share one cell, so the lines under them keep their place (#454). */}
+          {/* The name's forms share one cell (#454). A wait headline takes the lines it needs; the
+              reserve under the readout holds their room, at the block's foot. */}
           <Swap
             glitch
             className="hud-readout-head"
             shown={head}
-            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, ...WAIT_HEADS]}
+            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`]}
             align="start"
             variantClass={(w) =>
               w === a.pass_note?.label ? "hud-label hud-pass-label" : WAIT_HEADS.includes(w) ? "hud-ready-headline" : "hud-label hud-program-name"
@@ -870,7 +884,7 @@ function RunLayer({
           </ReadoutRow>
           {/* An open-ended step has nothing after it: the row keeps its line, blank. */}
           <ReadoutRow label={then.length > 0 ? READOUT.then : BLANK}>
-            {then.length > 0 ? <FitLine forms={then} className="hud-row-value hud-then" testId="hud-then" render={(t) => t} /> : <span className="hud-row-value">{BLANK}</span>}
+            {then.length > 0 ? <FitLine forms={then} className="hud-row-value hud-then" testId="hud-then" render={(t) => <Codename text={t} />} /> : <span className="hud-row-value">{BLANK}</span>}
           </ReadoutRow>
           {done.length > 0 && (
             <ReadoutRow label={READOUT.done}>
@@ -1054,7 +1068,6 @@ export function ProgramsModule({
             {a ? (
               <RunLayer
                 a={a}
-                plans={plans}
                 offline={offline}
                 asleep={deckAsleep(snapshot)}
                 hold={hold}
