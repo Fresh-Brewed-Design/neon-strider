@@ -76,7 +76,7 @@ describe("HUD PASS (#428)", () => {
     });
     const { container } = render(<HudApp />);
     // The label shares one cell with PROGRAM, PAUSED and the GO headlines (#454); only the shown wording has text.
-    const label = container.querySelector(".hud-program-run:not(.hud-reserve) .hud-readout-head > .is-shown");
+    const label = container.querySelector(".hud-auto-readout:not(.hud-reserve) > .hud-readout-head > .is-shown");
     expect(label).toHaveTextContent("CYCLE 4 PASSED");
     expect(label).toHaveClass("hud-pass-label");
   });

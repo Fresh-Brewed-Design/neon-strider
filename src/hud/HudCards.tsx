@@ -13,6 +13,7 @@ import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
 import { DumpName } from "./DumpName";
 import { SmallButton } from "./SmallButton";
+import { WrapRow } from "../dashboard/lineup";
 import { useHudSend } from "./useHudSend";
 
 /**
@@ -45,7 +46,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
         </span>
         <span className="hud-sub">Lubricate your deck with silicone oil.</span>
       </div>
-      <div className="hud-card-actions">
+      <WrapRow className="hud-card-actions">
         <SmallButton
           onClick={() => {
             if (arming) send({ type: "maintenance_mark_serviced" });
@@ -54,7 +55,7 @@ export function MaintenanceCard({ snapshot }: { snapshot: AppSnapshot }) {
         >
           <Swap shown={arming ? "CONFIRM?" : "MARK SERVICED"} all={SERVICED_WORDS} glitch />
         </SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );
@@ -83,9 +84,9 @@ export function WeeklyCard({ snapshot }: { snapshot: AppSnapshot }) {
           {formatDeskDays(w)} · {formatDuration(w.duration_s)}
         </span>
       </div>
-      <div className="hud-card-actions">
+      <WrapRow className="hud-card-actions">
         <SmallButton onClick={() => send({ type: "weekly_summary_ack" })}>OK</SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );
@@ -133,15 +134,15 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
         {/* Read before the buttons: why they wait, or what is queued. A failed press says more, under the buttons. */}
         {!note && line && <span className="hud-sub">{line}</span>}
       </div>
-      {/* Two to a row, like RUN PROGRAM's tiles; an odd last one takes the row (hud.css).
+      {/* Two to a row while they fit, an odd last one taking the row (a wrap row, lineup.css).
           While the deck sleeps the buttons dim; a press still goes to Rust, which refuses it. */}
       {programs.length > 0 && (
-        <div className="hud-seated-programs">
+        <WrapRow className="hud-seated-programs">
           {programs.map((p) => (
             <button
               key={p.id}
               type="button"
-              className={`hud-btn hud-btn-program${p.id === s.pending_program_id ? " is-queued" : ""}`}
+              className={`hud-btn hud-btn-program wrap-item${p.id === s.pending_program_id ? " is-queued" : ""}`}
               aria-pressed={p.id === s.pending_program_id}
               title={asleep ? `${p.name}: ${WAKE_FIRST}` : describePlan(p)}
               onClick={() => send({ type: "seated_start", id: p.id })}
@@ -149,11 +150,11 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
               {p.name}
             </button>
           ))}
-        </div>
+        </WrapRow>
       )}
-      {/* One action row: SNOOZE, then ENGAGE outlined with its plain line, as the panel's
-          (a fill means a toggle that is on). */}
-      <div className="hud-card-actions lineup">
+      {/* One action row across the card: SNOOZE, then ENGAGE outlined with its plain line, as the
+          panel's (a fill means a toggle that is on). */}
+      <WrapRow className="hud-card-actions">
         {/* SNOOZE over its length, the same two-line shape as ENGAGE beside it, so both fit one row. */}
         <SmallButton
           className="hud-btn-secondary"
@@ -173,7 +174,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
         >
           ENGAGE
         </SmallButton>
-      </div>
+      </WrapRow>
       {/* One line at a time, under the buttons: a failed press says more than the standing hint. */}
       <HudNote error={note} />
     </div>
@@ -238,9 +239,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
           <span className="hud-sub">Your belt stays paused until you press {unbroken(resumeWord(snapshot))}.</span>
         </div>
-        {/* One row at the right: GO (or RE-JACK) as the panel draws it, word, line and colour,
-            then STAY STILL sized to its words (hud.css). */}
-        <div className="hud-card-actions hud-card-transport hud-eyebreak-actions lineup">
+        {/* GO (or RE-JACK) as the panel draws it, word, line and colour, then STAY STILL: one
+            row across the card while both fit, else one a row (a wrap row, lineup.css). */}
+        <WrapRow className="hud-card-actions hud-card-transport hud-eyebreak-actions">
           <SmallButton
             className={`accent-${resume.accent}`}
             sub={resume.sub}
@@ -253,7 +254,7 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           <SmallButton className="hud-btn-secondary" sub="keep belt paused" title="Keep your belt paused." onClick={() => send({ type: "eye_break_stay_still" })}>
             STAY STILL
           </SmallButton>
-        </div>
+        </WrapRow>
         <HudNote error={error} />
       </div>
     );
@@ -295,11 +296,11 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
           </span>
         </div>
       )}
-      <div className="hud-card-actions">
+      <WrapRow className="hud-card-actions">
         <SmallButton title="Skip the eye break." onClick={() => send({ type: "eye_break_skip" })}>
           SKIP BREAK
         </SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );
@@ -322,14 +323,14 @@ export function UpdateCard({ snapshot }: { snapshot: AppSnapshot }) {
         </span>
         <span className="hud-sub">NOTES opens your release notes and INSTALL.</span>
       </div>
-      <div className="hud-card-actions">
+      <WrapRow className="hud-card-actions">
         <SmallButton title="Open the release notes in the dashboard." onClick={() => send({ type: "update_hud_card", open: true })}>
           NOTES
         </SmallButton>
         <SmallButton className="hud-btn-secondary" onClick={() => send({ type: "update_hud_card", open: false })}>
           NOT NOW
         </SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );
@@ -359,9 +360,9 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
             {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes}\u00a0min. Move your mouse or press STAY to keep walking.`}
           </span>
         </div>
-        <div className="hud-card-actions">
+        <WrapRow className="hud-card-actions">
           <SmallButton onClick={() => send({ type: "walkaway_stay" })}>STAY</SmallButton>
-        </div>
+        </WrapRow>
         <HudNote error={error} />
       </div>
     );
@@ -381,7 +382,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
       {/* The panel's own two buttons, word, line and colour, on one row: the HUD may be hidden
           while this card shows. DUMP keeps 12px from RE-JACK, as on the panel. */}
-      <div className="hud-card-actions hud-card-transport lineup">
+      <WrapRow className="hud-card-actions hud-card-transport">
         <SmallButton className={`accent-${resume.accent}`} sub={resume.sub} subs={["resume belt", "resume program"]} onClick={() => send({ type: "walkaway_resume" })}>
           <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
         </SmallButton>
@@ -393,7 +394,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
         >
           <DumpName />
         </SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );
@@ -437,11 +438,11 @@ export function FootfallStopCard({ snapshot }: { snapshot: AppSnapshot }) {
           <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
         )}
       </div>
-      <div className="hud-card-actions">
+      <WrapRow className="hud-card-actions">
         <SmallButton title="Hide DEADMAN_SWITCH card." onClick={() => send({ type: "footfall_stop_ok" })}>
           OK
         </SmallButton>
-      </div>
+      </WrapRow>
       <HudNote error={error} />
     </div>
   );

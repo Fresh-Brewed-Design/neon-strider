@@ -33,11 +33,14 @@ describe("PULSE_RATE cool-down target (#233)", () => {
 
   it("shows the target under the HUD value, warm while the pulse is high and cyan once down", () => {
     const { unmount } = render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 126, 30))} />);
-    expect(screen.getByText("PULSE // HIGH")).toHaveClass("is-placed", "accent-yellow");
+    expect(screen.getByText("PULSE // HIGH").closest(".hud-zone-label")).toHaveClass("is-placed", "accent-yellow");
     expect(screen.getByTestId("hud-pulse-target")).toHaveTextContent("to 114 BPM");
     unmount();
     render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 111, 18), 111)} />);
-    expect(screen.getByText("PULSE // LOW 18 s")).toHaveClass("is-placed", "accent-cyan");
+    // The word's cell holds the widest words it takes; the shown one sets its digits in figure cells.
+    const low = screen.getByTestId("hud-pulse-target").querySelector(".hud-zone-label")!;
+    expect(low.querySelector(".is-shown")).toHaveTextContent("PULSE // LOW 18 s");
+    expect(low).toHaveClass("is-placed", "accent-cyan");
   });
 
   it("dims the word without a reading, and leaves a plain cell as it was", () => {

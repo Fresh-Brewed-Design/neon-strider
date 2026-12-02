@@ -285,6 +285,28 @@ export function offlineText(connection: AppSnapshot["connection"]): string {
   }
 }
 
+/** A connection in `link` state with no last error, for `OFFLINE_LINES`. */
+const linkedAs = (link: NonNullable<ConnectionSnapshot["link"]>, saved: boolean) =>
+  ({ connected: false, has_saved_device: saved, link }) as ConnectionSnapshot;
+
+/**
+ * Every line `offlineText` gives, counts at zero (every digit takes one room, #454), so the status
+ * row can keep the room of the longest in every state (`StatusRow`'s reserve).
+ */
+export const OFFLINE_LINES: readonly string[] = [
+  ...(
+    [
+      { state: "scanning" },
+      { state: "connecting", attempt: 0, of: 0 },
+      { state: "reconnecting", attempt: 0, next_retry_s: 0 },
+      { state: "no_data", since_s: 0 },
+      { state: "adapter_unavailable" },
+      { state: "failed", message: "" },
+    ] as const
+  ).map((link) => offlineText(linkedAs(link, true))),
+  offlineText(linkedAs({ state: "idle" }, false)),
+].filter((line, i, all) => all.indexOf(line) === i);
+
 /**
  * Who holds the belt at the quiet speed, and the speed that comes back after:
  * Quiet now (pressed on the HUD or in the tray, `calls.quiet_now`), or a call
