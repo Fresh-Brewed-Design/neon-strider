@@ -5,7 +5,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction, useBackendAction } from "../../components/useAction";
 import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
-import { ButtonRow, ROW_BUTTON } from "../lineup";
+import { BUTTONS_WRAP_NARROW, ButtonRow, ROW_BUTTON } from "../lineup";
 import { Joined, Label, Panel } from "../ui";
 import { cx, post } from "../util";
 import { activeLabel, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
@@ -146,7 +146,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         // The name keeps at least 8rem beside the buttons; with less room (a large Windows text
         // size, or HOLD on the Programs page) the buttons wrap under it instead of crushing it.
         // 4 px between the rows, so STEP_MAP's switch stands clear of the buttons above it.
-        "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2",
+        "@container flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2",
         wait ? "border-l-4 border-neon-yellow bg-neon-yellow/10" : "border-neon-yellow/30",
         offline && "border-white/10 bg-transparent",
       )}
@@ -176,7 +176,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
       </div>
       {/* The buttons share a name line and a plain line (lineup.css): a plain line that wraps grows
           that line for all of them, so no button re-centres on its own. */}
-      <ButtonRow className="gap-x-1" lineGap="0px">
+      <ButtonRow className={cx("gap-x-1", BUTTONS_WRAP_NARROW)} lineGap="0px">
         {!mainHold && (
           <CardButton
             tone={wait ? "go" : "yellow"}

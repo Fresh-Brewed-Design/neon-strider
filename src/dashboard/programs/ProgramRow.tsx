@@ -3,7 +3,7 @@ import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
-import { ButtonRow, LINEUP_ITEM } from "../lineup";
+import { BUTTONS_WRAP_NARROW, ButtonRow, LINEUP_ITEM } from "../lineup";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeckSummary } from "./FitToDeck";
@@ -78,7 +78,7 @@ export function ProgramRow({
   const note = minutes !== null ? (fitToTime?.note.split("\n") ?? []) : [];
   const fit = useFitToDeck(fitToDeck);
   return (
-    <Panel className={cx("flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
+    <Panel className={cx("@container flex flex-col gap-1.5 px-4 py-3", running && "border-neon-yellow/40")}>
       {/* The text keeps at least 12rem beside the buttons; with less room (a large Windows text
           size) the buttons wrap under it, so the name never breaks one letter per line. */}
       <div className="flex flex-wrap items-center gap-3">
@@ -140,7 +140,7 @@ export function ProgramRow({
           {/* A lineup (lineup.css): FIT_TO_DECK's codename and the others' words share the first line
               and its plain line the second, so every action is as tall and reads level. Without
               FIT_TO_DECK there is one line. */}
-          <ButtonRow className="gap-x-1" lines={fit.button ? 2 : 1} lineGap="0px">
+          <ButtonRow className={cx("gap-x-1", BUTTONS_WRAP_NARROW)} lines={fit.button ? 2 : 1} lineGap="0px">
             {fit.button}
             <RowAction aria-label={`Edit ${p.name}`} title={`Edit ${p.name}.`} onClick={onEdit}>
               <span className={ACTION_LINE}>

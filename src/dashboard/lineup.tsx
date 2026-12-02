@@ -64,3 +64,10 @@ export const ROW_BUTTON = cx(LINEUP_ITEM, "justify-items-center");
  * list's rows), so a column's contents start at one x down the list whatever each row holds.
  */
 export const SUBGRID_ROW = "col-span-full grid grid-cols-subgrid";
+
+/**
+ * For a `ButtonRow` inside a card that is a size container (`@container`): under 24rem of card
+ * width (a large Windows text size) the buttons take two columns and wrap into rows of their own,
+ * each row with its own pair of lines, so no button runs past the card.
+ */
+export const BUTTONS_WRAP_NARROW = "@max-[24rem]:grid-flow-row @max-[24rem]:grid-cols-[repeat(2,auto)]";
