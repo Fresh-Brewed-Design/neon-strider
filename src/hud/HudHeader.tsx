@@ -129,20 +129,19 @@ export function HudHeader({
 }) {
   return (
     <header className="hud-header">
-      {/* The logo and the status, flowing as text round the size button's room at the right of
-          the first line (a float, hud.css): the size button is laid over the panel's top-right
-          corner, and only the first line runs beside it. Where both fit, the status sits at the
-          first line's right, beside the corner; where they don't (a larger text size), the logo
-          wraps its words and the status goes to the right of a line under it. Every piece keeps
-          one size in every state, so where it wraps depends on the header's width alone (#420). */}
+      {/* The LED in a column of its own, then the logo and the status in the text column beside
+          it, with room kept at the right for the size button, which is laid over the panel's
+          top-right corner (hud.css). Where both fit, the status sits at the right, beside the
+          corner; where they don't (a larger text size), the logo wraps NEON over STRIDER and the
+          status takes a line under it, at its left, as a codename's plain line sits under it. Every
+          piece keeps one size in every state, so where it wraps depends on the header's width
+          alone (#420). */}
       <div className="hud-header-row">
-        {toggle && <span className="hud-fold-room" aria-hidden="true" />}
-        {/* The LED and the logo stay together: the logo wraps its words after the LED rather than leave it alone on a line. */}
-        <span className="hud-header-brand">
-          {/* The LED in a box the first line's height, so it sits centred on the logo's first line. */}
-          <span className="hud-led-line">
-            <span className={`hud-led tone-${link.tone}`} />
-          </span>
+        {/* One logo line high, so the LED sits centred on the logo's first line. */}
+        <span className="hud-led-line">
+          <span className={`hud-led tone-${link.tone}`} />
+        </span>
+        <div className="hud-header-main">
           <span
             className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
             title="Drag to move the HUD. Double-click to put the HUD back in its corner."
@@ -150,37 +149,46 @@ export function HudHeader({
           >
             <HudTitle linkUp={linkUp} />
           </span>
-        </span>
-        <span className="hud-header-status">
-          {simulated && (
-            <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
-              SIM
+          {/* The status's room: the SIM tag and every word the chip takes, unseen, so where the row
+              wraps never depends on the word shown (#420). */}
+          <span className="hud-header-status hud-status-room" aria-hidden="true">
+            {simulated && <span className="hud-sim-tag">SIM</span>}
+            <span className="hud-status-slot">
+              {CHIP_SIZERS.map((w) => (
+                <span key={w.text} className={`hud-status hud-status-sizer is-${w.kind}${w.kind === "link" ? " hud-relink" : ""}`}>
+                  {w.text}
+                </span>
+              ))}
             </span>
-          )}
-          <span className="hud-status-slot">
-            {relink?.clickable ? (
-              <button
-                type="button"
-                className={`hud-status hud-relink tone-${link.tone}`}
-                title={relink.title ?? undefined}
-                // The panel's one link control: its name carries the sentence the status row gave.
-                aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
-                onClick={onRelink}
-              >
-                <Swap shown={link.text} glitch align="end" />
-              </button>
-            ) : (
-              <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                <Swap shown={link.text} glitch align="end" />
+          </span>
+          {/* The status shown, laid over its room (hud.css): at the room's right while it shares the
+              logo's line, beside the corner; at its left once it takes a line of its own. */}
+          <span className="hud-header-status hud-status-shown">
+            {simulated && (
+              <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
+                SIM
               </span>
             )}
-            {CHIP_SIZERS.map((w) => (
-              <span key={w.text} className={`hud-status hud-status-sizer is-${w.kind}${w.kind === "link" ? " hud-relink" : ""}`} aria-hidden="true">
-                {w.text}
-              </span>
-            ))}
+            <span className="hud-status-slot">
+              {relink?.clickable ? (
+                <button
+                  type="button"
+                  className={`hud-status hud-relink tone-${link.tone}`}
+                  title={relink.title ?? undefined}
+                  // The panel's one link control: its name carries the sentence the status row gave.
+                  aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
+                  onClick={onRelink}
+                >
+                  <Swap shown={link.text} glitch />
+                </button>
+              ) : (
+                <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
+                  <Swap shown={link.text} glitch />
+                </span>
+              )}
+            </span>
           </span>
-        </span>
+        </div>
         {toggle && (
           <button
             type="button"

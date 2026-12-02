@@ -186,83 +186,110 @@ body,
 .hud-stepper:has(.hud-btn-step:disabled) { opacity: 0.3; }
 .hud-stepper:has(.hud-btn-step:disabled) .hud-btn-step:disabled { opacity: 1; }
 
-/* Positioned: the size button's hit box is laid over the header's right end. */
+/* Positioned: the size button's hit box is laid over the header's right end. The size reference
+   (cqi) for the fluid sizes below: the header's width, which the text size sets. */
 .hud-header {
   position: relative;
   flex-shrink: 0;
   border-bottom: 1px solid var(--hud-line);
   background: linear-gradient(90deg, rgba(0, 243, 255, 0.12), transparent 70%);
+  container-type: inline-size;
+  /* The size button's hit box narrows with the header, from 40px on a wide one (one line, 31px
+     tall: a 24px square fits 15px in) to 30px on a narrow one (the logo and status wrap, so the
+     box is 40px tall or more and a 24px square fits 6px in). Continuous, so nothing flips. */
+  --hud-fold-hit: clamp(30px, calc(30px + (100cqi - 150px) / 10), 40px);
 }
 
-/* The logo and the status flow as text, round the size button's room (.hud-fold-room) at the
-   right of the first line: only that line runs beside the corner, and every line under it has the
-   header's whole width. Where both fit, the status sits at the first line's right, beside the
-   corner; narrower, the logo wraps NEON over STRIDER and the status goes to the right of the line
-   under it, never past the header and never an ellipsis. Every piece keeps one size in every
-   state (the logo one letter spacing, the chip the cell of its widest word), so where the text
-   wraps depends on the header's width alone and the header keeps one height whatever the chip
-   reads (#420). */
+/* The LED in a column of its own, then the text column: the logo and the status, with the size
+   button's room kept at the right. A status that can't fit beside the logo takes a line under it,
+   at its left; the logo wraps NEON over STRIDER where even it is wider than the column, never an
+   ellipsis. Every piece keeps one size in every state (the chip the cell of its widest word), so
+   where the row wraps depends on the header's width alone and the header keeps one height
+   whatever the chip reads (#420). The right padding is the hit box less the panel's 1px border,
+   plus a 5px gap. */
 .hud-header-row {
-  /* The first line: the chip's 24px (it may be the relink button) with 3px over and under. */
-  --header-line: 1.875rem;
-  padding-left: 0.75rem;
-  /* The logo's lines under the first, 14px apart at its 11px. */
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- the drawn fold's hit box and the panel's border */
+  padding: 0.5rem calc(var(--hud-fold-hit) - 1px + 5px) 0.5rem clamp(0.5rem, calc(0.5rem + (100cqi - 9.375rem) * 0.04), 0.75rem);
+  /* 14px lines at the logo's 11px. */
   font-size: 0.6875rem;
   line-height: 0.875rem;
 }
-/* The size button's room: its hit box (--hud-fold-hit, a drawn fold, from the panel's outer edge,
-   so 1px of it lies over the border) and a 5px gap, as tall as the first line. */
-.hud-fold-room {
-  float: right;
-  /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- the drawn fold's hit box, less the panel's border, and its gap */
-  width: calc(var(--hud-fold-hit) - 1px + 5px);
-  height: var(--header-line);
-}
-/* The status, at the right of the first line that has room for it beside the logo. */
-.hud-header-status {
-  float: right;
+/* One line high, the LED centred in it: by the logo's first line. */
+.hud-led-line { display: flex; align-items: center; flex-shrink: 0; height: 1lh; }
+/* The logo and the status share a line while both fit, the status at its right; narrower, the
+   status takes the next line and sits at its start, under the logo's letters. */
+.hud-header-main {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.hud-header-status {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.375rem;
-  height: var(--header-line);
-  margin-left: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+/* The status's room in the row: every word the chip takes, unseen (the shown word is laid over it,
+   below), so the row wraps at one width in every state. */
+.hud-status-room { visibility: hidden; pointer-events: none; anchor-name: --hud-status-room; }
+/* The status shown, over its room. While the room shares the logo's line it is at the line's
+   right, and the word sits at the room's right, beside the corner. Once the room takes a line of
+   its own it starts the line, and the word sits at its left, under the logo's letters. Its box is
+   the room's span; its right edge stays the room's right while the room has the logo before it,
+   and comes to the room's left once nothing is (the step below turns that distance into all or
+   nothing), so `safe end` puts the word at the right in the first case and, with no room left,
+   at the start in the second. */
+.hud-status-shown {
+  position: absolute;
+  position-anchor: --hud-status-room;
+  top: anchor(top);
+  bottom: anchor(bottom);
+  left: anchor(left);
+  right: max(anchor(right), calc(anchor(left) - clamp(0rem, (100% - anchor(left)) * 1000, 62.5rem)));
+  justify-self: safe end;
+  /* Shown although its room is unseen. */
+  position-visibility: always;
 }
 
-/* The LED and the logo, one piece: the logo wraps NEON over STRIDER when the
-   row is narrower than both, and the LED sits by the first line. */
-.hud-header-brand { min-width: 0; }
-/* The first line's height, the LED centred in it and the logo's first line beside it. */
-.hud-led-line {
-  display: inline-flex;
-  align-items: center;
-  height: var(--header-line);
-  margin-right: 0.5rem;
-  vertical-align: middle;
-}
-
-/* One letter spacing in every state, so the logo is one width and the header
-   wraps the same whatever the chip reads (#420). Its size and line height
-   are the brand's (above). */
+/* One letter spacing in every state, so the logo is one width and the header wraps the same
+   whatever the chip reads (#420). It closes up with a narrow header, continuously, from 0.2em to
+   0.04em, so STRIDER keeps to the text column at 225 % text size. Its size and line height are the
+   row's (above). */
 .hud-title {
+  min-width: 0;
   font-family: var(--hud-font-display);
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: clamp(0.04em, calc(0.04em + (100cqi - 7.3125rem) * 0.077), 0.2em);
   color: var(--hud-dim);
+  overflow-wrap: anywhere;
 }
 
+/* The status word: 0.18em while the header has room, closing up with a narrow one, continuously,
+   so the word keeps to the text column (the link's words, below, at 0.04em at most). */
 .hud-status {
+  --status-spacing: calc((100cqi - 7.3125rem) * 0.06);
   white-space: nowrap;
   font-family: var(--hud-font-display);
   font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: clamp(0em, var(--status-spacing), 0.18em);
 }
 
 /* The link label as a "reconnect now" button while the link is down. Its
    colour comes from the .tone-* rule below. */
 .hud-relink {
-  /* 24px tall like the HUD's other small targets. The chip's sizers carry this box too, so the
-     header is this tall in every state. */
+  /* 24px tall like the HUD's other small targets. It sits in the chip's one-line cell (below) and
+     reaches into the header's padding over and under it, so the header keeps its height. */
   min-height: 1.5rem;
   padding: 0.1875rem 0.375rem;
   appearance: none;
@@ -299,8 +326,9 @@ body,
 /* While the link is down or being made the link word closes up its letter spacing, as its sizers
    do, so a word of up to 11 letters (NO_CARRIER, LINKING 2/3, RELINK 12S) keeps the chip's cell
    narrow enough to share the logo's line at 100 % text size. */
-.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn, .hud-led.tone-busy) .hud-status { letter-spacing: 0.04em; }
-.hud-status.hud-relink { padding: 0.1875rem; }
+.hud-header:has(.hud-led.tone-down, .hud-led.tone-warn, .hud-led.tone-busy) .hud-status { letter-spacing: clamp(0em, var(--status-spacing), 0.04em); }
+/* Its sides close up with a narrow header, as the word does. */
+.hud-status.hud-relink { padding: 0.1875rem clamp(0.125rem, calc(0.125rem + (100cqi - 7.3125rem) * 0.02), 0.1875rem); }
 
 .hud-relink:hover,
 .hud-relink:focus-visible {
@@ -664,6 +692,8 @@ body,
    the logo's line, under the logo's letters when wrapped. */
 .hud-status-slot {
   display: grid;
+  /* One line high: the relink button's taller box is centred on it and reaches into the padding. */
+  grid-template-rows: 1lh;
   justify-items: end;
   align-items: center;
   min-width: 0;
@@ -675,10 +705,9 @@ body,
 /* Border-box like the relink button it stands for. */
 .hud-status-slot > .hud-status-sizer { box-sizing: border-box; visibility: hidden; pointer-events: none; }
 /* Each sizer at the spacing its words take when shown. */
-.hud-header .hud-status-slot > .hud-status-sizer.is-deck { letter-spacing: 0.18em; }
-.hud-header .hud-status-slot > .hud-status-sizer.is-link { letter-spacing: 0.04em; }
-/* A logo word still wider than a whole line breaks inside rather than run past the header. */
-.hud-title { overflow-wrap: anywhere; }
+.hud-header .hud-status-slot > .hud-status-sizer.is-deck { letter-spacing: clamp(0em, var(--status-spacing), 0.18em); }
+.hud-header .hud-status-slot > .hud-status-sizer.is-link { letter-spacing: clamp(0em, var(--status-spacing), 0.04em); }
+
 
 /* The header's size button (minify on the panel, expand on the strips): the panel's top-right
    corner turned down like a page (CornerFold in HudHeader.tsx), with an arrow into the corner or
@@ -692,11 +721,10 @@ body,
   /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- over the panel's 1px border */
   right: -1px;
   width: var(--hud-fold-hit);
-  /* As tall as the header's first line, the room the text keeps for it (.hud-fold-room), and the
-     panel's 1px top border it covers. A set height: Chrome sizes an absolute <button> to its
-     content (the fold, itself absolute, gives none). */
+  /* As tall as the header and the panel's 1px top border it covers. A set height, not top + bottom:
+     Chrome sizes an absolute <button> to its content (the fold, itself absolute, gives none). */
   /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- and the panel's 1px top border */
-  height: calc(var(--header-line) + 1px);
+  height: calc(100% + 1px);
   margin: 0;
   padding: 0;
   border: none;
