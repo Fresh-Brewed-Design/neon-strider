@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Either } from "../../components/Swap";
 import { ChevronLeft, ChevronRight, Play, Square } from "lucide-react";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { GhostButton, Label, NeonButton } from "../ui";
 import { cx } from "../util";
 import { ActionStatus } from "../../components/ActionStatus";
@@ -91,8 +92,10 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
         <ActionStatus error={"error" in parsed ? parsed.error : null} className="mt-1" />
       </label>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 font-digital text-sm tracking-[0.12em] text-white/60" aria-label="Frame to send">
+      {/* The frame with its stepper beside it, or the stepper under it at the full width once the
+          frame would get less than the side row's text minimum. */}
+      <SideRow>
+        <div className={cx(SIDE_TEXT, "font-digital text-sm tracking-[0.12em] text-white/60")} aria-label="Frame to send">
           {frame
             ? frame.map((b, i) => (
                 <span key={i} className={cx("mr-1.5 inline-block", i === slot && "text-neon-cyan")}>
@@ -101,13 +104,13 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
               ))
             : "--"}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className={cx(SIDE_CONTROLS, "flex items-center justify-between gap-1")}>
           <GhostButton aria-label="Previous byte" onClick={() => { setIsRunning(false); stepPrev(); }}>
             <ChevronLeft size={16} />
           </GhostButton>
           <NeonButton
             tone="yellow"
-            className="px-3 py-1.5"
+            className="grow px-3 py-1.5"
             disabled={!template}
             onClick={() => {
               setIsRunning(false);
@@ -120,7 +123,7 @@ export function CommandCycler({ onSend }: { onSend: (body: number[]) => Promise<
             <ChevronRight size={16} />
           </GhostButton>
         </div>
-      </div>
+      </SideRow>
 
       {/* The three fields (a label over its input) and Auto-step wrap by themselves, their inputs and
           the button on one bottom line; Auto-step takes what is left of its row, the whole row once
