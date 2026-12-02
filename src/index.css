@@ -25,6 +25,8 @@
   --color-neon-magenta: #ff00ff;
   --color-neon-yellow: #fff300;
   --color-bg-dark: #050505;
+  /* The smallest UI text, 11 px at the default text size (`text-2xs`); nothing is set smaller. */
+  --text-2xs: 0.6875rem;
 }
 
 @layer base {
