@@ -239,7 +239,8 @@ describe("HUD motion CSS", () => {
   });
 
   it("keeps the sweep's text at 11 px or more", () => {
-    const sizes = [...css.matchAll(/\.hud-step-sweep[\w-]*\s*\{[^}]*font-size:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    // In rem (16 px each at 100 % text size) or px.
+    const sizes = [...css.matchAll(/\.hud-step-sweep[\w-]*\s*\{[^}]*font-size:\s*([\d.]+)(px|rem)/g)].map((m) => Number(m[1]) * (m[2] === "rem" ? 16 : 1));
     expect(sizes.length).toBeGreaterThan(0);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
   });

@@ -119,7 +119,7 @@ describe("EyeBreakCard", () => {
     expect(card(container)).toHaveClass("accent-yellow");
     // RE-JACK and STAY STILL share one action row.
     expect(container.querySelectorAll(".hud-card-actions")).toHaveLength(1);
-    expect(container.querySelector(".hud-card-actions")?.children).toHaveLength(2);
+    expect(container.querySelectorAll(".hud-card-actions button")).toHaveLength(2);
   });
 
   it("is cyan in every phase of a break that leaves your belt alone", () => {

@@ -8,6 +8,9 @@ vi.mock("../state/useAppState", () => ({ useAppSnapshot: () => current }));
 const { snapshot: mock } = await import("../dev/mockBackend");
 const { HudApp } = await import("./HudApp");
 
+/** Text that shows: the strip's unseen copies of its slot (`.hud-reserve`) hold room, not words to read. */
+const SHOWN = { ignore: "script, style, .hud-reserve, .hud-reserve *" };
+
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -51,7 +54,7 @@ describe("the STASIS clock on the HUD", () => {
   it("takes today's total's place on the strip, after a rest and a folded ATROPHY_WARNING", () => {
     const strip = paused("strip");
     expect(screen.getByTestId("hud-strip-stasis")).toHaveTextContent("STASIS 3:20 PAUSED");
-    expect(screen.queryByText("TODAY")).toBeNull();
+    expect(screen.queryByText("TODAY", SHOWN)).toBeNull();
     expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
     strip.unmount();
     paused("strip", (s) => (s.seated = { ...s.seated, folded: true, seated_minutes: 42 }));

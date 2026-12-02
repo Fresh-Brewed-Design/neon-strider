@@ -158,19 +158,22 @@ describe("HUD controls keep one place in every program state", () => {
     expect(document.querySelector(".hud-program-run.hud-reserve")).not.toBeNull();
   });
 
-  it("lays a blank grid under the live grid only while the cell is reserved, for the status row's room", () => {
-    const grids = () => document.querySelectorAll(".hud-program-stack > .hud-program-grid.hud-reserve").length;
+  it("keeps the status row's unseen copy in the cell only while it is reserved, so its room sits at the block's foot", () => {
+    const held = () => document.querySelectorAll(".hud-program-held > .hud-status-row").length;
     const { unmount } = show((s) => {
       s.hud.anchor = "bottom_right";
       s.active_program = null;
     });
-    expect(grids()).toBe(1);
+    expect(held()).toBe(1);
+    // The live row folds away with nothing to say; the copy holds every line, unseen.
+    expect(document.querySelector(".hud-program-held")).toHaveClass("hud-reserve");
+    expect(document.querySelector(".hud-program-held .hud-status-reserve")?.children.length).toBeGreaterThan(1);
     unmount();
     show((s) => {
       s.hud.anchor = "top_right";
       s.active_program = null;
     });
-    expect(grids()).toBe(0);
+    expect(held()).toBe(0);
   });
 
   it("keeps the programs module's tallest height only while the panel grows upward", () => {

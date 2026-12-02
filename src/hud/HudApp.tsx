@@ -192,7 +192,7 @@ export function HudApp() {
                             its room, so a line that comes never moves a control. The panel's note is the
                             row's line while it shows, one line, so it takes only the row's room: right
                             under the controls, where the press was. */}
-                        {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />}
+                        {!programsBelow && <StatusRow snapshot={snapshot} relink={relink} note={note} reserve={growsUp} />}
                       </Fragment>
                     ) : part.module === "PROGRAMS" ? (
                       /* The card's GO says "wake deck first" itself only when it shows, which is only with no ENGAGE on the panel. */
@@ -203,12 +203,13 @@ export function HudApp() {
                         reserve={growsUp}
                         hold={!widgets.includes("CONTROLS")}
                         status={programsBelow ? <StatusRow snapshot={snapshot} relink={relink} note={note} inProgram /> : null}
+                        heldStatus={programsBelow && growsUp ? <StatusRow snapshot={snapshot} relink={relink} held inProgram /> : null}
                       />
                     ) : null,
                   )}
                   {/* No controls and no program block: the status row is the panel's last. */}
                   {!programsBelow && !widgets.includes("CONTROLS") && (
-                    <StatusRow snapshot={snapshot} relink={relink} note={note} fold={!growsUp} />
+                    <StatusRow snapshot={snapshot} relink={relink} note={note} reserve={growsUp} />
                   )}
                 </>
               ) : minified ? (

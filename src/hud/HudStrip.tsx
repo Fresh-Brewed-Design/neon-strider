@@ -18,14 +18,17 @@ type Send = (c: Command) => Promise<boolean>;
 
 /**
  * A program's rest in the strip's stat slot: the program's name as saved, then what the
- * countdown counts to ("next walk") over the time left, in the programs' yellow. A rest outranks
- * today's total there: it is what the still belt is doing. Three short lines, no taller than
- * Engage beside it, so Engage keeps its place.
+ * countdown counts to ("next walk") beside the time left, in the programs' yellow. A rest outranks
+ * today's total there: it is what the still belt is doing.
  */
-function RestCell({ name, left, length }: { name: string; left: number; length: number | null }) {
+function RestCell({ name, left, length, held = false }: { name: string; left: number; length: number | null; held?: boolean }) {
   const clock = formatClock(left);
   return (
-    <div className="hud-strip-total hud-strip-rest accent-yellow" title={`${name} · rest · next walk in ${clock}`} data-testid="hud-strip-rest">
+    <div
+      className="hud-strip-total hud-strip-rest accent-yellow"
+      title={held ? undefined : `${name} · rest · next walk in ${clock}`}
+      data-testid={held ? undefined : "hud-strip-rest"}
+    >
       <span className="hud-label hud-program-name">{name}</span>
       <span className="hud-strip-rest-line">
         <span className="hud-plain">next walk</span>
@@ -33,6 +36,41 @@ function RestCell({ name, left, length }: { name: string; left: number; length: 
           <Swap shown={clock} all={[formatClock(Math.max(left, length ?? 0))]} align="start" />
         </span>
       </span>
+    </div>
+  );
+}
+
+/**
+ * Today's total in the strip's stat slot: DAILY_TOTAL with its unit on the label's line and
+ * today's walking time beside it, the km under them with its target and bar.
+ */
+function DailyCell({ snapshot, held = false }: { snapshot: AppSnapshot; held?: boolean }) {
+  const daily = statWidget("DAILY");
+  const total = daily?.read(snapshot);
+  if (!daily || !total) return null;
+  const time = daily.detail?.(snapshot);
+  const quota = daily.quota?.(snapshot);
+  return (
+    <div className={`hud-strip-total accent-${daily.accent}`} title={held ? undefined : statTitle(daily)}>
+      {/* The unit on the label's line, as the steppers' labels carry theirs. The time wraps under
+          the label where the two don't fit side by side. */}
+      <span className="hud-strip-head">
+        <span className="hud-label">
+          {daily.label}
+          {total.unit && <span className="hud-unit"> {total.unit}</span>}
+        </span>
+        {time && (
+          <span className="hud-sub hud-strip-time" data-testid={held ? undefined : "hud-strip-time"}>
+            <StatDetail def={daily} snapshot={snapshot} text={time} />
+          </span>
+        )}
+      </span>
+      {/* The target ("/ 5.0") wraps under the km where the two don't fit side by side. */}
+      <span className="hud-value hud-value-sm">
+        <StatValue def={daily} snapshot={snapshot} start />
+        {total.of && <span className="hud-unit hud-quota-of">{total.of}</span>}
+      </span>
+      {quota && !held && <QuotaBar quota={quota} className="hud-quota" />}
     </div>
   );
 }
@@ -47,19 +85,21 @@ function RestCell({ name, left, length }: { name: string; left: number; length: 
  * folded ATROPHY_WARNING card (`SeatedReadout`: today's total can't change
  * while the belt is still; a walk lets the card go), the STASIS clock while
  * the belt is paused (`StasisCell`), or today's total.
+ *
+ * A side row (lineup.css): the slot takes the spare width and ENGAGE keeps its own beside it,
+ * or takes the row's full width under it once it no longer fits beside the slot's minimum
+ * (hud.css), so where ENGAGE sits never depends on what the slot shows. Every shape the slot can
+ * show is laid unseen in its cell at its widest, so the slot is one height in every state and
+ * ENGAGE keeps its place (#436).
  */
 export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send: Send; note: PanelNote | null }) {
-  const daily = statWidget("DAILY");
-  const total = daily?.read(snapshot);
-  const time = daily?.detail?.(snapshot);
-  const quota = daily?.quota?.(snapshot);
   const a = snapshot.active_program;
   const rest = a?.phase === "resting" && a.seconds_remaining !== null ? { name: a.name, left: a.seconds_remaining, length: stepLengthS(a) } : null;
   const clock = stasisClockOf(snapshot);
   return (
     <div className="hud-strip">
-      <div className="hud-strip-row">
-        <div className="hud-strip-cell">
+      <div className="hud-strip-row side-row">
+        <div className="hud-strip-cell side-text">
           {rest ? (
             <RestCell name={rest.name} left={rest.left} length={rest.length} />
           ) : snapshot.seated.folded ? (
@@ -67,46 +107,35 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
           ) : clock !== null ? (
             <StasisCell clock={clock} paused={beltPauseOnly(snapshot)} />
           ) : (
-            daily &&
-            total && (
-              <div className={`hud-strip-total accent-${daily.accent}`} title={statTitle(daily)}>
-                {/* The unit on the label's line, as the steppers' labels carry theirs: the cell beside
-                    ENGAGE is too narrow for the number and its unit on one line at most text sizes. */}
-                <span className="hud-strip-head">
-                  <span className="hud-label">
-                    {daily.label}
-                    {total.unit && <span className="hud-unit"> {total.unit}</span>}
-                  </span>
-                  {time && (
-                    <span className="hud-sub hud-strip-time" data-testid="hud-strip-time">
-                      <StatDetail def={daily} snapshot={snapshot} text={time} />
-                    </span>
-                  )}
-                </span>
-                <span className="hud-value hud-value-sm">
-                  <StatValue def={daily} snapshot={snapshot} start />
-                  {total.of && <span className="hud-unit hud-quota-of">{total.of}</span>}
-                </span>
-                {quota && <QuotaBar quota={quota} className="hud-quota" />}
-              </div>
-            )
+            <DailyCell snapshot={snapshot} />
           )}
+          <div className="hud-strip-held hud-reserve" aria-hidden="true" inert>
+            <DailyCell snapshot={snapshot} held />
+            <RestCell name={"\u00a0"} left={0} length={STASIS_HELD_S} held />
+            <SeatedView minutes={0} held />
+            <StasisCell clock={STASIS_CLOCK_FORMS[0]} paused held />
+          </div>
           <NotePop note={note} />
         </div>
-        <EngageButton snapshot={snapshot} send={send} sub />
+        <div className="hud-strip-engage side-controls">
+          <EngageButton snapshot={snapshot} send={send} sub />
+        </div>
       </div>
     </div>
   );
 }
+
+/** A rest's longest clock for the slot's unseen copy: hours, so the clock holds its widest form. */
+const STASIS_HELD_S = 10 * 3600;
 
 /**
  * The STASIS clock in today's total's place while the belt is paused: how
  * long the pause has lasted. Same label-over-value shape as the total, so
  * Engage beside it keeps its place and RE-JACK keeps its plain line.
  */
-function StasisCell({ clock, paused }: { clock: string; paused: boolean }) {
+function StasisCell({ clock, paused, held = false }: { clock: string; paused: boolean; held?: boolean }) {
   return (
-    <div className="hud-strip-total hud-strip-stasis accent-cyan" data-testid="hud-strip-stasis" title={STASIS_CLOCK_TITLE}>
+    <div className="hud-strip-total hud-strip-stasis accent-cyan" data-testid={held ? undefined : "hud-strip-stasis"} title={held ? undefined : STASIS_CLOCK_TITLE}>
       <span className="hud-label">STASIS</span>{" "}
       <span className="hud-value hud-value-sm">
         <StasisClock clock={clock} paused={paused} />
@@ -124,12 +153,21 @@ function StasisCell({ clock, paused }: { clock: string; paused: boolean }) {
 export function SeatedReadout({ snapshot }: { snapshot: AppSnapshot }) {
   const s = snapshot.seated;
   if (!s.folded) return null;
+  return <SeatedView minutes={s.seated_minutes} />;
+}
+
+/** The folded ATROPHY_WARNING's readout: the codename over the minutes idle. */
+function SeatedView({ minutes, held = false }: { minutes: number; held?: boolean }) {
   return (
-    <div className="hud-strip-total hud-seated-readout accent-yellow" data-testid="hud-seated-readout" title="Minutes at your PC since your last walk of 2 minutes or more.">
+    <div
+      className="hud-strip-total hud-seated-readout accent-yellow"
+      data-testid={held ? undefined : "hud-seated-readout"}
+      title={held ? undefined : "Minutes at your PC since your last walk of 2 minutes or more."}
+    >
       <span className="hud-label">ATROPHY_WARNING</span>
       <span className="hud-value hud-value-sm">
-        <SeatedMinutes minutes={s.seated_minutes} />
-        {/* Two words, so a narrow slot drops "idle" first and keeps "63 min". */}
+        <SeatedMinutes minutes={minutes} />
+        {/* Two words, so a narrow slot wraps "idle" under "63 min" first. */}
         <span className="hud-unit">min</span>{" "}
         <span className="hud-unit">idle</span>
       </span>
@@ -282,19 +320,25 @@ export function RunStripRow({
       )}
       {snapshot.hud.widgets.includes("HEART_RATE") && <PulseRow snapshot={snapshot} />}
       {growsUp && programLine}
-      <div className="hud-strip-row lineup">
+      {/* A wrap row (lineup.css): the main button takes the row's spare width beside DUMP, or
+          the row's width over DUMP once the two don't fit side by side. */}
+      <div className="hud-strip-row wrap-row">
         <NotePop note={note} />
-        <EngageButton snapshot={snapshot} send={send} sub />
-        <button
-          type="button"
-          className="hud-btn hud-btn-stop hud-btn-stack lineup-item hud-btn-dump"
-          disabled={!connection.connected || stopped}
-          title={dumpTitle(snapshot)}
-          onClick={() => void send({ type: "stop" })}
-        >
-          <DumpName />{" "}
-          <Swap glitch className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
-        </button>
+        <div className="wrap-group hud-transport-main">
+          <EngageButton snapshot={snapshot} send={send} sub />
+        </div>
+        <div className="wrap-group">
+          <button
+            type="button"
+            className="hud-btn hud-btn-stop hud-btn-stack wrap-item hud-btn-dump"
+            disabled={!connection.connected || stopped}
+            title={dumpTitle(snapshot)}
+            onClick={() => void send({ type: "stop" })}
+          >
+            <DumpName />{" "}
+            <Swap glitch className="hud-btn-sub" shown={dumpSub(snapshot)} all={DUMP_SUBS} />
+          </button>
+        </div>
       </div>
       {!growsUp && programLine}
     </div>
