@@ -460,6 +460,8 @@ body,
    but draws no rule, so it doesn't read as an empty box. */
 .hud-status-row:has(> .hud-status-line:empty) { border-bottom-color: transparent; }
 .hud-status-line { display: grid; }
+/* A line never widens the row: its words wrap, and the note's one line picks its short form. */
+.hud-status-line > * { min-width: 0; }
 .hud-status-line > :not(:first-child) { display: none; }
 .hud-status-row :is(.hud-status-line, .hud-status-reserve) > * {
   padding-top: var(--status-pad-y);
@@ -770,8 +772,9 @@ body,
   gap: 0 0.5rem;
   min-width: 0;
 }
-/* The label on the parts' line height (1.35 x their 12px), so every line is one height. */
-.hud-run-program .hud-label { flex-shrink: 0; color: var(--accent); line-height: 1.0125rem; }
+/* The label on the parts' line height (1.35 x their 12px), so every line is one height. A label too
+   wide for the line (PAUSED and its clock at a large text size) wraps the clock under it. */
+.hud-run-program .hud-label { min-width: 0; color: var(--accent); line-height: 1.0125rem; }
 /* Beside the label while its widest segment fits there, else under it. */
 .hud-run-program .hud-sub { flex: 1 1 12ch; line-height: 1.35; }
 /* Whole segments wrap, never mid-text; the dot of a segment that ends a line is hidden (HudStrip).
@@ -1118,7 +1121,8 @@ body,
   white-space: normal;
   color: var(--hud-ink);
 }
-.hud-now-code { font-weight: 700; letter-spacing: 0.04em; }
+/* A code wider than the whole column (CYCLE_REST at 225 % text size) breaks inside, never cut. */
+.hud-now-code { min-width: 0; overflow-wrap: anywhere; font-weight: 700; letter-spacing: 0.04em; }
 /* The reserve's reading: every shape it takes, in one cell. */
 .hud-now-held { display: inline-grid; }
 .hud-now-held > * { grid-area: 1 / 1; }
@@ -1320,6 +1324,9 @@ body,
   row-gap: 0.125rem;
   text-align: center;
 }
+/* A wording shorter than its cell's tallest (a plain line that wraps in another state) sits in the
+   cell's middle, so a one-line label is centred in a taller button. */
+.hud-btn .swap { align-items: center; }
 /* A button's codename never breaks at its hyphen ("RE-" over "JACK"). */
 .hud-btn > .swap:not(.hud-btn-sub) { white-space: nowrap; }
 /* A plain line keeps its words on one line wherever its row has room: a wrap row breaks before
@@ -1385,6 +1392,8 @@ body,
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
+/* A card's codename wider than the card (ATROPHY_WARNING at 200 % text size) breaks inside, never cut. */
+.hud-toast-body > .hud-label { overflow-wrap: anywhere; }
 
 /* A toast's message in whole parts (SegmentText): it wraps between parts, and
    a part that ends a line hides its // or ·. */
