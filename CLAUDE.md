@@ -218,7 +218,9 @@ npm run lint      # eslint (repo is clean: 0 problems)
 npx tsc --noEmit  # typecheck
 npx vitest run    # unit tests (vitest + jsdom)
 node scripts/feature-inventory.mjs [word]   # what the app already has (toasts, cards, snapshot fields, settings), from the code
-python scripts/dashboard-lineup-check.py [url] [sizes]   # with a Vite server on 5192: the dashboard's rows keep their shared lines and columns
+npm run lint:css  # stylelint: the layout rules for the stylesheets (CI runs it)
+python scripts/text-scale-check.py [url] [shots] [sizes]   # with a Vite server: no text clipped, overlapping or sideways scroll at each Windows text size
+python scripts/layout-diff.py <main url> <branch url> <out> [sizes]   # every screen from main and a branch, side by side where they differ; look before showing UI work
 cargo test        # in src-tauri/: Rust tests, and regenerates src/ipc/bindings
 cargo fmt --check # in src-tauri/: formatting
 cargo clippy --all-targets -- -D warnings   # in src-tauri/: lints, no warnings allowed

@@ -218,7 +218,7 @@ describe("HUD at rest", () => {
     expect(rule(".hud-btn.hud-btn-go .hud-btn-sub")).toMatch(/color:\s*color-mix\(in srgb, #05080c 75%/);
   });
 
-  // The size button's 24px square after the clip is measured in scripts/hud-layout-check.py.
+  // The size button's 24px square after the clip is a drawn shape; check it in scripts/layout-diff.py's HUD sheets.
   it("gives the header's relink button a 24px target", () => {
     expect(rule(".hud-relink")).toMatch(/min-height:\s*1\.5rem/);
   });
