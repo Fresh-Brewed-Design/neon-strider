@@ -152,7 +152,7 @@ export function HudHeader({
           {/* The status's room: the SIM tag and every word the chip takes, unseen, so where the row
               wraps never depends on the word shown (#420). */}
           <span className="hud-header-status hud-status-room" aria-hidden="true">
-            {simulated && <span className="hud-sim-tag">SIM</span>}
+            {simulated && <span className="hud-sim-tag ghost" data-text="SIM" />}
             <span className="hud-status-slot">
               {CHIP_SIZERS.map((w) => (
                 <span key={w.text} className={`hud-status hud-status-sizer is-${w.kind}${w.kind === "link" ? " hud-relink" : ""}`}>

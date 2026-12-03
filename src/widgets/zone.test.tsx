@@ -59,7 +59,7 @@ describe("PULSE_RATE heart rate zone", () => {
   it("says SETTLING while the step waits for the pulse, coloured by its position", () => {
     const zone = mockZone(133, 152, 124, 75);
     render(<StatCell id="HEART_RATE" snapshot={withZone(zone, 124)} />);
-    expect(screen.getByText("ZONE // SETTLING", { selector: ".is-shown" }).closest(".hud-zone-label")).toHaveClass("is-placed", "accent-cyan");
+    expect(screen.getByText("ZONE // SETTLING").closest(".hud-zone-label")).toHaveClass("is-placed", "accent-cyan");
     expect(screen.getByTestId("hud-zone")).toHaveAttribute("title", "Heart rate is settling before the zone trims.");
     expect(zone.message.split(". ")).toHaveLength(1);
   });

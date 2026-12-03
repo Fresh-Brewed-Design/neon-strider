@@ -112,14 +112,14 @@ describe("the link down", () => {
 });
 
 describe("the heart rate zone", () => {
-  it("writes the zone word whole, in a cell that keeps the widest word's room, over the range", () => {
+  it("writes the zone word whole while it fits, over the range", () => {
     panel((s) => {
       s.hud.widgets = [...s.hud.widgets, "HEART_RATE"];
       s.heart_rate = { ...s.heart_rate, sensor: { id: "x", name: "Watch" }, bpm: 140, zone: mockZone(133, 152, 140) };
     });
     const zone = screen.getByTestId("hud-zone");
-    // The word whole, never cut to its last part; its cell holds the widest words it takes.
-    expect(zone.querySelector(".hud-zone-label > .is-shown")).toHaveTextContent(/^ZONE \/\/ LOCKED$/);
+    // The word whole where it fits the cell (FitLine), else its last part; never cut.
+    expect(zone.querySelector(".hud-zone-label")).toHaveTextContent(/^ZONE \/\/ LOCKED$/);
     expect(zone).toHaveTextContent("133–152 BPM");
   });
 });

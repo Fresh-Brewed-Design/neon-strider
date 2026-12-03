@@ -414,9 +414,10 @@ body,
   border-top-color: color-mix(in srgb, var(--hud-yellow) 55%, transparent);
   border-left-color: var(--hud-yellow);
 }
-/* The whole panel's note as the status row's line (NoteRow): one line, the row's padding, so it is
-   no taller than a quiet line; the measure under it says whether the themed line fits whole. The
-   left padding is the quiet lines' less the 3px edge. */
+/* The whole panel's note as the status row's line (NoteRow), with the row's padding: the themed
+   line, or its code where the line doesn't fit whole (the measure under it says which); a note with
+   no code (a sentence) wraps and shows whole. The left padding is the quiet lines' less the 3px
+   edge. */
 .hud-status-row .hud-status-line > .hud-note.hud-note-row {
   position: relative;
   margin: 0;
@@ -428,7 +429,7 @@ body,
   border-left: 3px solid #ff4d5e;
 }
 .hud-note.hud-note-row.is-warn { color: var(--hud-yellow); background: #0b0a04; border-left-color: var(--hud-yellow); }
-.hud-note-row > .hud-note-text { white-space: nowrap; overflow: hidden; }
+.hud-note-row > .hud-note-text { min-width: 0; overflow-wrap: break-word; }
 /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- the note's 3px edge is a drawn border */
 .hud-note-row > .hud-note-measure { left: calc(0.75rem - 3px); }
 /* Read out, not shown. */
@@ -614,15 +615,19 @@ body,
   --side-gap: 0.375rem 0.5rem;
 }
 .hud-strip-engage { display: flex; }
-.hud-strip-engage > .hud-btn-main { flex: 1 1 auto; padding-left: 0.625rem; padding-right: 0.625rem; }
+/* Never past the strip: where the row is narrower than ENGAGE's word and padding (225 % text size),
+   the button keeps to the row and its plain line wraps inside it. */
+.hud-strip-engage > .hud-btn-main { flex: 1 1 auto; min-width: 0; padding-left: 0.625rem; padding-right: 0.625rem; }
 
 /* The slot beside Engage: what it shows, over every shape it can show laid unseen in the same
    cell at its widest (HudStrip's held copies), so the slot is one height in every state and
    Engage beside it never moves (#436). */
+/* What shows sits at the cell's foot, over ENGAGE when ENGAGE wraps under it, so the room the
+   taller shapes hold is above it, not between the total and ENGAGE. */
 .hud-strip-cell {
   position: relative;
   display: grid;
-  align-items: center;
+  align-items: end;
 }
 .hud-strip-cell > :not(.hud-note-pop),
 .hud-strip-held > * { grid-area: 1 / 1; min-width: 0; }
@@ -1558,6 +1563,13 @@ body,
   align-items: stretch;
   gap: 0.5rem;
 }
+/* A card taller than the window's room (the largest text sizes) gives way with the panel, never past
+   the window's top: its text and its programs scroll inside it, its title held at their top and its
+   buttons always in view. It gives way a fifth as fast as the panel (a weight, not a size), so the
+   panel's body scrolls first and the card keeps most of its height. */
+.hud-content > .hud-card { flex-shrink: 0.2; min-height: 0; }
+.hud-card > :is(.hud-toast-body, .hud-seated-programs) { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hud-line) transparent; }
+.hud-card > .hud-toast-body > :first-child { position: sticky; top: 0; background: inherit; }
 .hud-card .hud-sub { overflow-wrap: anywhere; line-height: 1.35; }
 .hud-card > .hud-note { margin-top: 0; }
 /* A toast with a button (SKIP REST): the button sits right under its line, with no blank line between. */

@@ -55,14 +55,15 @@ describe("HUD CSS at larger text sizes", () => {
 // 121 % text size: devicePixelRatio 1.815, the 340 px window laid out 281 CSS px wide), so every
 // readout has to fit a narrower column without cutting digits.
 describe("HUD distance readouts at larger text sizes", () => {
-  it("sizes every stat value from the stats' width, so a long value can't push its neighbour off the panel", () => {
-    // The stats are the size reference for every cell, half-width or spanning; a cell is a lineup item, which a container can't be.
-    expect(rule(".hud-stats")).toMatch(/container-type:\s*inline-size/);
+  it("sizes every stat value from its own cell's value line, a spanning cell as a cell beside another", () => {
+    // The value's line is the size reference; the cell itself is a lineup item, which a container can't be.
+    expect(css).toMatch(/\.hud-stat-line \{ display: flex; container-type: inline-size; \}/);
     expect(rule(".hud-stat")).not.toMatch(/container-type/);
     const value = rule(".hud-stat .hud-value");
     // A unit that doesn't fit beside its number wraps under it, on the lineup's value line.
     expect(value).toMatch(/flex-wrap:\s*wrap/);
-    expect(value).toMatch(/font-size:\s*clamp\(\s*0\.9375rem\s*,\s*[\d.]+cqi\s*,\s*1\.375rem\s*\)/);
+    expect(value).toMatch(/font-size:\s*clamp\(0\.6875rem, max\(17cqi, min\(18cqi, 0\.9375rem\)\), 1\.375rem\)/);
+    expect(rule(".hud-stat:last-child:nth-child(odd) > .hud-stat-line")).toMatch(/max-width:/);
   });
 
   it("stacks the stat cells when two columns would be too narrow", () => {
@@ -144,11 +145,17 @@ describe("HUD controls share one right edge", () => {
 // button's negative margin stuck out 6 px) and, with the SIM tag at 340 px and 175 % text size, wider
 // than the header (#231).
 describe("HUD header at 340 px", () => {
-  it("flows the logo and status round the size button's room, which only the first line runs beside", () => {
-    expect(rule(".hud-fold-room")).toMatch(/float:\s*right/);
-    expect(rule(".hud-fold-room")).toMatch(/width:\s*calc\(var\(--hud-fold-hit\) - 1px \+ 5px\)/);
-    expect(rule(".hud-fold-room")).toMatch(/height:\s*var\(--header-line\)/);
-    expect(rule(".hud-header-status")).toMatch(/float:\s*right/);
+  it("puts the LED in a column of its own and the logo and status in a text column that wraps", () => {
+    expect(rule(".hud-header-row")).toMatch(/display:\s*flex/);
+    expect(rule(".hud-led-line")).toMatch(/height:\s*1lh/);
+    const main = rule(".hud-header-main");
+    expect(main).toMatch(/flex-wrap:\s*wrap/);
+    expect(main).toMatch(/justify-content:\s*space-between/);
+    // The status shown lies over its room: at the room's right on the logo's line, at its left once wrapped.
+    expect(rule(".hud-status-room")).toMatch(/visibility:\s*hidden/);
+    const shown = rule(".hud-status-shown");
+    expect(shown).toMatch(/position-anchor:\s*--hud-status-room/);
+    expect(shown).toMatch(/justify-self:\s*safe end/);
     const word = rule(".hud-status-slot > .hud-status");
     expect(word).toMatch(/white-space:\s*nowrap/);
     expect(word).not.toMatch(/anywhere|break-all|break-word/);
@@ -172,7 +179,7 @@ describe("HUD size button as the corner fold", () => {
     expect(clip).toMatch(/var\(--hud-cut\) 100%,\s*0 calc\(100% - var\(--hud-cut\)\)/);
   });
 
-  it("lays the hit box over the header's first line, from the panel's outer corner", () => {
+  it("lays the hit box over the header's right end, from the panel's outer corner", () => {
     expect(rule(".hud-header")).toMatch(/position:\s*relative/);
     const btn = rule(".hud-btn.hud-btn-minify");
     expect(btn).toMatch(/position:\s*absolute/);
@@ -180,10 +187,11 @@ describe("HUD size button as the corner fold", () => {
     expect(btn).toMatch(/right:\s*-1px/);
     expect(btn).toMatch(/width:\s*var\(--hud-fold-hit\)/);
     // An absolute <button> sizes to its content in Chrome, so its height is set, not top + bottom.
-    expect(btn).toMatch(/height:\s*calc\(var\(--header-line\) \+ 1px\)/);
+    expect(btn).toMatch(/height:\s*calc\(100% \+ 1px\)/);
     expect(btn).not.toMatch(/bottom:/);
     expect(btn).toMatch(/border:\s*none/);
-    expect(css).toMatch(/--hud-fold-hit:\s*40px;/);
+    // The hit box narrows with the header, continuously, from 40px to 30px.
+    expect(rule(".hud-header")).toMatch(/--hud-fold-hit:\s*clamp\(30px,[^;]*40px\)/);
   });
 
   it("marks focus with a ring inside the fold, never an outline the clip would cut", () => {
@@ -218,25 +226,26 @@ describe("HUD at rest", () => {
 
 // The header wrapped by the status word at 175 % and up, moving every control under it (#420).
 describe("HUD header keeps one height whatever the chip reads", () => {
-  it("gives the logo one letter spacing in every state", () => {
-    expect(rule(".hud-title")).toMatch(/letter-spacing:\s*0\.2em/);
+  it("gives the logo one letter spacing in every state, closing up only with the header's width", () => {
+    expect(rule(".hud-title")).toMatch(/letter-spacing:\s*clamp\(0\.04em,[^;]*cqi[^;]*0\.2em\)/);
     expect(css).not.toMatch(/tone-(down|warn)\)[^{]*\.hud-title\s*\{/);
   });
 
-  it("lays the chip's word over its widest words, unseen, in one cell", () => {
+  it("lays the chip's widest words unseen in one cell, one line high", () => {
     expect(rule(".hud-status-slot")).toMatch(/display:\s*grid/);
+    expect(rule(".hud-status-slot")).toMatch(/grid-template-rows:\s*1lh/);
     expect(rule(".hud-status-slot > .hud-status")).toMatch(/grid-area:\s*1 \/ 1/);
     const sizer = rule(".hud-status-slot > .hud-status-sizer");
     expect(sizer).toMatch(/visibility:\s*hidden/);
     expect(sizer).toMatch(/box-sizing:\s*border-box/);
     // Each sizer at the spacing its words take when shown.
-    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-deck")).toMatch(/letter-spacing:\s*0\.18em/);
-    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-link")).toMatch(/letter-spacing:\s*0\.04em/);
+    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-deck")).toMatch(/letter-spacing:\s*clamp\(0em, var\(--status-spacing\), 0\.18em\)/);
+    expect(rule(".hud-header .hud-status-slot > .hud-status-sizer.is-link")).toMatch(/letter-spacing:\s*clamp\(0em, var\(--status-spacing\), 0\.04em\)/);
   });
 
-  it("keeps the LED by the logo's first line, in a box that line's height", () => {
-    expect(rule(".hud-led-line")).toMatch(/height:\s*var\(--header-line\)/);
-    expect(rule(".hud-led-line")).toMatch(/vertical-align:\s*middle/);
+  it("keeps the LED centred on the logo's first line", () => {
+    expect(rule(".hud-led-line")).toMatch(/align-items:\s*center/);
+    expect(rule(".hud-led-line")).toMatch(/flex-shrink:\s*0/);
   });
 });
 
@@ -289,7 +298,7 @@ describe("HUD controls stay put", () => {
   });
 
   it("keeps the header one line while the link word is long", () => {
-    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn, \.hud-led\.tone-busy\) \.hud-status \{ letter-spacing: 0\.04em; \}/);
+    expect(css).toMatch(/\.hud-header:has\(\.hud-led\.tone-down, \.hud-led\.tone-warn, \.hud-led\.tone-busy\) \.hud-status \{ letter-spacing: clamp\(0em, var\(--status-spacing\), 0\.04em\); \}/);
   });
 
   it("dims the readings while no treadmill is linked", () => {
