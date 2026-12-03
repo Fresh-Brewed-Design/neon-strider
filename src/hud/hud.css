@@ -503,6 +503,9 @@ body,
   padding-top: var(--status-pad-y);
   padding-bottom: var(--status-pad-y);
   border-bottom: none;
+  /* Every line takes at least a quiet line's room, so nothing under a short one sits higher. */
+  box-sizing: border-box;
+  min-height: 1.875rem;
 }
 /* The offline reason takes two lines beside CONNECT in the room of one quiet line. */
 .hud-status-row :is(.hud-status-line, .hud-status-reserve) > .hud-offline { padding-top: 0.1125rem; padding-bottom: 0.1125rem; }
