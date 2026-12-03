@@ -1182,7 +1182,10 @@ body,
 /* NOW: 20px lines for its 18px clock. The step's code, then the clock and its words at the end;
    where the two don't fit side by side the clock goes under the code, and its words under the
    clock where even they don't fit. Neither is ever cut. */
-.hud-row-now { line-height: 1.25rem; }
+/* At least one 20px line (its own line height), the code's and the clock's lines set on one
+   baseline inside it. */
+.hud-row-now { line-height: 1.25rem; min-height: 1lh; }
+.hud-row-now > .hud-row-value { line-height: 1.35; }
 /* The code at the left and the reading at the right while both fit; else the reading takes the
    next line, still at the right, and where it is wider than the value column (175 % text size and
    up) it reaches left into the label column, which is empty on that line. A number keeps its words
@@ -1200,14 +1203,13 @@ body,
 /* A code wider than the whole column breaks at its underscore or its space (CYCLE_REST at 225 %
    text size: the <wbr> the readout puts after an underscore), never cut. */
 .hud-now-code { margin-right: auto; min-width: 0; font-weight: 700; letter-spacing: 0.04em; }
-.hud-now-reading { white-space: nowrap; }
+.hud-now-reading { white-space: nowrap; line-height: 1; }
 /* The reserve's reading: every shape it takes, in one cell. */
 .hud-now-held { display: inline-grid; }
 .hud-now-held > * { grid-area: 1 / 1; }
 /* Inside the row's line, like the label. */
 .hud-now-words { line-height: 1; font-size: 0.6875rem; letter-spacing: 0.02em; color: var(--hud-dim); }
-/* The clock sits on the row's baseline and takes no line height of its own: the row's 20px holds it. */
-.hud-row-now .hud-run-time { font-size: clamp(0.9375rem, calc((100cqi - 2.25rem) / 3.6), 1.125rem); line-height: 0; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
+.hud-row-now .hud-run-time { font-size: clamp(0.9375rem, calc((100cqi - 2.25rem) / 3.6), 1.125rem); line-height: 1; text-shadow: 0 0 8px color-mix(in srgb, var(--hud-yellow) 45%, transparent); }
 /* THEN and DONE in the programs' yellow, quieter than the clock; DONE's time left quieter still. */
 .hud-then,
 .hud-done { color: color-mix(in srgb, var(--hud-yellow) 70%, var(--hud-dim)); }

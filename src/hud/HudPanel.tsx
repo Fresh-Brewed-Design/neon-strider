@@ -868,16 +868,21 @@ function RunLayer({
           program block's foot (RunReserve), never between the rows and the buttons. */}
       <div className="hud-program-readout">
         <div className="hud-auto-readout" title={lines.join(" · ")}>
-          {/* The name's forms share one cell (#454). A wait headline takes the lines it needs; the
-              reserve under the readout holds their room, at the block's foot. */}
+          {/* The name's forms share one cell (#454), with one line of a wait headline's font, so the
+              cell is a headline's line high. A wait headline takes the lines it needs; the reserve
+              holds their room, at the block's foot. */}
           <Swap
             glitch
             className="hud-readout-head"
             shown={head}
-            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`]}
+            all={[a.name, `${PROGRAM_LABELS[1]} · ${a.name}`, BLANK]}
             align="start"
             variantClass={(w) =>
-              w === a.pass_note?.label ? "hud-label hud-pass-label" : WAIT_HEADS.includes(w) ? "hud-ready-headline" : "hud-label hud-program-name"
+              w === a.pass_note?.label
+                ? "hud-label hud-pass-label"
+                : WAIT_HEADS.includes(w) || w === BLANK
+                  ? "hud-ready-headline"
+                  : "hud-label hud-program-name"
             }
           />
           <ProgressRow a={a} />
