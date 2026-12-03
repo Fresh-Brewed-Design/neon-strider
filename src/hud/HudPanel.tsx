@@ -307,7 +307,9 @@ export function SeatedLine({ snapshot, reserve = false }: LineProps) {
       data-testid={reserve ? undefined : "hud-seated-line"}
       title={reserve ? undefined : "Minutes at your PC since your last walk of 2 minutes or more."}
     >
-      <span className="hud-label">ATROPHY_WARNING</span>
+      <span className="hud-label">
+        <Codename text="ATROPHY_WARNING" />
+      </span>
       <span className="hud-seated-mins">
         <SeatedMinutes minutes={snapshot.seated.seated_minutes} />
         <span className="hud-unit">min idle</span>
