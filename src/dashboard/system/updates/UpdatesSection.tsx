@@ -3,6 +3,7 @@ import { useAction, useBackendAction } from "../../../components/useAction";
 import { dispatch } from "../../../ipc";
 import { useAppSnapshot } from "../../../state/useAppState";
 import { useTreadmillStore } from "../../../store/treadmillStore";
+import { WrapRow } from "../../lineup";
 import { Hint, Label, NeonButton, SecondaryButton } from "../../ui";
 import { dayTimeText } from "../dates";
 import { Section, Toggle } from "../fields";
@@ -61,9 +62,10 @@ export function UpdatesSection() {
       }
     >
       <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {/* As wide as its contents while they fit one line; past that CHECK NOW takes the line's width. */}
+        <div className="flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2">
           <NeonButton
-            className="px-4 py-2"
+            className="grow px-4 py-2"
             disabled={busy || check.pending}
             onClick={() => void check.run(() => dispatch({ type: "update_check" }))}
           >
@@ -98,18 +100,22 @@ export function UpdatesSection() {
           <div aria-label={`Release notes for v${offer.version}`}>
             <Markdown text={offer.notes} shownVersion={offer.version} />
           </div>
-          {/* One action row, right-aligned (style rule 7): its notes, then NOT NOW, then INSTALL. */}
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          {/* One action row, right-aligned (style rule 7): its notes, then NOT NOW, then INSTALL, as
+              wide as they are while they fit one line; past that the buttons go under the notes as
+              a wrap row at the whole width. */}
+          <div className="ml-auto flex w-fit max-w-full flex-wrap items-center justify-end gap-2 pt-1">
             {u.dismissed && <Hint>Update put off for a day.</Hint>}
             {autoTag && <Hint role="status">{autoTag}</Hint>}
-            {!u.dismissed && (
-              <SecondaryButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
-                Not now
-              </SecondaryButton>
-            )}
-            <NeonButton className="px-3 py-1.5" disabled={busy} onClick={startInstall}>
-              Install
-            </NeonButton>
+            <WrapRow gap="0.5rem" className="grow">
+              {!u.dismissed && (
+                <SecondaryButton disabled={busy} onClick={() => void notNow.run(() => dispatch({ type: "update_dismiss" }))}>
+                  Not now
+                </SecondaryButton>
+              )}
+              <NeonButton className="px-3 py-1.5" disabled={busy} onClick={startInstall}>
+                Install
+              </NeonButton>
+            </WrapRow>
           </div>
           <ActionStatus
             pending={progress ?? (install.pending && "Starting…")}

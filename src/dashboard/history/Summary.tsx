@@ -17,7 +17,8 @@ function WeekCell({ title, week, change, className }: { title: string; week: Wee
   return (
     // A lineup item: the title, the km and the detail sit on the panel's three lines.
     <div className={cx(LINEUP_ITEM, "min-w-0", className)}>
-      <Label>{title}</Label>
+      {/* A 1.5rem line, the label's room in the approved design. */}
+      <Label className="leading-6">{title}</Label>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-digital text-xl text-white">{week.distance_km.toFixed(1)}</span>
         <span className="font-mono text-xs text-white/60">km</span>
@@ -55,7 +56,7 @@ function SummaryStat({ label, value, unit, tone = "text-white" }: { label: strin
   return (
     // A lineup item: a wrapped label grows the label line for every total, so values stay level.
     <div className={cx(LINEUP_ITEM, "min-w-0")}>
-      <Label>{label}</Label>
+      <Label className="leading-6">{label}</Label>
       <div className="flex items-baseline gap-1">
         <span className={cx("font-digital text-xl", tone)}>{value}</span>
         {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}

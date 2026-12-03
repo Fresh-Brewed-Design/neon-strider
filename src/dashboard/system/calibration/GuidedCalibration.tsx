@@ -16,10 +16,10 @@ import type { CalibrationPoint } from "../../../store/types";
 import { useGuidedTask } from "../../guided/useGuidedTask";
 import { dialogOpen } from "../../useDialog";
 import { PLAIN } from "../../../names";
-import { ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
+import { ROW_BUTTON, SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../../lineup";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx, send } from "../../util";
-import { HEADER_ACTION, HEADER_GRID, INPUT_CLASS } from "../fields";
+import { INPUT_CLASS } from "../fields";
 import {
   calibrationRows,
   chrono,
@@ -176,16 +176,19 @@ export function GuidedCalibration() {
         held ? "outline outline-neon-cyan/60" : "outline-none",
       )}
     >
-      {/* GROUND_TRUTH and its plain line down the first column; LOCKED ON TOP on the codename's line. */}
-      <div className={HEADER_GRID} data-testid="header-with-action">
-        <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
-        <PlainLine text={PLAIN.GROUND_TRUTH} className="col-start-1" />
+      {/* GROUND_TRUTH and its plain line, with LOCKED ON TOP (kept whole) on the codename's baseline
+          beside them, or under them once it doesn't fit beside. */}
+      <SideRow align="baseline" gap="0.25rem 0.75rem" data-testid="header-with-action">
+        <div className={SIDE_TEXT}>
+          <div className="font-digital text-xs font-bold uppercase tracking-[0.18em] text-neon-cyan">GROUND_TRUTH</div>
+          <PlainLine text={PLAIN.GROUND_TRUTH} />
+        </div>
         {held && (
-          <span className={cx(HEADER_ACTION, "font-mono text-2xs font-bold uppercase tracking-[0.14em] text-neon-cyan")} title="GROUND_TRUTH keeps your dashboard open and on top.">
+          <span className="font-mono text-2xs font-bold uppercase whitespace-nowrap tracking-[0.14em] text-neon-cyan" title="GROUND_TRUTH keeps your dashboard open and on top.">
             LOCKED ON TOP
           </span>
         )}
-      </div>
+      </SideRow>
       {points.length > 0 && !active && cal.aside_count === null && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <Hint className="text-white/85">{summaryParts(points, rows.length).join(" · ")}</Hint>
@@ -254,6 +257,9 @@ export function GuidedCalibration() {
           const removable = listed !== null && !row.point && !(run && row === runRow);
           return (
           <div key={row.targetKmh} className={POINT_CARD} data-testid="point-card">
+            {/* The tiles with RUN beside them (or under them), and the remove icon at the card's end,
+                centred on them, so no line ever holds an icon alone. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
             <SideRow textMin={POINT_TILES_MIN} gap="0.5rem 0.75rem">
               <div className={cx(SIDE_TEXT, POINT_TILES)}>
                 <Readout label="SPEED" value={`${row.targetKmh.toFixed(1)} km/h`} className="text-neon-cyan" />
@@ -275,8 +281,8 @@ export function GuidedCalibration() {
                   </span>
                 )}
               </div>
+              {walk === null && beltSet && (
               <div className={cx(SIDE_CONTROLS, POINT_ACTIONS)}>
-                {walk === null && beltSet && (
                   <NeonButton
                     onClick={() => start(row)}
                     disabled={runAction.pending || outOfRange}
@@ -285,7 +291,10 @@ export function GuidedCalibration() {
                   >
                     <Either on={Boolean(row.point)} yes="ADD RUN" no="RUN" glitch />
                   </NeonButton>
-                )}
+              </div>
+              )}
+            </SideRow>
+            <span className="flex items-center">
                 {removable && (
                   <button
                     type="button"
@@ -296,7 +305,7 @@ export function GuidedCalibration() {
                     }}
                     aria-label={`Remove ${row.targetKmh.toFixed(1)} km/h from the target list`}
                     title={`Remove ${row.targetKmh.toFixed(1)} km/h from the target list`}
-                    className="rounded p-2 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
+                    className="rounded p-1.5 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
                   >
                     <X size={14} />
                   </button>
@@ -307,13 +316,13 @@ export function GuidedCalibration() {
                     onClick={() => askRemovePoint(row)}
                     aria-label={`Delete the ${row.targetKmh.toFixed(1)} km/h point`}
                     title={`Delete the ${row.targetKmh.toFixed(1)} km/h point`}
-                    className="rounded p-2 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
+                    className="rounded p-1.5 text-neon-magenta/80 transition-colors hover:bg-neon-magenta/15 hover:text-neon-magenta"
                   >
                     <Trash2 size={14} />
                   </button>
                 )}
-              </div>
-            </SideRow>
+            </span>
+            </div>
             {row.point && <LearnedStride point={row.point} />}
             {walk === null && rowReason && (
               <Hint className="mt-2">
@@ -448,7 +457,8 @@ function BeltLoopStep({
         {/* The field, its unit, SAVE and the note share the field's text baseline. A number field's
             last baseline sits under its text (the spin buttons), so the label goes above the row
             rather than around the field, and the row aligns first baselines. */}
-        <div className="mt-1 flex flex-wrap items-baseline gap-2">
+        <div className="mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-2">
+          <span className="flex items-baseline gap-2">
           <input
             id={lengthId}
             type="number"
@@ -462,7 +472,9 @@ function BeltLoopStep({
             aria-label="Belt loop length in cm"
           />
           <span className="font-mono text-xs text-white/60">cm</span>
-          <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
+          </span>
+          {/* SAVE takes the line's width once it goes under the field. */}
+          <NeonButton className="grow px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
             SAVE
           </NeonButton>
           {/* Why nothing lists under POINTS yet, beside the field that unlocks them. */}
@@ -494,7 +506,8 @@ function AddSpeed() {
         <Label>ADD_SPEED</Label>
       </label>
       {/* The field and ADD share the field's text baseline (first baselines, as BELT_LOOP's row). */}
-      <div className="mt-1 flex flex-wrap items-baseline gap-2">
+      {/* As wide as the field and ADD while they fit one line; past that ADD takes the line's width. */}
+      <div className="mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-2">
         <input
           id={speedId}
           type="number"
@@ -505,7 +518,7 @@ function AddSpeed() {
           onKeyDown={(e) => e.key === "Enter" && submit()}
           className={cx(INPUT_CLASS, "w-24")}
         />
-        <GhostButton className={OUTLINED} disabled={add.pending || value.trim() === ""} onClick={submit}>
+        <GhostButton className={cx(OUTLINED, "grow")} disabled={add.pending || value.trim() === ""} onClick={submit}>
           <Plus size={14} className="mr-1 inline" />
           ADD
         </GhostButton>
@@ -528,12 +541,12 @@ const POINT_CARD = "hacker-panel rounded-lg border-white/5 bg-white/[0.02] p-3";
  * 4.5rem holds a tile's value in the digit face (4.5 km/h, 74.1 cm, 0.887x); a two-digit speed
  * such as 14.0 km/h reaches a little into the gap after it.
  */
-const POINT_TILES = "grid grid-cols-[repeat(auto-fill,4.5rem)] items-start gap-x-3 gap-y-2";
+const POINT_TILES = "grid grid-cols-[repeat(auto-fill,4.5rem)] items-start gap-x-2 gap-y-2";
 
-/** Four tile columns and their gaps (4 x 4.5rem + 3 x 0.75rem): with less, RUN and remove go under the tiles. */
-const POINT_TILES_MIN = "20.25rem";
+/** Four tile columns and their gaps (4 x 4.5rem + 3 x 0.5rem): with less, RUN goes under the tiles. */
+const POINT_TILES_MIN = "19.5rem";
 
-/** RUN and remove: beside the tiles at their own width, or under them at the card's width, RUN taking what remove leaves. */
+/** RUN: beside the tiles at its own width, or under them at the card's width. */
 const POINT_ACTIONS = "flex items-center justify-end gap-1 empty:hidden";
 
 function Readout({ label, value, className, hint }: { label: string; value: string; className: string; hint?: string }) {
@@ -681,14 +694,15 @@ function RunPanel({
           {dropped && <Hint>{dropped}</Hint>}
           {run.note && <div className="font-mono text-2xs text-neon-yellow">{run.note}</div>}
           {/* STOP (above) stops your belt and the run. This one ends the run and leaves your belt going. */}
-          <div className="flex items-center justify-end gap-3">
-            <Hint className="text-right">
+          {/* The line beside its button, or above it with the button at the whole width once narrow. */}
+          <SideRow gap="0.5rem 0.75rem">
+            <Hint className={cx(SIDE_TEXT, "text-right")}>
               {inSweep ? "NEXT moves on and leaves your belt going." : "END RUN leaves your belt going."}
             </Hint>
-            <GhostButton className={cx(OUTLINED, "shrink-0")} disabled={closing.pending} onClick={close}>
+            <GhostButton className={cx(SIDE_CONTROLS, OUTLINED)} disabled={closing.pending} onClick={close}>
               <Either on={inSweep} yes="NEXT" no="END RUN" glitch />
             </GhostButton>
-          </div>
+          </SideRow>
           <ActionStatus pending={closing.pending} error={closing.error} align="end" />
         </div>
       )}
@@ -706,7 +720,11 @@ function RunPanel({
           </div>
           {dropped && <Hint>{dropped}</Hint>}
           {/* The point is already saved, so CLOSE is the way on; UNDO and TAP AGAIN are the second thoughts. */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* UNDO and TAP AGAIN at the start (a wrap row as wide as they are while they fit), CLOSE at
+              the end, or under them at the whole width once it doesn't fit beside them. */}
+          <SideRow gap="0.5rem">
+          <div className={SIDE_TEXT}>
+          <WrapRow gap="0.5rem" className="w-fit max-w-full">
             {run.saved && (
               <GhostButton
                 className={OUTLINED}
@@ -723,13 +741,15 @@ function RunPanel({
             >
               TAP AGAIN
             </GhostButton>
+          </WrapRow>
+          </div>
             {/* In a sweep or the walk, the panel above has RUN and SKIP for the speed. */}
             {!inSweep && (
-              <NeonButton className="ml-auto px-5 py-2" disabled={closing.pending} onClick={close}>
+              <NeonButton className={cx(SIDE_CONTROLS, "px-5 py-2")} disabled={closing.pending} onClick={close}>
                 CLOSE
               </NeonButton>
             )}
-          </div>
+          </SideRow>
           <ActionStatus pending={closing.pending} error={closing.error} />
           <ActionStatus pending={undo.pending} error={undo.error} />
           <ActionStatus pending={again.pending} error={again.error} />

@@ -120,7 +120,7 @@ export function MaintenanceSection() {
 
       <div>
         <Label>Count service by</Label>
-        <div role="group" aria-label="Count service by" className="mt-1.5 flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Count service by" className="wrap-row mt-1.5 w-fit max-w-full [--wrap-gap:0.375rem]">
           {BASES.map((b) => (
             <button
               key={b.id}

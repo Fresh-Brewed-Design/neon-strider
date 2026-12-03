@@ -157,9 +157,11 @@ describe("Toggle lines", () => {
     );
     const grid = screen.getByTestId("toggle");
     const sw = screen.getByRole("switch");
-    // The switch takes the grid's second column on its first line, the codename's.
-    expect(sw.style.gridRow).toBe("1");
-    expect(sw.style.gridColumn).toBe("2");
+    // The switch's box takes the grid's second column on its first line, the codename's.
+    const place = sw.parentElement!;
+    expect(place.parentElement).toBe(grid);
+    expect(place.style.gridRow).toBe("1");
+    expect(place.style.gridColumn).toBe("2");
     const code = screen.getByText("EASE_IN");
     // The codename is a row of the toggle's own grid, not inside a block centred beside the switch.
     expect(code.parentElement!.classList.contains("contents")).toBe(true);
@@ -167,7 +169,7 @@ describe("Toggle lines", () => {
     fireEvent.click(screen.getByRole("button", { name: /more/i }));
     expect(screen.getByText("More facts.")).toBeInTheDocument();
     // Opening More adds lines under the label; the switch keeps its place.
-    expect(sw.style.gridRow).toBe("1");
+    expect(place.style.gridRow).toBe("1");
     expect(code.compareDocumentPosition(screen.getByText("More facts.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

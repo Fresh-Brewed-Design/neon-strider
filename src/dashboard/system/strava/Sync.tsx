@@ -9,6 +9,7 @@ import { systemLabel } from "../../../names";
 import { DailyUplink, STRAVA_ACTION } from "../../DailyUplink";
 import { activityText as describeActivity } from "../../stravaStatus";
 import { useDailyUplink } from "../../dailyUplinkText";
+import { WrapRow } from "../../lineup";
 import { Hint, Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
 import { dayTimeText } from "../dates";
@@ -78,12 +79,14 @@ export function AutoSyncOptions({
                     ))}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-2xs">
+                {/* As wide as its buttons while they fit one line; past that one under the other at
+                    the whole width. */}
+                <WrapRow gap="0.5rem" className="w-fit max-w-full font-mono text-2xs">
                   <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
                     Retry now
                   </OutlineButton>
                   {activity.state === "paused" && <ApiSettingsLink />}
-                </div>
+                </WrapRow>
               </>
             ) : (
               <ActionStatus
@@ -179,15 +182,15 @@ export function SyncActions({
 
   return (
     <div className="flex flex-col gap-2">
-      {/* The actions, each a button over its line, share each row they fit in and fill it
-          (STRAVA_ACTION); the last one alone on its row takes the whole width. */}
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      {/* The actions, each a button over its line: 14rem each beside one another, or one under the
+          other at the whole width once two don't fit (strava-actions.css). */}
+      <div className="strava-actions">
         {connected && (
           <div className={STRAVA_ACTION}>
             <NeonButton
               disabled={!strava.auto_sync || busy || sync.pending}
               onClick={() => void sync.run(post({ type: "strava_sync_now" }))}
-              className="flex shrink-0 items-center gap-2 px-3 py-2"
+              className="strava-action-button flex shrink-0 items-center justify-center gap-2 px-3 py-2"
             >
               {busy || sync.pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
               <Either on={busy || sync.pending} yes="Syncing…" no="Sync now" glitch />
@@ -204,7 +207,7 @@ export function SyncActions({
             tone="cyan"
             disabled={save.pending}
             onClick={saveForStrava}
-            className="flex shrink-0 items-center gap-2 px-3 py-2"
+            className="strava-action-button flex shrink-0 items-center justify-center gap-2 px-3 py-2"
           >
             {save.pending ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
             <Either on={save.pending} yes="Saving…" no="Save for Strava" glitch />

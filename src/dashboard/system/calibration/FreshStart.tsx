@@ -5,7 +5,7 @@ import { useTreadmillStore } from "../../../store/treadmillStore";
 import { PLAIN } from "../../../names";
 import { GhostButton, Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx } from "../../util";
-import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../../lineup";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../../lineup";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -79,14 +79,15 @@ export function PointsAside({ count, newPoints }: { count: number; newPoints: nu
       </div>
       <Hint>RESTORE brings the old points back. KEEP NEW deletes them.</Hint>
       {/* KEEP NEW deletes the old set, so it is the magenta one. RESTORE keeps everything it can. */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* As wide as its buttons while they fit one line; past that one under the other at the whole width. */}
+      <WrapRow gap="0.5rem" className="ml-auto w-fit max-w-full">
         <NeonButton className="px-3 py-1.5" tone="magenta" disabled={action.pending} onClick={askKeepNew}>
           KEEP NEW
         </NeonButton>
         <NeonButton className="px-3 py-1.5" disabled={action.pending} onClick={askRestore}>
           RESTORE
         </NeonButton>
-      </div>
+      </WrapRow>
       <ActionStatus pending={action.pending} error={action.error} align="end" />
     </div>
   );

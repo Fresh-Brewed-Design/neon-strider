@@ -4,6 +4,7 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction } from "../../../components/useAction";
 import { useAppState } from "../../../state/useAppState";
 import { PLAIN } from "../../../names";
+import { WrapRow } from "../../lineup";
 import { Hint, Label, NeonButton, PlainLine } from "../../ui";
 import { cx } from "../../util";
 import { INPUT_CLASS, OutlineButton } from "../fields";
@@ -52,7 +53,10 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
       </label>
       {/* The field, its unit and the buttons share the field's text baseline: the label goes above
           the row and the row aligns first baselines (a number field's last baseline sits low). */}
-      <div className="mt-1 flex flex-wrap items-baseline gap-2">
+      {/* As wide as its contents while they fit one line; past that the buttons go under the
+          field as a wrap row at the whole width. */}
+      <div className="mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-2">
+        <span className="flex items-baseline gap-2">
         <input
           id={fieldId}
           type="number"
@@ -66,6 +70,8 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
           aria-label="STRIDE_FIT speed in km/h"
         />
         <span className="font-mono text-xs text-white/60">km/h</span>
+        </span>
+        <WrapRow gap="0.5rem" className="grow">
         <NeonButton className="px-3 py-1.5" disabled={save.pending || value.trim() === ""} onClick={submit}>
           SAVE
         </NeonButton>
@@ -84,6 +90,7 @@ function StrideFitForm({ fit, save }: { fit: number | null; save: ReturnType<typ
             CLEAR
           </OutlineButton>
         )}
+        </WrapRow>
       </div>
     </div>
   );

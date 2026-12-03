@@ -41,7 +41,11 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
       titleId="tcx-title"
       icon={FileText}
       title="TCX preview"
-      subline={`${formatDate(start.getTime())} ${formatTimeOfDay(start.getTime())}`}
+      subline={
+        <>
+          {formatDate(start.getTime())} <span className="whitespace-nowrap">{formatTimeOfDay(start.getTime())}</span>
+        </>
+      }
       size="xl"
       tall
       z="z-[200]"
@@ -72,7 +76,8 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
           </div>
         ))}
       </dl>
-      <pre className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-relaxed text-white/60">
+      {/* At least 10rem (a dozen lines of the file) at any text size: past that the whole body scrolls. */}
+      <pre className="min-h-40 flex-1 select-text overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-relaxed text-white/60">
         {tcx}
       </pre>
     </DialogFrame>

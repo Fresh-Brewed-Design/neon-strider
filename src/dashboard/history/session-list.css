@@ -1,36 +1,36 @@
-/* History's session list: one grid whose columns every row shares (src/components/lineup.css's rule,
-   for a list). Each row (`.session-row`, a panel) spans the list's columns with
-   `grid-template-columns: subgrid`, and so do its header button (`.session-head`) and the header's
-   cells (`.sr-main`), so the time, every stat and the actions sit at one x in every row whatever
-   the numbers' widths, and the words on a line share its baseline.
+/* History's session list: one column of rows (`.session-row`, a panel each). Every row is the
+   list's width, so a cell at one place in one row sits at the same x in every other.
 
-   The columns: the chevron's, then as many cells as the list's width holds (`auto-fit`), each at
-   least `--sr-cell` and at most as wide as its widest content down the list. The time and the
-   stats take the cells in order and wrap by themselves onto more lines of the same cells, the
-   actions keep the last cell of the first line, and the program tags take a line of their own
-   under the stats. The last cell ends at the list's edge (`space-between`), so the actions do. A
-   cell's least width counts how many fit: 4rem is a short stat (0.81 km, 3.2 km/h). Where the
-   row has spare width a cell grows to its widest content; where it has none, a wider stat (192
-   kcal) runs left into the gap before it, since every number ends at its cell's right edge.
-
-   The actions are buttons, so they sit beside the header button rather than in it; the header keeps
-   their cell free (`.sr-act-cell`), and the row puts them on it, on the header's first baseline. */
+   A row's header (`.session-head`, the button that opens the walk) is the chevron beside one block
+   of text lines (`.sr-main`):
+   - The first line ends in a room kept for ×N and the actions (`.sr-act-room`, floated to the
+     line's end; ×N sits in it, the actions over its end on the header's first baseline). Every row
+     keeps it, ×N or not, so the same stats fit beside the time in every row.
+   - The time comes first, as wide as the longest time of day (8ch: 10:29 AM in the mono face), so
+     whatever follows it starts at one x in every row.
+   - The stats are one inline grid of equal cells (`.sr-stats`), each number ending at its cell's
+     right edge with its unit after it. While all five cells fit on the time's line they sit there;
+     else the grid takes the lines under the time, from the time's left edge, as many cells a line
+     as fit, so a stat on a later line sits under the one above it.
+   - The program tags take a line of their own under the stats. */
 .session-list {
-  /* The least width of a cell; see above. */
-  --sr-cell: 4rem;
+  /* A stat's cell, so every row's cells fall at the same x: a three-digit stat with its unit
+     (192 kcal, 12.5 km/h) in the digit face. A wider one (1234 kcal) runs left into the gap
+     before it, since every number ends at its cell's right edge. */
+  --sr-cell: 3.75rem;
+  /* The gap between two cells. */
+  --sr-gap: 0.5rem;
+  /* The actions' room: two 15 px icons with 0.5rem each side, the 0.25rem between them and the
+     0.5rem inset after them. */
+  --sr-act: 4.625rem;
+  /* ×N's room: a two-digit count in the xs mono face with its padding and border, and a gap. */
+  --sr-n: 2.5rem;
   display: grid;
-  /* 2rem: the chevron's column, its 14 px icon and the row's inset either side of it. */
-  grid-template-columns: [chev] 2rem repeat(auto-fit, minmax(var(--sr-cell), max-content));
-  justify-content: space-between;
-  column-gap: 0.5rem;
   row-gap: 0.375rem;
-}
-.session-list > * {
-  grid-column: 1 / -1;
 }
 .session-row {
   display: grid;
-  grid-template-columns: subgrid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   align-content: start;
 }
@@ -41,39 +41,46 @@
   grid-column: 1 / -1;
   grid-row: 1;
   display: grid;
-  grid-template-columns: subgrid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  /* On the right, the actions' own inset (.sr-act), so a stat wrapped into their column ends
-     where they do. */
-  padding: 0.375rem 0.5rem 0.5rem 0;
+  padding: 0.375rem 0 0.5rem 0.75rem;
   text-align: left;
 }
-.sr-chev {
-  grid-column: chev;
-  justify-self: center;
-}
 .sr-main {
-  grid-column: 2 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: baseline;
+  display: block;
+  padding-left: 0.75rem;
+}
+/* The first line's end, kept for ×N and the actions. One em tall: it shortens the first line only. */
+.sr-act-room {
+  float: right;
+  width: calc(var(--sr-n) + var(--sr-act));
+  height: 1em;
+}
+.sr-time {
+  display: inline-block;
+  min-width: 8ch;
+  margin-right: var(--sr-gap);
+}
+.sr-stats {
+  display: inline-grid;
+  vertical-align: baseline;
+  /* Five cells and their gaps, or the line's width where that is less. */
+  width: calc(5 * var(--sr-cell) + 4 * var(--sr-gap));
+  max-width: 100%;
+  grid-template-columns: repeat(auto-fill, var(--sr-cell));
+  column-gap: var(--sr-gap);
   row-gap: 0.125rem;
+  align-items: baseline;
 }
-/* The actions' cell, kept free so the stats flow around it. */
-.sr-act-cell {
-  grid-column: -2 / -1;
-  grid-row: 1;
-}
-/* Every number ends at its cell's right edge, its unit after it. */
 .sr-stat {
   justify-self: end;
 }
 .sr-tags {
-  grid-column: 1 / -1;
+  clear: both;
+  margin-top: 0.125rem;
 }
 .sr-act {
-  grid-column: -2 / -1;
+  grid-column: 2;
   grid-row: 1;
-  justify-self: end;
   padding-right: 0.5rem;
 }

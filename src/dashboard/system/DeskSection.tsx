@@ -5,6 +5,7 @@ import { useAction } from "../../components/useAction";
 import { roundSpeed, snapToDeck } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { systemLabel } from "../../names";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { Hint, Label } from "../ui";
 import { cx } from "../util";
 import { NumberField, OutlineButton, Section, Toggle } from "./fields";
@@ -255,17 +256,18 @@ export function DeskSection() {
         )}
 
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label>Programs on the HUD</Label>
+          <SideRow gap="0.5rem">
+            <Label className={SIDE_TEXT}>Programs on the HUD</Label>
             {seated.custom_programs && (
               <OutlineButton
+                className={SIDE_CONTROLS}
                 disabled={chipsAction.pending}
                 onClick={() => void chipsAction.run(() => saveSeated({ program_ids: null }))}
               >
                 Use the first three
               </OutlineButton>
             )}
-          </div>
+          </SideRow>
           {programs.length === 0 ? (
             <Hint className="mt-1">
               Programs saved on the Programs page appear on the HUD.

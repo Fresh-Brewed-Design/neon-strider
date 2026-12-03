@@ -28,6 +28,13 @@ const SHORTCUT_TEXT: Record<Shortcut, { name: string; does: string }> = {
 /** A row of the shortcut list: it takes the list's columns. */
 const SHORTCUT_ROW = "col-span-full grid grid-cols-subgrid";
 
+/**
+ * A box one line of the name's text-xs face tall (1rem), its controls centred on it in one row.
+ * The chips' and ADD's padding spills over it evenly. Lines after the row start 0.375rem below
+ * it (mt-1.5 with the row's gap), past the spill.
+ */
+const ON_LINE = "flex h-4 items-center";
+
 /** The most keys one shortcut can have (Rust's `shortcuts::MAX_KEYS`). */
 const MAX_KEYS = 2;
 
@@ -117,14 +124,19 @@ function ShortcutRow({
     // A row of the list's grid (ShortcutsSection): in the first column the name and what it does,
     // with the keys beside them (a side row: their right edges line up down the list) or, where
     // they don't fit, on a line under them at the column's width; ADD in the second column, on the
-    // name's baseline. A key chip's border and padding make the name's line as tall as the chip.
+    // name's baseline. The keys and ADD each sit in a box one line of the name's text-xs face tall
+    // (its 1rem line height), centred on it: a chip or button is taller than the line and spills
+    // over it evenly, so the name's line keeps its own height and what it does sits right under
+    // it. The side row's row gap (0.75rem) keeps the keys' spill clear of the text when they wrap
+    // under it.
     <div className={cx(SHORTCUT_ROW, "items-baseline gap-y-0.5")} data-testid="shortcut-row">
-      <SideRow align="baseline" gap="0.25rem 0.75rem" className="min-w-0">
+      <SideRow align="baseline" gap="0.75rem" className="min-w-0">
         <div className={SIDE_TEXT}>
           <span className="block font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
-          <Hint className="mt-0.5">{text.does}</Hint>
+          {/* Balanced last line: no word left alone under a line that ran to the keys. */}
+          <Hint className="mt-0.5 text-pretty">{text.does}</Hint>
         </div>
-        <div className={cx(SIDE_CONTROLS, "flex flex-wrap items-baseline gap-1.5")}>
+        <div className={cx(SIDE_CONTROLS, ON_LINE, "gap-1.5")}>
         {view.keys.length === 0 && !recording && (
           <span className="font-mono text-xs uppercase tracking-[0.15em] text-white/60">Off</span>
         )}
@@ -161,19 +173,16 @@ function ShortcutRow({
       </SideRow>
       {/* ADD has the list's last column, so the chips and ADD line up down the list. */}
       {!recording && view.keys.length < MAX_KEYS && (
-        <OutlineButton
-          disabled={change.pending}
-          onClick={onRecord}
-          aria-label={`Add a shortcut for ${text.name}`}
-          className="col-start-2 row-start-1"
-        >
-          Add
-        </OutlineButton>
+        <span className={cx(ON_LINE, "col-start-2 row-start-1")}>
+          <OutlineButton disabled={change.pending} onClick={onRecord} aria-label={`Add a shortcut for ${text.name}`}>
+            Add
+          </OutlineButton>
+        </span>
       )}
       {view.keys.some((k) => k.taken) && (
-        <Hint className="col-span-full mt-0.5 text-red-300/90">Another app already uses the crossed-out key. Pick another.</Hint>
+        <Hint className="col-span-full mt-1.5 text-red-300/90">Another app already uses the crossed-out key. Pick another.</Hint>
       )}
-      <ActionStatus pending={change.pending} error={change.error} className="col-span-full mt-0.5" />
+      <ActionStatus pending={change.pending} error={change.error} className="col-span-full mt-1.5" />
     </div>
   );
 }
