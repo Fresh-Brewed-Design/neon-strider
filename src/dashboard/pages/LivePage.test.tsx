@@ -304,10 +304,11 @@ describe("Live page STASIS clock", () => {
     render(<LivePage />);
     const clock = screen.getByRole("status", { name: "STASIS 1h05" });
     expect(clock).toHaveAttribute("title", "Time since your belt paused.");
-    // At the end of Velocity's title row, beside its pin (wrapping under the name when the row is short).
-    // Between the name and the pin, which keeps the title line's end.
+    // After Velocity's name, beside its pin (wrapping under the name when the row is short); the
+    // pin keeps the title line's end.
     const title = clock.closest(".grid")!;
-    expect(title.firstElementChild).toHaveTextContent(/^Velocity$/);
+    expect(title.firstElementChild!.firstElementChild).toHaveTextContent(/^Velocity$/);
+    expect(title.firstElementChild).toContainElement(clock);
     expect(within(title.lastElementChild as HTMLElement).getByRole("button", { name: /HUD/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "RE-JACK resume belt" })).toBeInTheDocument();
   });

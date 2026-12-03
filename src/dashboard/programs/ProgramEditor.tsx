@@ -124,14 +124,22 @@ function StepCell({ col, className, children }: { col?: ColumnName; className?: 
   );
 }
 
-/** The kind's cell, 7rem: room for the longest kind (COOL_DOWN) with the picker's arrow. */
-const KIND_CELL = "w-28 flex-none";
+/**
+ * The kind's cell, at least 7rem: room for the longest kind (COOL_DOWN) with the picker's arrow. It
+ * takes the head's spare width once the numbers are on a line of their own.
+ */
+const KIND_CELL = "min-w-28 flex-[1_0_7rem]";
 
 /**
- * A number field's cell: at least 12 characters of the field's text wide (a few digits with room
- * to spare), the three sharing what the line has spare.
+ * A step's three numbers (minutes, speed, tilt): three equal cells. They share the head's line
+ * while they get 13rem between them, so the step is one line in an editor 28rem wide or more, as
+ * it always was; beside the head they take nearly all the line's spare width, and the head grows
+ * only on a line of its own.
  */
-const NUMBER_FIELD = "min-w-0 flex-[1_1_12ch]";
+const FIELDS = "grid min-w-0 flex-[999_1_13rem] grid-cols-[repeat(3,minmax(0,1fr))] gap-x-2";
+
+/** The zone and remove buttons' cells, 2rem each: ZONE, the one name, runs on over the remove cell. */
+const ICON_CELL = "w-8 flex-none whitespace-nowrap";
 
 /** An icon toggle on a step's line (its heart zone): grey, or cyan while on. */
 function IconToggle({ on, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { on: boolean }) {
@@ -318,9 +326,9 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
         <FieldErrors id={`${ids}-name`} lines={[errors.name]} indent={false} />
       </div>
 
-      {/* Each step's line: its number, then each field with its name over it, the controls on the
-          line's foot. Every line is the same row of widths, so the fields line up down the list
-          and every line wraps at the same cell where the editor is narrow. */}
+      {/* Each step's line: its head, then its three numbers, each field with its name over it and
+          the controls on the line's foot. Every line is the same row of widths, so the fields line
+          up down the list and every line wraps the same way where the editor is narrow. */}
       <div className="flex flex-col gap-2">
         {d.steps.map((s, i) => {
           const e: StepErrors = errors.steps[i] ?? {};
@@ -330,77 +338,85 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
           return (
           <div key={i} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-stretch gap-x-2 gap-y-1.5 font-mono text-xs">
-            {/* On the controls' line, in a field's own box (its border and padding, unseen), so the
-                number sits level with the fields' text. */}
-            <span className={cx(NUMBER_CELL, "self-end border border-transparent py-1.5 text-white/60")}>{i + 1}</span>
-            <StepCell col={COLUMNS.kind} className={KIND_CELL}>
-              <select
-                className={cx(input, "px-1")}
-                aria-label={`Step ${i + 1} kind`}
-                value={s.kind ?? ""}
-                onChange={(e) => patchStep(i, kindPatch(s, e.target.value === "" ? null : (e.target.value as StepKind), d.zoneUnit, maxBpm))}
-              >
-                <KindOptions />
-              </select>
-            </StepCell>
-            <StepCell col={COLUMNS.minutes} className={NUMBER_FIELD}>
-              <input
-                className={input}
-                inputMode="decimal"
-                aria-label={`Step ${i + 1} minutes`}
-                value={s.open ? "" : s.minutes}
-                placeholder={s.open ? "until ended" : ""}
-                disabled={s.open}
-                {...invalid(e.minutes, rowId)}
-                onChange={(ev) => patchStep(i, { minutes: ev.target.value })}
-              />
-            </StepCell>
-            <StepCell col={COLUMNS.speed} className={NUMBER_FIELD}>
-              <input
-                className={cx(fieldBox, "w-full", above ? "text-neon-yellow" : "text-white")}
-                title={above && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
-                inputMode="decimal"
-                aria-label={`Step ${i + 1} speed in km/h`}
-                value={s.speed}
-                {...invalid(e.speed, rowId)}
-                onChange={(ev) => patchStep(i, { speed: ev.target.value })}
-                onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
-              />
-            </StepCell>
-            <StepCell col={COLUMNS.tilt} className={NUMBER_FIELD}>
-              <input
-                className={input}
-                inputMode="decimal"
-                aria-label={`Step ${i + 1} incline in %`}
-                value={s.incline}
-                {...invalid(e.incline, rowId)}
-                onChange={(ev) => patchStep(i, { incline: ev.target.value })}
-                onBlur={() => patchStep(i, { incline: snapInclineText(s.incline) })}
-              />
-            </StepCell>
-            <StepCell col={COLUMNS.zone}>
-              <IconToggle
-                on={s.zone}
-                aria-label={`Heart zone on step ${i + 1}`}
-                aria-pressed={s.zone}
-                title={s.zone ? `Heart zone on for step ${i + 1}` : `Hold a heart zone on step ${i + 1}`}
-                onClick={() => patchStep(i, { zone: !s.zone })}
-              >
-                <HeartPulse size={14} />
-              </IconToggle>
-            </StepCell>
-            <StepCell>
-              <GhostButton
-                icon
-                danger
-                aria-label={`Remove step ${i + 1}`}
-                title={d.steps.length === 1 ? "A program needs one step" : `Remove step ${i + 1}`}
-                disabled={d.steps.length === 1}
-                onClick={() => setD({ ...d, steps: d.steps.filter((_, j) => j !== i) })}
-              >
-                <X size={14} />
-              </GhostButton>
-            </StepCell>
+            {/* Two groups that share the line while both fit: the step's head (number, kind, zone
+                and remove), then its three numbers. Where they don't, the numbers go under the head
+                together and share the whole width in thirds, so no field is ever on a line apart
+                from the other two. */}
+            <div className="flex flex-[1_0_auto] items-stretch gap-x-2">
+              {/* On the controls' line, in a field's own box (its border and padding, unseen), so the
+                  number sits level with the fields' text. */}
+              <span className={cx(NUMBER_CELL, "self-end border border-transparent py-1.5 text-white/60")}>{i + 1}</span>
+              <StepCell col={COLUMNS.kind} className={KIND_CELL}>
+                <select
+                  className={cx(input, "px-1")}
+                  aria-label={`Step ${i + 1} kind`}
+                  value={s.kind ?? ""}
+                  onChange={(e) => patchStep(i, kindPatch(s, e.target.value === "" ? null : (e.target.value as StepKind), d.zoneUnit, maxBpm))}
+                >
+                  <KindOptions />
+                </select>
+              </StepCell>
+              <StepCell col={COLUMNS.zone} className={ICON_CELL}>
+                <IconToggle
+                  on={s.zone}
+                  aria-label={`Heart zone on step ${i + 1}`}
+                  aria-pressed={s.zone}
+                  title={s.zone ? `Heart zone on for step ${i + 1}` : `Hold a heart zone on step ${i + 1}`}
+                  onClick={() => patchStep(i, { zone: !s.zone })}
+                >
+                  <HeartPulse size={14} />
+                </IconToggle>
+              </StepCell>
+              <StepCell className={ICON_CELL}>
+                <GhostButton
+                  icon
+                  danger
+                  aria-label={`Remove step ${i + 1}`}
+                  title={d.steps.length === 1 ? "A program needs one step" : `Remove step ${i + 1}`}
+                  disabled={d.steps.length === 1}
+                  onClick={() => setD({ ...d, steps: d.steps.filter((_, j) => j !== i) })}
+                >
+                  <X size={14} />
+                </GhostButton>
+              </StepCell>
+            </div>
+            <div className={FIELDS}>
+              <StepCell col={COLUMNS.minutes} className="min-w-0">
+                <input
+                  className={input}
+                  inputMode="decimal"
+                  aria-label={`Step ${i + 1} minutes`}
+                  value={s.open ? "" : s.minutes}
+                  placeholder={s.open ? "until ended" : ""}
+                  disabled={s.open}
+                  {...invalid(e.minutes, rowId)}
+                  onChange={(ev) => patchStep(i, { minutes: ev.target.value })}
+                />
+              </StepCell>
+              <StepCell col={COLUMNS.speed} className="min-w-0">
+                <input
+                  className={cx(fieldBox, "w-full", above ? "text-neon-yellow" : "text-white")}
+                  title={above && strideFit !== null ? `Above STRIDE_FIT ${strideFit.toFixed(1)} km/h` : undefined}
+                  inputMode="decimal"
+                  aria-label={`Step ${i + 1} speed in km/h`}
+                  value={s.speed}
+                  {...invalid(e.speed, rowId)}
+                  onChange={(ev) => patchStep(i, { speed: ev.target.value })}
+                  onBlur={() => patchStep(i, { speed: snapSpeedText(s.speed) })}
+                />
+              </StepCell>
+              <StepCell col={COLUMNS.tilt} className="min-w-0">
+                <input
+                  className={input}
+                  inputMode="decimal"
+                  aria-label={`Step ${i + 1} incline in %`}
+                  value={s.incline}
+                  {...invalid(e.incline, rowId)}
+                  onChange={(ev) => patchStep(i, { incline: ev.target.value })}
+                  onBlur={() => patchStep(i, { incline: snapInclineText(s.incline) })}
+                />
+              </StepCell>
+            </div>
           </div>
           <FieldErrors id={rowId} lines={[e.minutes, e.speed, e.incline, rust]} />
           {s.kind === "cool_down" && (

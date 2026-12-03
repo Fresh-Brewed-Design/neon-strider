@@ -132,25 +132,22 @@ export function Axis({
     // row and the stats keep the page's height. Its one column is the card's width, never its
     // content's: the digits and presets give way inside it instead.
     <Panel className={cx(LINEUP_ITEM, "grid-cols-[minmax(0,1fr)] px-2.5 py-2")}>
-        {/* The name, then the chart and the status (with a mark's label), then the pin at the row's
-            end. The name and the pin stay on the title line; between them the chart takes what
-            width is left, and the status goes under it, between the name and the pin, once it no
-            longer fits beside it. The title line is the pin's 1.5rem, which the name and the
-            middle's first line are centred in. */}
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2">
-          <Label className="flex min-h-6 items-center">{title}</Label>
-          <div className="flex min-h-6 min-w-0 flex-wrap items-center justify-end gap-x-2">
+        {/* The name, the chart and the status (with a mark's label), then the pin at the row's end.
+            The name, the chart and the pin keep the title line; the chart takes what width is left
+            between them, and the status goes under the name once it no longer fits beside it. The
+            title line is the pin's 1.5rem, which the name and the status are centred in. With no
+            chart, a status on the title line still ends by the pin (the line's items spread). */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+            <Label className="flex min-h-6 items-center">{title}</Label>
             {/* Same height and stroke as PULSE_RATE's chart, in a line the pin already makes
-                1.5rem tall, so the chart costs the panel no height. */}
-            {spark && <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />}
-            {(status || markLabel) && (
-              <span className="flex min-h-6 flex-wrap items-center justify-end gap-x-2">
-                {status}
-                {/* A mark's label (fit 4.5 km/h), in the mark's yellow: a mark set or cleared adds
-                    no row and the slider keeps its whole row. */}
-                {markLabel}
-              </span>
-            )}
+                1.5rem tall, so the chart costs the panel no height. No width of its own, so it
+                never pushes the status off the line. */}
+            {spark && <Sparkline data={spark} className={cx("block h-5 w-0 min-w-0 flex-1", TONE_TEXT[tone])} />}
+            {status && <span className="flex min-h-6 items-center">{status}</span>}
+            {/* A mark's label (fit 4.5 km/h), in the mark's yellow, wrapping by itself: a mark set
+                or cleared adds no row to the slider, which keeps its whole row. */}
+            {markLabel && <span className="flex min-h-6 items-center">{markLabel}</span>}
           </div>
           <PinToggle widget={pin.widget} pinned={pin.pinned} />
         </div>
@@ -243,13 +240,11 @@ export function Axis({
 
 /**
  * VELOCITY and TILT side by side: one grid whose cards share its four lines (lineup.css). Two
- * columns while each gets 15rem: the two 2.25rem steppers and their gaps, a four-character reading
- * at its 2rem height (about 7rem) and its unit, so the digits never draw much under their size
- * beside each other; else stacked.
+ * columns while each gets 12rem, else stacked; between, the digits draw smaller.
  */
 export function AxisPair({ children }: { children: ReactNode }) {
   return (
-    <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-x-3">
+    <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-3">
       {children}
     </Lineup>
   );
