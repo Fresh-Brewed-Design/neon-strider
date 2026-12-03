@@ -12,6 +12,7 @@ import { deckAsleep, RESUME_WORDS, resumeWord, startLine, WAKE_FIRST } from "./s
 import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
 import { DumpName } from "./DumpName";
+import { Codename } from "./Codename";
 import { SmallButton } from "./SmallButton";
 import { WrapRow } from "../dashboard/lineup";
 import { useHudSend } from "./useHudSend";
@@ -128,16 +129,18 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
   return (
     <div className={`hud-toast hud-card hud-seated accent-yellow${asleep ? " is-asleep" : ""}`} role="alert">
       <div className="hud-toast-body">
-        <span className="hud-label">ATROPHY_WARNING</span>
+        <span className="hud-label">
+        <Codename text="ATROPHY_WARNING" />
+      </span>
         <span className="hud-plain">{PLAIN.ATROPHY_WARNING}</span>
         <span className="hud-toast-message">{s.seated_minutes} min idle</span>
         {/* Read before the buttons: why they wait, or what is queued. A failed press says more, under the buttons. */}
         {!note && line && <span className="hud-sub">{line}</span>}
       </div>
-      {/* Two to a row while they fit, an odd last one taking the row (a wrap row, lineup.css).
+      {/* Two to a row, like RUN PROGRAM's tiles; an odd last one takes the row (hud.css).
           While the deck sleeps the buttons dim; a press still goes to Rust, which refuses it. */}
       {programs.length > 0 && (
-        <WrapRow className="hud-seated-programs">
+        <div className="hud-seated-programs">
           {programs.map((p) => (
             <button
               key={p.id}
@@ -150,7 +153,7 @@ export function SeatedCard({ snapshot }: { snapshot: AppSnapshot }) {
               {p.name}
             </button>
           ))}
-        </WrapRow>
+        </div>
       )}
       {/* One action row across the card: SNOOZE, then ENGAGE outlined with its plain line, as the
           panel's (a fill means a toggle that is on). */}
@@ -235,7 +238,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
     return (
       <div className={`hud-toast hud-card hud-eyebreak accent-${accent}`} role="alert">
         <div className="hud-toast-body">
-          <span className="hud-toast-message">OCULAR_IMPLANT // RECALIBRATED</span>
+          <span className="hud-toast-message">
+            <Codename text="OCULAR_IMPLANT // RECALIBRATED" />
+          </span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
           <span className="hud-sub">Your belt stays paused until you press {unbroken(resumeWord(snapshot))}.</span>
         </div>
@@ -265,7 +270,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
     <div className={`hud-toast hud-card hud-eyebreak accent-${accent}`} role="alert">
       {onBreak ? (
         <div className="hud-toast-body">
-          <span className="hud-toast-message">OCULAR_IMPLANT // COOLDOWN</span>
+          <span className="hud-toast-message">
+            <Codename text="OCULAR_IMPLANT // COOLDOWN" />
+          </span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
           {/* The step on one line, under the countdown in size: the count is the number to glance at. */}
           {e.blink && <Swap glitch className="hud-eyebreak-cue" shown={shutterCue(e.blink)} all={BLINK_STEPS.map(shutterCue)} align="start" />}
@@ -275,7 +282,9 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
       ) : e.phase === "waiting" ? (
         <div className="hud-toast-body">
-          <span className="hud-toast-message">OCULAR_IMPLANT // DEFERRED</span>
+          <span className="hud-toast-message">
+            <Codename text="OCULAR_IMPLANT // DEFERRED" />
+          </span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
           {/* A clock time, like the program's ENDS, so the two never read as one countdown.
               Stopping the belt sooner starts the break sooner. */}
@@ -283,9 +292,11 @@ export function EyeBreakCard({ snapshot }: { snapshot: AppSnapshot }) {
         </div>
       ) : (
         <div className="hud-toast-body">
-          <span className="hud-label">OCULAR_IMPLANT</span>
+          <span className="hud-label">
+            <Codename text="OCULAR_IMPLANT" />
+          </span>
           <span className="hud-plain">{PLAIN.OCULAR_IMPLANT}</span>
-          <Swap className="hud-toast-message" shown={`COOLDOWN in ${e.remaining_s} s`} keep align="start" />
+          <Swap className="hud-toast-message" shown={`COOLDOWN in ${e.remaining_s}\u00a0s`} keep align="start" />
           <span className="hud-sub">
             Finish what you are typing, then look away.
             {e.moved_to_rest
@@ -355,7 +366,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     return (
       <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
-          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING in ${w.pause_in_s} s`} keep align="start" />
+          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING in ${w.pause_in_s}\u00a0s`} keep align="start" />
           <span className="hud-sub">
             {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes}\u00a0min. Move your mouse or press STAY to keep walking.`}
           </span>

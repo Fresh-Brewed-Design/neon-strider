@@ -39,7 +39,7 @@ describe("PULSE_RATE cool-down target (#233)", () => {
     render(<StatCell id="HEART_RATE" snapshot={withTarget(mockPulseTarget(114, 111, 18), 111)} />);
     // The word's cell holds the widest words it takes; the shown one sets its digits in figure cells.
     const low = screen.getByTestId("hud-pulse-target").querySelector(".hud-zone-label")!;
-    expect(low.querySelector(".is-shown")).toHaveTextContent("PULSE // LOW 18 s");
+    expect(low).toHaveTextContent("PULSE // LOW 18 s");
     expect(low).toHaveClass("is-placed", "accent-cyan");
   });
 

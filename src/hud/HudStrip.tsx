@@ -11,6 +11,7 @@ import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
 import { EngageButton, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
 import { DumpName } from "./DumpName";
+import { Codename } from "./Codename";
 import { beltPauseOnly, DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
 import { STASIS_CLOCK_FORMS } from "../format";
 
@@ -125,8 +126,8 @@ export function StripRow({ snapshot, send, note }: { snapshot: AppSnapshot; send
   );
 }
 
-/** A rest's longest clock for the slot's unseen copy: hours, so the clock holds its widest form. */
-const STASIS_HELD_S = 10 * 3600;
+/** A rest's longest clock for the slot's unseen copy: just under an hour, the clock's widest minutes form. */
+const STASIS_HELD_S = 59 * 60 + 59;
 
 /**
  * The STASIS clock in today's total's place while the belt is paused: how
@@ -164,7 +165,9 @@ function SeatedView({ minutes, held = false }: { minutes: number; held?: boolean
       data-testid={held ? undefined : "hud-seated-readout"}
       title={held ? undefined : "Minutes at your PC since your last walk of 2 minutes or more."}
     >
-      <span className="hud-label">ATROPHY_WARNING</span>
+      <span className="hud-label">
+        <Codename text="ATROPHY_WARNING" />
+      </span>
       <span className="hud-value hud-value-sm">
         <SeatedMinutes minutes={minutes} />
         {/* Two words, so a narrow slot wraps "idle" under "63 min" first. */}
