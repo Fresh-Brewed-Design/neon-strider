@@ -22,9 +22,9 @@
 //! phone walk reaches the PC's History as a PC walk reaches the phone's. The
 //! phone writes nothing else to Firestore.
 //!
-//! **Reads on the free plan.** An idle pass costs 3 reads (device names,
-//! walks, the profile); at one pass every 5 minutes while the app is on
-//! screen, even a whole day on screen is 864 reads. [`READS_PER_DAY`] caps
+//! **Reads on the free plan.** An idle pass costs 4 reads (device names,
+//! walks, treadmill profiles, the profile); at one pass every 5 minutes
+//! while the app is on screen, even a whole day on screen is 1,152 reads. [`READS_PER_DAY`] caps
 //! the phone at a quarter of the plan's 50,000: the desktop caps itself at
 //! half, which leaves the last quarter for other PCs.
 //!
@@ -34,6 +34,7 @@
 use crate::cloud::config::{OwnProject, ProjectConfig};
 use crate::cloud::firebase::{IdToken, Refreshed, SignIn};
 use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport, WriteError};
+use crate::cloud::treadmills::{self, KEY_TREADMILLS_CURSOR};
 use crate::cloud::{outbox, pull, AuthError, Login};
 use crate::persistence::{self, Sample, Session, SESSION_COLS};
 use crate::strava_plan::{self, Naming};
@@ -41,6 +42,7 @@ use crate::strava_template::Templates;
 use chrono::{DateTime, Datelike, Days, Local, TimeZone};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 /// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
@@ -89,6 +91,22 @@ const LABS_OFF: &str = "Switch DATA_HAVEN on in Labs first.";
 const NOT_CONFIGURED: &str = "Scan your own project's code from the PC first.";
 const SIGNED_OUT: &str = "DATA_HAVEN is signed out.";
 const NOT_SAVED: &str = "The phone's secure storage did not keep the sign-in.";
+
+/// Bumped whenever a pass wrote another device's copy of a treadmill
+/// profile into the phone's database. The phone's deck (`pocket.rs`, the
+/// same process) loads it again once its belt is still.
+static TREADMILLS_REV: AtomicU32 = AtomicU32::new(0);
+
+/// How many times treadmill profiles changed here since the app started.
+pub fn treadmills_rev() -> u32 {
+    TREADMILLS_REV.load(Ordering::Relaxed)
+}
+
+/// Tests: a pass wrote a treadmill profile.
+#[cfg(any(test, feature = "test-support"))]
+pub fn note_treadmills_changed() {
+    TREADMILLS_REV.fetch_add(1, Ordering::Relaxed);
+}
 
 /// Where the phone's database is. The app's is neon-core's shared connection
 /// on its file; tests use an in-memory one.
@@ -284,6 +302,8 @@ pub struct PassReport {
     pub upserted: Vec<String>,
     /// Walks another device deleted (cloud ids).
     pub deleted: Vec<String>,
+    /// Treadmill profiles that changed here (their ids).
+    pub treadmills: Vec<String>,
 }
 
 impl PassReport {
@@ -786,8 +806,9 @@ async fn changed<T: Transport>(
 }
 
 /// One pass: the device names, then the walks changed since the last pass
-/// (merged by `cloud::pull`, as on the desktop), then the profile's Strava
-/// title template. Never writes to Firestore.
+/// (merged by `cloud::pull`, as on the desktop), then the treadmill profiles
+/// (calibration and DECK_PROFILE, #559), then the profile's Strava title
+/// template. Only reads: the phone's walks go up in [`push_pass`].
 pub async fn pull_pass<T: Transport, S: Store>(
     t: &T,
     store: &S,
@@ -896,6 +917,43 @@ pub async fn pull_pass<T: Transport, S: Store>(
         }
     }
 
+    // Treadmill profiles: the calibration and DECK_PROFILE the PC keeps for
+    // each treadmill, for the phone's engine. The phone only takes them:
+    // what it learns stays here, and the PC's copy wins at its next change.
+    let after = store
+        .db(|c| pull::cursor(c, KEY_TREADMILLS_CURSOR, &uid))
+        .map_err(PassError::Db)?;
+    let docs = changed(
+        t,
+        target,
+        token,
+        budget,
+        "treadmills",
+        (after - CLOCK_SLACK_MS).max(0),
+        now_ms,
+    )
+    .await?;
+    let mut newest = after;
+    for doc in docs.iter().filter(|d| treadmills::valid_id(&d.id)) {
+        let id = doc.id.clone();
+        let changed = store
+            .db(|c| {
+                let before = treadmill_values(c, &id)?;
+                treadmills::apply_treadmill(c, &id, doc)?;
+                Ok(treadmill_values(c, &id)? != before)
+            })
+            .map_err(PassError::Db)?;
+        if changed {
+            report.treadmills.push(id);
+        }
+        newest = newest.max(doc.updated_ms());
+    }
+    db(&|c| pull::set_cursor(c, KEY_TREADMILLS_CURSOR, &uid, newest))?;
+    if !report.treadmills.is_empty() {
+        TREADMILLS_REV.fetch_add(1, Ordering::Relaxed);
+        log::info!("DATA_HAVEN: treadmill profiles taken from the PC");
+    }
+
     // The Strava title template the desktop syncs, for BIO_FEED's titles.
     if !budget.spend(1, now_ms) {
         return Err(PassError::OverBudget);
@@ -925,6 +983,14 @@ pub async fn pull_pass<T: Transport, S: Store>(
             .map_err(PassError::Db)?;
     }
     Ok(report)
+}
+
+/// A treadmill's synced settings as stored here, to tell a change.
+fn treadmill_values(c: &Connection, id: &str) -> rusqlite::Result<Vec<Option<String>>> {
+    treadmills::TREADMILL_SYNCED
+        .iter()
+        .map(|(prefix, _)| get_setting(c, &format!("{prefix}{id}")))
+        .collect()
 }
 
 // ---- History ----
@@ -1441,6 +1507,7 @@ mod tests {
             query_reply(&[]),
             query_reply(&[walk_doc("c1", 10)]),
             chunks_reply(),
+            query_reply(&[]),
             profile_reply("{distance_km} KM // DESK"),
         ]);
         let budget = ReadBudget::default();
@@ -1482,6 +1549,7 @@ mod tests {
             query_reply(&[]),
             query_reply(&[walk_doc("c1", 10)]),
             chunks_reply(),
+            query_reply(&[]),
             profile_reply("x"),
         ]);
         run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
@@ -1493,6 +1561,7 @@ mod tests {
         let fake = FakeFirestore::answering(vec![
             query_reply(&[]),
             query_reply(&[walk_doc("c1", 20)]),
+            query_reply(&[]),
             profile_reply("x"),
         ]);
         let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
@@ -1507,6 +1576,7 @@ mod tests {
         let fake = FakeFirestore::answering(vec![
             query_reply(&[]),
             query_reply(&[gone]),
+            query_reply(&[]),
             profile_reply("x"),
         ]);
         let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 3)).unwrap();
@@ -1530,6 +1600,7 @@ mod tests {
             query_reply(&[]),
             query_reply(&[walk_doc("c1", 10)]),
             chunks_reply(),
+            query_reply(&[]),
             profile_reply("x"),
         ]);
         let budget = ReadBudget::default();
@@ -1550,8 +1621,8 @@ mod tests {
     #[test]
     fn the_phone_stops_at_its_share_of_the_free_reads() {
         const { assert!(READS_PER_DAY == 50_000 / 4) };
-        // A day on screen: 3 reads a pass, one pass every 5 minutes.
-        const { assert!(288 * 3 < READS_PER_DAY / 10) };
+        // A day on screen: 4 reads a pass, one pass every 5 minutes.
+        const { assert!(288 * 4 < READS_PER_DAY / 10) };
         let budget = ReadBudget::default();
         budget.state().reads = READS_PER_DAY;
         let store = Mem::new();
@@ -1786,5 +1857,48 @@ mod tests {
             matches!(plan, pull::Plan::Skip | pull::Plan::Update(_)),
             "never fetched again"
         );
+    }
+
+    #[test]
+    fn a_pass_takes_the_pcs_treadmill_profile_once() {
+        let store = Mem::new();
+        let mut f = std::collections::BTreeMap::new();
+        f.insert("beltLoopCm", serde_json::json!({ "doubleValue": 281.5 }));
+        f.insert("updatedAtMs", serde_json::json!({ "integerValue": "50" }));
+        let doc = rest_doc("x/users/u1/treadmills/AABBCCDDEEFF", &f);
+        let budget = ReadBudget::default();
+        let rev = treadmills_rev();
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(std::slice::from_ref(&doc)),
+            profile_reply("x"),
+        ]);
+        let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        assert_eq!(report.treadmills, vec!["AABBCCDDEEFF".to_string()]);
+        assert!(treadmills_rev() > rev);
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, "beltLoop:AABBCCDDEEFF"))
+                .unwrap()
+                .as_deref(),
+            Some("281.5")
+        );
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, "calibrationPoints:AABBCCDDEEFF"))
+                .unwrap()
+                .as_deref(),
+            Some("[]")
+        );
+        // Read again inside the clock slack: nothing changed, nothing reported.
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(&[doc]),
+            profile_reply("x"),
+        ]);
+        let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
+        assert!(report.treadmills.is_empty());
     }
 }

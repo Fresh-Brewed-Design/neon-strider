@@ -30,6 +30,25 @@ pub fn key_for(device_id: &str) -> String {
     format!("{}:{}", LEGACY_KEY, device_id)
 }
 
+/// A device id without separators, upper case, for matching.
+pub fn normalize_id(id: &str) -> String {
+    id.replace([':', '-'], "").to_uppercase()
+}
+
+/// How many hex digits a Bluetooth address has (6 bytes, per the Bluetooth spec).
+const ADDRESS_DIGITS: usize = 12;
+
+/// The part of a device id that names the treadmill itself, the id its
+/// DECK_PROFILE, calibration and cloud copy are kept under: the last
+/// `ADDRESS_DIGITS` of the normalized id, its Bluetooth address. A Windows
+/// id carries a prefix a scan's may lack, and the phone's is the bare
+/// address, so every form of one treadmill's id gives the same key.
+pub fn device_key(raw_id: &str) -> String {
+    let id = normalize_id(raw_id);
+    let skip = id.chars().count().saturating_sub(ADDRESS_DIGITS);
+    id.chars().skip(skip).collect()
+}
+
 /// A floor or ceiling is only read from a change of at least this many bytes:
 /// a deck that skips an in-between speed moves it to a neighbour, and taking
 /// that for its floor would hide every slower speed for good. Incline levels

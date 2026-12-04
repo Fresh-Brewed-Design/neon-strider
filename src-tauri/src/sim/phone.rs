@@ -576,3 +576,34 @@ fn a_walk_left_open_by_a_killed_process_ends_at_the_next_start() {
         Some(second.to_string())
     );
 }
+
+/// DATA_HAVEN brings the PC's calibration for the treadmill mid-walk (#559):
+/// the running belt keeps going untouched, and the points load once the walk
+/// has ended and the belt is still.
+#[test]
+fn a_calibration_from_the_pc_waits_for_a_still_belt() {
+    let mut p = Phone::walking();
+    let before = p.pocket.state().calibration_points.len();
+    p.db.put(
+        "calibrationPoints:C0FFEE001122",
+        r#"[{"speed":3.0,"stride_length_cm":62.0,"distance_scale":1.08}]"#,
+    )
+    .unwrap();
+    neon_core::pocket_haven::note_treadmills_changed();
+    let mark = p.mark();
+    p.run(30.0);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.walking_on());
+    assert_eq!(
+        p.pocket.state().calibration_points.len(),
+        before,
+        "not while the belt runs"
+    );
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert!(p.deck.belt_still());
+    assert_eq!(p.pocket.state().calibration_points.len(), 1);
+    let mark = p.mark();
+    p.run(30.0);
+    assert!(!p.moved_belt_since(mark), "loading it starts nothing");
+}

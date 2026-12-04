@@ -891,21 +891,15 @@ pub async fn is_bluetooth_connected() -> bool {
 
 /// A device id without separators, upper case, for matching.
 pub(crate) fn normalize_id(id: &str) -> String {
-    id.replace([':', '-'], "").to_uppercase()
+    crate::deck_profile::normalize_id(id)
 }
 
-/// How many hex digits a Bluetooth address has (6 bytes).
-/// Six bytes per the Bluetooth spec.
-const ADDRESS_DIGITS: usize = 12;
-
 /// The part of a device id that names the treadmill itself, for its
-/// DECK_PROFILE key: the last `ADDRESS_DIGITS` of the normalized id, its
-/// Bluetooth address. The saved id and the one a scan reports may differ by a
+/// DECK_PROFILE key (neon-core's `deck_profile::device_key`, which the phone
+/// uses too). The saved id and the one a scan reports may differ by a
 /// prefix (`ids_match`), and both forms must find the same profile.
 fn profile_device_id(raw_id: &str) -> String {
-    let id = normalize_id(raw_id);
-    let skip = id.chars().count().saturating_sub(ADDRESS_DIGITS);
-    id.chars().skip(skip).collect()
+    crate::deck_profile::device_key(raw_id)
 }
 
 /// Two normalized ids name the same device. Either may be the shorter form

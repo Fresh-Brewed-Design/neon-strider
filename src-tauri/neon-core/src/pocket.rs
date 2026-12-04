@@ -30,11 +30,18 @@
 //! the totals every few seconds and on a long pause, as the desktop's
 //! `engine_host` writes them, and at the end the outbox for DATA_HAVEN.
 //!
+//! Each link loads the treadmill's calibration and DECK_PROFILE from the
+//! phone's database, where DATA_HAVEN puts the PC's copy
+//! (`pocket_haven::pull_pass`); a copy that arrives while linked is loaded
+//! once the belt is still and no walk is open, so a sync never moves a
+//! running belt.
+//!
 //! Built for the Android library (`uniffi`) and for tests (`test-support`,
 //! so the desktop's `sim.rs` drives it against the simulated deck); the
 //! desktop app never uses it.
 
 use crate::calibration;
+use crate::deck_profile::{self, DeckProfile};
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
 use crate::persistence::{AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
@@ -284,6 +291,21 @@ impl SettingsStore for MemoryStore {
     }
 }
 
+/// The settings store as a sized `SettingsStore`, for calibration's loaders.
+struct Dyn<'a>(&'a (dyn SettingsStore + Send));
+
+impl SettingsStore for Dyn<'_> {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn put(&self, key: &str, value: &str) -> Result<(), String> {
+        self.0.put(key, value)
+    }
+    fn remove(&self, key: &str) -> Result<(), String> {
+        self.0.remove(key)
+    }
+}
+
 /// Where a scan stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scan {
@@ -337,6 +359,9 @@ pub struct PocketDeck {
     /// Walks saved at their end since the deck was made: the app reloads
     /// History and syncs when it changes.
     saved_walks: u32,
+    /// The treadmill profiles' revision the engine last loaded
+    /// (`pocket_haven::treadmills_rev`).
+    treadmills_seen: u32,
     program_message: Option<String>,
     plan: Plan,
     store: Box<dyn SettingsStore + Send>,
@@ -390,6 +415,7 @@ impl PocketDeck {
             last_second: now,
             walks,
             saved_walks: 0,
+            treadmills_seen: crate::pocket_haven::treadmills_rev(),
             program_message: None,
             plan: Plan {
                 labs_on,
@@ -566,6 +592,7 @@ impl PocketDeck {
         self.state.worker_id += 1;
         self.state.sync_config(&config);
         self.engine = ProtocolEngine::new();
+        self.load_treadmill(id);
         let p = &mut self.plan;
         p.connected = Some(id.to_string());
         p.connecting_since = None;
@@ -698,6 +725,12 @@ impl PocketDeck {
             }
             if self.state.should_start_session() {
                 self.open_session();
+            }
+        }
+        if self.treadmills_seen != crate::pocket_haven::treadmills_rev() && self.treadmill_still() {
+            if let Some(id) = self.plan.connected.clone() {
+                log::info!("A new treadmill profile from DATA_HAVEN is loaded.");
+                self.load_treadmill(&id);
             }
         }
         let step = self.next_step(now);
@@ -870,6 +903,33 @@ impl PocketDeck {
         if p.connected.is_some() || p.connecting_since.is_some() {
             p.disconnect_wanted = true;
         }
+    }
+
+    /// Load the calibration and DECK_PROFILE kept for the treadmill with this
+    /// id (DATA_HAVEN's copy from the PC, or what the phone holds).
+    fn load_treadmill(&mut self, raw_id: &str) {
+        self.treadmills_seen = crate::pocket_haven::treadmills_rev();
+        let key = deck_profile::device_key(raw_id);
+        let store = Dyn(self.store.as_ref());
+        let points = calibration::reload_belt(&store, &key);
+        let profile_key = deck_profile::key_for(&key);
+        let profile = DeckProfile::from_stored(store.get(&profile_key).as_deref());
+        log::info!(
+            "Treadmill loaded: {} calibration points, {} speeds in DECK_PROFILE",
+            points.len(),
+            profile.len()
+        );
+        self.state.set_calibration_points(points);
+        self.state.deck_profile = profile;
+        self.state.deck_profile_key = Some(profile_key);
+    }
+
+    /// The belt is still and no walk is open: a new profile may load.
+    fn treadmill_still(&self) -> bool {
+        !self.state.last_status.is_moving()
+            && self.state.last_status != MachineStatus::Paused
+            && self.state.session.active_session_id.is_none()
+            && self.state.session_opening.is_none()
     }
 
     /// A walk for the moving belt: its row in the phone's database (or an
@@ -1457,6 +1517,34 @@ mod tests {
         d.set_heart_rate(Some(120));
         assert_eq!(d.state().heart_bpm, Some(120));
         assert!(d.state().hold_auto_start);
+    }
+
+    #[test]
+    fn a_link_loads_the_treadmills_calibration_and_deck_profile() {
+        let now = Instant::now();
+        let store = MemoryStore::default();
+        store
+            .put(
+                "calibrationPoints:AABBCCDDEEFF",
+                r#"[{"speed":3.0,"stride_length_cm":62.0,"distance_scale":1.08}]"#,
+            )
+            .unwrap();
+        let mut d = ready(store, now);
+        d.scan_found(found(ID, -60));
+        d.connect(ID, now).unwrap();
+        assert_eq!(step(&mut d, now), LinkStep::Connect { id: ID.into() });
+        d.link_up(ID, now);
+        let s = d.state();
+        assert_eq!(
+            s.calibration_points.len(),
+            1,
+            "the PC's points, by the treadmill's key"
+        );
+        assert!((s.calibration_points[0].distance_scale - 1.08).abs() < 1e-6);
+        assert_eq!(
+            s.deck_profile_key.as_deref(),
+            Some(deck_profile::key_for("AABBCCDDEEFF").as_str())
+        );
     }
 
     #[test]

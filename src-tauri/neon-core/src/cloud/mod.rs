@@ -28,6 +28,7 @@ pub mod firebase;
 pub mod firestore;
 pub mod outbox;
 pub mod pull;
+pub mod treadmills;
 
 use std::time::Duration;
 

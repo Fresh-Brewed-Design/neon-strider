@@ -152,16 +152,8 @@ pub const SYNCED: &[Synced] = &[
     },
 ];
 
-/// Per-treadmill keys that sync (`<prefix><treadmill id>`), and their
-/// fields in `users/{uid}/treadmills/{id}`: the belt loop, GROUND_TRUTH's
-/// points and the set START FRESH put aside, DECK_PROFILE and STRIDE_FIT.
-pub const TREADMILL_SYNCED: &[(&str, &str)] = &[
-    ("beltLoop:", "beltLoopCm"),
-    ("calibrationPoints:", "calibrationPoints"),
-    ("calibrationPointsAside:", "calibrationPointsAside"),
-    ("deckProfile:", "deckProfile"),
-    ("strideFit:", "strideFitKmh"),
-];
+/// Per-treadmill keys that sync: neon-core's, since the phone takes them too.
+pub use neon_core::cloud::treadmills::TREADMILL_SYNCED;
 
 /// Per-treadmill keys that stay on this device: the first-connect offer's
 /// "Don't ask again", whether the step counter proved live, and DECK_GAIT's
