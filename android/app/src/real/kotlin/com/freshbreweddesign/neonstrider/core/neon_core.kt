@@ -791,6 +791,10 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_neon_core_checksum_func_parse_heart_rate_measurement(
     ): Int
+    external fun uniffi_neon_core_checksum_func_phone_theme(
+    ): Int
+    external fun uniffi_neon_core_checksum_func_set_phone_theme(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_connect(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_dispatch(
@@ -968,6 +972,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_func_parse_heart_rate_measurement(`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_func_phone_theme(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_func_set_phone_theme(`dataDir`: RustBuffer.ByValue,`theme`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun ffi_neon_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_neon_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1088,6 +1096,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_func_parse_heart_rate_measurement() and 0xFFFF) != 58843) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_func_phone_theme() and 0xFFFF) != 6340) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_func_set_phone_theme() and 0xFFFF) != 63281) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
@@ -4737,6 +4751,49 @@ public object FfiConverterTypePhoneLinkPhase: FfiConverterRustBuffer<PhoneLinkPh
 
 
 /**
+ * How the phone app looks.
+ */
+
+enum class PhoneTheme {
+    
+    /**
+     * The deck's dark neon palette, whatever the system's light or dark.
+     */
+    NEON,
+    /**
+     * Android's dynamic colours, following the system's light or dark.
+     */
+    MATERIAL_YOU;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhoneTheme: FfiConverterRustBuffer<PhoneTheme> {
+    override fun read(buf: ByteBuffer) = try {
+        PhoneTheme.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PhoneTheme) = 4UL
+
+    override fun write(value: PhoneTheme, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Whether the phone's radio can be used.
  */
 
@@ -5378,6 +5435,36 @@ public object FfiConverterSequenceTypeWalkRow: FfiConverterRustBuffer<List<WalkR
 }
     )
     }
+    
+
+        /**
+         * The phone's THEME (#563), from neon-core's database in `data_dir`.
+         * NEON when none is stored.
+         */ fun `phoneTheme`(`dataDir`: kotlin.String): PhoneTheme {
+            return FfiConverterTypePhoneTheme.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_func_phone_theme(
+    
+        
+        FfiConverterString.lower(`dataDir`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Keep the phone's THEME in neon-core's database in `data_dir`.
+         */
+    @Throws(CoreException::class) fun `setPhoneTheme`(`dataDir`: kotlin.String, `theme`: PhoneTheme)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_func_set_phone_theme(
+    
+        
+        FfiConverterString.lower(`dataDir`),
+        FfiConverterTypePhoneTheme.lower(`theme`),_status)
+}
+    
     
 
 

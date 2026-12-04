@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher and splash mark: the `//` of NEON STRIDER // as two slashes,
+     cyan and magenta, inside the adaptive icon's 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF00F3FF"
+        android:pathData="M48,34 L57,34 L45,74 L36,74 Z" />
+    <path
+        android:fillColor="#FFFF00FF"
+        android:pathData="M63,34 L72,34 L60,74 L51,74 Z" />
+</vector>

@@ -46,6 +46,8 @@ pub use crate::pocket_haven::{
     BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, WalkExport,
     WalkRow,
 };
+use crate::pocket_theme;
+pub use crate::pocket_theme::PhoneTheme;
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
 use crate::util::now_ms;
@@ -686,6 +688,26 @@ impl Haven {
             log::warn!("BIO_FEED: could not note what was sent: {}", e);
         }
     }
+}
+
+/// The phone's THEME (#563), from neon-core's database in `data_dir`.
+/// NEON when none is stored.
+#[uniffi::export]
+pub fn phone_theme(data_dir: String) -> PhoneTheme {
+    pocket_theme::load(&PhoneDb {
+        dir: data_dir.into(),
+    })
+}
+
+/// Keep the phone's THEME in neon-core's database in `data_dir`.
+#[uniffi::export]
+pub fn set_phone_theme(data_dir: String, theme: PhoneTheme) -> Result<(), CoreError> {
+    Ok(pocket_theme::save(
+        &PhoneDb {
+            dir: data_dir.into(),
+        },
+        theme,
+    )?)
 }
 
 #[cfg(test)]

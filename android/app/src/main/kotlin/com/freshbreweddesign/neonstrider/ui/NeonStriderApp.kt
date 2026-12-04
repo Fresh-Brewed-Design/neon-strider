@@ -1,6 +1,25 @@
 package com.freshbreweddesign.neonstrider.ui
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +74,7 @@ import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 
 /** The bottom navigation's tabs, named as the desktop dashboard's pages. */
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -63,6 +83,15 @@ enum class Tab(val label: String, val icon: ImageVector) {
     HISTORY("History", Icons.Filled.DateRange),
     SYSTEM("System", Icons.Filled.Settings),
 }
+
+/**
+ * The deck's layout for the window: a phone gets the bottom bar; a window at
+ * least Material's medium width (600 dp: a tablet, an unfolded foldable, a
+ * phone on its side) gets the navigation rail and Live in two panes.
+ */
+@Composable
+fun isWideWindow(): Boolean =
+    currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
 @Composable
 fun NeonStriderApp(
@@ -77,29 +106,102 @@ fun NeonStriderApp(
     haven: HavenUi = HavenUi(),
     googleReady: Boolean = false,
     onHaven: (HavenAction) -> Unit = {},
+    theme: ThemeChoice = ThemeChoice.NEON,
+    themeRefusal: String? = null,
+    onTheme: (ThemeChoice) -> Unit = {},
+    wide: Boolean = isWideWindow(),
+    startTab: Tab = Tab.LIVE,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.LIVE) }
+    var tab by rememberSaveable { mutableStateOf(startTab) }
+    val backScale = remember { Animatable(1f) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = { NeonNavBar(tab, onPick = { tab = it }) },
-    ) { padding ->
-        val inner = Modifier.padding(padding)
-        when (tab) {
-            Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, inner)
-            Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, inner)
-            Tab.HISTORY -> HistoryScreen(haven, inner)
-            Tab.SYSTEM -> SystemScreen(
-                engine,
-                snapshot.link.phone,
-                permissions,
-                linkRefusal,
-                onLink,
-                inner,
-                haven,
-                googleReady,
-                onHaven,
-            )
+    // Predictive back: from another tab, back returns to Live and the screen
+    // shrinks a little with the gesture; on Live, back leaves the app.
+    PredictiveBackHandler(enabled = tab != Tab.LIVE) { progress ->
+        try {
+            progress.collect { backScale.snapTo(1f - 0.08f * it.progress) }
+            tab = Tab.LIVE
+        } finally {
+            backScale.snapTo(1f)
+        }
+    }
+
+    val screens: @Composable (Modifier) -> Unit = { inner ->
+        val motion = MaterialTheme.motionScheme
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+            },
+            modifier = inner.graphicsLayer {
+                scaleX = backScale.value
+                scaleY = backScale.value
+            },
+            label = "tab",
+        ) { shown ->
+            when (shown) {
+                Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide)
+                Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress)
+                Tab.HISTORY -> HistoryScreen(haven)
+                Tab.SYSTEM -> SystemScreen(
+                    engine,
+                    snapshot.link.phone,
+                    permissions,
+                    linkRefusal,
+                    onLink,
+                    haven = haven,
+                    googleReady = googleReady,
+                    onHaven = onHaven,
+                    theme = theme,
+                    themeRefusal = themeRefusal,
+                    onTheme = onTheme,
+                )
+            }
+        }
+    }
+
+    if (wide) {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Row {
+                NeonNavRail(tab, onPick = { tab = it })
+                screens(
+                    Modifier
+                        .weight(1f)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+                )
+            }
+        }
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = { NeonNavBar(tab, onPick = { tab = it }) },
+        ) { padding ->
+            screens(Modifier.padding(padding).consumeWindowInsets(padding))
+        }
+    }
+}
+
+/**
+ * The navigation rail on a wide window: the same tabs down the start edge,
+ * clear of the status bar, the navigation bar and a camera cut-out.
+ */
+@Composable
+private fun NeonNavRail(selected: Tab, onPick: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .widthIn(min = 80.dp)
+                .padding(vertical = 12.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Tab.entries.forEach { t ->
+                NavItem(t, selected == t, onClick = { onPick(t) }, modifier = Modifier.widthIn(min = 80.dp))
+            }
         }
     }
 }
@@ -130,7 +232,16 @@ private fun NeonNavBar(selected: Tab, onPick: (Tab) -> Unit) {
 /** One tab: its icon in the selection pill, then its label. */
 @Composable
 private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val colour = if (selected) NeonCyan else PlainGrey
+    val colour by animateColorAsState(
+        if (selected) NeonCyan else PlainGrey,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "tab colour",
+    )
+    val pill by animateColorAsState(
+        if (selected) NeonCyan.copy(alpha = 0.15f) else Color.Transparent,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "tab pill",
+    )
     Column(
         modifier = modifier
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
@@ -142,7 +253,7 @@ private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
         Box(
             modifier = Modifier
                 .size(width = 64.dp, height = 32.dp)
-                .background(if (selected) NeonCyan.copy(alpha = 0.15f) else Color.Transparent, CircleShape),
+                .background(pill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(tab.icon, contentDescription = null, tint = colour)
