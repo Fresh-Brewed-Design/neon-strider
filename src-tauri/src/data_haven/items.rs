@@ -9,10 +9,11 @@
 //!   feature's own state, as its setter would.
 //! - **Treadmills** are `users/{uid}/treadmills/{id}`, keyed by the treadmill's
 //!   id: its belt loop, GROUND_TRUTH's points and the set put aside,
-//!   DECK_PROFILE and STRIDE_FIT. A copy for the treadmill in use waits while
-//!   the belt runs, a walk is open or GROUND_TRUTH measures, so a sync never
-//!   moves a running belt; once it is taken the engine keeps the deck's byte
-//!   (`CurveHold`) until the next speed change.
+//!   DECK_PROFILE, STRIDE_FIT and the limits set in System -> Treadmill
+//!   (#578). A copy for the treadmill in use waits while the belt runs, a
+//!   walk is open or GROUND_TRUTH measures, so a sync never moves a running
+//!   belt or changes its limits under it; once it is taken the engine keeps
+//!   the deck's byte (`CurveHold`) until the next speed change.
 //! - **Programs** are `users/{uid}/programs/{cloud id}`, a random id per
 //!   program (the desktop's ids differ per device). A deletion is a
 //!   tombstone; one for the program running here waits until it ends.
@@ -201,6 +202,11 @@ async fn reload_settings(app: &AppHandle, changed: &[&'static str]) {
         Ok(())
     })
     .await;
+    if on("bodyMassKg") {
+        crate::bluetooth::reload_body_mass(app).await;
+        // The dashboard reloads its settings on this rev, the body mass with them.
+        crate::calibration::points_changed();
+    }
     if on("easy_start") {
         crate::easy_start::init(app).await;
     }
@@ -316,6 +322,12 @@ pub fn treadmill_content(read: impl Fn(&str) -> Option<String>, id: &str) -> Map
         let Some(stored) = read(&format!("{prefix}{id}")) else {
             continue;
         };
+        if let Some(conv) = keys::treadmill_limit(field) {
+            if let Some(v) = keys::to_field(conv, Some(&stored)) {
+                f.insert(field.to_string(), v);
+            }
+            continue;
+        }
         let value = match *field {
             "beltLoopCm" | "strideFitKmh" => stored
                 .trim()
@@ -357,6 +369,14 @@ pub fn treadmill_fields(
     f.entry("calibrationPoints").or_insert_with(|| json!([]));
     f.insert("updatedAtMs".into(), json!(now));
     owned(f)
+}
+
+/// Another device's copy of treadmill `cloud_id` waits when it is the one in
+/// use (`in_use`) and that one is busy (`bluetooth::treadmill_busy`: the belt
+/// runs, a walk is open or GROUND_TRUTH measures), so a sync never changes
+/// the points, DECK_PROFILE or the limits (#578) under a moving belt.
+fn pull_waits(in_use: Option<&str>, cloud_id: &str, busy: bool) -> bool {
+    in_use == Some(cloud_id) && busy
 }
 
 async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
@@ -434,7 +454,8 @@ async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
                     continue;
                 };
                 let current = in_use.as_deref() == Some(cloud_id.as_str());
-                if current && crate::bluetooth::treadmill_busy().await {
+                let busy = current && crate::bluetooth::treadmill_busy().await;
+                if pull_waits(in_use.as_deref(), &cloud_id, busy) {
                     // Taken once the belt is still: the next pass reads it again.
                     let at = doc.updated_ms() - 1;
                     waiting = Some(waiting.map_or(at, |w| w.min(at)));
@@ -895,6 +916,148 @@ mod tests {
             raw(&other, &format!("deckProfile:{id}")).as_deref(),
         );
         assert_eq!(profile.len(), 2);
+    }
+
+    #[test]
+    fn a_treadmills_limits_go_up_with_it_and_come_down_the_same() {
+        let conn = memory_db();
+        let id = "a1b2c3d4e5f6";
+        for (prefix, v) in [
+            ("minSpeed", "0.6"),
+            ("maxSpeed", "4"),
+            ("maxIncline", "6"),
+            ("tiltMultiplier", "1.5"),
+            ("inclineOffset", "5"),
+        ] {
+            put(&conn, &format!("{prefix}:{id}"), Some(v.into())).unwrap();
+        }
+        put(&conn, &format!("calibrationPoints:{id}"), Some("[]".into())).unwrap();
+        // Another treadmill's limits stay in its own document.
+        put(&conn, "maxSpeed:112233445566", Some("8".into())).unwrap();
+        assert_eq!(
+            treadmill_ids(&conn).unwrap(),
+            vec!["112233445566".to_string(), id.to_string()]
+        );
+        let content = treadmill_content(|k| raw(&conn, k), id);
+        assert_eq!(content["minSpeedKmh"], json!(0.6));
+        assert_eq!(content["maxSpeedKmh"], json!(4.0));
+        assert_eq!(content["maxInclineLevel"], json!(6));
+        assert_eq!(content["inclinePctPerLevel"], json!(1.5));
+        assert_eq!(content["inclineOffsetPct"], json!(5.0));
+        let fields = treadmill_fields("uid1", id, &content, 9);
+        check_against_rules(&fields, "isValidTreadmill");
+
+        let other = memory_db();
+        apply_treadmill(&other, id, &doc_of(&fields)).unwrap();
+        assert_eq!(
+            raw(&other, &format!("maxIncline:{id}")).as_deref(),
+            Some("6")
+        );
+        let config = crate::persistence::config_from_settings(|k| raw(&other, k), Some(id));
+        assert_eq!(config.max_speed, 4.0);
+        assert_eq!(config.min_speed, 0.6);
+        assert_eq!(config.max_incline, 6);
+        assert_eq!(config.tilt_multiplier, 1.5);
+        assert_eq!(config.incline_offset, 5.0);
+        assert_eq!(
+            items::hash(&Value::Object(treadmill_content(|k| raw(&other, k), id))),
+            items::hash(&Value::Object(content)),
+            "both devices level"
+        );
+    }
+
+    #[test]
+    fn a_limit_outside_the_rules_stays_home_and_one_left_out_keeps_the_local_one() {
+        let conn = memory_db();
+        let id = "a1b2c3d4e5f6";
+        // A top speed past the rules' 25 km/h (the app loads it as 25).
+        put(&conn, &format!("maxSpeed:{id}"), Some("40".into())).unwrap();
+        put(&conn, &format!("beltLoop:{id}"), Some("280".into())).unwrap();
+        let content = treadmill_content(|k| raw(&conn, k), id);
+        assert!(!content.contains_key("maxSpeedKmh"));
+        check_against_rules(
+            &treadmill_fields("uid1", id, &content, 9),
+            "isValidTreadmill",
+        );
+
+        // A copy from a build before #578 carries no limits: the set ones stay.
+        let here = memory_db();
+        put(&here, &format!("maxSpeed:{id}"), Some("4".into())).unwrap();
+        let old_copy = treadmill_fields("uid1", id, &content, 9);
+        apply_treadmill(&here, id, &doc_of(&old_copy)).unwrap();
+        assert_eq!(raw(&here, &format!("maxSpeed:{id}")).as_deref(), Some("4"));
+        assert_eq!(
+            raw(&here, &format!("beltLoop:{id}")).as_deref(),
+            Some("280.0")
+        );
+    }
+
+    #[test]
+    fn another_devices_limits_for_the_treadmill_in_use_wait_while_it_walks() {
+        use crate::engine::OrchestratorState;
+        use crate::protocol::MachineStatus;
+        let id = "a1b2c3d4e5f6";
+        let here = memory_db();
+        put(&here, &format!("maxSpeed:{id}"), Some("4".into())).unwrap();
+        put(&here, &format!("calibrationPoints:{id}"), Some("[]".into())).unwrap();
+        let mut state = OrchestratorState::default();
+        state.sync_config(&crate::persistence::config_from_settings(
+            |k| raw(&here, k),
+            Some(id),
+        ));
+        assert_eq!(state.max_speed, 4.0);
+
+        // Another device raised the top speed to 6 km/h.
+        let theirs = memory_db();
+        put(&theirs, &format!("maxSpeed:{id}"), Some("6".into())).unwrap();
+        let content = treadmill_content(|k| raw(&theirs, k), id);
+        let doc = doc_of(&treadmill_fields("uid1", id, &content, 9));
+
+        // A walk is open, the belt running: the copy waits and nothing changes.
+        state.session.active_session_id = Some(1);
+        state.last_status = MachineStatus::Running;
+        let busy = crate::bluetooth::busy_with(&state, false);
+        assert!(busy);
+        assert!(pull_waits(Some(id), id, busy));
+        // Paused with the walk still open: it still waits.
+        state.last_status = MachineStatus::Paused;
+        assert!(crate::bluetooth::busy_with(&state, false));
+        // GROUND_TRUTH measuring with no walk: it waits.
+        state.session.active_session_id = None;
+        state.last_status = MachineStatus::Stopped;
+        assert!(crate::bluetooth::busy_with(&state, true));
+        // Another treadmill's copy never waits.
+        assert!(!pull_waits(Some("112233445566"), id, true));
+        assert!(!pull_waits(None, id, true));
+        assert_eq!(raw(&here, &format!("maxSpeed:{id}")).as_deref(), Some("4"));
+        assert_eq!(state.max_speed, 4.0);
+
+        // The walk ended and the belt is still: the copy is taken.
+        let busy = crate::bluetooth::busy_with(&state, false);
+        assert!(!pull_waits(Some(id), id, busy));
+        apply_treadmill(&here, id, &doc).unwrap();
+        let config = crate::persistence::config_from_settings(|k| raw(&here, k), Some(id));
+        state.set_treadmill_limits(&config);
+        assert_eq!(state.max_speed, 6.0);
+    }
+
+    #[test]
+    fn the_body_mass_syncs_in_the_profile() {
+        let conn = memory_db();
+        put(&conn, "bodyMassKg", Some("82.5".into())).unwrap();
+        let content = profile_content(|k| raw(&conn, k));
+        assert_eq!(content["bodyMassKg"], json!(82.5));
+        let fields = profile_fields("uid1", &content, 5);
+        check_against_rules(&fields, "isValidUserProfile");
+        let other = memory_db();
+        let changed = apply_profile(&other, &doc_of(&fields)).unwrap();
+        assert_eq!(changed, vec!["bodyMassKg"]);
+        let config = crate::persistence::config_from_settings(|k| raw(&other, k), None);
+        assert_eq!(config.body_mass_kg, 82.5);
+
+        // Out of the range the dashboard offers: it stays on this device.
+        put(&conn, "bodyMassKg", Some("900".into())).unwrap();
+        assert!(!profile_content(|k| raw(&conn, k)).contains_key("bodyMassKg"));
     }
 
     #[test]

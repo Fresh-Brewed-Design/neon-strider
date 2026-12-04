@@ -44,7 +44,7 @@ use crate::calibration;
 use crate::deck_profile::{self, DeckProfile};
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
-use crate::persistence::{AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::persistence::{self, AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
 use crate::pocket_heart::{Beat, HeartLink, HeartLinkView, HeartStep};
 use crate::pocket_walks::{MemoryWalks, WalkBook};
 use crate::programs;
@@ -1004,8 +1004,8 @@ impl PocketDeck {
         }
     }
 
-    /// Load the calibration and DECK_PROFILE kept for the treadmill with this
-    /// id (DATA_HAVEN's copy from the PC, or what the phone holds).
+    /// Load the calibration, DECK_PROFILE and limits kept for the treadmill
+    /// with this id (DATA_HAVEN's copy from the PC, or what the phone holds).
     fn load_treadmill(&mut self, raw_id: &str) {
         self.treadmills_seen = crate::pocket_haven::treadmills_rev();
         let key = deck_profile::device_key(raw_id);
@@ -1021,6 +1021,9 @@ impl PocketDeck {
         self.state.set_calibration_points(points);
         self.state.deck_profile = profile;
         self.state.deck_profile_key = Some(profile_key);
+        // The limits set on the PC for this treadmill (#578); none stored: the defaults.
+        let limits = persistence::config_from_settings(|k| store.get(k), Some(&key));
+        self.state.set_treadmill_limits(&limits);
     }
 
     /// The belt is still and no walk is open: a new profile may load.
@@ -1711,7 +1714,7 @@ mod tests {
     }
 
     #[test]
-    fn a_link_loads_the_treadmills_calibration_and_deck_profile() {
+    fn a_link_loads_the_treadmills_calibration_deck_profile_and_limits() {
         let _globals = globals();
         let now = Instant::now();
         let store = MemoryStore::default();
@@ -1721,12 +1724,17 @@ mod tests {
                 r#"[{"speed":3.0,"stride_length_cm":62.0,"distance_scale":1.08}]"#,
             )
             .unwrap();
+        store.put("maxSpeed:AABBCCDDEEFF", "4").unwrap();
+        store.put("maxIncline:AABBCCDDEEFF", "6").unwrap();
         let mut d = ready(store, now);
         d.scan_found(found(ID, -60));
         d.connect(ID, now).unwrap();
         assert_eq!(step(&mut d, now), LinkStep::Connect { id: ID.into() });
         d.link_up(ID, now);
         let s = d.state();
+        assert_eq!(s.max_speed, 4.0, "the PC's top speed for the treadmill");
+        assert_eq!(s.max_incline, 6);
+        assert_eq!(s.min_speed, AppConfig::default().min_speed);
         assert_eq!(
             s.calibration_points.len(),
             1,

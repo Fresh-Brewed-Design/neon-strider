@@ -27,6 +27,7 @@ export type { Change } from "./bindings/Change";
 export type { Command } from "./bindings/Command";
 export type { ConnectionSnapshot } from "./bindings/ConnectionSnapshot";
 export type { DailyQuotaSnapshot } from "./bindings/DailyQuotaSnapshot";
+export type { MarkStopSnapshot } from "./bindings/MarkStopSnapshot";
 export type { DataHavenAccount } from "./bindings/DataHavenAccount";
 export type { DataHavenBackup } from "./bindings/DataHavenBackup";
 export type { DataHavenProject } from "./bindings/DataHavenProject";

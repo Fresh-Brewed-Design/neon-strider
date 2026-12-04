@@ -58,6 +58,8 @@ pub use crate::pocket_haven::{
 pub use crate::pocket_heart::{HeartLinkView, HeartStep};
 use crate::pocket_strava::{self, PocketStrava};
 pub use crate::pocket_strava::{StravaView, WalkStrava};
+use crate::pocket_theme;
+pub use crate::pocket_theme::PhoneTheme;
 use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
@@ -890,6 +892,26 @@ impl Strava {
             chrono::Local::now,
         ))?)
     }
+}
+
+/// The phone's THEME (#563), from neon-core's database in `data_dir`.
+/// NEON when none is stored.
+#[uniffi::export]
+pub fn phone_theme(data_dir: String) -> PhoneTheme {
+    pocket_theme::load(&PhoneDb {
+        dir: data_dir.into(),
+    })
+}
+
+/// Keep the phone's THEME in neon-core's database in `data_dir`.
+#[uniffi::export]
+pub fn set_phone_theme(data_dir: String, theme: PhoneTheme) -> Result<(), CoreError> {
+    Ok(pocket_theme::save(
+        &PhoneDb {
+            dir: data_dir.into(),
+        },
+        theme,
+    )?)
 }
 
 #[cfg(test)]

@@ -15,8 +15,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -46,6 +49,9 @@ import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeViewModel
+import com.freshbreweddesign.neonstrider.ui.theme.createThemeStore
+import com.freshbreweddesign.neonstrider.ui.theme.isDark
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -70,6 +76,10 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { StravaViewModel(createStravaGateway(applicationContext)) } }
     }
 
+    private val theme: ThemeViewModel by viewModels {
+        viewModelFactory { initializer { ThemeViewModel(createThemeStore(applicationContext)) } }
+    }
+
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
 
     /** Health Connect's own permission screen for BIO_FEED's write permissions. */
@@ -91,6 +101,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The Android 12 splash screen (back to older versions), then the app's own theme.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         askedRadio = savedInstanceState?.getBoolean(ASKED_RADIO) ?: false
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) ?: false
@@ -100,13 +112,21 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             StravaRedirects.next.collect { if (it != null) StravaRedirects.take()?.let(strava::redirect) }
         }
-        // The NEON theme is always dark, so the system bars get light icons
-        // whatever the phone's own light or dark setting.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
         setContent {
+            val choice by theme.choice.collectAsStateWithLifecycle()
+            val themeRefusal by theme.refusal.collectAsStateWithLifecycle()
+            // Edge to edge, with system bar icons that read on the theme: NEON
+            // is always dark; MATERIAL_YOU follows the phone's light or dark.
+            val dark = isDark(choice, isSystemInDarkTheme())
+            DisposableEffect(dark) {
+                val bars = if (dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                onDispose {}
+            }
             val snapshot by deck.snapshot.collectAsStateWithLifecycle()
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
@@ -131,7 +151,7 @@ class MainActivity : ComponentActivity() {
                     strava.walkSaved()
                 }
             }
-            NeonStriderTheme {
+            NeonStriderTheme(choice = choice) {
                 NeonStriderApp(
                     snapshot = snapshot,
                     programs = deck.programs,
@@ -147,6 +167,9 @@ class MainActivity : ComponentActivity() {
                     onHaven = ::onHaven,
                     strava = stravaUi,
                     onStrava = ::onStrava,
+                    theme = choice,
+                    themeRefusal = themeRefusal,
+                    onTheme = theme::pick,
                 )
             }
         }

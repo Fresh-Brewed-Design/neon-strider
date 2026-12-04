@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +37,7 @@ import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.haven.HavenUi
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import com.freshbreweddesign.neonstrider.strava.StravaUi
+import com.freshbreweddesign.neonstrider.ui.components.ChoiceButton
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
 import com.freshbreweddesign.neonstrider.ui.components.LinesText
 import com.freshbreweddesign.neonstrider.ui.components.NeonButton
@@ -47,6 +49,7 @@ import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
 import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 
 /** What the phone link may ask of Android, and how its answers stand. */
 data class LinkPermissionsUi(
@@ -98,6 +101,9 @@ fun SystemScreen(
     haven: HavenUi = HavenUi(),
     googleReady: Boolean = false,
     onHaven: (HavenAction) -> Unit = {},
+    theme: ThemeChoice = ThemeChoice.NEON,
+    themeRefusal: String? = null,
+    onTheme: (ThemeChoice) -> Unit = {},
     keepAwake: Boolean = true,
     heart: HeartLink = HeartLink.OFF,
     heartRefusal: String? = null,
@@ -118,6 +124,7 @@ fun SystemScreen(
         DataHavenPanel(haven, googleReady, onHaven)
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
         if (strava.state.labsOn) StravaPanel(strava, onStrava)
+        ThemePanel(theme, themeRefusal, onTheme)
         Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
@@ -333,6 +340,38 @@ private fun LightsOn(on: Boolean, onLink: (LinkAction) -> Unit) {
             )
         }
         PlainText("Keeps the phone's screen on while the belt runs.")
+    }
+}
+
+/** THEME: NEON or MATERIAL_YOU, kept in neon-core's database. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePanel(theme: ThemeChoice, refusal: String?, onTheme: (ThemeChoice) -> Unit) {
+    Panel {
+        CodenameLabel("THEME", "app colours", NeonCyan)
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChoiceButton("NEON", "deck colours", theme == ThemeChoice.NEON, NeonCyan, onClick = { onTheme(ThemeChoice.NEON) })
+            ChoiceButton(
+                "MATERIAL_YOU",
+                "phone colours",
+                theme == ThemeChoice.MATERIAL_YOU,
+                NeonCyan,
+                onClick = { onTheme(ThemeChoice.MATERIAL_YOU) },
+            )
+        }
+        PlainText("MATERIAL_YOU follows the phone's light or dark mode.")
+        PlainText(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                "MATERIAL_YOU takes its colours from the wallpaper."
+            } else {
+                "Wallpaper colours need Android 12 or later."
+            },
+        )
+        LinesText(listOfNotNull(refusal))
     }
 }
 

@@ -150,10 +150,30 @@ pub const SYNCED: &[Synced] = &[
         field: "stravaDescriptionTemplate",
         conv: Conv::Text { max: 2000 },
     },
+    // METABOLIC_BURN's body mass (#578): persistence.rs MIN_BODY_MASS_KG to
+    // MAX_BODY_MASS_KG, 30 to 250 kg, the range the dashboard offers.
+    Synced {
+        key: "bodyMassKg",
+        field: "bodyMassKg",
+        conv: Conv::Number {
+            min: 30.0,
+            max: 250.0,
+        },
+    },
 ];
 
-/// Per-treadmill keys that sync: neon-core's, since the phone takes them too.
-pub use neon_core::cloud::treadmills::TREADMILL_SYNCED;
+/// Per-treadmill keys that sync, with the limits' ranges (#578): neon-core's,
+/// since the phone takes them too.
+pub use neon_core::cloud::treadmills::{TREADMILL_LIMITS, TREADMILL_SYNCED};
+
+/// How a treadmill limit's field converts, if `field` is one.
+pub fn treadmill_limit(field: &str) -> Option<Conv> {
+    use neon_core::cloud::treadmills::{treadmill_limit, Limit};
+    treadmill_limit(field).map(|limit| match limit {
+        Limit::Int { min, max } => Conv::Int { min, max },
+        Limit::Number { min, max } => Conv::Number { min, max },
+    })
+}
 
 /// Per-treadmill keys that stay on this device: the first-connect offer's
 /// "Don't ask again", whether the step counter proved live, and DECK_GAIT's
@@ -165,8 +185,7 @@ pub const TREADMILL_LOCAL: &[&str] =
 /// secrets, the device's own things (windows and the HUD, shortcuts, launch
 /// at login and updates, Neural flow, LIGHTS_OUT and the desk features,
 /// the saved treadmill and the heart rate sensor), Labs switches, DATA_HAVEN's
-/// own bookkeeping, the safety stop, the treadmill limits set in System, and
-/// state the app keeps for itself. The programs list syncs as programs, not
+/// own bookkeeping, the safety stop, and state the app keeps for itself. The programs list syncs as programs, not
 /// as this key.
 pub const LOCAL: &[&str] = &[
     // Strava's sign-in and this device's own Strava state.
@@ -222,8 +241,8 @@ pub const LOCAL: &[&str] = &[
     "speed_drift_every_minutes",
     "speed_drift_high_kmh",
     "speed_drift_low_kmh",
-    // The saved treadmill, its limits in System -> Treadmill, the safety stop
-    // (DEADMAN_SWITCH stays a choice made at each treadmill) and the heart rate sensor.
+    // The saved treadmill, the safety stop (DEADMAN_SWITCH stays a choice
+    // made at each treadmill) and the heart rate sensor.
     "lastDeviceId",
     // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
     "lastDeviceName",
@@ -238,12 +257,6 @@ pub const LOCAL: &[&str] = &[
     "labs_phone_strava",
     "phone_strava_auto_sync",
     "phone_strava_since",
-    "maxSpeed",
-    "minSpeed",
-    "maxIncline",
-    "tiltMultiplier",
-    "inclineOffset",
-    "bodyMassKg",
     "footfall_stop",
     "maintenance_last_service_ms",
     "heart_rate_sensor_id",
@@ -281,6 +294,8 @@ pub const LOCAL: &[&str] = &[
     "bio_feed_enabled",
     "bio_feed_last",
     "bio_feed_queue",
+    // The phone's THEME (#563): how each phone looks is its own.
+    "phone_theme",
     // One-time markers.
     "session_averages_backfill_v1",
 ];
@@ -414,8 +429,12 @@ mod tests {
         }
         // The tray menu's item ids, not settings.
         prefixes.remove("program:");
-        // DECK_PROFILE's per-treadmill key is built from its old app-wide one.
+        // DECK_PROFILE's per-treadmill key is built from its old app-wide one,
+        // and so are the treadmill limits' (`persistence::limit_key`, #578).
         prefixes.insert("deckProfile:".to_string());
+        for name in crate::persistence::LIMIT_KEYS {
+            prefixes.insert(format!("{name}:"));
+        }
         (keys, prefixes)
     }
 
@@ -507,6 +526,58 @@ mod tests {
                 s.field
             );
         }
+        for (_, field) in TREADMILL_SYNCED {
+            assert!(
+                rules.contains(&format!("'{field}'")),
+                "{field} is not in the treadmill rule"
+            );
+        }
+        for (field, _) in TREADMILL_LIMITS {
+            assert!(
+                TREADMILL_SYNCED.iter().any(|(_, f)| f == field),
+                "{field} has no per-treadmill key"
+            );
+        }
+    }
+
+    #[test]
+    fn the_old_app_wide_limits_are_in_no_list() {
+        // They are kept per treadmill now (#578), and `save_config` deletes them.
+        for name in crate::persistence::LIMIT_KEYS {
+            assert!(!LOCAL.contains(&name), "{name} is still listed as local");
+            assert!(synced(name).is_none(), "{name} is listed as synced");
+            assert!(treadmill_synced(&format!("{name}:AABB")));
+        }
+        assert!(synced("bodyMassKg").is_some());
+    }
+
+    #[test]
+    fn limits_and_body_mass_convert_both_ways_and_out_of_range_ones_stay_home() {
+        let limit = |f: &str| treadmill_limit(f).unwrap();
+        assert_eq!(to_field(limit("maxSpeedKmh"), Some("4")), Some(json!(4.0)));
+        assert_eq!(to_field(limit("maxSpeedKmh"), Some("40")), None);
+        assert_eq!(
+            to_field(limit("maxInclineLevel"), Some("\"12\"")),
+            Some(json!(12))
+        );
+        assert_eq!(to_field(limit("maxInclineLevel"), Some("21")), None);
+        assert_eq!(
+            to_field(limit("inclineOffsetPct"), Some("-0.5")),
+            Some(json!(-0.5))
+        );
+        assert_eq!(to_field(limit("inclinePctPerLevel"), Some("0")), None);
+        assert_eq!(
+            from_field(limit("maxInclineLevel"), Some(&json!(12))).as_deref(),
+            Some("12")
+        );
+        assert!(treadmill_limit("beltLoopCm").is_none());
+        let mass = synced("bodyMassKg").unwrap().conv;
+        assert_eq!(to_field(mass, Some("82.5")), Some(json!(82.5)));
+        assert_eq!(to_field(mass, Some("900")), None);
+        assert_eq!(
+            from_field(mass, Some(&json!(82.5))).as_deref(),
+            Some("82.5")
+        );
     }
 
     #[test]

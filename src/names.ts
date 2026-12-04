@@ -35,6 +35,7 @@ export const PLAIN = {
   DEADMAN_SWITCH: "empty-belt stop",
   FOOTFALL: "steps count as input",
   DAILY_QUOTA: "daily km target",
+  MARK_STOP: "stop at a distance",
   NO_CARRIER: "treadmill offline",
   "NO SIGNAL": "no data from your treadmill",
   DAILY_UPLINK: "one Strava activity per day",

@@ -1360,7 +1360,49 @@ const MIGRATIONS: &[Migration] = &[
     migration_24_seed_note_copy,
     migration_25_cloud_backup,
     migration_26_cloud_sync,
+    migration_27_limits_per_treadmill,
 ];
+
+/// Migration 27: the treadmill limits per treadmill (#578). `maxSpeed`,
+/// `minSpeed`, `maxIncline`, `tiltMultiplier` and `inclineOffset` were
+/// app-wide; they now live under `<name>:<id>`, like the belt loop, so
+/// DATA_HAVEN can sync them with the treadmill's document and a second
+/// treadmill starts from the defaults.
+///
+/// Why a migration, as with migration 9's points: the limits were set for the
+/// treadmill saved now, and another one may be the first to connect after the
+/// update. With no saved treadmill they stay app-wide, and the first one to
+/// connect adopts them (`adopt_app_wide_limits`). A key the treadmill already
+/// has is kept; the app-wide copy goes either way, as `save_config` would
+/// delete it.
+///
+/// Frozen: the names are written out here, and the id is normalized by
+/// migration 9's copy of `bluetooth::profile_device_id` (the same rule).
+fn migration_27_limits_per_treadmill(tx: &Transaction) -> rusqlite::Result<()> {
+    let Some(device) = get_setting_str(tx, "lastDeviceId") else {
+        return Ok(());
+    };
+    let Some(id) = treadmill_id_v9(&device) else {
+        return Ok(());
+    };
+    for name in [
+        "maxSpeed",
+        "minSpeed",
+        "maxIncline",
+        "tiltMultiplier",
+        "inclineOffset",
+    ] {
+        let Some(value) = get_setting_str(tx, name) else {
+            continue;
+        };
+        tx.execute(
+            "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+            params![format!("{name}:{id}"), value],
+        )?;
+        tx.execute("DELETE FROM settings WHERE key = ?1", params![name])?;
+    }
+    Ok(())
+}
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
 /// (Gale et al. 2026, docs/research.md). Only a Workday exactly as migration 8
@@ -1644,18 +1686,81 @@ impl ScalarSetting for bool {
 
 type ScalarField = fn(&mut AppConfig) -> &mut dyn ScalarSetting;
 
-/// The scalar `AppConfig` fields and their settings keys. `last_device_id`,
-/// `calibration_points` and the Neural flow settings have their own formats
-/// and are handled separately.
-const SCALAR_FIELDS: [(&str, ScalarField); 7] = [
-    ("maxSpeed", |c| &mut c.max_speed),
-    ("minSpeed", |c| &mut c.min_speed),
-    ("maxIncline", |c| &mut c.max_incline),
-    ("tiltMultiplier", |c| &mut c.tilt_multiplier),
-    ("inclineOffset", |c| &mut c.incline_offset),
+/// The app-wide scalar `AppConfig` fields and their settings keys.
+/// `last_device_id`, `calibration_points`, the treadmill limits
+/// (`LIMIT_FIELDS`) and the Neural flow settings have their own keys or
+/// formats and are handled separately.
+const SCALAR_FIELDS: [(&str, ScalarField); 2] = [
     ("focusStabilityEnabled", |c| &mut c.focus_stability_enabled),
     ("bodyMassKg", |c| &mut c.body_mass_kg),
 ];
+
+/// The treadmill limits set in System -> Treadmill, by the names they were
+/// kept under while they were app-wide. Each is kept per treadmill now
+/// (#578), under `<name>:<id>` (`limit_key`), the way the belt loop is
+/// `beltLoop:<id>`: they describe the treadmill, so DATA_HAVEN syncs them in
+/// its document. With no treadmill known they use the old app-wide name, and
+/// the first treadmill to connect adopts them (`adopt_app_wide_limits`), as it
+/// adopts calibration points typed in before any connection.
+pub const LIMIT_KEYS: [&str; 5] = [
+    "maxSpeed",
+    "minSpeed",
+    "maxIncline",
+    "tiltMultiplier",
+    "inclineOffset",
+];
+
+/// The `AppConfig` field of each name in `LIMIT_KEYS`, in the same order.
+const LIMIT_FIELDS: [ScalarField; 5] = [
+    |c| &mut c.max_speed,
+    |c| &mut c.min_speed,
+    |c| &mut c.max_incline,
+    |c| &mut c.tilt_multiplier,
+    |c| &mut c.incline_offset,
+];
+
+/// The settings key of one treadmill limit (a name in `LIMIT_KEYS`) for the
+/// treadmill with this id (as DECK_PROFILE normalizes it), or the old
+/// app-wide name with none.
+pub fn limit_key(name: &str, treadmill: Option<&str>) -> String {
+    match treadmill {
+        Some(id) => format!("{name}:{id}"),
+        None => name.to_string(),
+    }
+}
+
+/// The first treadmill with no limits of its own takes the app-wide ones
+/// saved before any treadmill was known (a fresh install set up before its
+/// first connection), which then move to its keys. A treadmill that has its
+/// own keeps them, and a later one gets the defaults. Returns whether any
+/// moved.
+pub fn adopt_app_wide_limits(store: &impl SettingsStore, treadmill: &str) -> bool {
+    let has_own = LIMIT_KEYS
+        .iter()
+        .any(|name| store.get(&limit_key(name, Some(treadmill))).is_some());
+    if has_own {
+        return false;
+    }
+    let mut moved = false;
+    for name in LIMIT_KEYS {
+        let Some(value) = store.get(name) else {
+            continue;
+        };
+        match store
+            .put(&limit_key(name, Some(treadmill)), &value)
+            .and_then(|_| store.remove(name))
+        {
+            Ok(()) => moved = true,
+            Err(e) => {
+                log::warn!("could not move the treadmill limit {name} to this treadmill: {e}")
+            }
+        }
+    }
+    if moved {
+        log::info!("Treadmill limits from before any treadmill moved to this one");
+    }
+    moved
+}
 
 /// Settings key: the treadmill to reconnect to (the phone keeps its own too).
 pub const KEY_LAST_DEVICE_ID: &str = "lastDeviceId";
@@ -1701,6 +1806,11 @@ pub fn config_from_settings(
     }
     for (key, field) in SCALAR_FIELDS {
         if let Some(raw) = read(key) {
+            field(&mut config).load(&raw);
+        }
+    }
+    for (name, field) in LIMIT_KEYS.iter().zip(LIMIT_FIELDS) {
+        if let Some(raw) = read(&limit_key(name, treadmill)) {
             field(&mut config).load(&raw);
         }
     }
@@ -1774,7 +1884,7 @@ fn neural_from_settings(read: &impl Fn(&str) -> Option<String>) -> (f32, NeuralS
 /// The `(key, value)` rows `save_config` writes for `config`. The points go
 /// to the key of the treadmill they were loaded for.
 fn config_to_settings(config: &AppConfig) -> Result<Vec<(String, String)>, String> {
-    let mut rows = Vec::with_capacity(SCALAR_FIELDS.len() + 4);
+    let mut rows = Vec::with_capacity(SCALAR_FIELDS.len() + LIMIT_KEYS.len() + 4);
     if let Some(id) = &config.last_device_id {
         rows.push((KEY_LAST_DEVICE_ID.to_string(), id.clone()));
     }
@@ -1786,6 +1896,10 @@ fn config_to_settings(config: &AppConfig) -> Result<Vec<(String, String)>, Strin
     ));
     // The accessors hand out `&mut`, so read the values from a copy.
     let mut copy = config.clone();
+    let treadmill = config.calibration_treadmill.as_deref();
+    for (name, field) in LIMIT_KEYS.iter().zip(LIMIT_FIELDS) {
+        rows.push((limit_key(name, treadmill), field(&mut copy).store()));
+    }
     for (key, field) in SCALAR_FIELDS {
         rows.push((key.to_string(), field(&mut copy).store()));
     }
@@ -1832,12 +1946,21 @@ pub fn load_config(app: &impl DbHost) -> AppConfig {
 /// Write the whole config in one transaction.
 pub fn save_config(app: &impl DbHost, config: &AppConfig) -> Result<(), String> {
     let rows = config_to_settings(config)?;
-    with_conn(app, |conn| {
+    with_conn(app, |conn| write_config(conn, config, &rows))
+}
+
+/// `save_config`'s transaction: the rows, then the keys they replace.
+fn write_config(
+    conn: &mut Connection,
+    config: &AppConfig,
+    rows: &[(String, String)],
+) -> rusqlite::Result<()> {
+    {
         let tx = conn.transaction()?;
         {
             let mut stmt =
                 tx.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)")?;
-            for (key, value) in &rows {
+            for (key, value) in rows {
                 stmt.execute(params![key, value])?;
             }
         }
@@ -1845,8 +1968,15 @@ pub fn save_config(app: &impl DbHost, config: &AppConfig) -> Result<(), String> 
         for key in neural::LEGACY_KEYS.iter().chain(&RETIRED_KEYS) {
             tx.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
         }
+        // The limits were just written for the treadmill: the app-wide
+        // copies from before they were kept per treadmill go (#578).
+        if config.calibration_treadmill.is_some() {
+            for key in LIMIT_KEYS {
+                tx.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
+            }
+        }
         tx.commit()
-    })
+    }
 }
 
 /// One walk on the treadmill, as stored in `sessions`.
@@ -3716,7 +3846,8 @@ mod db_tests {
             [],
         )
         .unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), latest());
+        // Through 17 only: migration 27 moves the limits on (#578).
+        migrate_through(&mut conn, 17);
         for k in DEAD_SETTINGS_V17 {
             assert_eq!(conn.get(k), None, "{k}");
         }
@@ -4655,6 +4786,154 @@ mod db_tests {
         assert_eq!(count, 0);
     }
 
+    /// A database at version 26 with these settings.
+    fn at_v26(rows: &[(&str, &str)]) -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 26);
+        for (k, v) in rows {
+            set(&conn, k, v);
+        }
+        conn
+    }
+
+    const OLD_LIMITS: [(&str, &str); 5] = [
+        ("maxSpeed", "4"),
+        ("minSpeed", "0.6"),
+        ("maxIncline", "6"),
+        ("tiltMultiplier", "1.5"),
+        ("inclineOffset", "5"),
+    ];
+
+    #[test]
+    fn migration_27_gives_the_limits_to_the_saved_treadmill() {
+        let mut rows = OLD_LIMITS.to_vec();
+        rows.push((
+            "lastDeviceId",
+            "BluetoothLE#BluetoothLE11:22:33:44:55:66-aa:bb:cc:dd:ee:ff",
+        ));
+        rows.push(("bodyMassKg", "82.5"));
+        let mut conn = at_v26(&rows);
+        migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), latest());
+        for (name, value) in OLD_LIMITS {
+            assert_eq!(get_setting_str(&conn, name), None, "{name} gone");
+            assert_eq!(
+                get_setting_str(&conn, &format!("{name}:AABBCCDDEEFF")).as_deref(),
+                Some(value),
+                "{name} carried"
+            );
+        }
+        // The body mass is the user's, not the treadmill's: it stays app-wide.
+        assert_eq!(
+            get_setting_str(&conn, "bodyMassKg").as_deref(),
+            Some("82.5")
+        );
+        let c = config_from_settings(|k| get_setting_str(&conn, k), Some("AABBCCDDEEFF"));
+        assert_eq!(
+            (
+                c.max_speed,
+                c.min_speed,
+                c.max_incline,
+                c.tilt_multiplier,
+                c.incline_offset
+            ),
+            (4.0, 0.6, 6, 1.5, 5.0)
+        );
+        // A second treadmill starts from the defaults.
+        let d = AppConfig::default();
+        let second = config_from_settings(|k| get_setting_str(&conn, k), Some("112233445566"));
+        assert_eq!(second.max_speed, d.max_speed);
+        assert_eq!(second.incline_offset, d.incline_offset);
+
+        // Run again (as on a file a newer build already moved): nothing changes.
+        let before: Vec<(String, String)> = conn
+            .prepare("SELECT key, value FROM settings ORDER BY key")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let tx = conn.transaction().unwrap();
+        migration_27_limits_per_treadmill(&tx).unwrap();
+        tx.commit().unwrap();
+        let after: Vec<(String, String)> = conn
+            .prepare("SELECT key, value FROM settings ORDER BY key")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn migration_27_keeps_limits_a_treadmill_already_has() {
+        let mut rows = OLD_LIMITS.to_vec();
+        rows.push(("lastDeviceId", "AA:BB:CC:DD:EE:FF"));
+        rows.push(("maxSpeed:AABBCCDDEEFF", "6"));
+        let mut conn = at_v26(&rows);
+        migrate(&mut conn).unwrap();
+        assert_eq!(
+            get_setting_str(&conn, "maxSpeed:AABBCCDDEEFF").as_deref(),
+            Some("6")
+        );
+        assert_eq!(get_setting_str(&conn, "maxSpeed"), None);
+        assert_eq!(
+            get_setting_str(&conn, "minSpeed:AABBCCDDEEFF").as_deref(),
+            Some("0.6")
+        );
+    }
+
+    #[test]
+    fn migration_27_with_no_saved_treadmill_leaves_the_limits_for_the_first_one() {
+        let mut conn = at_v26(&OLD_LIMITS);
+        migrate(&mut conn).unwrap();
+        for (name, value) in OLD_LIMITS {
+            assert_eq!(get_setting_str(&conn, name).as_deref(), Some(value));
+        }
+        // The first treadmill to connect adopts them; a later one doesn't.
+        assert!(adopt_app_wide_limits(&conn, "AABBCCDDEEFF"));
+        for (name, value) in OLD_LIMITS {
+            assert_eq!(get_setting_str(&conn, name), None);
+            assert_eq!(
+                get_setting_str(&conn, &format!("{name}:AABBCCDDEEFF")).as_deref(),
+                Some(value)
+            );
+        }
+        assert!(!adopt_app_wide_limits(&conn, "AABBCCDDEEFF"), "idempotent");
+        assert!(!adopt_app_wide_limits(&conn, "112233445566"));
+        // App-wide ones written later never land on a treadmill that has its own.
+        set(&conn, "maxSpeed", "9");
+        assert!(!adopt_app_wide_limits(&conn, "AABBCCDDEEFF"));
+        assert_eq!(
+            get_setting_str(&conn, "maxSpeed:AABBCCDDEEFF").as_deref(),
+            Some("4")
+        );
+    }
+
+    #[test]
+    fn save_config_deletes_the_app_wide_limits_once_a_treadmill_is_known() {
+        let mut conn = at_v26(&OLD_LIMITS);
+        let mut config = config_from_settings(|k| get_setting_str(&conn, k), None);
+        assert_eq!(config.max_speed, 4.0);
+        let save = |conn: &mut Connection, config: &AppConfig| {
+            write_config(conn, config, &config_to_settings(config).unwrap()).unwrap()
+        };
+        // With none known they stay app-wide.
+        save(&mut conn, &config);
+        assert_eq!(get_setting_str(&conn, "maxSpeed").as_deref(), Some("4"));
+        config.calibration_treadmill = Some("AABB".to_string());
+        save(&mut conn, &config);
+        for (name, value) in OLD_LIMITS {
+            assert_eq!(get_setting_str(&conn, name), None, "{name} deleted");
+            assert_eq!(
+                get_setting_str(&conn, &format!("{name}:AABB")).as_deref(),
+                Some(value),
+                "{name} written for the treadmill"
+            );
+        }
+    }
+
     #[test]
     fn migration_9_gives_the_points_to_the_saved_treadmill() {
         let mut conn = at_v8(&[
@@ -5492,11 +5771,11 @@ mod settings_tests {
             [
                 "lastDeviceId",
                 "calibrationPoints:DEV1",
-                "maxSpeed",
-                "minSpeed",
-                "maxIncline",
-                "tiltMultiplier",
-                "inclineOffset",
+                "maxSpeed:DEV1",
+                "minSpeed:DEV1",
+                "maxIncline:DEV1",
+                "tiltMultiplier:DEV1",
+                "inclineOffset:DEV1",
                 "focusStabilityEnabled",
                 "bodyMassKg",
                 "neuralFloorPct",
@@ -5505,17 +5784,45 @@ mod settings_tests {
         );
         let map: HashMap<String, String> =
             rows.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        assert_eq!(map["maxIncline"], "9");
+        assert_eq!(map["maxIncline:DEV1"], "9");
         assert_eq!(map["focusStabilityEnabled"], "true");
         let back = config_from_settings(|key| map.get(key).cloned(), Some("DEV1"));
         assert_eq!(
             serde_json::to_value(&back).unwrap(),
             serde_json::to_value(&config).unwrap()
         );
-        // Another treadmill reads no points from the same rows.
+        // Another treadmill reads no points and no limits from the same rows:
+        // it starts from the defaults (#578). The body mass is the user's.
         let other = config_from_settings(|key| map.get(key).cloned(), Some("DEV2"));
         assert!(other.calibration_points.is_empty());
         assert_eq!(other.calibration_treadmill.as_deref(), Some("DEV2"));
+        let d = AppConfig::default();
+        assert_eq!(other.max_speed, d.max_speed);
+        assert_eq!(other.min_speed, d.min_speed);
+        assert_eq!(other.max_incline, d.max_incline);
+        assert_eq!(other.tilt_multiplier, d.tilt_multiplier);
+        assert_eq!(other.incline_offset, d.incline_offset);
+        assert_eq!(other.body_mass_kg, 90.0);
+    }
+
+    #[test]
+    fn limits_with_no_treadmill_use_the_old_app_wide_keys() {
+        let rows = config_to_settings(&AppConfig::default()).unwrap();
+        for name in LIMIT_KEYS {
+            assert!(rows.iter().any(|(k, _)| k == name), "{name}");
+        }
+        assert_eq!(limit_key("maxSpeed", Some("AABB")), "maxSpeed:AABB");
+        assert_eq!(limit_key("maxSpeed", None), "maxSpeed");
+        // A treadmill's own key is read for it, never the app-wide one.
+        let map = stored(&[("maxSpeed", "8"), ("maxSpeed:AABB", "4")]);
+        assert_eq!(load(&map).max_speed, 8.0);
+        let c = config_from_settings(|key| map.get(key).cloned(), Some("AABB"));
+        assert_eq!(c.max_speed, 4.0);
+        // The same ranges hold for a treadmill's own values.
+        let map = stored(&[("maxSpeed:AABB", "40"), ("maxIncline:AABB", "-3")]);
+        let c = config_from_settings(|key| map.get(key).cloned(), Some("AABB"));
+        assert_eq!(c.max_speed, MAX_SPEED_SETTING_KMH);
+        assert_eq!(c.max_incline, AppConfig::default().max_incline);
     }
 
     #[test]
@@ -5535,7 +5842,7 @@ mod settings_tests {
     fn no_device_id_writes_no_device_row() {
         let rows = config_to_settings(&AppConfig::default()).unwrap();
         assert!(rows.iter().all(|(k, _)| k != "lastDeviceId"));
-        assert_eq!(rows.len(), SCALAR_FIELDS.len() + 3);
+        assert_eq!(rows.len(), SCALAR_FIELDS.len() + LIMIT_KEYS.len() + 3);
     }
 
     #[test]

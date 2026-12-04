@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.ui.components.NeonButton
@@ -20,6 +21,7 @@ import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.freshbreweddesign.neonstrider.ui.theme.createThemeStore
 
 /**
  * What BIO_FEED does with Health Connect, which Health Connect opens from
@@ -30,7 +32,7 @@ class PermissionsRationaleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            NeonStriderTheme {
+            NeonStriderTheme(choice = remember { createThemeStore(applicationContext).load() }) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
