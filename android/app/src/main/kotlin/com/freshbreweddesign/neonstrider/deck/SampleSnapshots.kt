@@ -36,6 +36,7 @@ object SampleSnapshots {
             inclineLevel = 2,
             inclinePct = 2f,
             holdAutoStart = false,
+            keepScreenOn = true,
         ),
         walk = WalkState(active = true, durationS = 23 * 60 + 41L, distanceM = 1384.0, steps = 2412.0),
         heartBpm = 104,
@@ -61,7 +62,7 @@ object SampleSnapshots {
 
     /** Interval walk paused until GO: its next step would start a still belt. */
     val programWaiting = programRunning.copy(
-        belt = programRunning.belt.copy(status = BeltStatus.PAUSED, speedKmh = 0f, holdAutoStart = true),
+        belt = programRunning.belt.copy(status = BeltStatus.PAUSED, speedKmh = 0f, holdAutoStart = true, keepScreenOn = false),
         program = programRunning.program?.copy(
             id = 7,
             name = "Interval walk",

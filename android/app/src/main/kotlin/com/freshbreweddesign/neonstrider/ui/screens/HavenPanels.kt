@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.haven.Account
 import com.freshbreweddesign.neonstrider.haven.HavenUi
+import com.freshbreweddesign.neonstrider.haven.HavenWords
 import com.freshbreweddesign.neonstrider.haven.ProjectKind
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
 import com.freshbreweddesign.neonstrider.ui.components.LinesText
@@ -103,12 +104,15 @@ fun DataHavenPanel(ui: HavenUi, googleReady: Boolean, onHaven: (HavenAction) -> 
                 h.email?.let { Text(text = it, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface) }
                 PlainText(if (h.project == ProjectKind.OWN) "Your own project, ${h.ownProjectId}." else "The built-in project.")
                 h.syncLine?.let { PlainText(it) }
+                HavenWords.uploads(h.uploadWaiting)?.let { PlainText(it) }
                 Buttons {
-                    NeonButton("SYNC", "pull walks now", NeonCyan, enabled = !ui.busy, onClick = { onHaven(HavenAction.Sync) })
+                    NeonButton("SYNC", "sync walks now", NeonCyan, enabled = !ui.busy, onClick = { onHaven(HavenAction.Sync) })
                     NeonButton("SIGN OUT", "end sign-in", NeonMagenta, enabled = !ui.busy, onClick = { onHaven(HavenAction.SignOut) })
                 }
             }
         }
+        // Signed out, the phone's walks wait for a sign-in.
+        if (h.account != Account.SIGNED_IN) HavenWords.uploads(h.uploadWaiting)?.let { PlainText(it) }
         // Progress and problems under the controls that sent them.
         if (ui.busy) PlainText("Waiting for Firebase.")
         LinesText(listOfNotNull(ui.accountNote, h.error).distinct())

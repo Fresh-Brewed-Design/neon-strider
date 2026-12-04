@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
@@ -116,6 +118,20 @@ class MainActivity : ComponentActivity() {
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
+            // LIGHTS_ON: neon-core says when the screen stays on (the setting on and the belt running).
+            val screenOn = snapshot.belt.keepScreenOn
+            LaunchedEffect(screenOn) {
+                if (screenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            // A walk saved on the phone: History shows it, and DATA_HAVEN sends it while signed in.
+            val saved = snapshot.walk.savedWalks
+            LaunchedEffect(saved) {
+                if (saved > 0) haven.walkSaved()
+            }
             NeonStriderTheme(choice = choice) {
                 NeonStriderApp(
                     snapshot = snapshot,
@@ -172,6 +188,7 @@ class MainActivity : ComponentActivity() {
             LinkAction.Scan -> deck.scan()
             is LinkAction.Connect -> deck.connect(action.id)
             LinkAction.Forget -> deck.forget()
+            is LinkAction.KeepAwake -> deck.setKeepAwake(action.on)
         }
     }
 

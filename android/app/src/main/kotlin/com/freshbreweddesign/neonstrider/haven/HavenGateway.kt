@@ -37,7 +37,7 @@ interface HavenGateway {
 
     fun signOut()
 
-    /** One pull pass. Null when it went through, else why not in words. */
+    /** One pass: the phone's walks go up, then the pull. Null when it went through, else why not in words. */
     fun sync(): String?
 
     /** History: the walks on the phone, newest first. */
@@ -78,6 +78,8 @@ data class HavenState(
     val syncLine: String?,
     val error: String?,
     val pulledWalks: Int,
+    /** The phone's walks waiting to upload (#559). */
+    val uploadWaiting: Int = 0,
     /** Changes whenever a pull changed the walks (History reloads). */
     val walksRev: Int,
     val bioFeedOn: Boolean,
@@ -114,6 +116,8 @@ data class WalkEntry(
     val calories: Double,
     /** The device that recorded it; empty while its name is unknown. */
     val fromDevice: String,
+    /** Recorded on the phone itself (#559). */
+    val recordedHere: Boolean = false,
 )
 
 /** DAILY_TOTAL and this week, from neon-core. */

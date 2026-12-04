@@ -2837,6 +2837,7 @@ name = "neon-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "futures",
  "log",
  "reqwest",
  "rusqlite",
@@ -2847,6 +2848,7 @@ dependencies = [
  "ts-rs",
  "uniffi",
  "url",
+ "uuid",
  "webpki-root-certs",
 ]
 

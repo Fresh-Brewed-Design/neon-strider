@@ -162,64 +162,17 @@ pub const SYNCED: &[Synced] = &[
     },
 ];
 
-/// Per-treadmill keys that sync (`<prefix><treadmill id>`), and their
-/// fields in `users/{uid}/treadmills/{id}`: the belt loop, GROUND_TRUTH's
-/// points and the set START FRESH put aside, DECK_PROFILE, STRIDE_FIT and
-/// the limits set in System -> Treadmill (#578, `TREADMILL_LIMITS`).
-pub const TREADMILL_SYNCED: &[(&str, &str)] = &[
-    ("beltLoop:", "beltLoopCm"),
-    ("calibrationPoints:", "calibrationPoints"),
-    ("calibrationPointsAside:", "calibrationPointsAside"),
-    ("deckProfile:", "deckProfile"),
-    ("strideFit:", "strideFitKmh"),
-    ("minSpeed:", "minSpeedKmh"),
-    ("maxSpeed:", "maxSpeedKmh"),
-    ("maxIncline:", "maxInclineLevel"),
-    ("tiltMultiplier:", "inclinePctPerLevel"),
-    ("inclineOffset:", "inclineOffsetPct"),
-];
-
-/// The treadmill limits' fields in the treadmill's document and how they
-/// convert (#578). The ranges are the app's own (persistence.rs
-/// `clamp_treadmill_ranges`) and the rules' (`cloud/firestore.rules`), so a
-/// stored value outside them is left out instead of refusing the document.
-pub const TREADMILL_LIMITS: &[(&str, Conv)] = &[
-    // MIN_SPEED_SETTING_KMH to MAX_SPEED_SETTING_KMH, 0.1 to 25 km/h.
-    (
-        "minSpeedKmh",
-        Conv::Number {
-            min: 0.1,
-            max: 25.0,
-        },
-    ),
-    // MIN_TOP_SPEED_KMH to MAX_SPEED_SETTING_KMH, 1 to 25 km/h.
-    (
-        "maxSpeedKmh",
-        Conv::Number {
-            min: 1.0,
-            max: 25.0,
-        },
-    ),
-    // engine.rs INCLINE_LEVEL_LIMIT, levels 0 to 20.
-    ("maxInclineLevel", Conv::Int { min: 0, max: 20 }),
-    // MIN_TILT_MULTIPLIER to MAX_TILT_MULTIPLIER, 0.1 to 5 % a level.
-    ("inclinePctPerLevel", Conv::Number { min: 0.1, max: 5.0 }),
-    // MIN_INCLINE_OFFSET_PCT to MAX_INCLINE_OFFSET_PCT, -5 to 10 % at level 0.
-    (
-        "inclineOffsetPct",
-        Conv::Number {
-            min: -5.0,
-            max: 10.0,
-        },
-    ),
-];
+/// Per-treadmill keys that sync, with the limits' ranges (#578): neon-core's,
+/// since the phone takes them too.
+pub use neon_core::cloud::treadmills::{TREADMILL_LIMITS, TREADMILL_SYNCED};
 
 /// How a treadmill limit's field converts, if `field` is one.
 pub fn treadmill_limit(field: &str) -> Option<Conv> {
-    TREADMILL_LIMITS
-        .iter()
-        .find(|(f, _)| *f == field)
-        .map(|(_, conv)| *conv)
+    use neon_core::cloud::treadmills::{treadmill_limit, Limit};
+    treadmill_limit(field).map(|limit| match limit {
+        Limit::Int { min, max } => Conv::Int { min, max },
+        Limit::Number { min, max } => Conv::Number { min, max },
+    })
 }
 
 /// Per-treadmill keys that stay on this device: the first-connect offer's
@@ -294,6 +247,10 @@ pub const LOCAL: &[&str] = &[
     // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
     "lastDeviceName",
     "labs_phone_link",
+    // The phone's walk being recorded, ended at the next start if its process died (#559).
+    "pocket_open_walk",
+    // The phone's screen-awake setting while the belt runs (#559).
+    "phone_keep_awake",
     "footfall_stop",
     "maintenance_last_service_ms",
     "heart_rate_sensor_id",

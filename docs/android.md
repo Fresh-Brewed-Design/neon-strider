@@ -8,8 +8,10 @@ behind a Labs switch ([#558](https://github.com/Fresh-Brewed-Design/neon-strider
 see "Treadmill link" below). Behind another Labs switch it signs in to DATA_HAVEN and shows every
 walk in History ([#556](https://github.com/Fresh-Brewed-Design/neon-strider/issues/556)), and
 BIO_FEED sends those walks to Health Connect
-([#557](https://github.com/Fresh-Brewed-Design/neon-strider/issues/557)). There is no store
-listing: debug builds are sideloaded.
+([#557](https://github.com/Fresh-Brewed-Design/neon-strider/issues/557)). A whole walk runs from
+the phone, saves there and goes through DATA_HAVEN to the PC
+([#559](https://github.com/Fresh-Brewed-Design/neon-strider/issues/559), see "Walks on the
+phone" below). There is no store listing: debug builds are sideloaded.
 
 ## Layout
 
@@ -59,8 +61,8 @@ background.
   (`GattQueue`). It writes only the engine's packets.
 - **Foreground service.** `LinkService` (type connectedDevice) drives the tick with the screen
   off and holds a partial wake lock while linked, because the deck answers only polls. Its
-  notification shows the link and, during a walk, the time and distance. Its buttons are HOLD or
-  STASIS and DUMP: they pause or stop the belt and never start it. The service stops once nothing
+  notification shows the link and, during a walk, the time, distance and belt speed. Its buttons
+  are HOLD or STASIS and DUMP: they pause or stop the belt and never start it. The service stops once nothing
   is linked, under way or remembered. Android doesn't restart it after the process is killed: the
   next app start reconnects.
 - **Permissions.** Nearby devices (BLUETOOTH_SCAN, `neverForLocation`, and BLUETOOTH_CONNECT) on
@@ -74,10 +76,10 @@ background.
 - **One link at a time.** A FitShow deck takes one link. One held by the PC doesn't advertise, so
   a scan says a treadmill linked to the PC stays hidden from the phone, and a connect it never
   takes says the treadmill takes one link at a time.
-- **Stored.** The Labs switch and the remembered treadmill are settings in neon-core's database
-  (`treadmill.db`, the desktop's schema) in the app's private files. Walks still stay in memory, so
-  a walk adopted after the process was killed, or after a link down for over 30 s, starts a new
-  walk.
+- **Stored.** The Labs switch, the remembered treadmill and the walks are in neon-core's database
+  (`treadmill.db`, the desktop's schema) in the app's private files. A walk adopted after the
+  process was killed, or after a link down for over 30 s, starts a new walk; the one left open
+  ends as last saved.
 
 ### Try on hardware
 
@@ -107,11 +109,12 @@ behind its LABS switch (System, LABS, `labs_data_haven` in the phone's database)
   as the desktop keeps it (`dataHavenLogin`). `KeystoreSecrets` encrypts it with AES-256-GCM under
   an Android Keystore key and keeps only the ciphertext in the app's private preferences; backups
   are off. The ID token stays in memory. No token is logged or shown.
-- **History.** Each pass reads device names, then the walks changed since the last pass, 100 to a
-  page, into neon-core's database in the app's files, with the desktop's merge rules. History lists
-  them with the device that recorded each, under DAILY_TOTAL and this week's totals, all read from
-  that database. The phone only reads: it writes nothing to Firestore. A pass runs at sign-in, on
-  SYNC, and every 5 minutes while the app is on screen. The phone stops at 12,500 reads a day, a
+- **History.** Each pass first sends the phone's own walks (see "Walks on the phone"), then reads
+  device names, the walks changed since the last pass, 100 to a page, and the treadmill profiles
+  into neon-core's database in the app's files, with the desktop's merge rules. History lists
+  every walk with the device that recorded it (the phone's own say so), under DAILY_TOTAL and this
+  week's totals, all read from that database. A pass runs at sign-in, on SYNC, after a walk ends,
+  and every 5 minutes while the app is on screen. The phone stops at 12,500 reads a day, a
   quarter of the free plan (the PC takes half).
 - **TLS.** The Android library uses rustls with ring and Mozilla's root certificates
   (`webpki-root-certs`), handed to reqwest as a finished configuration: no OpenSSL to cross-compile
@@ -182,6 +185,44 @@ phone's database (`bio_feed_enabled`), off by default.
 - [ ] Editing the walk updates it.
 - [ ] Deleting it removes it.
 - [ ] SEND HISTORY twice leaves no duplicates.
+
+## Walks on the phone (#559)
+
+A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a PC walk.
+
+- **Live.** The walk's stats scroll at the top (DECK_CYCLES, DISPLACEMENT, LOCOMOTION_INC,
+  PULSE_RATE, and a running program's card); the belt controls are docked at the bottom for one
+  thumb: VELOCITY and TILT with their values and minus and plus, then ENGAGE (STASIS while the
+  belt moves, RE-JACK when paused, HOLD and GO for a program) and DUMP to end the walk. The belt
+  starts only from a press there or at the treadmill.
+- **Saved.** neon-core's `pocket_walks.rs` writes the walk to the phone's database as the desktop
+  writes a PC walk: a row when the belt starts it, a sample a second, the totals every 5 seconds
+  and after a 5-minute pause, and the end at the stop. History shows it at once.
+- **To the PC.** A walk that ends while DATA_HAVEN's Labs switch is on joins the outbox
+  (`cloud/outbox.rs`, the desktop's rows and retry backoff), signed in or not. Each sync pass sends
+  it before it pulls, with the desktop's session and sample documents and the phone's own device
+  id, so the PC's next pass (5 minutes at most) shows it in History, recorded on the phone. While
+  BIO_FEED is on it also waits for Health Connect. Offline, it waits; nothing waits on the network.
+- **Calibration and DECK_PROFILE.** Each pass reads the treadmill profiles the PC syncs (#553): the
+  belt loop, GROUND_TRUTH's points, STRIDE_FIT, DECK_PROFILE and the limits set in System ->
+  Treadmill (#578), kept by the treadmill's Bluetooth
+  address (`deck_profile::device_key`, the same on both). Each link loads them; a copy that arrives
+  during a walk waits until the belt is still. The phone only takes them: it sends none back.
+- **LIGHTS_ON.** On System with HARDWARE_LINK on, a setting in the phone's database
+  (`phone_keep_awake`), on by default: the screen stays on while the belt runs, and may sleep while
+  it is paused or still.
+- **Notification.** Time, distance and belt speed, with STASIS (HOLD for a walking program) and
+  DUMP. There is no start button in the notification.
+- **Not yet.** Heart rate on the phone (#581) and Strava from the phone (#582).
+
+### Try on hardware: #559
+
+- [ ] A 10-minute walk from the phone only: ENGAGE, a speed and incline change, STASIS, RE-JACK, DUMP.
+- [ ] It shows in History on the PC within minutes, recorded on the phone.
+- [ ] It shows in Health Connect with BIO_FEED on.
+- [ ] STASIS and DUMP work from the notification with the screen off.
+- [ ] The screen stays on while the belt runs, and sleeps with LIGHTS_ON off.
+- [ ] The phone's distance matches the PC's for the same speed after a sync (the PC's calibration).
 
 ### Try on hardware: #573
 

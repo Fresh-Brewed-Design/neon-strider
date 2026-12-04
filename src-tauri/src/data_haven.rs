@@ -25,7 +25,8 @@
 pub mod backup;
 pub mod items;
 pub mod keys;
-pub mod outbox;
+/// The outbox is neon-core's (the phone sends its walks through it too, #559).
+pub use neon_core::cloud::outbox;
 pub mod pull;
 pub mod sync;
 

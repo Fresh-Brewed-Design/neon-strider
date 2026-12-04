@@ -12,7 +12,8 @@ data class NotificationAction(val word: String, val press: DeckPress)
  *
  * Its buttons only ever pause or stop: there is no start, resume or GO
  * here, because the belt never starts without the user at the app or the
- * treadmill.
+ * treadmill. STASIS pauses the belt (HOLD a walking program), and DUMP
+ * stops it and ends the walk, the issue's END (#559).
  */
 object NotificationWords {
     /** The link's codename, with its plain line or the treadmill's name. */
@@ -22,10 +23,11 @@ object NotificationWords {
         return if (beside == null) phone.word else "${phone.word} // $beside"
     }
 
-    /** During a walk its time and distance, else the link's first problem line. */
+    /** During a walk its time, distance and belt speed, else the link's first problem line. */
     fun text(s: DeckSnapshot): String? =
         if (s.walk.active) {
-            "TIME ${Format.clock(s.walk.durationS)} // DIST ${Format.km(s.walk.distanceM)} km"
+            "TIME ${Format.clock(s.walk.durationS)} // DIST ${Format.km(s.walk.distanceM)} km" +
+                " // SPEED ${Format.speed(s.belt.speedKmh)} km/h"
         } else {
             s.link.phone.problem.firstOrNull()
         }

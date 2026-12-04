@@ -70,6 +70,9 @@ sealed interface LinkAction {
     data object Scan : LinkAction
     data class Connect(val id: String) : LinkAction
     data object Forget : LinkAction
+
+    /** LIGHTS_ON: keep the screen on while the belt runs. */
+    data class KeepAwake(val on: Boolean) : LinkAction
 }
 
 /**
@@ -91,6 +94,7 @@ fun SystemScreen(
     theme: ThemeChoice = ThemeChoice.NEON,
     themeRefusal: String? = null,
     onTheme: (ThemeChoice) -> Unit = {},
+    keepAwake: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -101,6 +105,7 @@ fun SystemScreen(
     ) {
         ScreenHeading("SYSTEM")
         HardwareLink(link, permissions, linkRefusal, onLink)
+        if (link.labsOn) LightsOn(keepAwake, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
         ThemePanel(theme, themeRefusal, onTheme)
@@ -227,6 +232,27 @@ private fun NotificationPermission(p: LinkPermissionsUi, onLink: (LinkAction) ->
             NeonButton("SETTINGS", "open app settings", NeonCyan, enabled = true, onClick = { onLink(LinkAction.OpenSettings) })
         }
         PermissionState.GRANTED -> Unit
+    }
+}
+
+/** LIGHTS_ON: the screen stays on while the belt runs, a setting in neon-core, on by default. */
+@Composable
+private fun LightsOn(on: Boolean, onLink: (LinkAction) -> Unit) {
+    Panel {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CodenameLabel("LIGHTS_ON", "screen stays on", NeonCyan)
+            Switch(
+                checked = on,
+                onCheckedChange = { onLink(LinkAction.KeepAwake(it)) },
+                modifier = Modifier.semantics { contentDescription = "LIGHTS_ON" },
+                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+            )
+        }
+        PlainText("Keeps the phone's screen on while the belt runs.")
     }
 }
 

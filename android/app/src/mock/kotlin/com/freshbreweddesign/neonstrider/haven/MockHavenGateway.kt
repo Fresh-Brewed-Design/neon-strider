@@ -28,7 +28,7 @@ class MockHavenGateway : HavenGateway {
             s.email != null -> Account.SIGNED_IN
             else -> Account.SIGNED_OUT
         },
-        pulledWalks = if (synced) SampleHaven.walks.size else 0,
+        pulledWalks = if (synced) SampleHaven.walks.count { !it.recordedHere } else 0,
         bioFeedWaiting = waiting.size,
     )
 

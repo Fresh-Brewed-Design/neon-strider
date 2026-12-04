@@ -1,8 +1,15 @@
 package com.freshbreweddesign.neonstrider.deck
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * A stand-in for neon-core with the same interface, so the whole UI runs with
@@ -13,11 +20,44 @@ import kotlinx.coroutines.flow.asStateFlow
  * The phone link is fake too: SCAN hears [SampleSnapshots.foundDecks] at
  * once, CONNECT links, FORGET lets go, all in neon-core's words, so the
  * connect screen runs in previews and tools with no Bluetooth.
+ *
+ * A walk runs as on the phone (#559): with [ticking] its time, distance and
+ * steps count each second while the belt moves ([advance]), DUMP saves it
+ * (`savedWalks` counts up), and the screen stays on while the belt runs
+ * unless the screen-awake setting is off.
  */
-class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGateway {
+class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Boolean = false) : DeckGateway {
     private val state = MutableStateFlow(start)
     override val snapshot: StateFlow<DeckSnapshot> = state.asStateFlow()
     override val engine = EngineKind.MOCK
+
+    private val clock = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        if (ticking) {
+            clock.launch {
+                while (isActive) {
+                    delay(1000)
+                    advance(1)
+                }
+            }
+        }
+    }
+
+    /** [seconds] of walking: the walk counts on while the belt moves, and a program step's time runs down. */
+    fun advance(seconds: Long) {
+        val s = state.value
+        if (!s.link.connected || !s.belt.status.moving || !s.walk.active) return
+        val walk = s.walk.copy(
+            durationS = s.walk.durationS + seconds,
+            distanceM = s.walk.distanceM + s.belt.speedKmh / 3.6 * seconds,
+            steps = s.walk.steps + STEPS_PER_SECOND * seconds,
+        )
+        val program = s.program?.let { p ->
+            p.copy(secondsRemaining = p.secondsRemaining?.let { (it - seconds.toInt()).coerceAtLeast(0) })
+        }
+        state.value = s.copy(walk = walk, program = program)
+    }
 
     override fun programs(): List<ProgramEntry> = SampleSnapshots.programs
 
@@ -31,7 +71,8 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
             DeckPress.ToggleStart -> if (s.belt.status.moving) pause(s) else start(s)
             DeckPress.Stop -> s.copy(
                 belt = s.belt.copy(status = BeltStatus.STOPPED, speedKmh = 0f),
-                walk = s.walk.copy(active = false),
+                // The walk saves at its end, as neon-core saves it to the phone's database.
+                walk = s.walk.copy(active = false, savedWalks = s.walk.savedWalks + if (s.walk.active) 1 else 0),
                 program = null,
                 programMessage = null,
             )
@@ -54,11 +95,21 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
             } ?: return NO_PROGRAM
             DeckPress.ProgramEnd -> s.copy(program = null, programMessage = null)
         }
-        state.value = next
+        state.value = screen(next)
         return null
     }
 
-    override fun close() = Unit
+    override fun setKeepAwake(on: Boolean): String? {
+        val s = state.value
+        state.value = screen(s.copy(belt = s.belt.copy(keepAwake = on)))
+        return null
+    }
+
+    /** The screen stays on while a linked belt moves and the setting is on, as neon-core decides. */
+    private fun screen(s: DeckSnapshot): DeckSnapshot =
+        s.copy(belt = s.belt.copy(keepScreenOn = s.belt.keepAwake && s.link.connected && s.belt.status.moving))
+
+    override fun close() = clock.cancel()
 
     override val needsRadioPermissions = false
 
@@ -127,9 +178,11 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
     private fun start(s: DeckSnapshot): DeckSnapshot {
         val program = s.program?.copy(paused = false, waiting = false, resting = false)
         val speed = program?.speedKmh ?: s.belt.speedKmh.takeIf { it > 0f } ?: START_KMH
+        // A start after a saved walk is a new walk.
+        val walk = if (s.walk.active) s.walk else WalkState(true, 0, 0.0, 0.0, s.walk.savedWalks)
         return s.copy(
             belt = s.belt.copy(status = BeltStatus.RUNNING, speedKmh = speed, holdAutoStart = false),
-            walk = s.walk.copy(active = true),
+            walk = walk,
             program = program,
             programMessage = null,
         )
@@ -179,6 +232,9 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
 
         /** The top incline level of the sample deck. */
         const val MAX_LEVEL = 12
+
+        /** About 108 steps a minute, a steady walk. */
+        const val STEPS_PER_SECOND = 1.8
 
         /** Each fake program step's length. */
         const val STEP_SECONDS = 300

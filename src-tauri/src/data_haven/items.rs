@@ -24,6 +24,8 @@ use crate::cloud::firestore::{self, Doc};
 use crate::cloud::items::{self, Local, Remote, Step, Synced};
 use crate::programs::{Program, ProgramStep};
 use crate::util::now_ms;
+pub use neon_core::cloud::treadmills::apply_treadmill;
+use neon_core::cloud::treadmills::{valid_id, KEY_TREADMILLS_CURSOR};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -35,7 +37,6 @@ const KIND_PROGRAM: &str = "program";
 /// The profile's one item: its cloud id and its key here.
 const PROFILE: &str = "profile";
 const KEY_PROGRAMS_CURSOR: &str = "data_haven_pull_programs";
-const KEY_TREADMILLS_CURSOR: &str = "data_haven_pull_treadmills";
 /// The same clock slack as the walks (`sync.rs`), for the same reason.
 const CLOCK_SLACK_MS: i64 = 10 * 60 * 1000;
 /// GROUND_TRUTH keeps about a dozen points; the rules allow 32 a list.
@@ -295,14 +296,6 @@ async fn sync_profile(r: &Reader<'_>) -> Result<(), String> {
 
 // ---- Treadmills: users/{uid}/treadmills/{id} ----
 
-/// A treadmill id the rules take as a document id.
-fn valid_id(id: &str) -> bool {
-    (1..=128).contains(&id.len())
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
 /// The treadmills with anything synced stored here.
 fn treadmill_ids(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT key FROM settings")?;
@@ -376,34 +369,6 @@ pub fn treadmill_fields(
     f.entry("calibrationPoints").or_insert_with(|| json!([]));
     f.insert("updatedAtMs".into(), json!(now));
     owned(f)
-}
-
-/// Write a treadmill's synced settings from its document.
-pub fn apply_treadmill(conn: &Connection, id: &str, doc: &Doc) -> rusqlite::Result<()> {
-    for (prefix, field) in keys::TREADMILL_SYNCED {
-        let key = format!("{prefix}{id}");
-        if let Some(conv) = keys::treadmill_limit(field) {
-            // A limit the document lacks keeps the one here: every save writes
-            // all five, so only a build from before #578 leaves them out, and
-            // the defaults (a 12 km/h top speed) must not replace a set limit.
-            if let Some(value) = keys::from_field(conv, doc.fields.get(*field)) {
-                put(conn, &key, Some(value))?;
-            }
-            continue;
-        }
-        let value = doc.fields.get(*field).and_then(|v| match v {
-            Value::Number(n) => Some(n.to_string()),
-            Value::Array(_) | Value::Object(_) => Some(v.to_string()),
-            _ => None,
-        });
-        // A treadmill keeps its points as a list, empty when it has none.
-        let value = match (*field, value) {
-            ("calibrationPoints", None) => Some("[]".to_string()),
-            (_, v) => v,
-        };
-        put(conn, &key, value)?;
-    }
-    Ok(())
 }
 
 /// Another device's copy of treadmill `cloud_id` waits when it is the one in

@@ -2077,13 +2077,16 @@ pub struct Sample {
 /// Insert an empty session starting now and return its id.
 pub fn db_create_session(app: &impl DbHost) -> Result<i64, String> {
     let now = crate::util::now_ms();
-    with_conn(app, |conn| {
-        conn.execute(
-            "INSERT INTO sessions (start_time, end_time) VALUES (?1, ?1)",
-            params![now],
-        )?;
-        Ok(conn.last_insert_rowid())
-    })
+    with_conn(app, |conn| create_session(conn, now))
+}
+
+/// `db_create_session` on a connection, starting at `now`.
+pub fn create_session(conn: &Connection, now: i64) -> rusqlite::Result<i64> {
+    conn.execute(
+        "INSERT INTO sessions (start_time, end_time) VALUES (?1, ?1)",
+        params![now],
+    )?;
+    Ok(conn.last_insert_rowid())
 }
 
 /// Delete a session row created for a walk that never used it (the belt
@@ -2113,7 +2116,12 @@ pub fn db_update_session(app: &impl DbHost, id: i64, data: Session) -> Result<()
 /// written as sent: the engine keeps them running over the walk's samples
 /// ([`HeartRateTotals`], seeded from the saved samples when a walk is resumed),
 /// so a flush never rescans every sample.
-fn update_session(conn: &Connection, id: i64, data: &Session, now: i64) -> rusqlite::Result<()> {
+pub fn update_session(
+    conn: &Connection,
+    id: i64,
+    data: &Session,
+    now: i64,
+) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE sessions SET
                 end_time = ?1,
@@ -2243,7 +2251,7 @@ pub fn db_add_sample(app: &impl DbHost, session_id: i64, sample: Sample) -> Resu
 }
 
 /// `db_add_sample` on a connection, stamped `now`.
-fn insert_sample(
+pub fn insert_sample(
     conn: &Connection,
     session_id: i64,
     sample: &Sample,

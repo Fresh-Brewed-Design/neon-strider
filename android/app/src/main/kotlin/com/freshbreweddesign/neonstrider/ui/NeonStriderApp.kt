@@ -157,6 +157,7 @@ fun NeonStriderApp(
                     theme = theme,
                     themeRefusal = themeRefusal,
                     onTheme = onTheme,
+                    keepAwake = snapshot.belt.keepAwake,
                 )
             }
         }

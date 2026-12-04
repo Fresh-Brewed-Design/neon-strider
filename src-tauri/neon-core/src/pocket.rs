@@ -25,16 +25,29 @@
 //! [`KEY_LABS_PHONE_LINK`], off by default): off, the plan asks for nothing
 //! and the deck stays unlinked, as the first Android build was.
 //!
+//! The walks save to the phone's database through [`WalkBook`]
+//! (`pocket_walks.rs`): a row when the belt starts a walk, a sample a second,
+//! the totals every few seconds and on a long pause, as the desktop's
+//! `engine_host` writes them, and at the end the outbox for DATA_HAVEN.
+//!
+//! Each link loads the treadmill's calibration and DECK_PROFILE from the
+//! phone's database, where DATA_HAVEN puts the PC's copy
+//! (`pocket_haven::pull_pass`); a copy that arrives while linked is loaded
+//! once the belt is still and no walk is open, so a sync never moves a
+//! running belt.
+//!
 //! Built for the Android library (`uniffi`) and for tests (`test-support`,
 //! so the desktop's `sim.rs` drives it against the simulated deck); the
 //! desktop app never uses it.
 
 use crate::calibration;
+use crate::deck_profile::{self, DeckProfile};
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
-use crate::persistence::{AppConfig, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::persistence::{self, AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::pocket_walks::{MemoryWalks, WalkBook};
 use crate::programs;
-use crate::protocol;
+use crate::protocol::{self, MachineStatus};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -45,6 +58,13 @@ pub const KEY_LABS_PHONE_LINK: &str = "labs_phone_link";
 /// Settings key: the remembered treadmill's name, as its scan gave it, beside
 /// its id under `KEY_LAST_DEVICE_ID`.
 pub const KEY_LAST_DEVICE_NAME: &str = "lastDeviceName";
+/// Settings key: the id of the walk being recorded, until it ends. A walk
+/// still named here when the app starts (its process was killed mid-walk)
+/// is ended as last saved.
+pub const KEY_OPEN_WALK: &str = "pocket_open_walk";
+/// Settings key: keep the phone's screen on while the belt runs, "false"
+/// when switched off. On by default: Live is the phone's treadmill console.
+pub const KEY_KEEP_AWAKE: &str = "phone_keep_awake";
 
 /// The engine's once-a-second work (programs, heart rate) runs this often,
 /// as the desktop worker's `SECOND_TICK` does.
@@ -274,6 +294,21 @@ impl SettingsStore for MemoryStore {
     }
 }
 
+/// The settings store as a sized `SettingsStore`, for calibration's loaders.
+struct Dyn<'a>(&'a (dyn SettingsStore + Send));
+
+impl SettingsStore for Dyn<'_> {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn put(&self, key: &str, value: &str) -> Result<(), String> {
+        self.0.put(key, value)
+    }
+    fn remove(&self, key: &str) -> Result<(), String> {
+        self.0.remove(key)
+    }
+}
+
 /// Where a scan stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scan {
@@ -322,9 +357,16 @@ pub struct PocketDeck {
     engine: ProtocolEngine,
     config: AppConfig,
     last_second: Instant,
-    /// The next in-memory walk id; counts down from -1 (the phone keeps no
-    /// walks yet, as the desktop's simulated deck keeps them).
-    next_session: i64,
+    /// Where the walks are saved.
+    walks: Box<dyn WalkBook>,
+    /// Walks saved at their end since the deck was made: the app reloads
+    /// History and syncs when it changes.
+    saved_walks: u32,
+    /// Keep the screen on while the belt runs ([`KEY_KEEP_AWAKE`]).
+    keep_awake: bool,
+    /// The treadmill profiles' revision the engine last loaded
+    /// (`pocket_haven::treadmills_rev`).
+    treadmills_seen: u32,
     program_message: Option<String>,
     plan: Plan,
     store: Box<dyn SettingsStore + Send>,
@@ -335,6 +377,28 @@ impl PocketDeck {
     /// switch and the remembered treadmill read from `store`. With the switch
     /// on and a treadmill remembered, the first beat tries it.
     pub fn new(store: Box<dyn SettingsStore + Send>, now: Instant) -> Self {
+        Self::with_walks(store, Box::new(MemoryWalks::default()), now)
+    }
+
+    /// [`PocketDeck::new`] with the walks saved to `walks`. A walk the last
+    /// process left open is ended as it was last saved.
+    pub fn with_walks(
+        store: Box<dyn SettingsStore + Send>,
+        walks: Box<dyn WalkBook>,
+        now: Instant,
+    ) -> Self {
+        if let Some(id) = store
+            .get(KEY_OPEN_WALK)
+            .and_then(|v| v.trim().parse::<i64>().ok())
+        {
+            log::info!("Walk {id} was left open by the last run; it ends as last saved.");
+            if let Err(e) = walks.ended(id) {
+                log::warn!("Walk {id} not queued: {e}");
+            }
+            if let Err(e) = store.remove(KEY_OPEN_WALK) {
+                log::warn!("Could not clear the open walk: {e}");
+            }
+        }
         let config = AppConfig::default();
         let mut state = OrchestratorState::default();
         state.sync_config(&config);
@@ -354,7 +418,10 @@ impl PocketDeck {
             engine: ProtocolEngine::new(),
             config,
             last_second: now,
-            next_session: -1,
+            walks,
+            saved_walks: 0,
+            treadmills_seen: crate::pocket_haven::treadmills_rev(),
+            keep_awake: store.get(KEY_KEEP_AWAKE).as_deref() != Some("false"),
             program_message: None,
             plan: Plan {
                 labs_on,
@@ -393,6 +460,30 @@ impl PocketDeck {
     /// The program's last message (a rest ending soon, a wait for GO).
     pub fn program_message(&self) -> Option<&str> {
         self.program_message.as_deref()
+    }
+
+    /// The screen-awake setting.
+    pub fn keep_awake(&self) -> bool {
+        self.keep_awake
+    }
+
+    /// Switch the screen-awake setting, saved in the phone's database.
+    pub fn set_keep_awake(&mut self, on: bool) -> Result<(), String> {
+        self.store
+            .put(KEY_KEEP_AWAKE, if on { "true" } else { "false" })?;
+        self.keep_awake = on;
+        Ok(())
+    }
+
+    /// The app keeps the screen on now: the setting is on and a linked belt
+    /// is moving.
+    pub fn keep_screen_on(&self) -> bool {
+        self.keep_awake && self.connected() && self.state.last_status.is_moving()
+    }
+
+    /// Walks saved at their end since the deck was made.
+    pub fn saved_walks(&self) -> u32 {
+        self.saved_walks
     }
 
     /// Linked to the treadmill now.
@@ -526,6 +617,7 @@ impl PocketDeck {
         self.state.worker_id += 1;
         self.state.sync_config(&config);
         self.engine = ProtocolEngine::new();
+        self.load_treadmill(id);
         let p = &mut self.plan;
         p.connected = Some(id.to_string());
         p.connecting_since = None;
@@ -622,9 +714,8 @@ impl PocketDeck {
         self.state.update_physics();
         if self.state.should_start_session() {
             self.open_session();
-        } else if self.state.should_stop_session() {
-            self.state.stop_session();
         }
+        self.walk_lifecycle(now);
     }
 
     /// The heart rate from the phone's sensor, or none. It only reads: heart
@@ -659,6 +750,12 @@ impl PocketDeck {
             }
             if self.state.should_start_session() {
                 self.open_session();
+            }
+        }
+        if self.treadmills_seen != crate::pocket_haven::treadmills_rev() && self.treadmill_still() {
+            if let Some(id) = self.plan.connected.clone() {
+                log::info!("A new treadmill profile from DATA_HAVEN is loaded.");
+                self.load_treadmill(&id);
             }
         }
         let step = self.next_step(now);
@@ -833,10 +930,155 @@ impl PocketDeck {
         }
     }
 
+    /// Load the calibration, DECK_PROFILE and limits kept for the treadmill
+    /// with this id (DATA_HAVEN's copy from the PC, or what the phone holds).
+    fn load_treadmill(&mut self, raw_id: &str) {
+        self.treadmills_seen = crate::pocket_haven::treadmills_rev();
+        let key = deck_profile::device_key(raw_id);
+        let store = Dyn(self.store.as_ref());
+        let points = calibration::reload_belt(&store, &key);
+        let profile_key = deck_profile::key_for(&key);
+        let profile = DeckProfile::from_stored(store.get(&profile_key).as_deref());
+        log::info!(
+            "Treadmill loaded: {} calibration points, {} speeds in DECK_PROFILE",
+            points.len(),
+            profile.len()
+        );
+        self.state.set_calibration_points(points);
+        self.state.deck_profile = profile;
+        self.state.deck_profile_key = Some(profile_key);
+        // The limits set on the PC for this treadmill (#578); none stored: the defaults.
+        let limits = persistence::config_from_settings(|k| store.get(k), Some(&key));
+        self.state.set_treadmill_limits(&limits);
+    }
+
+    /// The belt is still and no walk is open: a new profile may load.
+    fn treadmill_still(&self) -> bool {
+        !self.state.last_status.is_moving()
+            && self.state.last_status != MachineStatus::Paused
+            && self.state.session.active_session_id.is_none()
+            && self.state.session_opening.is_none()
+    }
+
+    /// A walk for the moving belt: its row in the phone's database (or an
+    /// in-memory id when the database refuses, so the walk still counts).
     fn open_session(&mut self) {
-        let id = self.next_session;
-        self.next_session -= 1;
+        let id = match self.walks.open() {
+            Ok(id) => id,
+            Err(e) => {
+                log::warn!("Walk not saved on the phone: {e}");
+                MemoryWalks::default().open().unwrap_or(-1)
+            }
+        };
+        if id > 0 {
+            if let Err(e) = self.store.put(KEY_OPEN_WALK, &id.to_string()) {
+                log::warn!("Could not note the open walk: {e}");
+            }
+        }
         self.state.start_session(id);
+    }
+
+    /// After each status frame, as the desktop's `manage_session_lifecycle`:
+    /// a sample a second, the totals on a long pause, and the save at a stop.
+    fn walk_lifecycle(&mut self, now: Instant) {
+        if self.state.should_record_sample() {
+            self.record_sample(now);
+        }
+        // A long pause saves the walk but keeps it open: the deck holds its
+        // clock across a pause, and only a stop ends the walk.
+        if self.state.last_status == MachineStatus::Paused {
+            if self.state.session.active_session_id.is_some() {
+                let started = *self.state.paused_since.get_or_insert(now);
+                if !self.state.pause_saved
+                    && now.duration_since(started) >= engine::PAUSE_SAVE_AFTER
+                {
+                    self.save_walk(false);
+                    self.state.pause_saved = true;
+                }
+            }
+        } else {
+            self.state.paused_since = None;
+            self.state.pause_saved = false;
+        }
+        if self.state.should_stop_session() {
+            self.save_walk(true);
+        }
+    }
+
+    /// One sample, and the walk's totals when a flush is due.
+    fn record_sample(&mut self, now: Instant) {
+        let Some(id) = self.state.session.active_session_id else {
+            return;
+        };
+        let s = &mut self.state;
+        if let Some(run) = &s.program {
+            s.session.program_name =
+                programs::with_program_name(s.session.program_name.as_deref(), &run.program.name);
+        }
+        let sample = Sample {
+            timestamp: None,
+            speed: s.to_physical_speed(s.hardware_speed),
+            // A calibrated grade, as the desktop saves it.
+            incline: s.incline_pct(s.hardware_incline),
+            distance: s.session.distance_meters as f32,
+            raw_distance: s.session.distance_meters as f32,
+            steps: s.session.steps as f32,
+            raw_steps: s.session.raw_steps as f32,
+            estimated_steps: s.session.estimated_steps as f32,
+            raw_speed: s.hardware_speed,
+            // Read only: heart rate never feeds back into the belt.
+            heart_rate: s.heart_bpm.and_then(|b| u16::try_from(b).ok()),
+            key_presses: None,
+            cadence: s.deck_cadence_spm(),
+        };
+        s.session.heart_rate.add(sample.heart_rate);
+        s.session.cadence.add(sample.cadence);
+        let flush = s
+            .session
+            .last_db_flush
+            .is_none_or(|last| now.duration_since(last) >= engine::SESSION_FLUSH_EVERY);
+        if let Err(e) = self.walks.sample(id, &sample) {
+            log::debug!("Sample not saved: {e}");
+        }
+        if flush {
+            self.state.session.last_db_flush = Some(now);
+            let record = self.state.session_record(id);
+            if let Err(e) = self.walks.update(id, &record) {
+                log::debug!("Walk {id} not updated: {e}");
+            }
+        }
+    }
+
+    /// Save the walk's totals; with `end` (a stop) it also ends, joins the
+    /// outbox and BIO_FEED's queue, and the next walk is a new one.
+    fn save_walk(&mut self, end: bool) {
+        let Some(id) = self.state.session.active_session_id else {
+            return;
+        };
+        log::info!(
+            "Walk {id} saved ({}): {:.2} km",
+            if end { "stopped" } else { "long pause" },
+            self.state.session.distance_meters / 1000.0
+        );
+        let record = self.state.session_record(id);
+        if let Err(e) = self.walks.update(id, &record) {
+            log::warn!("Walk {id} not saved: {e}");
+        }
+        if !end {
+            return;
+        }
+        match self.walks.ended(id) {
+            Ok(true) => log::info!("Walk {id} waits for DATA_HAVEN"),
+            Ok(false) => {}
+            Err(e) => log::warn!("Walk {id} not queued: {e}"),
+        }
+        if id > 0 {
+            if let Err(e) = self.store.remove(KEY_OPEN_WALK) {
+                log::warn!("Could not clear the open walk: {e}");
+            }
+        }
+        self.saved_walks = self.saved_walks.wrapping_add(1);
+        self.state.stop_session();
     }
 
     fn keep_alive(&self) -> bool {
@@ -988,6 +1230,14 @@ fn sentences(message: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// A link loads the treadmill's calibration into calibration's
+    /// process-wide state, so these tests take its lock.
+    fn globals() -> std::sync::MutexGuard<'static, ()> {
+        crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     const ID: &str = "AA:BB:CC:DD:EE:FF";
 
     fn found(id: &str, rssi: i32) -> FoundDeck {
@@ -1025,6 +1275,7 @@ mod tests {
 
     #[test]
     fn off_by_default_and_asks_for_nothing() {
+        let _globals = globals();
         let now = Instant::now();
         let mut d = PocketDeck::new(Box::new(MemoryStore::default()), now);
         d.set_radio(RadioState::Ready, now);
@@ -1042,6 +1293,7 @@ mod tests {
 
     #[test]
     fn the_switch_and_the_treadmill_are_kept_in_the_store() {
+        let _globals = globals();
         let now = Instant::now();
         let d = linked(now);
         let v = d.link_view(now);
@@ -1058,6 +1310,7 @@ mod tests {
 
     #[test]
     fn a_new_process_tries_the_remembered_treadmill_once_the_radio_is_ready() {
+        let _globals = globals();
         let now = Instant::now();
         let store = MemoryStore::default();
         store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
@@ -1072,6 +1325,7 @@ mod tests {
 
     #[test]
     fn three_tries_then_the_backoff_of_the_desktop_watchdog() {
+        let _globals = globals();
         let t0 = Instant::now();
         let store = MemoryStore::default();
         store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
@@ -1117,6 +1371,7 @@ mod tests {
 
     #[test]
     fn a_treadmill_never_linked_is_let_go_after_its_tries() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan().unwrap();
@@ -1139,6 +1394,7 @@ mod tests {
 
     #[test]
     fn a_lost_link_is_tried_again_at_once() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.link_down(None, t);
@@ -1147,6 +1403,7 @@ mod tests {
 
     #[test]
     fn a_silent_link_is_dropped_and_tried_again() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         let later = t + Duration::from_secs(11);
@@ -1157,6 +1414,7 @@ mod tests {
 
     #[test]
     fn a_try_with_no_answer_is_given_up_as_a_timeout() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.link_down(None, t);
@@ -1176,6 +1434,7 @@ mod tests {
 
     #[test]
     fn forget_lets_the_treadmill_go() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.forget().unwrap();
@@ -1189,6 +1448,7 @@ mod tests {
 
     #[test]
     fn the_switch_off_drops_the_link_and_keeps_the_treadmill() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_labs(false, t).unwrap();
@@ -1203,6 +1463,7 @@ mod tests {
 
     #[test]
     fn bluetooth_off_waits_and_on_tries_at_once() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_radio(RadioState::BluetoothOff, t);
@@ -1227,6 +1488,7 @@ mod tests {
 
     #[test]
     fn a_scan_that_hears_nothing_says_so() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan().unwrap();
@@ -1246,6 +1508,7 @@ mod tests {
 
     #[test]
     fn found_treadmills_are_listed_strongest_first_with_a_name() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan_found(found("A", -80));
@@ -1272,6 +1535,7 @@ mod tests {
 
     #[test]
     fn the_radio_refusals_read_in_words() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.set_radio(RadioState::NoPermission, t);
@@ -1290,6 +1554,7 @@ mod tests {
 
     #[test]
     fn a_new_link_holds_the_automatic_start() {
+        let _globals = globals();
         let t = Instant::now();
         let d = linked(t);
         assert!(d.state().hold_auto_start);
@@ -1298,6 +1563,7 @@ mod tests {
 
     #[test]
     fn heart_rate_only_reads() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_heart_rate(Some(120));
@@ -1306,7 +1572,56 @@ mod tests {
     }
 
     #[test]
+    fn a_link_loads_the_treadmills_calibration_deck_profile_and_limits() {
+        let _globals = globals();
+        let now = Instant::now();
+        let store = MemoryStore::default();
+        store
+            .put(
+                "calibrationPoints:AABBCCDDEEFF",
+                r#"[{"speed":3.0,"stride_length_cm":62.0,"distance_scale":1.08}]"#,
+            )
+            .unwrap();
+        store.put("maxSpeed:AABBCCDDEEFF", "4").unwrap();
+        store.put("maxIncline:AABBCCDDEEFF", "6").unwrap();
+        let mut d = ready(store, now);
+        d.scan_found(found(ID, -60));
+        d.connect(ID, now).unwrap();
+        assert_eq!(step(&mut d, now), LinkStep::Connect { id: ID.into() });
+        d.link_up(ID, now);
+        let s = d.state();
+        assert_eq!(s.max_speed, 4.0, "the PC's top speed for the treadmill");
+        assert_eq!(s.max_incline, 6);
+        assert_eq!(s.min_speed, AppConfig::default().min_speed);
+        assert_eq!(
+            s.calibration_points.len(),
+            1,
+            "the PC's points, by the treadmill's key"
+        );
+        assert!((s.calibration_points[0].distance_scale - 1.08).abs() < 1e-6);
+        assert_eq!(
+            s.deck_profile_key.as_deref(),
+            Some(deck_profile::key_for("AABBCCDDEEFF").as_str())
+        );
+    }
+
+    #[test]
+    fn the_screen_stays_on_while_the_belt_runs_unless_switched_off() {
+        let _globals = globals();
+        let t = Instant::now();
+        let mut d = linked(t);
+        assert!(d.keep_awake(), "on by default");
+        assert!(!d.keep_screen_on(), "a still belt lets the screen sleep");
+        d.state.last_status = MachineStatus::Running;
+        assert!(d.keep_screen_on());
+        d.set_keep_awake(false).unwrap();
+        assert!(!d.keep_screen_on());
+        assert_eq!(d.store.get(KEY_KEEP_AWAKE).as_deref(), Some("false"));
+    }
+
+    #[test]
     fn sentences_split_after_each_stop() {
+        let _globals = globals();
         assert_eq!(sentences("One. Two? Three."), ["One.", "Two?", "Three."]);
         assert_eq!(sentences("Just one."), ["Just one."]);
     }

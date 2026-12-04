@@ -3,7 +3,8 @@
 //! UniFFI `Deck`) driven the way its Bluetooth transport and foreground
 //! service drive it. The app sent to the background, its process killed and
 //! started again (a fresh deck reading the same database), Bluetooth toggled,
-//! the phone asleep, and a deck whose one link a PC holds.
+//! the phone asleep, and a deck whose one link a PC holds. Its walks save to
+//! the phone's database and wait in DATA_HAVEN's outbox (#559).
 //!
 //! Belt safety is the engine's: every new link holds the automatic start, so
 //! a moving belt is adopted and a still one stays still.
@@ -16,7 +17,10 @@ use neon_core::pocket::{
     DeckCommand, FoundDeck, LinkFailure, LinkStep, MemoryStore, PhoneLinkPhase, PocketDeck,
     RadioState,
 };
-use std::sync::Arc;
+use neon_core::pocket_haven::Store;
+use neon_core::pocket_walks::StoreWalks;
+use rusqlite::Connection;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The simulated treadmill's Bluetooth address.
@@ -39,6 +43,38 @@ impl SettingsStore for Db {
     }
 }
 
+/// The phone's walks: neon-core's schema in memory, shared like [`Db`].
+#[derive(Clone)]
+struct Book(Arc<Mutex<Connection>>);
+
+impl Default for Book {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(crate::persistence::memory_db())))
+    }
+}
+
+impl Store for Book {
+    fn db<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T, String> {
+        f(&mut self.0.lock().unwrap()).map_err(|e| e.to_string())
+    }
+}
+
+impl Book {
+    fn count(&self, sql: &str) -> i64 {
+        self.db(|c| c.query_row(sql, [], |r| r.get(0))).unwrap()
+    }
+
+    fn set(&self, key: &str, value: &str) {
+        self.db(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                [key, value],
+            )
+        })
+        .unwrap();
+    }
+}
+
 /// A phone and a deck on the test clock: the transport does what each beat's
 /// step asks at once (a scan hears the deck while it advertises; a connect
 /// links it unless it is off, held by another device or Bluetooth is off).
@@ -46,6 +82,10 @@ struct Phone {
     deck: SimDeck,
     pocket: PocketDeck,
     db: Db,
+    book: Book,
+    /// A link loads calibration's process-wide state: one phone at a time
+    /// beside the calibration scenarios.
+    _globals: std::sync::MutexGuard<'static, ()>,
     linked: bool,
     bluetooth: bool,
     t: Instant,
@@ -58,12 +98,26 @@ struct Phone {
 impl Phone {
     /// HARDWARE_LINK on, a scan, CONNECT on the deck it found, linked.
     fn linked() -> Self {
+        Self::linked_with(Book::default())
+    }
+
+    /// [`Phone::linked`], its walks saved in `book`.
+    fn linked_with(book: Book) -> Self {
+        let globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let t = Instant::now();
         let db = Db::default();
         let mut p = Self {
             deck: SimDeck::new(t),
-            pocket: PocketDeck::new(Box::new(db.clone()), t),
+            pocket: PocketDeck::with_walks(
+                Box::new(db.clone()),
+                Box::new(StoreWalks(book.clone())),
+                t,
+            ),
             db,
+            book,
+            _globals: globals,
             linked: false,
             bluetooth: true,
             t,
@@ -175,7 +229,11 @@ impl Phone {
         self.deck.drop_link();
         self.linked = false;
         self.run_deck_alone(5.0);
-        self.pocket = PocketDeck::new(Box::new(self.db.clone()), self.t);
+        self.pocket = PocketDeck::with_walks(
+            Box::new(self.db.clone()),
+            Box::new(StoreWalks(self.book.clone())),
+            self.t,
+        );
         self.pocket.set_radio(RadioState::Ready, self.t);
     }
 
@@ -314,8 +372,7 @@ fn a_killed_process_leaves_a_paused_belt_paused() {
 
 /// Bluetooth off and on again inside the engine's dropout grace (30 s): the
 /// same walk carries on. A longer gap is adopted as a new walk, as on the
-/// desktop before its database resumes the old one; the phone keeps no
-/// walks yet.
+/// desktop before its database resumes the old one.
 #[test]
 fn bluetooth_off_and_on_mid_walk_carries_on_the_same_walk() {
     let mut p = Phone::walking();
@@ -424,4 +481,136 @@ fn dump_stops_the_belt_and_forget_leaves_the_deck_alone() {
     assert_eq!(p.connects, 1, "no reconnect after FORGET");
     assert_eq!(p.commands_since(mark), vec![]);
     assert_eq!(p.phase(), PhoneLinkPhase::Idle);
+}
+
+/// A whole walk on the phone (#559): ENGAGE, ten minutes, a pause, END. The
+/// walk saves to the phone's database with its samples, with DATA_HAVEN on
+/// it waits in the outbox, signed in or not, and the next sync sends it.
+#[test]
+fn a_phone_walk_saves_and_waits_in_the_outbox() {
+    let book = Book::default();
+    book.set("labs_data_haven", "true");
+    let mut p = Phone::linked_with(book.clone());
+    p.press(DeckCommand::ToggleStart);
+    p.run(600.0);
+    let walk = p.walk().expect("a walk");
+    assert!(walk > 0, "a saved walk, not an in-memory one");
+    p.press(DeckCommand::Pause);
+    p.run(10.0);
+    assert_eq!(p.walk(), Some(walk), "a pause keeps the walk");
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert!(p.deck.belt_still());
+    assert!(p.walk().is_none());
+    assert_eq!(p.pocket.saved_walks(), 1);
+    assert_eq!(book.count("SELECT COUNT(*) FROM sessions"), 1);
+    let metres: f64 = book
+        .db(|c| c.query_row("SELECT distance_meters FROM sessions", [], |r| r.get(0)))
+        .unwrap();
+    assert!(
+        metres > 50.0,
+        "{metres} m in ten minutes at the start speed"
+    );
+    assert!(book.count("SELECT COUNT(*) FROM samples") >= 550);
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM cloud_outbox WHERE kind = 'walk'"),
+        1
+    );
+    assert!(p.db.get(neon_core::pocket::KEY_OPEN_WALK).is_none());
+
+    // The next sync pass sends it, as the PC's backup worker would, and the
+    // walk counts as backed up.
+    let fake = crate::cloud::firestore::test_support::FakeFirestore::default();
+    let target = crate::cloud::firestore::Target {
+        project_id: "demo-p".into(),
+        database_id: "(default)".into(),
+        uid: "u1".into(),
+    };
+    let sent = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(neon_core::pocket_haven::push_pass(
+            &fake,
+            &book,
+            &target,
+            "tok",
+            neon_core::util::now_ms(),
+        ))
+        .unwrap();
+    assert_eq!(sent, 1);
+    assert!(
+        fake.bodies().len() >= 2,
+        "the session, then its sample chunks"
+    );
+    assert_eq!(book.count("SELECT COUNT(*) FROM cloud_outbox"), 0);
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM sessions WHERE cloud_synced_ms IS NOT NULL"),
+        1
+    );
+}
+
+/// With DATA_HAVEN off the walk is kept on the phone only.
+#[test]
+fn with_data_haven_off_a_phone_walk_stays_on_the_phone() {
+    let mut p = Phone::walking();
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert_eq!(p.book.count("SELECT COUNT(*) FROM sessions"), 1);
+    assert_eq!(p.book.count("SELECT COUNT(*) FROM cloud_outbox"), 0);
+}
+
+/// A process killed mid-walk leaves its walk saved as last flushed: the next
+/// start ends it and queues it, and the adopted belt is a new walk.
+#[test]
+fn a_walk_left_open_by_a_killed_process_ends_at_the_next_start() {
+    let book = Book::default();
+    book.set("labs_data_haven", "true");
+    let mut p = Phone::linked_with(book.clone());
+    p.press(DeckCommand::ToggleStart);
+    p.run(120.0);
+    let first = p.walk().unwrap();
+    p.kill_and_reopen();
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM cloud_outbox WHERE kind = 'walk'"),
+        1,
+        "the walk left open is queued"
+    );
+    p.run(30.0);
+    let second = p.walk().expect("the moving belt is adopted");
+    assert_ne!(second, first);
+    assert_eq!(
+        p.db.get(neon_core::pocket::KEY_OPEN_WALK),
+        Some(second.to_string())
+    );
+}
+
+/// DATA_HAVEN brings the PC's calibration for the treadmill mid-walk (#559):
+/// the running belt keeps going untouched, and the points load once the walk
+/// has ended and the belt is still.
+#[test]
+fn a_calibration_from_the_pc_waits_for_a_still_belt() {
+    let mut p = Phone::walking();
+    let before = p.pocket.state().calibration_points.len();
+    p.db.put(
+        "calibrationPoints:C0FFEE001122",
+        r#"[{"speed":3.0,"stride_length_cm":62.0,"distance_scale":1.08}]"#,
+    )
+    .unwrap();
+    neon_core::pocket_haven::note_treadmills_changed();
+    let mark = p.mark();
+    p.run(30.0);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.walking_on());
+    assert_eq!(
+        p.pocket.state().calibration_points.len(),
+        before,
+        "not while the belt runs"
+    );
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert!(p.deck.belt_still());
+    assert_eq!(p.pocket.state().calibration_points.len(), 1);
+    let mark = p.mark();
+    p.run(30.0);
+    assert!(!p.moved_belt_since(mark), "loading it starts nothing");
 }

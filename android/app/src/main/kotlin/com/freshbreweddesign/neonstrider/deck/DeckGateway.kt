@@ -48,6 +48,9 @@ interface DeckGateway : AutoCloseable {
 
     /** FORGET: let the remembered treadmill go. Null when done, else why not in words. */
     fun forget(): String?
+
+    /** The screen-awake setting while the belt runs. Null when saved, else why not in words. */
+    fun setKeepAwake(on: Boolean): String?
 }
 
 /** Whether the phone's radio can be used, as neon-core's `RadioState`. */
@@ -140,6 +143,10 @@ data class BeltState(
     val holdAutoStart: Boolean,
     /** Why a start can't go out now, in the engine's words. */
     val startRefusal: String?,
+    /** The screen-awake setting (on by default). */
+    val keepAwake: Boolean = true,
+    /** The app keeps the screen on now: the setting is on and the belt runs. */
+    val keepScreenOn: Boolean = false,
 )
 
 data class WalkState(
@@ -147,6 +154,8 @@ data class WalkState(
     val durationS: Long,
     val distanceM: Double,
     val steps: Double,
+    /** Walks saved at their end since the app started: History reloads and DATA_HAVEN syncs when it changes. */
+    val savedWalks: Int = 0,
 )
 
 data class ProgramState(

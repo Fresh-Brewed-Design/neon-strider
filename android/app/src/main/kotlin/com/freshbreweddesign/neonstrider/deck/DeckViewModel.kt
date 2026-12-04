@@ -47,6 +47,11 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
         linkRefusalState.value = gateway.forget()
     }
 
+    /** LIGHTS_ON; a refusal shows under the link's controls. */
+    fun setKeepAwake(on: Boolean) {
+        linkRefusalState.value = gateway.setKeepAwake(on)
+    }
+
     fun setRadio(radio: Radio) = gateway.setRadio(radio)
 
     fun setForeground(visible: Boolean) = gateway.setForeground(visible)

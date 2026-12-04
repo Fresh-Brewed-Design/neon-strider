@@ -40,6 +40,8 @@ class CoreDeckGateway(context: Context) : DeckGateway {
 
     override fun forget(): String? = act { runtime.deck.forget() }
 
+    override fun setKeepAwake(on: Boolean): String? = act { runtime.deck.setKeepAwake(on) }
+
     /** The deck lives on with the service; the activity going away leaves it be. */
     override fun close() = Unit
 

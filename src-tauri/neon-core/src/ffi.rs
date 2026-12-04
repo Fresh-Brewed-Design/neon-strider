@@ -18,12 +18,11 @@
 //! engine: a new link holds the automatic start (`reset_connection`), and
 //! only a [`DeckCommand`] (a press) asks for a start.
 //!
-//! Kept small on purpose; it grows with the Android steps. Walks stay in
-//! memory for now (negative ids, as the desktop's simulated deck keeps
-//! them) until the Android app keeps walks; the programs are the seeded
-//! ones. The phone's few settings (the Labs switch, the remembered
-//! treadmill) go in neon-core's database in the folder the app gives
-//! [`Deck::new`], the same schema as the desktop's.
+//! Kept small on purpose; it grows with the Android steps. The programs are
+//! the seeded ones. The phone's settings (the Labs switch, the remembered
+//! treadmill) and its walks (#559, `pocket_walks.rs`) go in neon-core's
+//! database in the folder the app gives [`Deck::new`], the same schema as
+//! the desktop's; with no folder the walks stay in memory.
 //!
 //! DATA_HAVEN and BIO_FEED on the phone (#556, #557) are [`Haven`]: the
 //! account, the pull of every device's walks into that database, History's
@@ -33,7 +32,7 @@
 
 use crate::cloud::config::{self, ConfigSource, OwnProject, ProjectConfig};
 use crate::cloud::firebase::{self, SignIn};
-use crate::cloud::firestore::ReadError;
+use crate::cloud::firestore::{ReadError, WriteError};
 use crate::cloud::{self, AuthError};
 use crate::persistence::{self, DbHost, SettingsStore};
 pub use crate::pocket::{
@@ -48,6 +47,7 @@ pub use crate::pocket_haven::{
 };
 use crate::pocket_theme;
 pub use crate::pocket_theme::PhoneTheme;
+use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
 use crate::util::now_ms;
@@ -136,6 +136,10 @@ pub struct DeckView {
     pub hold_auto_start: bool,
     /// Why a start can't go out now (the deck is asleep or still winding down).
     pub start_refusal: Option<String>,
+    /// The screen-awake setting (on by default).
+    pub keep_awake: bool,
+    /// Keep the screen on now: the setting is on and the belt runs.
+    pub keep_screen_on: bool,
 }
 
 /// The walk under way.
@@ -145,6 +149,9 @@ pub struct SessionView {
     pub duration_s: i64,
     pub distance_m: f64,
     pub steps: f64,
+    /// Walks saved at their end since the app started: History reloads and
+    /// DATA_HAVEN syncs when it changes.
+    pub saved_walks: u32,
 }
 
 /// The running program.
@@ -220,13 +227,21 @@ impl Deck {
     /// remembered treadmill); none keeps them in memory only.
     #[uniffi::constructor]
     pub fn new(writer: Box<dyn DeckWriter>, data_dir: Option<String>) -> Arc<Self> {
-        let store: Box<dyn SettingsStore + Send> = match data_dir {
-            Some(dir) => Box::new(PhoneDb { dir: dir.into() }),
-            None => Box::new(MemoryStore::default()),
+        let (store, walks): (Box<dyn SettingsStore + Send>, Box<dyn WalkBook>) = match data_dir {
+            Some(dir) => (
+                Box::new(PhoneDb {
+                    dir: dir.clone().into(),
+                }),
+                Box::new(StoreWalks(PhoneDb { dir: dir.into() })),
+            ),
+            None => (
+                Box::new(MemoryStore::default()),
+                Box::new(MemoryWalks::default()),
+            ),
         };
         Arc::new(Self {
             writer,
-            inner: Mutex::new(PocketDeck::new(store, Instant::now())),
+            inner: Mutex::new(PocketDeck::with_walks(store, walks, Instant::now())),
         })
     }
 
@@ -274,6 +289,11 @@ impl Deck {
     /// The HARDWARE_LINK Labs switch, saved in the app's database.
     pub fn set_labs_phone_link(&self, on: bool) -> Result<(), CoreError> {
         Ok(self.lock().set_labs(on, Instant::now())?)
+    }
+
+    /// Keep the screen on while the belt runs, saved in the app's database.
+    pub fn set_keep_awake(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_keep_awake(on)?)
     }
 
     /// Whether the radio can be used (permissions, Bluetooth on).
@@ -355,12 +375,15 @@ impl Deck {
                 incline_pct: s.incline_pct(s.hardware_incline),
                 hold_auto_start: s.hold_auto_start,
                 start_refusal: s.start_refusal().map(str::to_string),
+                keep_awake: inner.keep_awake(),
+                keep_screen_on: inner.keep_screen_on(),
             },
             session: SessionView {
                 active: s.session.active_session_id.is_some(),
                 duration_s: s.session.duration_seconds,
                 distance_m: s.session.distance_meters,
                 steps: s.session.steps,
+                saved_walks: inner.saved_walks(),
             },
             program,
             heart_rate: HeartRateView { bpm: s.heart_bpm },
@@ -431,6 +454,8 @@ pub struct SyncReport {
     pub changed: bool,
     /// BIO_FEED has walks waiting.
     pub bio_feed_waiting: bool,
+    /// The phone's walks, edits and deletes that reached the cloud.
+    pub uploaded: u32,
 }
 
 /// The phone's HTTP client: rustls with ring and Mozilla's root
@@ -602,17 +627,40 @@ impl Haven {
         self.lock().sign_out(&secrets);
     }
 
-    /// One pull pass. Waits for Firestore; one at a time.
+    /// One pass: the phone's walks waiting in the outbox go up, then the
+    /// pull. Waits for Firestore; one at a time.
     pub fn sync(&self) -> Result<SyncReport, CoreError> {
         let _one = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(target) = self.lock().target() else {
             return Ok(SyncReport {
                 changed: false,
                 bio_feed_waiting: false,
+                uploaded: 0,
             });
         };
         self.lock().start_pass();
+        let failed = |e: PassError| {
+            if matches!(
+                e,
+                PassError::Read(ReadError::Unauthenticated)
+                    | PassError::Write(WriteError::Unauthenticated)
+            ) {
+                self.lock().forget_id_token();
+            }
+            e.sentence()
+        };
+        let mut uploaded = 0;
         let result = self.id_token().and_then(|token| {
+            uploaded = self
+                .runtime
+                .block_on(pocket_haven::push_pass(
+                    &self.http,
+                    &self.db,
+                    &target,
+                    &token,
+                    now_ms(),
+                ))
+                .map_err(failed)?;
             self.runtime
                 .block_on(pocket_haven::pull_pass(
                     &self.http,
@@ -622,12 +670,7 @@ impl Haven {
                     &self.budget,
                     now_ms(),
                 ))
-                .map_err(|e| {
-                    if e == PassError::Read(ReadError::Unauthenticated) {
-                        self.lock().forget_id_token();
-                    }
-                    e.sentence()
-                })
+                .map_err(failed)
         });
         let mut state = self.lock();
         state.finish_pass(&result, now_ms());
@@ -635,8 +678,9 @@ impl Haven {
         let waiting =
             state.bio_feed_on() && state.view(&self.db, chrono::Local::now()).bio_feed_waiting > 0;
         Ok(SyncReport {
-            changed: report.changed(),
+            changed: report.changed() || uploaded > 0,
             bio_feed_waiting: waiting,
+            uploaded,
         })
     }
 
@@ -713,6 +757,14 @@ pub fn set_phone_theme(data_dir: String, theme: PhoneTheme) -> Result<(), CoreEr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link loads the treadmill's calibration into calibration's
+    /// process-wide state, so these tests take its lock.
+    fn globals() -> std::sync::MutexGuard<'static, ()> {
+        crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
     use std::sync::Mutex as StdMutex;
 
     /// The packets the engine wrote.
@@ -736,6 +788,7 @@ mod tests {
 
     #[test]
     fn a_new_link_holds_the_automatic_start() {
+        let _globals = globals();
         let (deck, _) = deck();
         deck.link_up("AA:BB".to_string());
         let snap = deck.snapshot();
@@ -748,6 +801,7 @@ mod tests {
 
     #[test]
     fn nothing_is_written_without_a_link() {
+        let _globals = globals();
         let (deck, written) = deck();
         deck.tick();
         assert!(written.lock().unwrap().is_empty());
@@ -755,12 +809,14 @@ mod tests {
 
     #[test]
     fn the_seeded_programs_can_be_listed() {
+        let _globals = globals();
         let (deck, _) = deck();
         assert!(!deck.programs().is_empty());
     }
 
     #[test]
     fn a_bad_speed_is_refused_in_words() {
+        let _globals = globals();
         let (deck, _) = deck();
         let err = deck
             .dispatch(DeckCommand::SetSpeed { kmh: f32::NAN })
@@ -770,6 +826,7 @@ mod tests {
 
     #[test]
     fn the_phone_link_is_off_until_its_labs_switch() {
+        let _globals = globals();
         let (deck, written) = deck();
         deck.set_radio(RadioState::Ready);
         let plan = deck.tick();
@@ -789,6 +846,7 @@ mod tests {
 
     #[test]
     fn heart_rate_only_reads() {
+        let _globals = globals();
         let (deck, _) = deck();
         deck.set_heart_rate(Some(120));
         let snap = deck.snapshot();
