@@ -406,6 +406,14 @@ pub fn apply_treadmill(conn: &Connection, id: &str, doc: &Doc) -> rusqlite::Resu
     Ok(())
 }
 
+/// Another device's copy of treadmill `cloud_id` waits when it is the one in
+/// use (`in_use`) and that one is busy (`bluetooth::treadmill_busy`: the belt
+/// runs, a walk is open or GROUND_TRUTH measures), so a sync never changes
+/// the points, DECK_PROFILE or the limits (#578) under a moving belt.
+fn pull_waits(in_use: Option<&str>, cloud_id: &str, busy: bool) -> bool {
+    in_use == Some(cloud_id) && busy
+}
+
 async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
     // DECK_PROFILE saves what it learned on a switch; save it now so the
     // treadmill in use goes up as it is.
@@ -481,7 +489,8 @@ async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
                     continue;
                 };
                 let current = in_use.as_deref() == Some(cloud_id.as_str());
-                if current && crate::bluetooth::treadmill_busy().await {
+                let busy = current && crate::bluetooth::treadmill_busy().await;
+                if pull_waits(in_use.as_deref(), &cloud_id, busy) {
                     // Taken once the belt is still: the next pass reads it again.
                     let at = doc.updated_ms() - 1;
                     waiting = Some(waiting.map_or(at, |w| w.min(at)));
@@ -1016,6 +1025,55 @@ mod tests {
             raw(&here, &format!("beltLoop:{id}")).as_deref(),
             Some("280.0")
         );
+    }
+
+    #[test]
+    fn another_devices_limits_for_the_treadmill_in_use_wait_while_it_walks() {
+        use crate::engine::OrchestratorState;
+        use crate::protocol::MachineStatus;
+        let id = "a1b2c3d4e5f6";
+        let here = memory_db();
+        put(&here, &format!("maxSpeed:{id}"), Some("4".into())).unwrap();
+        put(&here, &format!("calibrationPoints:{id}"), Some("[]".into())).unwrap();
+        let mut state = OrchestratorState::default();
+        state.sync_config(&crate::persistence::config_from_settings(
+            |k| raw(&here, k),
+            Some(id),
+        ));
+        assert_eq!(state.max_speed, 4.0);
+
+        // Another device raised the top speed to 6 km/h.
+        let theirs = memory_db();
+        put(&theirs, &format!("maxSpeed:{id}"), Some("6".into())).unwrap();
+        let content = treadmill_content(|k| raw(&theirs, k), id);
+        let doc = doc_of(&treadmill_fields("uid1", id, &content, 9));
+
+        // A walk is open, the belt running: the copy waits and nothing changes.
+        state.session.active_session_id = Some(1);
+        state.last_status = MachineStatus::Running;
+        let busy = crate::bluetooth::busy_with(&state, false);
+        assert!(busy);
+        assert!(pull_waits(Some(id), id, busy));
+        // Paused with the walk still open: it still waits.
+        state.last_status = MachineStatus::Paused;
+        assert!(crate::bluetooth::busy_with(&state, false));
+        // GROUND_TRUTH measuring with no walk: it waits.
+        state.session.active_session_id = None;
+        state.last_status = MachineStatus::Stopped;
+        assert!(crate::bluetooth::busy_with(&state, true));
+        // Another treadmill's copy never waits.
+        assert!(!pull_waits(Some("112233445566"), id, true));
+        assert!(!pull_waits(None, id, true));
+        assert_eq!(raw(&here, &format!("maxSpeed:{id}")).as_deref(), Some("4"));
+        assert_eq!(state.max_speed, 4.0);
+
+        // The walk ended and the belt is still: the copy is taken.
+        let busy = crate::bluetooth::busy_with(&state, false);
+        assert!(!pull_waits(Some(id), id, busy));
+        apply_treadmill(&here, id, &doc).unwrap();
+        let config = crate::persistence::config_from_settings(|k| raw(&here, k), Some(id));
+        state.set_treadmill_limits(&config);
+        assert_eq!(state.max_speed, 6.0);
     }
 
     #[test]

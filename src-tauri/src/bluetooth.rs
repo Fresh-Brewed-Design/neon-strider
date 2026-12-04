@@ -1405,9 +1405,12 @@ pub async fn save_deck_profile(app: &tauri::AppHandle) {
 /// GROUND_TRUTH is measuring. DATA_HAVEN leaves its profile alone meanwhile.
 pub async fn treadmill_busy() -> bool {
     let state = ORCHESTRATOR.lock().await;
-    state.session.active_session_id.is_some()
-        || state.last_status.is_moving()
-        || crate::calibration::run_open()
+    busy_with(&state, crate::calibration::run_open())
+}
+
+/// `treadmill_busy`'s rule, with whether GROUND_TRUTH is measuring.
+pub(crate) fn busy_with(state: &OrchestratorState, measuring: bool) -> bool {
+    state.session.active_session_id.is_some() || state.last_status.is_moving() || measuring
 }
 
 /// The saved treadmill after a window's settings sync: the one already saved,
