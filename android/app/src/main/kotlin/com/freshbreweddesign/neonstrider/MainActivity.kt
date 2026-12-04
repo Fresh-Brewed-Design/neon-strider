@@ -37,10 +37,14 @@ import com.freshbreweddesign.neonstrider.deck.createDeckGateway
 import com.freshbreweddesign.neonstrider.haven.HavenViewModel
 import com.freshbreweddesign.neonstrider.haven.createHavenGateway
 import com.freshbreweddesign.neonstrider.haven.createHealthPort
+import com.freshbreweddesign.neonstrider.strava.StravaRedirects
+import com.freshbreweddesign.neonstrider.strava.StravaViewModel
+import com.freshbreweddesign.neonstrider.strava.createStravaGateway
 import com.freshbreweddesign.neonstrider.ui.NeonStriderApp
 import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
+import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -60,6 +64,10 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer { HavenViewModel(createHavenGateway(applicationContext), createHealthPort(applicationContext)) }
         }
+    }
+
+    private val strava: StravaViewModel by viewModels {
+        viewModelFactory { initializer { StravaViewModel(createStravaGateway(applicationContext)) } }
     }
 
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
@@ -86,6 +94,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         askedRadio = savedInstanceState?.getBoolean(ASKED_RADIO) ?: false
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) ?: false
+        // A walk on Strava: History shows it, and DATA_HAVEN sends its Strava id to the PC.
+        strava.onUploaded = { haven.walkSaved() }
+        // Strava's redirect, while the app is open.
+        lifecycleScope.launch {
+            StravaRedirects.next.collect { if (it != null) StravaRedirects.take()?.let(strava::redirect) }
+        }
         // The NEON theme is always dark, so the system bars get light icons
         // whatever the phone's own light or dark setting.
         enableEdgeToEdge(
@@ -99,6 +113,7 @@ class MainActivity : ComponentActivity() {
             val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
+            val stravaUi by strava.ui.collectAsStateWithLifecycle()
             // LIGHTS_ON: neon-core says when the screen stays on (the setting on and the belt running).
             val screenOn = snapshot.belt.keepScreenOn
             LaunchedEffect(screenOn) {
@@ -111,7 +126,10 @@ class MainActivity : ComponentActivity() {
             // A walk saved on the phone: History shows it, and DATA_HAVEN sends it while signed in.
             val saved = snapshot.walk.savedWalks
             LaunchedEffect(saved) {
-                if (saved > 0) haven.walkSaved()
+                if (saved > 0) {
+                    haven.walkSaved()
+                    strava.walkSaved()
+                }
             }
             NeonStriderTheme {
                 NeonStriderApp(
@@ -127,6 +145,8 @@ class MainActivity : ComponentActivity() {
                     haven = havenUi,
                     googleReady = haven.googleClientId != null,
                     onHaven = ::onHaven,
+                    strava = stravaUi,
+                    onStrava = ::onStrava,
                 )
             }
         }
@@ -142,6 +162,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         deck.setForeground(true)
         haven.setForeground(true)
+        strava.setForeground(true)
     }
 
     override fun onResume() {
@@ -153,6 +174,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         deck.setForeground(false)
         haven.setForeground(false)
+        strava.setForeground(false)
         super.onStop()
     }
 
@@ -188,6 +210,30 @@ class MainActivity : ComponentActivity() {
             HavenAction.AllowHealth -> if (haven.fake) haven.grantFake() else askHealth.launch(HealthPermissions.WRITE)
             HavenAction.InstallHealth -> installHealthConnect()
             is HavenAction.SendHistory -> haven.sendHistory(action.fromMs, action.toMs)
+        }
+    }
+
+    private fun onStrava(action: StravaAction) {
+        when (action) {
+            is StravaAction.Labs -> strava.setLabs(action.on)
+            is StravaAction.AutoSync -> strava.setAutoSync(action.on)
+            is StravaAction.SaveApp -> strava.saveApp(action.clientId, action.clientSecret)
+            StravaAction.Connect -> strava.connect(::openStrava)
+            StravaAction.Cancel -> strava.cancelConnect()
+            StravaAction.Disconnect -> strava.disconnect()
+            StravaAction.UploadNow -> strava.uploadNow()
+        }
+    }
+
+    /**
+     * Strava's sign-in page: the Strava app takes it when installed, else
+     * the browser. Strava sends the phone back to `StravaCallbackActivity`.
+     */
+    private fun openStrava(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            strava.openFailed()
         }
     }
 

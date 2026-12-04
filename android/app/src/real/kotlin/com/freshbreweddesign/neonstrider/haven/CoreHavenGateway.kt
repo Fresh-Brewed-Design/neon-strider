@@ -11,6 +11,7 @@ import com.freshbreweddesign.neonstrider.core.HavenAccount
 import com.freshbreweddesign.neonstrider.core.HavenProject
 import com.freshbreweddesign.neonstrider.core.HavenView
 import com.freshbreweddesign.neonstrider.core.WalkExport
+import com.freshbreweddesign.neonstrider.core.WalkStrava
 
 /**
  * DATA_HAVEN and BIO_FEED over neon-core's `Haven` (UniFFI): the account,
@@ -45,7 +46,21 @@ class CoreHavenGateway(context: Context) : HavenGateway {
     override fun sync(): String? = act { haven.sync() }
 
     override fun walks(): List<WalkEntry> = haven.walks().map {
-        WalkEntry(it.cloudId, it.startMs, it.durationS, it.distanceM, it.steps, it.calories, it.fromDevice, it.recordedHere)
+        WalkEntry(
+            it.cloudId,
+            it.startMs,
+            it.durationS,
+            it.distanceM,
+            it.steps,
+            it.calories,
+            it.fromDevice,
+            it.recordedHere,
+            when (it.strava) {
+                WalkStrava.NONE -> StravaMark.NONE
+                WalkStrava.WAITING -> StravaMark.WAITING
+                WalkStrava.UPLOADED -> StravaMark.UPLOADED
+            },
+        )
     }
 
     override fun totals(): HavenTotals = haven.totals().let {

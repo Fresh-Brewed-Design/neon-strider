@@ -7,8 +7,8 @@ object SampleHaven {
     private const val BASE_MS = 1_796_288_400_000L
 
     val walks: List<WalkEntry> = listOf(
-        WalkEntry("w5", BASE_MS + 8 * 3_600_000, 1_210, 1_160.0, 1_580.0, 71.0, "", recordedHere = true),
-        WalkEntry("w4", BASE_MS + 5 * 3_600_000, 1_930, 2_410.0, 3_120.0, 142.0, "Desk PC"),
+        WalkEntry("w5", BASE_MS + 8 * 3_600_000, 1_210, 1_160.0, 1_580.0, 71.0, "", recordedHere = true, strava = StravaMark.WAITING),
+        WalkEntry("w4", BASE_MS + 5 * 3_600_000, 1_930, 2_410.0, 3_120.0, 142.0, "Desk PC", strava = StravaMark.UPLOADED),
         WalkEntry("w3", BASE_MS, 2_700, 3_350.0, 4_380.0, 198.0, "Desk PC"),
         WalkEntry("w2", BASE_MS - DAY_MS, 1_200, 1_480.0, 1_960.0, 88.0, ""),
         WalkEntry("w1", BASE_MS - 3 * DAY_MS, 3_600, 4_600.0, 5_990.0, 270.0, "Desk PC"),

@@ -51,7 +51,9 @@ import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.LiveScreen
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramsScreen
+import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
+import com.freshbreweddesign.neonstrider.strava.StravaUi
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
@@ -78,6 +80,8 @@ fun NeonStriderApp(
     haven: HavenUi = HavenUi(),
     googleReady: Boolean = false,
     onHaven: (HavenAction) -> Unit = {},
+    strava: StravaUi = StravaUi(),
+    onStrava: (StravaAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIVE) }
 
@@ -103,6 +107,8 @@ fun NeonStriderApp(
                 keepAwake = snapshot.belt.keepAwake,
                 heart = snapshot.heart,
                 heartRefusal = heartRefusal,
+                strava = strava,
+                onStrava = onStrava,
             )
         }
     }
