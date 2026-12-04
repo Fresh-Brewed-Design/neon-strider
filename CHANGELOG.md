@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.23.0 (2026-12-04)
+
+### New
+
+- **MARK_STOP** on the Live page stops your walk at a distance you set. Press + to set a mark in 0.5 km steps, and − to lower or clear it. At the mark your walk ends as DUMP ends it, and SESSION SAVED follows.
+- The HUD shows your walk's km against the mark, such as MARK 1.2 / 2.0 km. The mark belongs to one walk and clears when that walk ends.
+
 ## 2.22.3 (2026-12-04)
 
 ### Changed
