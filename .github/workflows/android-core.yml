@@ -2,11 +2,15 @@ name: Android core
 
 # neon-core (src-tauri/neon-core) as the Android app's library: its tests and
 # clippy with the Kotlin surface on, then the arm64-v8a and x86_64 builds and
-# the Kotlin bindings (scripts/build-android-core.sh). Runs only when the core
-# or the workspace's manifests change; the desktop checks stay in ci.yml.
+# the Kotlin bindings (scripts/build-android-core.sh). Then the Android app
+# (android/): the committed bindings must match fresh ones, both flavors build
+# as debug APKs with their unit tests, and the APKs are kept as artifacts.
+# Runs only when the core, the app, the workspace's manifests or this workflow
+# change; the desktop checks stay in ci.yml.
 on:
   pull_request:
     paths:
+      - "android/**"
       - "src-tauri/neon-core/**"
       - "src-tauri/Cargo.toml"
       - "src-tauri/Cargo.lock"
@@ -17,6 +21,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "android/**"
       - "src-tauri/neon-core/**"
       - "src-tauri/Cargo.toml"
       - "src-tauri/Cargo.lock"
@@ -77,4 +82,39 @@ jobs:
         with:
           name: neon-core-android
           path: ${{ runner.temp }}/android-core
+          retention-days: 7
+
+      - name: Committed Kotlin bindings match the core
+        env:
+          BINDINGS: com/freshbreweddesign/neonstrider/core/neon_core.kt
+        run: |
+          if ! diff -u "android/app/src/real/kotlin/$BINDINGS" "$RUNNER_TEMP/android-core/kotlin/$BINDINGS"; then
+            echo "::error::Regenerate the Kotlin bindings (android/README.md)."
+            exit 1
+          fi
+
+      # AGP 9.5 runs on JDK 17 or later.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Caches Gradle's downloads and checks the committed wrapper jar against
+      # Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Build the debug APKs and run the unit tests
+        working-directory: android
+        run: >-
+          ./gradlew --console=plain
+          assembleRealDebug assembleMockDebug
+          testRealDebugUnitTest testMockDebugUnitTest
+          -PneonCoreJniLibs="$RUNNER_TEMP/android-core/jniLibs"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neon-strider-android-debug
+          path: android/app/build/outputs/apk/*/debug/*.apk
           retention-days: 7

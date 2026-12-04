@@ -80,16 +80,18 @@ impl DeckCommand {
     }
 }
 
-/// A command the engine refused, in plain words.
+/// A command the engine refused, in plain words. The field is `reason`, not
+/// `message`: Kotlin exceptions already have a `message`, and UniFFI's Kotlin
+/// for a field of that name doesn't compile.
 #[derive(Debug, Clone, PartialEq, uniffi::Error)]
 pub enum CoreError {
-    Refused { message: String },
+    Refused { reason: String },
 }
 
 impl std::fmt::Display for CoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CoreError::Refused { message } => f.write_str(message),
+            CoreError::Refused { reason } => f.write_str(reason),
         }
     }
 }
@@ -97,8 +99,8 @@ impl std::fmt::Display for CoreError {
 impl std::error::Error for CoreError {}
 
 impl From<String> for CoreError {
-    fn from(message: String) -> Self {
-        CoreError::Refused { message }
+    fn from(reason: String) -> Self {
+        CoreError::Refused { reason }
     }
 }
 

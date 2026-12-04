@@ -1,1 +1,0 @@
-- DATA_HAVEN, a cloud account for Neon Strider, can be switched on in System -> Labs (off by default). It adds a DATA_HAVEN section on the LINKS tab where you sign in with Google in your browser, see the account, name your PC and sign out. Nothing syncs yet. Only the official build's owner can use its built-in project for now.
