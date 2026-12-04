@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
@@ -207,9 +209,10 @@ private fun NeonNavRail(selected: Tab, onPick: (Tab) -> Unit) {
 }
 
 /**
- * The bottom navigation: the tabs share the bar's width equally, and a label
- * that no longer fits (a large font size) wraps to a second line, broken at
- * a syllable with a hyphen, and the bar grows taller to hold it. Material's
+ * The bottom navigation: each tab is as wide as its longest word and the bar
+ * spreads the spare width. A label with several words that no longer fits (a
+ * large font size) wraps between words, never inside one, and the bar grows
+ * taller to hold it. Material's
  * NavigationBar has a fixed height and one-line labels, which cut "Programs"
  * off at font size 2.0 (#573).
  */
@@ -221,9 +224,12 @@ private fun NeonNavBar(selected: Tab, onPick: (Tab) -> Unit) {
                 .fillMaxWidth()
                 .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                 .selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             Tab.entries.forEach { t ->
-                NavItem(t, selected == t, onClick = { onPick(t) }, modifier = Modifier.weight(1f))
+                // Each tab is as wide as its longest word (never narrower), and the
+                // bar spreads the spare width, so no word is split across lines.
+                NavItem(t, selected == t, onClick = { onPick(t) }, modifier = Modifier.width(IntrinsicSize.Min))
             }
         }
     }
@@ -263,7 +269,7 @@ private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
             color = colour,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium.copy(
-                hyphens = Hyphens.Auto,
+                hyphens = Hyphens.None,
                 lineBreak = LineBreak.Heading,
             ),
         )
