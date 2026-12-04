@@ -265,9 +265,12 @@ export function SessionRow({
 
       {/* At the row's end on the header's first baseline, over the room the header keeps for them;
           each icon on a line of text, so it centres on the words' letters. */}
-      <div className="sr-act flex items-baseline gap-1">
+      <div className="sr-act flex items-baseline">
           {/* DATA_HAVEN's quiet marker, a database (not a cloud, so it never reads as Strava's
-              upload beside it). Every row keeps its room, so the buttons after it line up. */}
+              upload beside it). Every row keeps its room, so the buttons after it line up. The
+              button after it brings its own 0.5rem padding, so the marker sits outside the
+              buttons' gap and its room is the icon alone: the stats still fit beside the time
+              at 760 px. */}
           {haven && (
             <span
               role="img"
@@ -276,39 +279,41 @@ export function SessionRow({
               title={s.backed_up ? BACKED_UP : undefined}
               className={cx("sr-mark font-mono text-xs text-neon-cyan/60", !s.backed_up && "invisible")}
             >
-              <DatabaseBackup size={13} className="inline align-middle" />
+              <DatabaseBackup size={12} className="inline align-middle" />
             </span>
           )}
-          {stravaLinked && (
-            <button
-              type="button"
-              aria-label={uploadLabel}
-              title={uploadLabel}
-              disabled={uploaded || live || uploadState === "uploading"}
-              onClick={onUpload}
-              className={cx(
-                "rounded px-2 py-1 font-mono text-xs transition-colors",
-                uploaded
-                  ? "text-neon-cyan"
-                  : uploadState === "error"
-                    ? "text-red-400 hover:bg-white/5"
-                    : "text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-30",
-              )}
-            >
-              {uploadState === "uploading" ? (
-                <Loader2 size={15} className="inline animate-spin align-middle" />
-              ) : uploaded ? (
-                <CheckCircle2 size={15} className="inline align-middle" />
-              ) : uploadState === "error" ? (
-                <AlertCircle size={15} className="inline align-middle" />
-              ) : (
-                <CloudUpload size={15} className="inline align-middle" />
-              )}
-            </button>
-          )}
-          <GhostButton danger aria-label={deleteLabel} title={deleteLabel} disabled={live} onClick={onDelete}>
-            <Trash2 size={15} className="inline align-middle" />
-          </GhostButton>
+          <span className="flex items-baseline gap-1">
+            {stravaLinked && (
+              <button
+                type="button"
+                aria-label={uploadLabel}
+                title={uploadLabel}
+                disabled={uploaded || live || uploadState === "uploading"}
+                onClick={onUpload}
+                className={cx(
+                  "rounded px-2 py-1 font-mono text-xs transition-colors",
+                  uploaded
+                    ? "text-neon-cyan"
+                    : uploadState === "error"
+                      ? "text-red-400 hover:bg-white/5"
+                      : "text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-30",
+                )}
+              >
+                {uploadState === "uploading" ? (
+                  <Loader2 size={15} className="inline animate-spin align-middle" />
+                ) : uploaded ? (
+                  <CheckCircle2 size={15} className="inline align-middle" />
+                ) : uploadState === "error" ? (
+                  <AlertCircle size={15} className="inline align-middle" />
+                ) : (
+                  <CloudUpload size={15} className="inline align-middle" />
+                )}
+              </button>
+            )}
+            <GhostButton danger aria-label={deleteLabel} title={deleteLabel} disabled={live} onClick={onDelete}>
+              <Trash2 size={15} className="inline align-middle" />
+            </GhostButton>
+          </span>
         </div>
 
       {(error || note || (showSavedLine && !markHere && !save.pending) || (mark.error && !markHere)) && (

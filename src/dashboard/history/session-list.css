@@ -25,9 +25,9 @@
   --sr-act: 4.625rem;
   /* ×N's room: a two-digit count in the xs mono face with its padding and border, and a gap. */
   --sr-n: 2.5rem;
-  /* DATA_HAVEN's backed-up marker before the actions, while it backs up (`.sr-haven`): its 13 px
-     icon and the 0.25rem gap after it. */
-  --sr-mark: 1.0625rem;
+  /* DATA_HAVEN's backed-up marker before the actions, while it backs up (`.sr-haven`): its 12 px
+     icon, with no gap after it (the button after it has its own 0.5rem padding). */
+  --sr-mark: 0.75rem;
   display: grid;
   row-gap: 0.375rem;
 }
