@@ -246,6 +246,58 @@ describe("devices (#554)", () => {
   });
 });
 
+describe("settings and treadmill profiles (#553)", () => {
+  it("takes the personal settings at the app's limits", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).set(
+        profile(ALICE, {
+          maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.max,
+          beltReminderKm: SETTING_LIMITS.maintenance_km.min,
+          beltReminderDays: SETTING_LIMITS.maintenance_days.max,
+          beltReminderHours: SETTING_LIMITS.maintenance_hours.max,
+          beltReminderBasis: "hours",
+        }),
+      ),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).update({ maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.min, updatedAtMs: NOW + 1 }),
+    );
+  });
+
+  it("refuses settings outside the app's limits", async () => {
+    const me = db(ALICE);
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.max + 1 })),
+    );
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderKm: SETTING_LIMITS.maintenance_km.min - 1 })),
+    );
+    await assertFails(me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderBasis: "weeks" })));
+  });
+
+  it("keeps the points set aside and DECK_PROFILE with a treadmill", async () => {
+    const me = db(ALICE);
+    const deckProfile = { bytes: { "6": { took: 6 }, "15": "refused" }, levels: { "0": { took: 0 } } };
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).set(
+        treadmill(ALICE, { calibrationPointsAside: [{ speed: 2 }], deckProfile, strideFitKmh: 4.5 }),
+      ),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).update({ calibrationPointsAside: [], updatedAtMs: NOW + 1 }),
+    );
+    await assertFails(
+      me.doc(`users/${ALICE}/treadmills/t1`).set(treadmill(ALICE, { deckProfile: { bytes: {}, hacked: {} } })),
+    );
+    await assertFails(
+      me
+        .doc(`users/${ALICE}/treadmills/t1`)
+        .set(treadmill(ALICE, { calibrationPointsAside: Array.from({ length: 33 }, () => ({ speed: 3 })) })),
+    );
+  });
+});
+
 describe("the twelve attack cases", () => {
   it("1. refuses a read of another user's profile", async () => {
     await seed({ [`users/${ALICE}`]: profile(ALICE) });

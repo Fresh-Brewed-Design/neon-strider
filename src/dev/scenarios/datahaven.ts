@@ -6,7 +6,8 @@
 // second), =syncing a walk uploading, =waiting two walks waiting, =syncerror two waiting after
 // Firestore could not be reached, =backfill BACK UP HISTORY 12 of 340 in.
 // Sync with other devices (#554): =pulled three walks from a phone and one from a device whose
-// name hasn't arrived, in History with their device's line.
+// name hasn't arrived, in History with their device's line; =conflict the note after another
+// device's newer copy of a program won over a change made here (#553).
 import type { DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
 import { params, publish, snapshot } from "../mockState";
 import { sessions } from "./history";
@@ -34,6 +35,7 @@ const STATES: Record<string, DataHavenAccount> = {
   syncerror: SIGNED_IN,
   backfill: SIGNED_IN,
   pulled: SIGNED_IN,
+  conflict: SIGNED_IN,
   error: { state: "error", message: TIMED_OUT, not_allowed: false },
   notallowed: { state: "error", message: NOT_ALLOWED, not_allowed: true },
   unconfigured: { state: "not_configured" },
@@ -62,6 +64,8 @@ function syncFor(flag: string): DataHavenSync {
   switch (flag) {
     case "pulled":
       return { ...SYNC, pulled_walks: 4 };
+    case "conflict":
+      return { ...SYNC, conflict: "Program Workday changed on two devices, so the newer copy stays." };
     default:
       return SYNC;
   }

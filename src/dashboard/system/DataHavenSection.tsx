@@ -8,7 +8,17 @@ import { SETTING_LIMITS } from "../../ipc/bindings/SETTING_LIMITS";
 import { useAppState } from "../../state/useAppState";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
-import { backupLine, HISTORY_PACE, historyLine, pulledLine, syncLine, WHAT_LEAVES, WHAT_STAYS } from "./dataHavenText";
+import {
+  backupLine,
+  HISTORY_PACE,
+  historyLine,
+  LAST_WRITER_WINS,
+  pulledLine,
+  syncLine,
+  WHAT_LEAVES,
+  WHAT_STAYS,
+  WHAT_SYNCS,
+} from "./dataHavenText";
 import { INPUT_CLASS, OutlineButton, Section } from "./fields";
 
 /** The sign-in button: at rest, while the browser opens, then while Google waits. */
@@ -186,7 +196,10 @@ function Backup({ backup, computer }: { backup: DataHavenBackup; computer: strin
   );
 }
 
-/** Sync with the other devices (#554): where it stands and the walks it brought. */
+/**
+ * Sync with the other devices: where it stands, the walks it brought (#554), what else syncs and
+ * the last-writer-wins rule, with Rust's note when the newer copy from another device won (#553).
+ */
 function Sync({ sync }: { sync: DataHavenSync }) {
   const pulled = pulledLine(sync);
   return (
@@ -197,7 +210,10 @@ function Sync({ sync }: { sync: DataHavenSync }) {
         <span>{syncLine(sync)}</span>
       </p>
       <ActionStatus error={sync.last_error} />
+      {sync.conflict && <p className="font-mono text-xs text-neon-yellow">{sync.conflict}</p>}
       {pulled && <Hint>{pulled}</Hint>}
+      <Hint>{WHAT_SYNCS}</Hint>
+      <Hint>{LAST_WRITER_WINS}</Hint>
     </div>
   );
 }

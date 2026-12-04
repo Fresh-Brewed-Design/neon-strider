@@ -19,6 +19,8 @@
 //! save's paths.
 
 pub mod backup;
+pub mod items;
+pub mod keys;
 pub mod outbox;
 pub mod pull;
 pub mod sync;

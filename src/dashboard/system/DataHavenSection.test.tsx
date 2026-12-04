@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot, DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
-import { WHAT_LEAVES } from "./dataHavenText";
+import { LAST_WRITER_WINS, WHAT_LEAVES } from "./dataHavenText";
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -104,7 +104,7 @@ describe("DATA_HAVEN's walk backup", () => {
     expect(screen.getByText("2 walks waiting to upload.")).toBeTruthy();
     expect(screen.getByText("Could not reach Firestore. Check your internet connection.")).toBeTruthy();
     expect(screen.getByText(WHAT_LEAVES)).toBeTruthy();
-    expect(screen.getByText("Your settings and your Strava sign-in stay on your PC.")).toBeTruthy();
+    expect(screen.getByText("Your Strava sign-in and per-device settings stay on your PC.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Back up history/i })).toBeNull();
   });
 
@@ -128,9 +128,11 @@ describe("DATA_HAVEN's walk backup", () => {
       last_error: "Firestore asked for a fresh sign-in.",
       walks_rev: 3,
       pulled_walks: 4,
-      conflict: null,
+      conflict: "Program Workday changed on two devices, so the newer copy stays.",
     };
     showBackup(BACKUP, sync);
+    expect(screen.getByText("Program Workday changed on two devices, so the newer copy stays.")).toBeTruthy();
+    expect(screen.getByText(LAST_WRITER_WINS)).toBeTruthy();
     expect(screen.getByText("Syncing with your other devices now.")).toBeTruthy();
     expect(screen.getByText("History shows 4 walks from your other devices.")).toBeTruthy();
     expect(screen.getByText("Firestore asked for a fresh sign-in.")).toBeTruthy();

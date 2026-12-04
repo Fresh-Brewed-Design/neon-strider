@@ -19,7 +19,7 @@
 //! half for the phone and the other PCs; a first pull of a long history
 //! that reaches it carries on the next day.
 
-use super::pull;
+use super::{items, pull};
 use crate::cloud::firestore::{self, Doc, ReadError, Target, Write};
 use crate::cloud::{self};
 use crate::persistence;
@@ -380,6 +380,7 @@ async fn run(app: &AppHandle) -> Result<bool, String> {
         })
         .await?;
     }
+    items::sync(&r).await?;
     Ok(changed)
 }
 

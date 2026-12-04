@@ -29,7 +29,10 @@ export function historyLine(b: DataHavenBackup, computer: string): string | null
 
 /** What leaves the computer, said once under the backup's status. */
 export const WHAT_LEAVES = "Each saved walk uploads with its totals and its readings for every second.";
-export const WHAT_STAYS = (computer: string) => `Your settings and your Strava sign-in stay on your ${computer}.`;
+export const WHAT_STAYS = (computer: string) => `Your Strava sign-in and per-device settings stay on your ${computer}.`;
+/** What else syncs (#553), and the conflict rule in one plain sentence. */
+export const WHAT_SYNCS = "Programs, treadmill calibration and your personal settings sync between your devices.";
+export const LAST_WRITER_WINS = "When two devices change the same item, the newer change wins.";
 /** Why older walks go up slowly. */
 export const HISTORY_PACE = "Older walks upload slowly to stay inside Firebase's free plan.";
 
