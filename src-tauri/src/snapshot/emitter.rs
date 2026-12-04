@@ -162,10 +162,17 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
     snapshot.lights_out = lights_out;
     snapshot.program_tones = program_tones;
     snapshot.presenting = super::presenting::snapshot();
+    // Recomputed every tick, so the end of the grace after a stop, or of the
+    // GO prompt's hold, reaches the HUD with the next on-change emit. Before
+    // the card queue, which keeps ATROPHY_WARNING a card while the panel is
+    // hidden (#575). The view reads only the link, the deck, the program and
+    // the HUD settings, all set by now.
+    (snapshot.hud_view, snapshot.hud_go_hold) =
+        stasis::view(&snapshot, deck_silent, Instant::now());
     // After every card is decided: the one card the HUD shows, picked before
     // the presenting hold hides any (the queue applies the hold itself).
     super::card_queue::apply(&mut snapshot, crate::util::now_ms_u64());
-    // Before the HUD view and the card check.
+    // Before the card check.
     super::presenting::hold_cards(&mut snapshot);
     // The first-connect offer only shows while the treadmill is connected.
     snapshot.calibration.offer &= snapshot.connection.connected;
@@ -176,10 +183,6 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
     snapshot.platform.permissions = crate::platform::permissions();
     snapshot.shortcuts = crate::shortcuts::snapshot();
     snapshot.data_haven = crate::data_haven::snapshot();
-    // Recomputed every tick, so the end of the grace after a stop, or of the
-    // GO prompt's hold, reaches the HUD with the next on-change emit.
-    (snapshot.hud_view, snapshot.hud_go_hold) =
-        stasis::view(&snapshot, deck_silent, Instant::now());
     snapshot
 }
 

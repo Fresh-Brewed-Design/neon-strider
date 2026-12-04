@@ -46,6 +46,19 @@ fn belt_running(state: &OrchestratorState) -> bool {
     state.last_status == MachineStatus::Running
 }
 
+/// What the sit-too-long machine sees this second. The belt counts as
+/// running only on a treadmill that is ready (#575): a link lost mid-walk
+/// keeps `last_status` at Running for the reconnect to carry the walk on, and
+/// read as a walk that would keep the seated time at zero for as long as the
+/// treadmill stays off.
+fn seated_tick(ready: bool, state: &OrchestratorState, idle_ms: Option<u64>) -> seated::Tick {
+    seated::Tick {
+        idle_ms,
+        belt_running: ready && belt_running(state),
+        ready,
+    }
+}
+
 /// The belt is walking and walk-away may pause it: running, no stop in flight,
 /// and either manual or a program's walking phase that is not already paused.
 fn belt_walking(state: &OrchestratorState) -> bool {
@@ -319,11 +332,7 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
     program_tones::with(|rt| rt.machine.tick(rt.enabled, now, &tick));
 
     // Sit-too-long nudge.
-    let tick = seated::Tick {
-        idle_ms,
-        belt_running: belt_running(state),
-        ready: treadmill_ready(connected, state),
-    };
+    let tick = seated_tick(ready, state, idle_ms);
     let effect = seated::with(|rt| rt.machine.tick(&rt.cfg, now, &tick));
     if let Some(seated::Effect::StartProgram(id)) = effect {
         out.started_program = start_program(state, id);
@@ -791,6 +800,39 @@ mod tests {
             walk_from_frames(15, 5 * MIN, true),
             walkaway::WalkAwayCard::Warning
         );
+    }
+
+    /// #575: the treadmill is switched off mid-walk and stays off for hours
+    /// while the PC is in use. The lost link keeps `last_status` at Running
+    /// (for a reconnect to carry the walk on), and the nudge must still come.
+    #[test]
+    fn the_nudge_comes_with_the_treadmill_off_after_a_walk() {
+        let t0 = std::time::Instant::now();
+        let mut state = OrchestratorState::default();
+        state.set_test_now(t0);
+        bluetooth::apply_telemetry(&mut state, &running_frame(100));
+        // The walk's distance was counted a moment ago.
+        state.session.last_physics_update = Some(t0);
+        assert!(belt_running(&state));
+        // The deck goes off: the link drops while it reads Running.
+        state.reset_connection();
+        assert!(belt_running(&state), "kept for the reconnect");
+        let cfg = seated::Config::default();
+        let mut m = seated::Seated::default();
+        let mut shown_at = None;
+        let mut t = 0;
+        // Three hours of typing with no treadmill linked.
+        while t <= 180 * MIN {
+            let ready = treadmill_ready(false, &state);
+            m.tick(&cfg, T0 + t, &seated_tick(ready, &state, Some(0)));
+            if m.show_card() && shown_at.is_none() {
+                shown_at = Some(t);
+            }
+            t += 1000;
+        }
+        assert_eq!(shown_at, Some(20 * MIN), "due at 20 minutes idle");
+        assert!(m.show_card(), "still due three hours on");
+        assert_eq!(m.seated_minutes(), 180);
     }
 
     /// A machine with the card up: 16 minutes of typing, belt off, at 15 minutes.
