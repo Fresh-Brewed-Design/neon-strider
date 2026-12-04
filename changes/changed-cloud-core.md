@@ -1,1 +1,0 @@
-- DATA_HAVEN's cloud code now lives in the shared core, so the Android app signs in and syncs with the same code as the desktop. Nothing changes on the desktop.

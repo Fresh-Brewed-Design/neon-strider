@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.22.2 (2026-12-04)
+
+### Changed
+
+- DATA_HAVEN's cloud code now lives in the shared core, so the Android app signs in and syncs with the same code as the desktop. Nothing changes on the desktop.
+
 ## 2.22.1 (2026-12-04)
 
 ### Fixed
