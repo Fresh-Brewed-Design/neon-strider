@@ -3,7 +3,8 @@
 DATA_HAVEN is the cloud account behind sync between the desktop app and the Android app (#148).
 It runs on Firebase: Authentication and Firestore, on the free Spark plan. This page covers the
 first step (#550): the Firestore rules, the data model, the build-time settings and what the
-owner of the official project sets up. Nothing in the app talks to the cloud yet.
+owner of the official project sets up; and the second (#551): signing in with Google on the
+desktop. Nothing syncs yet.
 
 The rules for every DATA_HAVEN step:
 
@@ -152,6 +153,44 @@ it in.
 
 Never commit `firebase-applet-config.json`, `android/app/google-services.json`, a keystore or
 `android/keystore.properties`; `.gitignore` covers them.
+
+## Sign-in on the desktop (#551)
+
+System -> Labs -> DATA_HAVEN (off by default) shows a DATA_HAVEN section on System's LINKS tab.
+**SIGN IN WITH GOOGLE** signs in to the built-in project. All of it runs in Rust:
+
+1. `data_haven.rs` opens a one-time listener on `127.0.0.1` (a port the OS picks; Google accepts
+   any loopback port for a Desktop app client) and opens Google's sign-in page in the browser
+   with a PKCE S256 challenge and a random `state` (`cloud/pkce.rs`, `cloud/google.rs`).
+2. Google redirects to the listener. Only a redirect with the same `state` is taken; anything
+   else gets a short page and the wait goes on, for up to 5 minutes or until CANCEL.
+3. The code and the PKCE verifier go to Google's token endpoint for a Google ID token. The app
+   asks for no offline access, so there is no Google refresh token to keep.
+4. Firebase Auth REST `accounts:signInWithIdp` swaps the Google ID token for a Firebase ID token
+   and refresh token (`cloud/firebase.rs`).
+5. Only the Firebase refresh token is kept, with the account's uid, email and project ID, in
+   Windows Credential Manager or the Keychain (`secrets.rs`, entry `dataHavenLogin`). The
+   Firebase ID token stays in memory and is refreshed through `securetoken.googleapis.com`
+   5 minutes before it expires. A refresh token Firebase no longer takes signs DATA_HAVEN out;
+   a failed request keeps the sign-in.
+
+SIGN OUT deletes the stored sign-in. Tokens, codes and the email are never logged, never in an
+error sentence and never sent to a window; the WebView runs no Firebase SDK and the Content
+Security Policy is unchanged.
+
+`cloud/` has no Tauri or OS calls, so it can move into the shared core (#567); only the browser,
+the listener and the credential store are desktop code. A project the user brings (#568) is a
+second `cloud::config::ConfigSource`: the stored sign-in records its project ID and is only used
+with the same project.
+
+The device name is a local setting for now (`data_haven_device_name`, the computer's name until
+changed). Writing it to Firestore as `users/{uid}/devices/{deviceId}` needs a `devices` match in
+`cloud/firestore.rules` and its tests first, then a device ID made once per install; that is
+left for the sync step.
+
+A local build reads the values from the environment, or from `.env.local` in the repo root
+(`src-tauri/build.rs` passes them to the compiler; a variable in the environment wins). The
+release workflow passes the Actions variables to both builds.
 
 ## Owner setup
 
