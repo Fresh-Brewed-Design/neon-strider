@@ -182,11 +182,14 @@ val NeonShapes = Shapes(
 
 /**
  * The desktop's plain face is a monospace (Tailwind's `font-mono`, Consolas
- * on Windows; the HUD names Cascadia Mono). The phone uses its own
- * monospace, Droid Sans Mono or Noto Sans Mono, which ship with Android, so
- * nothing more is bundled.
+ * on Windows; the HUD names Cascadia Mono). The phone bundles Cascadia Mono
+ * (Microsoft, SIL OFL 1.1, unmodified) so NEON's plain text matches on every
+ * device. MATERIAL_YOU keeps Material's own type.
  */
-val PlainMono: FontFamily = FontFamily.Monospace
+val PlainMono: FontFamily = FontFamily(
+    Font(R.font.cascadia_mono_400, FontWeight.Normal),
+    Font(R.font.cascadia_mono_700, FontWeight.Bold),
+)
 
 /** MATERIAL_YOU's type scale: Material's own, in the phone's sans-serif. */
 val DeckTypography = Typography()

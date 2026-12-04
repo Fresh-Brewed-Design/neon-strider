@@ -136,6 +136,7 @@ fun SystemScreen(
                 },
             )
             PlainText("Orbitron font under the SIL Open Font License 1.1.")
+            PlainText("Cascadia Mono font under the SIL Open Font License 1.1.")
         }
     }
 }
