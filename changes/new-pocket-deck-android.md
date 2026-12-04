@@ -1,0 +1,1 @@
+- An early Android build of Neon Strider is here (POCKET_DECK). It opens with the Live, Programs, History and System tabs on the same engine as the desktop app. It can't link to a treadmill yet. There's no store listing: install the debug APK from the build by hand (see docs/android.md).

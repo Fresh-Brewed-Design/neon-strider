@@ -28,6 +28,16 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   snapshot subset); `scripts/build-android-core.sh` builds arm64-v8a and x86_64 with cargo-ndk
   and writes the Kotlin bindings; `.github/workflows/android-core.yml` runs it and the core's
   tests on Ubuntu when the core or the workspace manifests change.
+- **Android app** (`android/`, docs/android.md): Kotlin, Jetpack Compose, Material 3, built with
+  the committed Gradle wrapper. Screens talk only to `deck/DeckGateway.kt` (the app's own snapshot
+  and press types). Flavor `mock` implements it with `MockDeckGateway` (fake snapshots, no native
+  library; Compose previews use `SampleSnapshots`); flavor `real` with `CoreDeckGateway` over
+  neon-core's `Deck`, loading `libneon_core.so` from the script's `jniLibs` (never committed).
+  The UniFFI Kotlin bindings are committed in `app/src/real/kotlin/.../core/neon_core.kt`;
+  regenerate them after an `ffi.rs` change (`android/README.md`), never hand-edit. The same
+  workflow also checks the bindings match, builds both debug APKs with their unit tests and
+  uploads them, on changes under `android/` too. The phone has none of the desk features (HUD,
+  Neural flow, LIGHTS_OUT, eye-break and sit cards, shortcuts, GHOST_POD).
 
 ## Architecture
 
