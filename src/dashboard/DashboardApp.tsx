@@ -12,6 +12,7 @@ import { leavePage } from "./leavePage";
 import { SUBGRID_ROW } from "./lineup";
 import { LinkControl } from "./link/LinkControl";
 import { readPref, writePref } from "./localPrefs";
+import { scrollToPart, subscribePageJump, type DashboardPage } from "./pageJump";
 import { cx, post } from "./util";
 import { LivePage } from "./pages/LivePage";
 import { ProgramsPage } from "./pages/ProgramsPage";
@@ -25,7 +26,7 @@ import { UpdateDot } from "./system/updates/UpdateDot";
 import { showUpdateBadge } from "./system/updates/updates";
 import { WhatsNewDialog } from "./system/updates/WhatsNewDialog";
 
-type PageId = "live" | "programs" | "history" | "hud" | "system";
+type PageId = DashboardPage;
 
 const PAGES: { id: PageId; label: string; Icon: ComponentType<{ size?: number }>; Page: ComponentType }[] = [
   { id: "live", label: "Live", Icon: Activity, Page: LivePage },
@@ -99,6 +100,20 @@ export function DashboardApp() {
         writePref(PAGE_KEY, "programs");
         setPage("programs");
       }),
+    [],
+  );
+
+  // A link inside a page that opens another page (System, Desk's link to the HUD page's programs).
+  useEffect(
+    () =>
+      subscribePageJump((id, partId) =>
+        leavePage(() => {
+          useTreadmillStore.getState().clearProgramRequest();
+          writePref(PAGE_KEY, id);
+          setPage(id);
+          if (partId) scrollToPart(partId);
+        }),
+      ),
     [],
   );
 

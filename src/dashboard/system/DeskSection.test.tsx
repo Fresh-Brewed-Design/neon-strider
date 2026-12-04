@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
@@ -34,18 +34,30 @@ describe("System -> Desk quiet speed", () => {
   });
 });
 
-describe("System -> Desk status lines", () => {
-  it("shows a refused program chip under the chips", async () => {
-    // The pick feeds RUN PROGRAM too, so it shows with the sit-too-long reminder off.
+describe("System -> Desk quick programs", () => {
+  it("drops the picker and links to the HUD page's programs instead", async () => {
+    const { subscribePageJump } = await import("../pageJump");
+    const { QUICK_PROGRAMS_ID } = await import("../hud/quickPrograms");
+    const jumps: [string, string | null][] = [];
+    const stop = subscribePageJump((page, part) => jumps.push([page, part]));
+    render(<DeskSection />);
+    expect(screen.queryByRole("list", { name: "Programs on the HUD" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use the first three" })).toBeNull();
+    const link = screen.getByRole("button", { name: "HUD page" });
+    expect(link.closest("p")).toHaveTextContent("The sit-too-long card offers the programs picked on the HUD page.");
+    fireEvent.click(link);
+    stop();
+    expect(jumps).toEqual([["hud", QUICK_PROGRAMS_ID]]);
+  });
+
+  it("keeps the HUD page link with the sit-too-long reminder off", () => {
     current!.seated = { ...current!.seated, enabled: false };
     render(<DeskSection />);
-    vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
-    const chips = screen.getByRole("list", { name: "Programs on the HUD" });
-    await act(async () => fireEvent.click(within(chips).getAllByRole("button")[0]));
-    const status = screen.getByRole("alert");
-    expect(status).toHaveTextContent("Treadmill not connected");
-    expect(chips.nextElementSibling).toBe(status);
+    expect(screen.getByRole("button", { name: "HUD page" })).toBeInTheDocument();
   });
+});
+
+describe("System -> Desk status lines", () => {
 
   it("shows a refused ATROPHY_WARNING switch under the switch", async () => {
     render(<DeskSection />);
