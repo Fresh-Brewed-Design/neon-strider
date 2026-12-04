@@ -1,8 +1,9 @@
 //! DATA_HAVEN's cloud account, the parts any Neon Strider build shares: which
 //! Firebase project to use (`config`), the PKCE pieces of a browser sign-in
-//! (`pkce`), Google's OAuth endpoints for an installed app (`google`) and the
+//! (`pkce`), Google's OAuth endpoints for an installed app (`google`), the
 //! Firebase Auth REST calls that turn a Google sign-in into a Firebase one and
-//! keep its ID token fresh (`firebase`).
+//! keep its ID token fresh (`firebase`), and the Firestore documents a walk
+//! becomes with the REST commits that back it up (`firestore`, #552).
 //!
 //! Nothing here touches Tauri, a window or an OS API: the desktop's
 //! `data_haven.rs` opens the browser, catches the loopback callback and keeps
@@ -14,6 +15,7 @@
 
 pub mod config;
 pub mod firebase;
+pub mod firestore;
 pub mod google;
 pub mod pkce;
 

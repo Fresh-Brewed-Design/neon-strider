@@ -33,6 +33,8 @@ export const SessionSchema = z.object({
   avg_cadence: z.number().nullable().default(null),
   /** ALTITUDE_GAIN: metres climbed on the walk; 0 for a flat one. */
   climb_m: z.number().default(0),
+  /** DATA_HAVEN holds a copy of the walk (History's backed-up marker). */
+  backed_up: z.boolean().default(false),
 });
 
 export const SampleSchema = z.object({

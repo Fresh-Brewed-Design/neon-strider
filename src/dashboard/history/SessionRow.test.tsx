@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 import type { EchoProgram } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
-import { SessionRow } from "./SessionRow";
+import { BACKED_UP, SessionRow } from "./SessionRow";
 
 function walk(extra: Partial<MergedSession> = {}): MergedSession {
   const start = new Date(2026, 10, 19, 9, 0).getTime();
@@ -30,6 +30,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
+    backed_up: false,
     ...extra,
   };
 }
@@ -342,5 +343,62 @@ describe("SessionRow columns", () => {
     }
     expect(main.querySelector(":scope > .sr-tags")).not.toBeNull();
     expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
+  });
+});
+
+describe("SessionRow DATA_HAVEN marker", () => {
+  function marked(session: MergedSession, haven: boolean) {
+    return render(
+      <SessionRow
+        session={session}
+        expanded={false}
+        stravaLinked={false}
+        uploadState="idle"
+        haven={haven}
+        onToggle={vi.fn()}
+        onUpload={vi.fn()}
+        onSave={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onMarkUploaded={vi.fn()}
+        onInspect={vi.fn()}
+        onDelete={vi.fn()}
+        onEcho={vi.fn()}
+        onOpenProgram={vi.fn()}
+      />,
+    );
+  }
+
+  it("marks a backed-up walk while DATA_HAVEN backs up", () => {
+    marked(walk({ backed_up: true }), true);
+    expect(screen.getByRole("img", { name: BACKED_UP })).toBeTruthy();
+    cleanup();
+    marked(walk({ backed_up: false }), true);
+    expect(screen.queryByRole("img", { name: BACKED_UP })).toBeNull();
+    cleanup();
+    marked(walk({ backed_up: true }), false);
+    expect(screen.queryByRole("img", { name: BACKED_UP })).toBeNull();
+  });
+
+  it("is a quiet cyan database, never a cloud beside Strava's upload", () => {
+    marked(walk({ backed_up: true }), true);
+    const mark = screen.getByRole("img", { name: BACKED_UP });
+    expect(mark).toHaveAttribute("title", BACKED_UP);
+    expect(mark).toHaveClass("text-neon-cyan/60");
+    expect(mark.querySelector("svg.lucide-database-backup")).not.toBeNull();
+    expect(mark.querySelector("svg[class*='lucide-cloud']")).toBeNull();
+  });
+
+  it("keeps the marker's room in a row DATA_HAVEN hasn't backed up, so the actions line up", () => {
+    const { container } = marked(walk({ backed_up: false }), true);
+    const panel = container.querySelector(".session-row")!;
+    // The room at the first line's end grows by the marker in every row alike (session-list.css).
+    expect(panel).toHaveClass("sr-haven");
+    const mark = panel.querySelector(":scope > .sr-act > .sr-mark")!;
+    expect(mark).toHaveClass("invisible");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    cleanup();
+    const off = marked(walk({ backed_up: true }), false).container.querySelector(".session-row")!;
+    expect(off).not.toHaveClass("sr-haven");
+    expect(off.querySelector(".sr-mark")).toBeNull();
   });
 });

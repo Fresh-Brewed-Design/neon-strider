@@ -25,6 +25,9 @@
   --sr-act: 4.625rem;
   /* ×N's room: a two-digit count in the xs mono face with its padding and border, and a gap. */
   --sr-n: 2.5rem;
+  /* DATA_HAVEN's backed-up marker before the actions, while it backs up (`.sr-haven`): its 12 px
+     icon, with no gap after it (the button after it has its own 0.5rem padding). */
+  --sr-mark: 0.75rem;
   display: grid;
   row-gap: 0.375rem;
 }
@@ -55,6 +58,11 @@
   float: right;
   width: calc(var(--sr-n) + var(--sr-act));
   height: 1em;
+}
+/* While DATA_HAVEN backs up, every row shows the marker or keeps its room, so the room grows by it
+   in every row alike. */
+.sr-haven .sr-act-room {
+  width: calc(var(--sr-n) + var(--sr-act) + var(--sr-mark));
 }
 .sr-time {
   display: inline-block;

@@ -355,7 +355,7 @@ export const snapshot: AppSnapshot = {
     permissions: [],
   },
   shortcuts: { list: [], recording: false, changed: false },
-  data_haven: { enabled: false, account: { state: "signed_out" }, last_result: null },
+  data_haven: { enabled: false, account: { state: "signed_out" }, last_result: null, backup: null },
 };
 
 export const params = new URLSearchParams(location.search);

@@ -13,8 +13,16 @@
 //! ID token lives only until Firebase takes it, and the Firebase ID token only
 //! in memory. Nothing token-like reaches a window, and no token, code, state
 //! or email is logged. Signing out deletes the stored sign-in.
+//!
+//! While signed in, every saved walk backs up to Firestore (#552): `outbox`
+//! keeps what waits in SQLite and `backup` sends it, off the belt's and the
+//! save's paths.
+
+pub mod backup;
+pub mod outbox;
 
 use crate::cloud::firebase::{self, IdToken};
+use crate::cloud::firestore::Target;
 use crate::cloud::{self, config, google, pkce, AuthError};
 use crate::persistence;
 use crate::secrets::{self, Secret};
@@ -115,6 +123,8 @@ pub struct DataHavenSnapshot {
     pub account: DataHavenAccount,
     /// The last sign-in, sign-out or refresh outcome, for the button that started it.
     pub last_result: Option<DataHavenResult>,
+    /// The walk backup, while the switch is on and the account signed in.
+    pub backup: Option<backup::DataHavenBackup>,
 }
 
 /// Where the cloud sign-in stands.
@@ -182,12 +192,40 @@ fn project() -> Option<config::ProjectConfig> {
 
 pub fn snapshot() -> DataHavenSnapshot {
     let configured = project().is_some();
+    // Before `live()`: the backup's lock is never taken inside it.
+    let backup = backup_target().map(|_| backup::snapshot());
     let l = live();
     DataHavenSnapshot {
         enabled: ENABLED.load(Ordering::Relaxed),
         account: account(configured, &l),
         last_result: l.last_result.clone(),
+        backup,
     }
+}
+
+/// Where walks back up to: set while the switch is on and the account is
+/// signed in to the built-in project; `None` otherwise (nothing uploads).
+pub(crate) fn backup_target() -> Option<Target> {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let cfg = project()?;
+    let l = live();
+    let login = l
+        .login
+        .as_ref()
+        .filter(|l| l.project_id == cfg.project_id)?;
+    Some(Target {
+        project_id: cfg.project_id,
+        database_id: cfg.database_id,
+        uid: login.uid.clone(),
+    })
+}
+
+/// Drop the ID token in memory, after Firestore turned it down, so the next
+/// call refreshes it.
+pub(crate) fn forget_id_token() {
+    live().id_token = None;
 }
 
 // ---- Settings ----
@@ -229,6 +267,7 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
     if on {
         load_login(app);
         spawn_check(app);
+        backup::wake();
     } else {
         cancel_sign_in();
     }
@@ -487,6 +526,7 @@ pub async fn sign_in(app: &AppHandle) -> Result<(), String> {
                 l.id_token = Some(token);
                 l.error = None;
                 l.record(true, "Signed in to DATA_HAVEN.".to_string());
+                backup::wake();
             }
             Err((message, not_allowed)) => {
                 log::info!("DATA_HAVEN: sign-in failed: {}", message);

@@ -40,6 +40,8 @@ function mockSessions(): MockSession[] {
         avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
         // ALTITUDE_GAIN at the walk's 4 % average incline.
         climb_m: dist * 0.04,
+        // ?datahaven=... marks the walks DATA_HAVEN holds.
+        backed_up: false,
       });
     }
   }

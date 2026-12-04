@@ -1432,6 +1432,7 @@ impl OrchestratorState {
             program_name: self.session.program_name.clone(),
             climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
+            backed_up: false,
         }
     }
 
@@ -4272,6 +4273,7 @@ mod tests {
             program_name: None,
             climb_m: 0.0,
             avg_cadence: None,
+            backed_up: false,
         }
     }
 

@@ -148,9 +148,19 @@ pub fn db_cut_session(
     neon_core::persistence::db_cut_session(&AppDb(app), id, at_ms, empty_s)
 }
 
-/// Record the Strava activity id on a session (the "uploaded" marker).
+/// Record the Strava activity id on a session (the "uploaded" marker). A
+/// walk DATA_HAVEN has sends its new Strava state up.
 pub fn db_mark_uploaded(app: &AppHandle, id: i64, strava_id: &str) -> Result<(), String> {
-    neon_core::persistence::db_mark_uploaded(&AppDb(app), id, strava_id)
+    use crate::data_haven::outbox;
+    let now = crate::util::now_ms();
+    let queued = with_conn(app, |conn| {
+        mark_uploaded(conn, id, strava_id)?;
+        outbox::walk_edited(conn, id, outbox::Kind::Totals, now)
+    })?;
+    if queued {
+        crate::data_haven::backup::wake();
+    }
+    Ok(())
 }
 
 /// Some widget is pinned to the HUD.
@@ -278,13 +288,20 @@ pub async fn get_samples(app: tauri::AppHandle, session_id: i64) -> Result<Vec<S
 
 #[tauri::command]
 pub async fn delete_session(app: tauri::AppHandle, id: i64) -> Result<(), String> {
-    with_conn(&app, |conn| {
-        // One transaction: never leave samples without their session (or the reverse).
+    let now = crate::util::now_ms();
+    let tombstone = with_conn(&app, |conn| {
+        // One transaction: never leave samples without their session (or the
+        // reverse), and a walk DATA_HAVEN has leaves its tombstone in the outbox.
         let tx = conn.transaction()?;
+        let tombstone = crate::data_haven::outbox::tombstone_before_delete(&tx, id, now)?;
         tx.execute("DELETE FROM samples WHERE session_id = ?1", params![id])?;
         tx.execute("DELETE FROM sessions WHERE id = ?1", params![id])?;
-        tx.commit()
+        tx.commit()?;
+        Ok(tombstone)
     })?;
+    if tombstone {
+        crate::data_haven::backup::wake();
+    }
     // The weekly totals and the odometer are cached; a deleted session changes them.
     crate::snapshot::weekly::refresh(&app, None);
     crate::snapshot::desk_sync::refresh(&app, None);

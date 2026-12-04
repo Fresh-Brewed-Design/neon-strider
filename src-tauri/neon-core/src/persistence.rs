@@ -37,7 +37,8 @@ const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 pub const SESSION_COLS: &str = "id, start_time, end_time, duration_seconds, distance_meters, \
      raw_distance_meters, calories, steps, raw_steps, avg_speed, raw_avg_speed, avg_incline, \
      strava_id, neural_heat, neural_ticks, last_hardware_time, hardware_time_offset, \
-     avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m";
+     avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m, \
+     cloud_synced_ms IS NOT NULL";
 
 /// Settings key: JSON array of the widgets pinned to the HUD.
 pub const KEY_PINNED_ELEMENTS: &str = "pinned_elements";
@@ -1231,6 +1232,60 @@ fn seed_note_copy_v24(raw: &str) -> Option<String> {
     serde_json::to_string(&list).ok()
 }
 
+/// A random version 4 UUID in SQL (`xxxxxxxx-xxxx-4xxx-Yxxx-xxxxxxxxxxxx`,
+/// Y one of 8, 9, a, b), so migration 25's backfill and its insert trigger
+/// need no Rust. Frozen with migration 25.
+const SQL_UUID_V4_V25: &str = "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) \
+    || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' \
+    || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) \
+    || '-' || lower(hex(randomblob(6)))";
+
+/// Migration 25: DATA_HAVEN's walk backup (#552).
+///
+/// - `sessions.cloud_id`: the walk's id in the cloud (`users/{uid}/sessions/{cloud_id}`),
+///   a UUID. Every walk saved before gets one now; the `sessions_cloud_id` trigger gives
+///   each new row one as it is written, whatever path writes it. Unique, so two walks
+///   can never share a cloud document.
+/// - `sessions.cloud_synced_ms`: when the walk last reached the cloud; NULL until it
+///   has (History's backed-up marker, and what BACK UP HISTORY picks).
+/// - `sessions.cloud_chunks`: how many sample chunks the cloud holds for the walk, so a
+///   shorter upload (a walk cut after a walk-away) or a delete removes the rest.
+/// - `cloud_outbox`: walks waiting to upload, one row per cloud id (the desktop's
+///   `data_haven/outbox.rs` has the rules). It outlives a deleted walk, whose tombstone waits here.
+fn migration_25_cloud_backup(tx: &Transaction) -> rusqlite::Result<()> {
+    for (column, decl) in [
+        ("cloud_id", "TEXT DEFAULT NULL"),
+        ("cloud_synced_ms", "INTEGER DEFAULT NULL"),
+        ("cloud_chunks", "INTEGER DEFAULT 0"),
+    ] {
+        if !has_column(tx, "sessions", column)? {
+            tx.execute_batch(&format!("ALTER TABLE sessions ADD COLUMN {column} {decl}"))?;
+        }
+    }
+    tx.execute_batch(&format!(
+        "UPDATE sessions SET cloud_id = {SQL_UUID_V4_V25} WHERE cloud_id IS NULL;
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_cloud_id ON sessions(cloud_id);
+         CREATE TRIGGER IF NOT EXISTS sessions_cloud_id AFTER INSERT ON sessions
+           WHEN NEW.cloud_id IS NULL
+           BEGIN
+             UPDATE sessions SET cloud_id = {SQL_UUID_V4_V25} WHERE id = NEW.id;
+           END;
+         CREATE TABLE IF NOT EXISTS cloud_outbox (
+           cloud_id TEXT PRIMARY KEY,
+           session_id INTEGER,
+           kind TEXT NOT NULL,
+           history INTEGER NOT NULL DEFAULT 0,
+           rev INTEGER NOT NULL DEFAULT 1,
+           queued_ms INTEGER NOT NULL,
+           attempts INTEGER NOT NULL DEFAULT 0,
+           next_try_ms INTEGER NOT NULL DEFAULT 0,
+           last_error TEXT DEFAULT NULL,
+           tombstone TEXT DEFAULT NULL
+         );"
+    ))?;
+    Ok(())
+}
+
 type Migration = fn(&Transaction) -> rusqlite::Result<()>;
 
 /// Append new migrations at the end; never reorder or edit a shipped one.
@@ -1260,6 +1315,7 @@ const MIGRATIONS: &[Migration] = &[
     migration_22_cadence,
     migration_23_session_climb,
     migration_24_seed_note_copy,
+    migration_25_cloud_backup,
 ];
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
@@ -1800,6 +1856,11 @@ pub struct Session {
     /// from the samples of every walk saved before.
     #[serde(default)]
     pub climb_m: f64,
+    /// DATA_HAVEN holds a copy of the walk (`cloud_synced_ms` is set,
+    /// migration 25): History's backed-up marker. Read only; a save never
+    /// writes it.
+    #[serde(default)]
+    pub backed_up: bool,
 }
 
 /// One telemetry reading during a session, as stored in `samples`.
@@ -2055,6 +2116,7 @@ pub fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         estimated_steps: row.get::<_, Option<f64>>(20)?.unwrap_or(0.0),
         avg_cadence: row.get(21)?,
         climb_m: row.get::<_, Option<f64>>(22)?.unwrap_or(0.0),
+        backed_up: row.get::<_, Option<bool>>(23)?.unwrap_or(false),
     })
 }
 
@@ -2117,7 +2179,7 @@ pub fn db_get_samples(app: &impl DbHost, session_id: i64) -> Result<Vec<Sample>,
 }
 
 /// `db_get_samples` on a connection.
-fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample>> {
+pub fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample>> {
     let mut stmt = conn.prepare(
         "SELECT timestamp, speed, incline, distance, raw_distance, steps, raw_steps, raw_speed, heart_rate, key_presses, estimated_steps, cadence
          FROM samples WHERE session_id = ?1 ORDER BY timestamp ASC",
@@ -2341,13 +2403,17 @@ fn cut_session(
 
 /// Record the Strava activity id on a session (the "uploaded" marker).
 pub fn db_mark_uploaded(app: &impl DbHost, id: i64, strava_id: &str) -> Result<(), String> {
-    with_conn(app, |conn| {
-        conn.execute(
-            "UPDATE sessions SET strava_id = ?1 WHERE id = ?2",
-            params![strava_id, id],
-        )
-        .map(|_| ())
-    })
+    with_conn(app, |conn| mark_uploaded(conn, id, strava_id))
+}
+
+/// `db_mark_uploaded` on a connection, so the desktop can queue DATA_HAVEN's
+/// copy of the walk under the same lock (`persistence_host::db_mark_uploaded`).
+pub fn mark_uploaded(conn: &Connection, id: i64, strava_id: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE sessions SET strava_id = ?1 WHERE id = ?2",
+        params![strava_id, id],
+    )
+    .map(|_| ())
 }
 
 /// Some widget is pinned to the HUD.
@@ -2441,6 +2507,19 @@ impl<H: DbHost> SettingsStore for H {
     }
     fn remove(&self, key: &str) -> Result<(), String> {
         delete_setting(self, key)
+    }
+}
+
+/// Tests: apply migrations until the schema is at `version`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn tests_migrate_to(conn: &mut Connection, version: usize) {
+    let from = schema_version(conn).unwrap() as usize;
+    for (index, migration) in MIGRATIONS.iter().enumerate().take(version).skip(from) {
+        let tx = conn.transaction().unwrap();
+        migration(&tx).unwrap();
+        tx.execute_batch(&format!("PRAGMA user_version = {}", index + 1))
+            .unwrap();
+        tx.commit().unwrap();
     }
 }
 
@@ -3323,6 +3402,7 @@ mod db_tests {
             program_name: None,
             avg_cadence: None,
             climb_m: 0.0,
+            backed_up: false,
         }
     }
 
@@ -4354,6 +4434,65 @@ mod db_tests {
         assert_eq!(get_setting_str(&conn, "programs"), raw);
     }
 
+    /// A version 4 UUID as migration 25 writes it: lowercase hex in 8-4-4-4-12
+    /// groups, the version digit 4 and the variant digit one of 8, 9, a, b.
+    fn is_uuid_v4(id: &str) -> bool {
+        let groups: Vec<&str> = id.split('-').collect();
+        groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+            && groups
+                .iter()
+                .all(|g| g.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')))
+            && groups[2].starts_with('4')
+            && groups[3].starts_with(['8', '9', 'a', 'b'])
+    }
+
+    #[test]
+    fn every_walk_gets_a_uuid_and_old_walks_got_one_in_the_migration() {
+        let conn = memory_db();
+        conn.execute_batch(
+            "INSERT INTO sessions (start_time, end_time) VALUES (1000, 1000), (2000, 2000);",
+        )
+        .unwrap();
+        let ids: Vec<String> = conn
+            .prepare("SELECT cloud_id FROM sessions ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        for id in &ids {
+            assert!(is_uuid_v4(id), "{id} is a version 4 UUID");
+        }
+    }
+
+    #[test]
+    fn migration_25_backfills_cloud_ids_for_walks_saved_before() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        // Up to migration 24, a walk, then the rest.
+        tests_migrate_to(&mut conn, 24);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time) VALUES (1, 0, 0), (2, 5, 5);",
+        )
+        .unwrap();
+        tests_migrate_to(&mut conn, 25);
+        let n: i64 = conn
+            .query_row(
+                "SELECT COUNT(DISTINCT cloud_id) FROM sessions WHERE length(cloud_id) = 36",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 2);
+        let synced: Option<i64> = conn
+            .query_row("SELECT MAX(cloud_synced_ms) FROM sessions", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(synced, None, "nothing is backed up yet");
+    }
+
     #[test]
     fn migration_11_leaves_an_edited_vo2_max_alone() {
         use crate::programs::{PulseEnd, StepKind};
@@ -5015,6 +5154,7 @@ mod averages_tests {
             program_name: None,
             avg_cadence: None,
             climb_m: 0.0,
+            backed_up: false,
         }
     }
 

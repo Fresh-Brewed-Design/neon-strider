@@ -30,6 +30,7 @@ function walk(id: number, daysAgo: number, hour: number, meters: number): Merged
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
+    backed_up: false,
   };
 }
 

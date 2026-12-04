@@ -6,6 +6,7 @@ import {
   CheckCheck,
   CheckCircle2,
   CloudUpload,
+  DatabaseBackup,
   FileDown,
   FileSearch,
   FolderOpen,
@@ -26,6 +27,9 @@ import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
+
+/** The backed-up marker's tooltip and accessible name. */
+export const BACKED_UP = "Backed up to DATA_HAVEN.";
 
 /*
  * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
@@ -111,6 +115,7 @@ export function SessionRow({
   step = null,
   note = null,
   saved = false,
+  haven = false,
   onToggle,
   onUpload,
   onSave,
@@ -135,6 +140,8 @@ export function SessionRow({
   note?: { ok: boolean; text: string } | null;
   /** Saved as a file for a manual Strava upload, not yet marked as on Strava. */
   saved?: boolean;
+  /** DATA_HAVEN backs up walks (switch on, signed in): rows show whether it holds this one. */
+  haven?: boolean;
   onToggle: () => void;
   onUpload: () => void;
   onSave: () => Promise<SavedFile>;
@@ -184,7 +191,14 @@ export function SessionRow({
   return (
     // One row of the list (session-list.css): the header's time and stats cells take the same x in
     // every row, since every row is the list's width.
-    <Panel className={cx("session-row overflow-hidden", s.climb_m > 0 && "has-climb", expanded && "border-neon-cyan/40")}>
+    <Panel
+      className={cx(
+        "session-row overflow-hidden",
+        s.climb_m > 0 && "has-climb",
+        haven && "sr-haven",
+        expanded && "border-neon-cyan/40",
+      )}
+    >
       <button
         type="button"
         aria-expanded={expanded}
@@ -251,37 +265,55 @@ export function SessionRow({
 
       {/* At the row's end on the header's first baseline, over the room the header keeps for them;
           each icon on a line of text, so it centres on the words' letters. */}
-      <div className="sr-act flex items-baseline gap-1">
-          {stravaLinked && (
-            <button
-              type="button"
-              aria-label={uploadLabel}
-              title={uploadLabel}
-              disabled={uploaded || live || uploadState === "uploading"}
-              onClick={onUpload}
-              className={cx(
-                "rounded px-2 py-1 font-mono text-xs transition-colors",
-                uploaded
-                  ? "text-neon-cyan"
-                  : uploadState === "error"
-                    ? "text-red-400 hover:bg-white/5"
-                    : "text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-30",
-              )}
+      <div className="sr-act flex items-baseline">
+          {/* DATA_HAVEN's quiet marker, a database (not a cloud, so it never reads as Strava's
+              upload beside it). Every row keeps its room, so the buttons after it line up. The
+              button after it brings its own 0.5rem padding, so the marker sits outside the
+              buttons' gap and its room is the icon alone: the stats still fit beside the time
+              at 760 px. */}
+          {haven && (
+            <span
+              role="img"
+              aria-label={s.backed_up ? BACKED_UP : undefined}
+              aria-hidden={s.backed_up ? undefined : true}
+              title={s.backed_up ? BACKED_UP : undefined}
+              className={cx("sr-mark font-mono text-xs text-neon-cyan/60", !s.backed_up && "invisible")}
             >
-              {uploadState === "uploading" ? (
-                <Loader2 size={15} className="inline animate-spin align-middle" />
-              ) : uploaded ? (
-                <CheckCircle2 size={15} className="inline align-middle" />
-              ) : uploadState === "error" ? (
-                <AlertCircle size={15} className="inline align-middle" />
-              ) : (
-                <CloudUpload size={15} className="inline align-middle" />
-              )}
-            </button>
+              <DatabaseBackup size={12} className="inline align-middle" />
+            </span>
           )}
-          <GhostButton danger aria-label={deleteLabel} title={deleteLabel} disabled={live} onClick={onDelete}>
-            <Trash2 size={15} className="inline align-middle" />
-          </GhostButton>
+          <span className="flex items-baseline gap-1">
+            {stravaLinked && (
+              <button
+                type="button"
+                aria-label={uploadLabel}
+                title={uploadLabel}
+                disabled={uploaded || live || uploadState === "uploading"}
+                onClick={onUpload}
+                className={cx(
+                  "rounded px-2 py-1 font-mono text-xs transition-colors",
+                  uploaded
+                    ? "text-neon-cyan"
+                    : uploadState === "error"
+                      ? "text-red-400 hover:bg-white/5"
+                      : "text-white/60 hover:bg-white/5 hover:text-white disabled:opacity-30",
+                )}
+              >
+                {uploadState === "uploading" ? (
+                  <Loader2 size={15} className="inline animate-spin align-middle" />
+                ) : uploaded ? (
+                  <CheckCircle2 size={15} className="inline align-middle" />
+                ) : uploadState === "error" ? (
+                  <AlertCircle size={15} className="inline align-middle" />
+                ) : (
+                  <CloudUpload size={15} className="inline align-middle" />
+                )}
+              </button>
+            )}
+            <GhostButton danger aria-label={deleteLabel} title={deleteLabel} disabled={live} onClick={onDelete}>
+              <Trash2 size={15} className="inline align-middle" />
+            </GhostButton>
+          </span>
         </div>
 
       {(error || note || (showSavedLine && !markHere && !save.pending) || (mark.error && !markHere)) && (

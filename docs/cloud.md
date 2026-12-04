@@ -3,8 +3,8 @@
 DATA_HAVEN is the cloud account behind sync between the desktop app and the Android app (#148).
 It runs on Firebase: Authentication and Firestore, on the free Spark plan. This page covers the
 first step (#550): the Firestore rules, the data model, the build-time settings and what the
-owner of the official project sets up; and the second (#551): signing in with Google on the
-desktop. Nothing syncs yet.
+owner of the official project sets up; the second (#551): signing in with Google on the
+desktop; and the third (#552): backing up every walk.
 
 The rules for every DATA_HAVEN step:
 
@@ -191,6 +191,58 @@ left for the sync step.
 A local build reads the values from the environment, or from `.env.local` in the repo root
 (`src-tauri/build.rs` passes them to the compiler; a variable in the environment wins). The
 release workflow passes the Actions variables to both builds.
+
+## Walk backup (#552)
+
+While DATA_HAVEN's Labs switch is on and the account is signed in, every walk saved at its end
+uploads to `users/{uid}/sessions/{cloud_id}` with its samples in `sampleChunks/{n}`. What leaves
+the PC: the walk's totals (start, end, duration, distance, steps, calories, average speed and
+incline, climb, heart rate, cadence, the programs it ran, its Strava activity id and state), its
+one-a-second speed, incline, distance, heart rate and cadence, and this install's random device
+id. Nothing else: no settings, no Strava tokens, no email, no keys pressed. Walks on the dev
+builds' simulated treadmill never upload (they never reach the database).
+
+**Walk IDs.** Migration 25 (neon-core's `persistence`, shared with Android) adds `sessions.cloud_id`, a UUID: every older walk got one in the
+migration and a trigger gives each new row one as it is written. `cloud_synced_ms` (when the walk
+last reached the cloud; History's marker) and `cloud_chunks` (how many chunks the cloud holds)
+sit beside it. `sourceDeviceId` is a UUID made once per install (setting `data_haven_device_id`).
+
+**The documents.** `cloud/firestore.rs` builds them, ported from the prototype's `cloudSync.ts`
+(`buildSessionPayload`, `buildSampleChunks`) and held to `cloud/firestore.rules`: values outside
+a rule's range are held to it, and a heart rate or cadence beyond any human one is left out. A
+chunk lists one value per sample; a second without a heart rate or cadence reading is 0 there.
+The tests check every built document's keys and value types against the rules file itself.
+
+**REST.** Each upload is `POST .../databases/{database}/documents:commit` with the Firebase ID
+token as a bearer token; the database is the build's `NEON_STRIDER_FIRESTORE_DATABASE_ID`, or
+`(default)`. Each write replaces the whole document. The session goes in a commit of its own,
+since a chunk's rule calls `exists()` on its session and sees the database as it was before
+the commit; the chunks follow, 10 to a commit (Firestore allows 20 `exists()` calls in one
+batched request). A walk that got shorter (cut after a walk-away) deletes the chunks it no
+longer has in its last commit. An hour's walk is 7 writes in 2 requests.
+
+**Outbox.** `cloud_outbox` (`data_haven/outbox.rs`) keeps one row per walk waiting, so nothing
+is lost to a closed app or a dropped network. A row sends the walk's totals only (its Strava
+state changed), the whole walk, or a tombstone; a change while it waits folds into the same row.
+New walks, edits and deletes go first, then BACK UP HISTORY's walks, oldest queued first. The
+desktop halves of the shared core queue them: the walk's save in `engine_host.rs`, and in
+`persistence_host.rs` a delete (its tombstone in the same transaction as the delete) and a Strava
+upload's mark. The worker (`data_haven/backup.rs`) runs on its own task: a save only adds a row, so the belt, the
+save and Strava never wait on the cloud. A failed row waits 30 s, then twice as long after each
+further failure, up to an hour. A failure every row would hit (no network, an expired sign-in,
+the day's quota used up, Firestore down) holds the whole outbox until that time; a refusal of
+one walk's documents only holds that walk.
+
+**Edits and deletes.** A Strava upload of a walk the cloud has sends its new totals. Deleting a
+walk the cloud has (or is about to get) leaves a tombstone row: the session document is written
+again with `deleted: true` and only the required fields, and its chunks are deleted, so another
+device sees the deletion. A walk never backed up just goes. Signing in to another account starts
+the marks over.
+
+**BACK UP HISTORY** queues every saved walk the cloud doesn't have, newest first, and sends them
+at a pace: after an older walk of `n` writes the next waits `n` x 17.28 s. That is 5,000 writes a
+day, a quarter of the free plan's 20,000, leaving the rest for new walks, the Android app and
+later sync steps. A year of three half-hour walks a day is about 4,400 writes, under a day.
 
 ## Owner setup
 
