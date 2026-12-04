@@ -1,0 +1,338 @@
+rules_version = '2';
+
+// DATA_HAVEN's Firestore rules (docs/cloud.md has the data model).
+//
+// Everything lives under users/{uid} and only the signed-in owner of that uid can read or
+// write it. Every document is checked field by field: required keys, no extra keys, types,
+// and a size or range on each value. Each limit has its reason beside it. Where the app
+// already has a limit (src-tauri/src/limits.rs, programs.rs, strava_template.rs), the rule
+// uses the same number, so anything the app saves is accepted and nothing else is.
+//
+// Tests: cloud/test/rules.test.ts, run with `npm run test:rules` against the emulator.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Nothing outside users/{uid} can be read or written. Rules only ever allow, so the
+    // matches below are the whole surface.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared checks ----
+
+    // Document IDs: Firebase Auth uids are at most 128 characters, and the app's own IDs
+    // are shorter. Letters, digits, _ and - only, so an ID can't smuggle in a path or a
+    // character a client would have to escape.
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1 && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Owning the uid is the check. No email_verified requirement: email and password
+    // accounts on a user's own Firebase project are not verified, and a verified email
+    // proves nothing the uid doesn't.
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Timestamps are Unix epoch milliseconds, never before 1970.
+    function isEpochMs(v) {
+      return v is int && v >= 0;
+    }
+
+    // Optional fields below read `!('field' in data) || (check)`: absent, or present and
+    // passing the check. Rules have no lambdas, so each one spells it out.
+
+    // ---- users/{uid}: profile and the settings that sync ----
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'updatedAtMs'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'dailyQuotaKm', 'easyStart', 'easyStop',
+          'footfallStop', 'sessionMergeGapS', 'stravaAutoSync', 'stravaDailyRollup',
+          'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
+          'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
+          'updatedAtMs'
+        ])
+        && data.uid == uid
+        && isEpochMs(data.updatedAtMs)
+        // A Google account name with room to spare; bounded so the profile can't grow.
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        // 254 characters is the longest address email allows (RFC 5321).
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        // DAILY_QUOTA: limits.rs daily_quota_km, 0.5 to 60 km. Absent means switched off.
+        && (!('dailyQuotaKm' in data) || (data.dailyQuotaKm is number && data.dailyQuotaKm >= 0.5 && data.dailyQuotaKm <= 60))
+        && (!('easyStart' in data) || data.easyStart is bool)
+        && (!('easyStop' in data) || data.easyStop is bool)
+        && (!('footfallStop' in data) || data.footfallStop is bool)
+        // limits.rs session_merge_minutes, 1 to 60 minutes, stored in seconds.
+        && (!('sessionMergeGapS' in data) || (data.sessionMergeGapS is int && data.sessionMergeGapS >= 60 && data.sessionMergeGapS <= 3600))
+        && (!('stravaAutoSync' in data) || data.stravaAutoSync is bool)
+        && (!('stravaDailyRollup' in data) || data.stravaDailyRollup is bool)
+        // A 24-hour HH:MM time, as strava_plan.rs parse_shift_end reads it.
+        && (!('stravaShiftEnd' in data) || (data.stravaShiftEnd is string && data.stravaShiftEnd.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        // strava_plan.rs clean_gear_id: at most 40 letters, digits, _ or -.
+        && (!('stravaGearId' in data) || (data.stravaGearId is string && data.stravaGearId.size() >= 1 && data.stravaGearId.size() <= 40 && data.stravaGearId.matches('^[a-zA-Z0-9_\\-]+$')))
+        // The app's MuteMode values.
+        && (!('stravaMuteMode' in data) || data.stravaMuteMode in ['none', 'short', 'all'])
+        // limits.rs strava_mute_minutes, 1 to 240 minutes.
+        && (!('stravaMuteUnderMinutes' in data) || (data.stravaMuteUnderMinutes is int && data.stravaMuteUnderMinutes >= 1 && data.stravaMuteUnderMinutes <= 240))
+        // strava_template.rs MAX_TITLE_TEMPLATE_CHARS, 300.
+        && (!('stravaTitleTemplate' in data) || (data.stravaTitleTemplate is string && data.stravaTitleTemplate.size() <= 300))
+        && (!('stravaRollupTitleTemplate' in data) || (data.stravaRollupTitleTemplate is string && data.stravaRollupTitleTemplate.size() <= 300))
+        // strava_template.rs MAX_DESCRIPTION_TEMPLATE_CHARS, 2000.
+        && (!('stravaDescriptionTemplate' in data) || (data.stravaDescriptionTemplate is string && data.stravaDescriptionTemplate.size() <= 2000));
+    }
+
+    // ---- users/{uid}/programs/{programId} ----
+
+    function isValidProgram(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'name', 'steps', 'updatedAtMs', 'deleted'])
+        && data.keys().hasOnly([
+          'ownerUid', 'localId', 'name', 'note', 'repeatEveryMinutes',
+          'steps', 'updatedAtMs', 'deleted'
+        ])
+        && data.ownerUid == uid
+        // programs.rs MAX_NAME_CHARS: 40 fits a program button on the HUD.
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        // programs.rs MAX_STEPS: 20. A program has at least one step.
+        && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 20
+        && data.steps[0] is map
+        && isEpochMs(data.updatedAtMs)
+        && data.deleted is bool
+        // The desktop's program id, a Rust u32.
+        && (!('localId' in data) || (data.localId is int && data.localId >= 0 && data.localId <= 4294967295))
+        // One sentence on why the program is built this way; the seeded ones are under 80
+        // characters, so 240 leaves room without letting it grow.
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        // A new cycle starts this many minutes after the last one started (programs.rs allows
+        // any positive spacing longer than the program); a day is the longest that makes sense.
+        && (!('repeatEveryMinutes' in data) || (data.repeatEveryMinutes is number && data.repeatEveryMinutes > 0 && data.repeatEveryMinutes <= 1440));
+    }
+
+    // ---- users/{uid}/treadmills/{treadmillId} ----
+
+    function isValidTreadmill(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'treadmillKey', 'label', 'calibrationPoints', 'updatedAtMs'])
+        && data.keys().hasOnly([
+          'ownerUid', 'treadmillKey', 'label', 'beltLoopCm', 'minSpeedKmh', 'maxSpeedKmh',
+          'maxInclineLevel', 'inclinePctPerLevel', 'inclineOffsetPct', 'strideFitKmh',
+          'odometerKm', 'odometerHours', 'maintenanceLastServiceMs', 'calibrationPoints',
+          'updatedAtMs'
+        ])
+        && data.ownerUid == uid
+        // The treadmill's Bluetooth device id; the app keeps its last 12 address digits,
+        // and 128 leaves room for any platform's longer form.
+        && data.treadmillKey is string && data.treadmillKey.size() >= 1 && data.treadmillKey.size() <= 128
+        // A name for the treadmill, as long as a program name allows twice over.
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        // GROUND_TRUTH saves a point per measured speed; a guided walk makes about a dozen,
+        // so 32 leaves room and keeps the document small.
+        && data.calibrationPoints is list && data.calibrationPoints.size() <= 32
+        && (data.calibrationPoints.size() == 0 || data.calibrationPoints[0] is map)
+        && isEpochMs(data.updatedAtMs)
+        // Home treadmill belt loops are about 250 to 400 cm; 50 to 1000 takes any deck and
+        // rejects a value typed in the wrong unit.
+        && (!('beltLoopCm' in data) || (data.beltLoopCm is number && data.beltLoopCm >= 50 && data.beltLoopCm <= 1000))
+        // DECK_PROFILE limits: limits.rs min_speed_kmh 0.1 to 25 km/h, max_speed_kmh 1 to 25.
+        && (!('minSpeedKmh' in data) || (data.minSpeedKmh is number && data.minSpeedKmh >= 0.1 && data.minSpeedKmh <= 25))
+        && (!('maxSpeedKmh' in data) || (data.maxSpeedKmh is number && data.maxSpeedKmh >= 1 && data.maxSpeedKmh <= 25))
+        // limits.rs max_incline_level, 0 to 20.
+        && (!('maxInclineLevel' in data) || (data.maxInclineLevel is int && data.maxInclineLevel >= 0 && data.maxInclineLevel <= 20))
+        // limits.rs tilt_multiplier, 0.1 to 5 % per level.
+        && (!('inclinePctPerLevel' in data) || (data.inclinePctPerLevel is number && data.inclinePctPerLevel >= 0.1 && data.inclinePctPerLevel <= 5))
+        // limits.rs incline_offset_pct, -5 to 10 % (the incline at level 0).
+        && (!('inclineOffsetPct' in data) || (data.inclineOffsetPct is number && data.inclineOffsetPct >= -5 && data.inclineOffsetPct <= 10))
+        // STRIDE_FIT is held to the deck's speed range, which limits.rs caps at 0.1 to 25 km/h.
+        && (!('strideFitKmh' in data) || (data.strideFitKmh is number && data.strideFitKmh >= 0.1 && data.strideFitKmh <= 25))
+        // Odometer totals only grow from zero.
+        && (!('odometerKm' in data) || (data.odometerKm is number && data.odometerKm >= 0))
+        && (!('odometerHours' in data) || (data.odometerHours is number && data.odometerHours >= 0))
+        && (!('maintenanceLastServiceMs' in data) || isEpochMs(data.maintenanceLastServiceMs));
+    }
+
+    // ---- users/{uid}/sessions/{sessionId} ----
+
+    function isValidSession(data, uid) {
+      return data.keys().hasAll([
+          'ownerUid', 'startTimeMs', 'endTimeMs', 'durationS', 'distanceM',
+          'sourceDeviceId', 'stravaUploadState', 'updatedAtMs', 'deleted'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'startTimeMs', 'endTimeMs', 'durationS', 'distanceM',
+          'rawDistanceM', 'calories', 'steps', 'avgSpeedKmh', 'avgInclinePct',
+          'climbM', 'avgHr', 'maxHr', 'avgCadence', 'programName',
+          'sourceDeviceId', 'stravaActivityId', 'stravaUploadState', 'updatedAtMs', 'deleted'
+        ])
+        && data.ownerUid == uid
+        && isEpochMs(data.startTimeMs)
+        // A walk ends at or after its start.
+        && data.endTimeMs is int && data.endTimeMs >= data.startTimeMs
+        // One walk is under a day. This also bounds its sample chunks (see below).
+        && data.durationS is int && data.durationS >= 0 && data.durationS <= 86400
+        // 25 km/h (limits.rs top speed) for a whole day is 600 km.
+        && data.distanceM is int && data.distanceM >= 0 && data.distanceM <= 600000
+        // A random id per install (a UUID is 36 characters).
+        && data.sourceDeviceId is string && data.sourceDeviceId.size() >= 1 && data.sourceDeviceId.size() <= 64
+        // The Strava upload states the app tracks.
+        && data.stravaUploadState in ['none', 'queued', 'uploaded', 'failed', 'skipped']
+        && isEpochMs(data.updatedAtMs)
+        && data.deleted is bool
+        // Same day-long bound as distanceM: the deck's own distance before calibration.
+        && (!('rawDistanceM' in data) || (data.rawDistanceM is int && data.rawDistanceM >= 0 && data.rawDistanceM <= 600000))
+        // Totals that count up from zero.
+        && (!('calories' in data) || (data.calories is number && data.calories >= 0))
+        && (!('steps' in data) || (data.steps is int && data.steps >= 0))
+        && (!('climbM' in data) || (data.climbM is number && data.climbM >= 0))
+        // limits.rs speeds top out at 25 km/h; 30 leaves room for a calibrated reading
+        // above the deck's own number.
+        && (!('avgSpeedKmh' in data) || (data.avgSpeedKmh is number && data.avgSpeedKmh >= 0 && data.avgSpeedKmh <= 30))
+        // From limits.rs: the lowest incline is an offset of -5 %, the highest is 20 levels
+        // at 5 % each plus a 10 % offset, 110 %.
+        && (!('avgInclinePct' in data) || (data.avgInclinePct is number && data.avgInclinePct >= -5 && data.avgInclinePct <= 110))
+        // Beyond any human heart rate either way; catches a bad sensor value.
+        && (!('avgHr' in data) || (data.avgHr is int && data.avgHr >= 20 && data.avgHr <= 260))
+        && (!('maxHr' in data) || (data.maxHr is int && data.maxHr >= 20 && data.maxHr <= 260))
+        // Steps a minute; a sprint is near 200, so 300 is beyond any walk or run.
+        && (!('avgCadence' in data) || (data.avgCadence is int && data.avgCadence >= 0 && data.avgCadence <= 300))
+        // programs.rs MAX_NAME_CHARS, 40.
+        && (!('programName' in data) || (data.programName is string && data.programName.size() <= 40))
+        // A Strava activity id is a 64-bit number, at most 20 digits.
+        && (!('stravaActivityId' in data) || (data.stravaActivityId is string && data.stravaActivityId.size() <= 64));
+    }
+
+    // ---- users/{uid}/sessions/{sessionId}/sampleChunks/{n} ----
+
+    // A list of `count` items whose first item passes the type check. Rules can't loop, so
+    // the first item stands for the rest; the client builds the arrays from typed values.
+    function isListOf(v, count) {
+      return v is list && v.size() == count;
+    }
+
+    function isValidSampleChunk(data, uid, chunkId) {
+      return data.keys().hasAll(['ownerUid', 'chunkIndex', 'startOffsetS', 'timestamps', 'speeds', 'inclines', 'distances'])
+        && data.keys().hasOnly([
+          'ownerUid', 'chunkIndex', 'startOffsetS',
+          'timestamps', 'speeds', 'inclines', 'distances', 'heartRates', 'cadences'
+        ])
+        && data.ownerUid == uid
+        // A walk is at most 86400 s (above) and a chunk holds 600 s, so 144 chunks, 0 to 143.
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 143
+        // The document id is the chunk's index, so a chunk can't be stored twice.
+        && chunkId == string(data.chunkIndex)
+        // Seconds into the walk, which is under a day.
+        && data.startOffsetS is int && data.startOffsetS >= 0 && data.startOffsetS <= 86400
+        // 600 samples (one a second for 10 minutes) per chunk keeps an hour's walk to 6
+        // writes, well inside the free plan's 20,000 writes a day, and a chunk far under
+        // Firestore's 1 MiB document limit.
+        && data.timestamps is list && data.timestamps.size() <= 600
+        && (data.timestamps.size() == 0 || data.timestamps[0] is int)
+        // The other series run alongside the timestamps, one value per sample.
+        && isListOf(data.speeds, data.timestamps.size())
+        && (data.speeds.size() == 0 || data.speeds[0] is number)
+        && isListOf(data.inclines, data.timestamps.size())
+        && (data.inclines.size() == 0 || data.inclines[0] is number)
+        && isListOf(data.distances, data.timestamps.size())
+        && (data.distances.size() == 0 || data.distances[0] is number)
+        // Heart rate and cadence are optional; at most one value per sample, 600.
+        && (!('heartRates' in data) || (data.heartRates is list && data.heartRates.size() <= 600 && (data.heartRates.size() == 0 || data.heartRates[0] is int)))
+        && (!('cadences' in data) || (data.cadences is list && data.cadences.size() <= 600 && (data.cadences.size() == 0 || data.cadences[0] is int)));
+    }
+
+    // ---- Collection rules ----
+
+    match /users/{uid} {
+      // Reads: the owner only. A list over all users is never allowed.
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid);
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'dailyQuotaKm', 'easyStart', 'easyStop',
+          'footfallStop', 'sessionMergeGapS', 'stravaAutoSync', 'stravaDailyRollup',
+          'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
+          'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
+          'updatedAtMs'
+        ]);
+      // The owner may delete their own profile, so "delete my cloud data" can remove it all.
+      allow delete: if isValidId(uid) && isOwner(uid);
+
+      match /programs/{programId} {
+        allow get, list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(programId)
+          && isOwner(uid)
+          && isValidProgram(incoming(), uid);
+        allow update: if isValidId(uid) && isValidId(programId)
+          && isOwner(uid)
+          && isValidProgram(incoming(), uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'localId', 'name', 'note', 'repeatEveryMinutes', 'steps', 'updatedAtMs', 'deleted'
+          ]);
+        allow delete: if isValidId(uid) && isOwner(uid);
+      }
+
+      match /treadmills/{treadmillId} {
+        allow get, list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(treadmillId)
+          && isOwner(uid)
+          && isValidTreadmill(incoming(), uid);
+        // The treadmill a document describes never changes.
+        allow update: if isValidId(uid) && isValidId(treadmillId)
+          && isOwner(uid)
+          && isValidTreadmill(incoming(), uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'beltLoopCm', 'minSpeedKmh', 'maxSpeedKmh', 'maxInclineLevel',
+            'inclinePctPerLevel', 'inclineOffsetPct', 'strideFitKmh', 'odometerKm',
+            'odometerHours', 'maintenanceLastServiceMs', 'calibrationPoints', 'updatedAtMs'
+          ]);
+        allow delete: if isValidId(uid) && isOwner(uid);
+      }
+
+      match /sessions/{sessionId} {
+        allow get, list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(sessionId)
+          && isOwner(uid)
+          && isValidSession(incoming(), uid);
+        // A walk's start and the device that recorded it never change.
+        allow update: if isValidId(uid) && isValidId(sessionId)
+          && isOwner(uid)
+          && isValidSession(incoming(), uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'endTimeMs', 'durationS', 'distanceM', 'rawDistanceM', 'calories', 'steps',
+            'avgSpeedKmh', 'avgInclinePct', 'climbM', 'avgHr', 'maxHr', 'avgCadence',
+            'programName', 'stravaActivityId', 'stravaUploadState', 'updatedAtMs', 'deleted'
+          ]);
+        allow delete: if isValidId(uid) && isOwner(uid);
+
+        match /sampleChunks/{chunkId} {
+          allow get, list: if isValidId(uid) && isOwner(uid);
+          // A chunk needs its session first, so no chunk is left without one.
+          allow create: if isValidId(uid) && isValidId(sessionId) && isValidId(chunkId)
+            && isOwner(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/sessions/$(sessionId))
+            && isValidSampleChunk(incoming(), uid, chunkId);
+          allow update: if isValidId(uid) && isValidId(sessionId) && isValidId(chunkId)
+            && isOwner(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/sessions/$(sessionId))
+            && isValidSampleChunk(incoming(), uid, chunkId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'startOffsetS', 'timestamps', 'speeds', 'inclines', 'distances', 'heartRates', 'cadences'
+            ]);
+          allow delete: if isValidId(uid) && isOwner(uid);
+        }
+      }
+    }
+  }
+}
