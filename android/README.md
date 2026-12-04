@@ -1,0 +1,24 @@
+# Neon Strider for Android
+
+The phone app (POCKET_DECK): Kotlin, Jetpack Compose and Material 3 on the
+desktop's engine, `neon-core`, through UniFFI. Building, flavors and
+sideloading are in [docs/android.md](../docs/android.md).
+
+## Regenerating the Kotlin bindings
+
+`app/src/real/kotlin/com/freshbreweddesign/neonstrider/core/neon_core.kt` is
+generated from `src-tauri/neon-core` and committed, so `android/` builds on its
+own. After a change to `neon-core/src/ffi.rs`, write it again from
+`src-tauri/`:
+
+```
+cargo rustc -p neon-core --lib --crate-type cdylib --features uniffi
+cargo run -p neon-core --features uniffi-cli --bin uniffi-bindgen -- \
+  generate --library target/debug/<library> --language kotlin \
+  --out-dir ../android/app/src/real/kotlin --no-format
+```
+
+`<library>` is the library that build wrote: `neon_core.dll` on Windows,
+`libneon_core.so` on Linux, `libneon_core.dylib` on macOS. The bindings are
+the same from any of them. CI fails when the committed file differs from a
+fresh one.

@@ -24,7 +24,7 @@ const LAYOUT_CLASS_RULES = LAYOUT_CLASSES.flatMap(([pattern, why]) => [
 const LAYOUT_LEGACY = [];
 
 export default tseslint.config(
-  { ignores: ["dist", "src-tauri/target", ".claude"] },
+  { ignores: ["dist", "src-tauri/target", ".claude", "android"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

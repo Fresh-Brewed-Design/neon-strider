@@ -1,0 +1,104 @@
+package com.freshbreweddesign.neonstrider.deck
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MockDeckGatewayTest {
+    @Test
+    fun startsOnAWalkInProgress() {
+        val gateway = MockDeckGateway()
+        assertEquals(EngineKind.MOCK, gateway.engine)
+        assertEquals(SampleSnapshots.walking, gateway.snapshot.value)
+        assertTrue(gateway.programs().isNotEmpty())
+    }
+
+    @Test
+    fun theFactoryGivesTheMock() {
+        assertTrue(createDeckGateway() is MockDeckGateway)
+    }
+
+    @Test
+    fun toggleStartPausesThenResumes() {
+        val gateway = MockDeckGateway()
+        assertNull(gateway.press(DeckPress.ToggleStart))
+        assertEquals(BeltStatus.PAUSED, gateway.snapshot.value.belt.status)
+        assertNull(gateway.press(DeckPress.ToggleStart))
+        assertEquals(BeltStatus.RUNNING, gateway.snapshot.value.belt.status)
+    }
+
+    @Test
+    fun stopEndsTheWalk() {
+        val gateway = MockDeckGateway(SampleSnapshots.programRunning)
+        assertNull(gateway.press(DeckPress.Stop))
+        val s = gateway.snapshot.value
+        assertEquals(BeltStatus.STOPPED, s.belt.status)
+        assertEquals(0f, s.belt.speedKmh)
+        assertFalse(s.walk.active)
+        assertNull(s.program)
+    }
+
+    @Test
+    fun nudgesMoveSpeedAndIncline() {
+        val gateway = MockDeckGateway()
+        gateway.press(DeckPress.NudgeSpeed(up = true))
+        assertEquals(3.6f, gateway.snapshot.value.belt.speedKmh, 1e-4f)
+        gateway.press(DeckPress.NudgeIncline(up = false))
+        assertEquals(1, gateway.snapshot.value.belt.inclineLevel)
+        gateway.press(DeckPress.SetInclineLevel(99))
+        assertEquals(12, gateway.snapshot.value.belt.inclineLevel)
+    }
+
+    @Test
+    fun aBadSpeedIsRefusedInWordsAndChangesNothing() {
+        val gateway = MockDeckGateway()
+        assertNotNull(gateway.press(DeckPress.SetSpeed(Float.NaN)))
+        assertNotNull(gateway.press(DeckPress.SetSpeed(40f)))
+        assertEquals(SampleSnapshots.walking, gateway.snapshot.value)
+    }
+
+    @Test
+    fun runningAProgramIsTheStartPress() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertNull(gateway.press(DeckPress.ProgramRun(5)))
+        val s = gateway.snapshot.value
+        assertEquals("Brisk", s.program?.name)
+        assertEquals(BeltStatus.RUNNING, s.belt.status)
+        assertTrue(s.walk.active)
+        assertNotNull(gateway.press(DeckPress.ProgramRun(999)))
+    }
+
+    @Test
+    fun skipWalksTheStepsThenEnds() {
+        val gateway = MockDeckGateway(SampleSnapshots.programRunning)
+        assertNull(gateway.press(DeckPress.ProgramSkip))
+        assertEquals(2, gateway.snapshot.value.program?.stepIndex)
+        assertNull(gateway.press(DeckPress.ProgramSkip))
+        assertNull(gateway.snapshot.value.program)
+        assertNotNull(gateway.press(DeckPress.ProgramSkip))
+    }
+
+    @Test
+    fun goResumesAWaitingProgram() {
+        val gateway = MockDeckGateway(SampleSnapshots.programWaiting)
+        assertNull(gateway.press(DeckPress.ProgramResume))
+        val s = gateway.snapshot.value
+        assertEquals(BeltStatus.RUNNING, s.belt.status)
+        assertFalse(s.program!!.paused)
+        assertFalse(s.program.waiting)
+        assertNull(s.programMessage)
+    }
+
+    @Test
+    fun offlineOnlyEndGoesThrough() {
+        val withProgram = SampleSnapshots.offline.copy(program = SampleSnapshots.programRunning.program)
+        val gateway = MockDeckGateway(withProgram)
+        assertEquals("Treadmill offline.", gateway.press(DeckPress.ToggleStart))
+        assertEquals(withProgram, gateway.snapshot.value)
+        assertNull(gateway.press(DeckPress.ProgramEnd))
+        assertNull(gateway.snapshot.value.program)
+    }
+}
