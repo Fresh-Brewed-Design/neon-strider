@@ -210,7 +210,7 @@ describe("ProgramEditor STRIDE_FIT flag", () => {
     const p = brisk();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
     expect(flag()?.textContent).toBe("Step 1 is above STRIDE_FIT 4.5 km/h.");
-    expect(screen.getByLabelText("Step 1 speed in km/h")).toHaveClass("text-neon-yellow!");
+    expect(screen.getByLabelText("Step 1 speed in km/h")).toHaveClass("text-neon-yellow");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const [cmd] = saved();
     expect((cmd.program as typeof p).steps[0].speed_kmh).toBe(5);
@@ -223,7 +223,7 @@ describe("ProgramEditor STRIDE_FIT flag", () => {
     const above = p.steps.flatMap((s, i) => (s.speed_kmh > 4.5 ? [i + 1] : []));
     expect(above.length).toBeGreaterThan(1);
     expect(screen.getAllByText(/above STRIDE_FIT/)).toHaveLength(1);
-    for (const n of above) expect(screen.getByLabelText(`Step ${n} speed in km/h`)).toHaveClass("text-neon-yellow!");
+    for (const n of above) expect(screen.getByLabelText(`Step ${n} speed in km/h`)).toHaveClass("text-neon-yellow");
   });
 
   it("shows no flag at or below STRIDE_FIT", () => {
@@ -367,7 +367,8 @@ describe("ProgramEditor labels", () => {
     render(<ProgramEditor initial={toDraft(vo2Max())} onDone={() => {}} />);
     expect(screen.getByRole("button", { name: "Heart zone on step 1" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Remove step 1" })).toHaveAttribute("title", "Remove step 1");
-    expect(screen.getByText("Zone")).toBeInTheDocument();
+    // Every step names its fields, so a wrapped line keeps its names.
+    expect(screen.getAllByText("Zone")).toHaveLength(vo2Max().steps.length);
     // TILT names the % column, its unit after it as on every label off the HUD, and Remove is a delete, in magenta.
     expect(screen.getAllByText("Tilt").length).toBeGreaterThan(0);
     expect(screen.getAllByText("km/h")[0]).toHaveClass("normal-case");

@@ -44,9 +44,21 @@ describe("STEP_MAP", () => {
     expect(rows[rows.length - 1]).toHaveTextContent("CYCLE_REST");
     expect(rows[rows.length - 1]).toHaveTextContent("25 min");
     expect(rows[rows.length - 1]).toHaveTextContent("speed before program");
-    // The rest row's words take the speed and incline columns together, so they stay on one line.
-    expect(screen.getByText("speed before program")).toHaveClass("col-span-2");
+    // The rest row's words take the speed and incline's place together, in the one cell both
+    // forms share in every row.
+    const pace = screen.getByText("speed before program").closest(".inline-grid")!;
+    expect(pace.querySelectorAll(":scope > *")).toHaveLength(2);
     expect(rows[1]).toHaveTextContent("HR 85-95%");
+  });
+
+  it("gives every row's cells the room of their column's longest value, so they line up and wrap alike", () => {
+    render(<StepMap a={intervalRound()} />);
+    const rows = screen.getAllByRole("listitem");
+    // Each row's code cell holds every code the list has (the others unseen, as Swap's ghosts), so
+    // every code cell is as wide as the longest.
+    const codes = new Set(rows.map((r) => r.querySelectorAll(".swap")[1].querySelector(".is-shown")!.textContent));
+    expect(codes.size).toBeGreaterThan(5);
+    for (const row of rows) expect(row.querySelectorAll(".swap")[1].children).toHaveLength(codes.size);
   });
 
   it("draws the chart with a legend of the highest step, not the axis tops", () => {

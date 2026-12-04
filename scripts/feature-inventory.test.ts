@@ -14,7 +14,7 @@ describe("feature-inventory", { timeout: 30_000 }, () => {
   it("finds the SESSION SAVED toast", () => {
     const toasts: Entry[] = fi.hudToasts();
     const saved = toasts.find((t) => t.detail.includes("SESSION SAVED"));
-    expect(saved?.path).toBe("src-tauri/src/engine.rs");
+    expect(saved?.path).toBe("src-tauri/src/engine_host.rs");
     expect(saved?.name).toBe("STATUS");
   });
 

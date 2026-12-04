@@ -15,14 +15,17 @@ export function TypingSpeedTable({ data }: { data: TypingSpeedSnapshot }) {
         <div
           role="table"
           aria-label="Key presses per minute by walking speed"
-          className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 font-mono text-[11px]"
+          className="grid grid-cols-[auto_auto_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 font-mono text-2xs"
         >
           <div role="row" className="contents text-white/60 uppercase tracking-[0.12em]">
             <span role="columnheader">Speed</span>
             <span role="columnheader" className="text-right">
               Minutes walked
             </span>
-            <span role="columnheader">Keys per minute</span>
+            {/* The number and its bar share the heading; the numbers' column is the widest one's. */}
+            <span role="columnheader" className="col-span-2">
+              Keys per minute
+            </span>
           </div>
           {data.bands.map((b, i) => (
             <div role="row" key={b.from_kmh} className="contents text-white/80">
@@ -32,9 +35,9 @@ export function TypingSpeedTable({ data }: { data: TypingSpeedSnapshot }) {
               <span role="cell" className="text-right tabular-nums">
                 {b.minutes}
               </span>
-              <span role="cell" className="flex min-w-0 items-center gap-2">
-                <span className="w-8 shrink-0 text-right tabular-nums">{b.median_kpm}</span>
-                <span className="h-1.5 min-w-0 flex-1 rounded-full bg-white/10">
+              <span role="cell" className="col-span-2 grid grid-cols-subgrid items-center gap-x-2">
+                <span className="text-right tabular-nums">{b.median_kpm}</span>
+                <span className="h-1.5 min-w-0 rounded-full bg-white/10">
                   <span
                     className="block h-full rounded-full bg-neon-cyan/70"
                     style={{ width: `${Math.round(shares[i] * 100)}%` }}

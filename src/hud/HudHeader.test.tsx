@@ -94,11 +94,12 @@ describe("HudHeader", () => {
 describe("the link chip's cell", () => {
   it("lays the widest words unseen beside the shown one, hidden from screen readers", () => {
     header();
-    const slot = document.querySelector(".hud-status-slot");
-    const sizers = Array.from(slot?.querySelectorAll(".hud-status-sizer") ?? []);
+    // The widest words make the status's room, unseen and hidden from screen readers; the word shown lies over it.
+    const room = document.querySelector(".hud-status-room");
+    expect(room).toHaveAttribute("aria-hidden", "true");
+    const sizers = Array.from(room?.querySelectorAll(".hud-status-sizer") ?? []);
     expect(sizers.map((s) => s.textContent)).toEqual(CHIP_SIZERS.map((w) => w.text));
-    sizers.forEach((s) => expect(s).toHaveAttribute("aria-hidden", "true"));
-    expect(slot?.querySelector(".hud-status:not(.hud-status-sizer)")).toHaveTextContent("LINKED");
+    expect(document.querySelector(".hud-status-shown .hud-status-slot > .hud-status")).toHaveTextContent("LINKED");
   });
 
   it("sizes for the longest deck word and the longest link words", () => {

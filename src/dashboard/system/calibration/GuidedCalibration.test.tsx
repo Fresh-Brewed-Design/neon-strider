@@ -451,14 +451,14 @@ describe("GuidedCalibration Close", () => {
     current!.guided_task = { pinned: true, tasks: ["ground_truth"], unpin_in_s: 1500 };
     renderOpen();
     const panel = screen.getByTestId("ground-truth");
-    expect(panel.className).toContain("border-neon-cyan");
+    expect(panel.className).toContain("outline-neon-cyan");
     expect(screen.getByText("LOCKED ON TOP")).toBeTruthy();
     expect(scroll.mock.contexts).toContain(panel);
   });
 
   it("leaves the panel unmarked with no guided task", () => {
     renderOpen();
-    expect(screen.getByTestId("ground-truth").className).not.toContain("border-neon-cyan");
+    expect(screen.getByTestId("ground-truth").className).not.toContain("outline-neon-cyan");
     expect(screen.queryByText("LOCKED ON TOP")).toBeNull();
   });
 });

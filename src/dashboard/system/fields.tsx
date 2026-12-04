@@ -31,7 +31,7 @@ export function Section({
   id: string;
   title: string;
   description?: string;
-  /** A status pill shown at the end of the title row, centred on it (its border frames the text). */
+  /** A status pill shown at the end of the title row, its words on the title's baseline. */
   status?: ReactNode;
   /** A plain-text status at the end of the title row (Updates' BUILD), on the title's baseline. */
   statusText?: ReactNode;
@@ -40,7 +40,8 @@ export function Section({
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-3">
       <Panel className="p-4">
-        <div className={cx("flex flex-wrap justify-between gap-x-3 gap-y-1", statusText ? "items-baseline" : "items-center")}>
+        {/* The title and its status share the title's baseline; a pill's border grows the line around its words. */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 id={`${id}-title`} tabIndex={-1} className="font-digital text-sm font-bold uppercase tracking-[0.18em] text-white outline-none focus-visible:text-neon-cyan">
             {title}
           </h2>
@@ -64,21 +65,32 @@ export function Section({
 export const HEADER_GRID = "grid grid-cols-[minmax(min-content,1fr)_auto] items-baseline gap-x-3";
 
 /**
- * The trailing action's place: the first line, second column. A button's padding overhangs the
- * line (-my-2) rather than growing it, so the lines under it keep their spacing.
+ * The trailing action's place: the first line, second column, its words on the line's baseline. A
+ * button's padding makes that line as tall as the button, and the lines under it start below it.
  */
-export const HEADER_ACTION = "col-start-2 row-start-1 -my-2";
+export const HEADER_ACTION = "col-start-2 row-start-1";
 
 /** A setting's title: the codename line, any tag after it, and its plain line under it. */
-export function CodenameLabel({ label, tag, className }: { label: string; tag?: ReactNode; className?: string }) {
+export function CodenameLabel({
+  label,
+  tag,
+  className,
+  lineClassName,
+}: {
+  label: string;
+  tag?: ReactNode;
+  className?: string;
+  /** Classes for each of its lines: their place in a grid the label's box joins (`contents`). */
+  lineClassName?: string;
+}) {
   const { code, plain } = splitCodename(label);
   return (
     <div className={className}>
-      <div className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85">
+      <div className={cx("font-mono text-xs font-bold uppercase tracking-[0.12em] text-white/85", lineClassName)}>
         {code}
-        {tag && <span className="ml-2 text-[11px] tracking-[0.15em] text-neon-cyan">{tag}</span>}
+        {tag && <span className="ml-2 text-2xs tracking-[0.15em] text-neon-cyan">{tag}</span>}
       </div>
-      {plain && <PlainLine text={plain} className="mt-0.5" />}
+      {plain && <PlainLine text={plain} className={cx("mt-0.5", lineClassName)} />}
     </div>
   );
 }
@@ -110,25 +122,25 @@ export function OutlineButton({
  * A collapsed "More" under a switch: the facts past its one sentence. A
  * single fact shows as it is: an expander that hides one line saves nothing.
  */
-export function More({ lines, label }: { lines: string[]; label: string }) {
+export function More({ lines, label, className }: { lines: string[]; label: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   if (lines.length === 1) {
     return (
-      <div className="mt-1">
+      <div className={cx("mt-1", className)}>
         <Hint>{lines[0]}</Hint>
       </div>
     );
   }
   return (
-    <div className="mt-1">
+    <div className={cx("mt-1", className)}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={open ? panel : undefined}
         aria-label={`More about ${label}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
+        className="flex items-center gap-1 font-mono text-2xs font-bold uppercase tracking-[0.15em] text-white/60 transition-colors hover:text-neon-cyan"
       >
         {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
         More
@@ -143,6 +155,9 @@ export function More({ lines, label }: { lines: string[]; label: string }) {
     </div>
   );
 }
+
+/** A toggle's label lines: the first column, and narrow enough to wrap beside the switch. */
+const LABEL_COLUMN = "col-start-1 min-w-0";
 
 /** An on/off switch. Every switch turns on cyan (the colour for on), whatever its section's colour. */
 export function Toggle({
@@ -171,31 +186,34 @@ export function Toggle({
     // One grid: the label's lines (codename, plain line, description, More) down the first column,
     // each a row of its own, and the switch on the codename's line. Opening More adds rows below,
     // so the switch never moves.
-    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 [&>*]:col-start-1 [&>*]:min-w-0 [&>.contents>*]:col-start-1 [&>.contents>*]:min-w-0">
-      <CodenameLabel label={label} tag={tag} className="contents" />
-      {description && <Hint>{description}</Hint>}
-      {more.length > 0 && <More lines={more} label={label} />}
-      {/* Centred on the codename's 16 px line: the 20 px switch overhangs it by 2 px each way
-          (-my-0.5) rather than growing it. */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        style={{ gridColumn: 2, gridRow: 1 }}
-        className={cx(
-          "relative -my-0.5 h-5 w-10 self-center rounded-full transition-colors",
-          checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
-        )}
-      >
-        <span
+    <div data-testid="toggle" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+      <CodenameLabel label={label} tag={tag} className="contents" lineClassName={LABEL_COLUMN} />
+      {description && <Hint className={LABEL_COLUMN}>{description}</Hint>}
+      {more.length > 0 && <More lines={more} label={label} className={LABEL_COLUMN} />}
+      {/* The switch's place: one line of the codename's text-xs face tall (its 1rem line height),
+          the switch centred on it. The switch is taller than the line and spills over it evenly,
+          so the codename's line keeps its own height and the plain line sits right under it. */}
+      <span style={{ gridColumn: 2, gridRow: 1 }} className="flex h-4 items-center">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          onClick={() => onChange(!checked)}
           className={cx(
-            "absolute top-0.5 h-4 w-4 rounded-full transition-all",
-            checked ? cx("left-[22px]", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
+            "relative h-5 w-10 shrink-0 rounded-full transition-colors",
+            checked ? (paused ? "bg-neon-cyan/20 ring-1 ring-inset ring-neon-cyan/60" : "bg-neon-cyan") : "bg-white/15",
           )}
-        />
-      </button>
+        >
+          <span
+            className={cx(
+              "absolute top-0.5 h-4 w-4 rounded-full transition-all",
+              // On, the knob sits as far in from the right (0.125rem) as it does from the left off.
+              checked ? cx("left-5.5", paused ? "bg-neon-cyan/60" : "bg-black") : "left-0.5 bg-white/70",
+            )}
+          />
+        </button>
+      </span>
     </div>
   );
 }
@@ -222,10 +240,12 @@ export function ChoiceGroup<T extends string>({
       options={options}
       value={value}
       onChange={onChange}
-      className="flex flex-wrap gap-2"
+      // A wrap row of the options (lineup.css, 2), as wide as they are while they fit one line;
+      // past that every row of options fills the whole width.
+      className="wrap-row w-fit max-w-full [--wrap-gap:0.5rem]"
       optionClassName={(active) =>
         cx(
-          "rounded border px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors",
+          "rounded border px-3 py-1.5 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
           active ? CHOICE_ON : CHOICE_OFF,
         )
       }
@@ -371,33 +391,33 @@ export function NumberField({
   };
 
   return (
-    // Four lines, each its own child, so in a `Lineup lines={4}` (TreadmillSection's limits) the
-    // fields of a row share them: label, input, status, hint. The status line is there even when
-    // empty, so a "Saved." under one field pushes every hint in the row down together.
+    // Three lines, each its own child, so in a `Lineup lines={3}` (TreadmillSection's limits) the
+    // fields of a row share them: label, input with its status under it, hint. A "Saved." under one
+    // field grows the input line, so every hint in the row moves down together.
     <div className={LINEUP_ITEM}>
       <label htmlFor={inputId}>
         <Label>{label}</Label>
       </label>
-      <div className="mt-1 flex items-center gap-2">
-        <input
-          id={inputId}
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={text ?? (blank ? "" : show(value))}
-          placeholder={placeholder}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={apply}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") setText(null);
-          }}
-          className={cx(INPUT_CLASS, "w-24")}
-        />
-        {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
-      </div>
       <div>
+        <div className="mt-1 flex items-center gap-2">
+          <input
+            id={inputId}
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={text ?? (blank ? "" : show(value))}
+            placeholder={placeholder}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={apply}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setText(null);
+            }}
+            className={cx(INPUT_CLASS, "w-24")}
+          />
+          {unit && <span className="font-mono text-xs text-white/60">{unit}</span>}
+        </div>
         <ActionStatus pending={action.pending} error={action.error} done={action.done} className="mt-1" />
       </div>
       <div>

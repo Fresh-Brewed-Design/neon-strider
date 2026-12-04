@@ -12,6 +12,7 @@ import { leavePage } from "./leavePage";
 import { SUBGRID_ROW } from "./lineup";
 import { LinkControl } from "./link/LinkControl";
 import { readPref, writePref } from "./localPrefs";
+import { scrollToPart, subscribePageJump, type DashboardPage } from "./pageJump";
 import { cx, post } from "./util";
 import { LivePage } from "./pages/LivePage";
 import { ProgramsPage } from "./pages/ProgramsPage";
@@ -25,7 +26,7 @@ import { UpdateDot } from "./system/updates/UpdateDot";
 import { showUpdateBadge } from "./system/updates/updates";
 import { WhatsNewDialog } from "./system/updates/WhatsNewDialog";
 
-type PageId = "live" | "programs" | "history" | "hud" | "system";
+type PageId = DashboardPage;
 
 const PAGES: { id: PageId; label: string; Icon: ComponentType<{ size?: number }>; Page: ComponentType }[] = [
   { id: "live", label: "Live", Icon: Activity, Page: LivePage },
@@ -102,6 +103,20 @@ export function DashboardApp() {
     [],
   );
 
+  // A link inside a page that opens another page (System, Desk's link to the HUD page's programs).
+  useEffect(
+    () =>
+      subscribePageJump((id, partId) =>
+        leavePage(() => {
+          useTreadmillStore.getState().clearProgramRequest();
+          writePref(PAGE_KEY, id);
+          setPage(id);
+          if (partId) scrollToPart(partId);
+        }),
+      ),
+    [],
+  );
+
   // NOTES on the HUD's update card: open System, CORE, Updates on the notes, once per request.
   useEffect(
     () =>
@@ -163,7 +178,9 @@ export function DashboardApp() {
                 >
                   {active && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-neon-cyan shadow-[0_0_8px_#00f3ff]" />}
                   <Icon size={16} />
-                  <span className="dash-rail-text font-mono text-xs font-bold uppercase tracking-[0.2em]">{label}</span>
+                  {/* The label's cell is named, so the update dot can share it: placed by itself, the
+                      label would give the dot its cell and drop to a line of its own. */}
+                  <span className="dash-rail-text col-start-2 row-start-1 font-mono text-xs font-bold uppercase tracking-[0.2em]">{label}</span>
                   {/* On the label's line at its end; the labels are short words, so the dot never meets one. */}
                   {id === "system" && updateBadge && <UpdateDot className="dash-rail-dot col-start-2 row-start-1 justify-self-end" />}
                 </button>
@@ -189,7 +206,7 @@ export function DashboardApp() {
             )}
           >
             {pinned ? <Pin size={14} /> : <PinOff size={14} />}
-            <span className="dash-rail-text font-mono text-[11px] font-bold uppercase tracking-[0.18em]">
+            <span className="dash-rail-text font-mono text-2xs font-bold uppercase tracking-[0.18em]">
               <Swap shown={pinned ? PIN_WORDS[1] : PIN_WORDS[0]} all={PIN_WORDS} align="start" glitch />
             </span>
           </button>

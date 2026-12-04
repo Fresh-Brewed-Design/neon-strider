@@ -1,3 +1,11 @@
 # rust-lld ships with the pinned toolchain and links faster than link.exe.
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"
+
+# ts-rs writes each binding to this folder joined with its `export_to`
+# ("../../src/ipc/bindings/"). One absolute base for every crate in the
+# workspace, so neon-core's types land in src/ipc/bindings like the app's and
+# their imports of each other stay "./Name". It is where the app's own default
+# (`./bindings` beside src-tauri/Cargo.toml) already pointed.
+[env]
+TS_RS_EXPORT_DIR = { value = "src-tauri/bindings", relative = true }

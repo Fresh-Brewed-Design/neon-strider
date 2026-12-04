@@ -19,7 +19,11 @@
 
 use crate::engine::{
     ConnectTotals, DeckAction, OrchestratorState, Packet, PacketKind, ProtocolEngine,
+    SessionLifecycle,
 };
+// The state's side of the seam, in neon-core's engine; the windows' commands
+// and the sim reach them here, beside the transport.
+pub(crate) use crate::engine::{apply_manual_intent, apply_telemetry};
 use crate::protocol::{self, MachineStatus, Telemetry};
 use btleplug::api::{
     Central, CharPropFlags, Characteristic, Manager as _, Peripheral as _, ScanFilter,
@@ -430,7 +434,7 @@ pub(crate) async fn spawn_protocol_worker(app: tauri::AppHandle, deck: DeckLink)
         if let Some((key, live)) = known_live {
             let app_b = app.clone();
             let _ = crate::util::blocking(move || {
-                save_known_live(&app_b, &key, live);
+                save_known_live(&crate::persistence::AppDb(&app_b), &key, live);
                 Ok::<_, String>(())
             })
             .await;
@@ -624,22 +628,6 @@ impl ToastTracker {
         }
         out
     }
-}
-
-/// Take a decoded frame into the orchestrator. Gives the frame's footfalls,
-/// for what reacts to a new step (GAIT_SYNC's count, `calibration::on_footfalls`).
-pub(crate) fn apply_telemetry(
-    state: &mut OrchestratorState,
-    t: &Telemetry,
-) -> crate::footfall::Footfalls {
-    state.take_status(t);
-    state.hardware_speed = t.speed_kmh;
-    state.hardware_incline = t.incline;
-    state.hardware_time = t.time_sec;
-    let found = state.take_footfalls(t);
-    state.awaiting_first_packet = false;
-    state.last_frame_at = Some(std::time::Instant::now());
-    found
 }
 
 /// Handle status frames until the notification stream ends.
@@ -1252,7 +1240,10 @@ async fn switch_calibration(app: &tauri::AppHandle, device_id: &str) {
     switch_known_live(app, device_id).await;
     let (app_b, id_b) = (app.clone(), device_id.to_string());
     let points = crate::util::blocking(move || {
-        Ok::<_, String>(crate::calibration::switch_belt(&app_b, &id_b))
+        Ok::<_, String>(crate::calibration::switch_belt(
+            &crate::persistence::AppDb(&app_b),
+            &id_b,
+        ))
     })
     .await
     .ok()
@@ -1292,9 +1283,9 @@ async fn switch_known_live(app: &tauri::AppHandle, device_id: &str) {
     let (app_b, key_b) = (app.clone(), key.clone());
     let live = crate::util::blocking(move || {
         if let Some((old, live)) = pending {
-            save_known_live(&app_b, &old, live);
+            save_known_live(&crate::persistence::AppDb(&app_b), &old, live);
         }
-        Ok::<_, String>(load_known_live(&app_b, &key_b))
+        Ok::<_, String>(load_known_live(&crate::persistence::AppDb(&app_b), &key_b))
     })
     .await
     .unwrap_or(false);
@@ -1331,10 +1322,15 @@ pub async fn switch_deck_profile(app: &tauri::AppHandle, raw_id: &str) {
     };
     let app_c = app.clone();
     let key_c = key.clone();
-    let profile =
-        crate::util::blocking(move || Ok::<_, String>(swap_profile(&app_c, pending, &key_c)))
-            .await
-            .unwrap_or_default();
+    let profile = crate::util::blocking(move || {
+        Ok::<_, String>(swap_profile(
+            &crate::persistence::AppDb(&app_c),
+            pending,
+            &key_c,
+        ))
+    })
+    .await
+    .unwrap_or_default();
     log::info!("Deck profile loaded: {} speeds learned", profile.len());
     let mut state = ORCHESTRATOR.lock().await;
     state.deck_profile = profile;
@@ -1404,15 +1400,6 @@ pub async fn send_bluetooth_command(body: Vec<u8>) -> Result<(), String> {
     deck.write(&data).await?;
     crate::traffic::record_tx("RAW", &data);
     Ok(())
-}
-
-/// Set the manual intent (speed and/or incline) as the user's own change.
-pub(crate) fn apply_manual_intent(
-    state: &mut OrchestratorState,
-    speed: Option<f32>,
-    incline: Option<u8>,
-) {
-    state.set_intent(speed, incline, true);
 }
 
 #[cfg(test)]

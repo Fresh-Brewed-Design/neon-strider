@@ -10,50 +10,12 @@ use crate::engine::OrchestratorState;
 use crate::programs;
 use crate::strava;
 use crate::util::blocking;
+// The manual speed and incline rules are the engine's (neon-core); sim.rs
+// sets speeds through `set_speed` here as the windows do.
+use crate::engine::clamp_incline_level;
+pub(crate) use crate::engine::set_speed;
 use std::time::Instant;
 use tauri::AppHandle;
-
-/// Below this the engine treats a speed as "pause" on a still belt.
-const PAUSE_BELOW_KMH: f32 = crate::engine::STILL_KMH;
-
-/// Manual speed, held inside [calibrated min, calibrated max]. Below the
-/// engine's pause threshold on a still belt means "stay still" (0). On a
-/// moving belt it is held at the floor: a speed control never takes the belt
-/// to 0, only Pause or Stop do (#177). The engine would bump a small positive
-/// value up to the floor anyway; doing it here keeps the stored intent honest.
-pub(crate) fn clamp_manual_speed(state: &OrchestratorState, kmh: f32) -> Result<f32, String> {
-    if !kmh.is_finite() {
-        return Err("Speed must be a finite number".to_string());
-    }
-    if kmh < PAUSE_BELOW_KMH {
-        if !state.last_status.is_moving() {
-            return Ok(0.0);
-        }
-        log::info!(
-            "Speed {kmh:.2} km/h from set_speed (Live page slider or preset) on a moving belt: held at the floor {:.2} km/h, only Pause or Stop take the belt to 0",
-            state.min_physical_speed()
-        );
-    }
-    let max = state.to_physical_speed(state.top_hw_speed());
-    // Snapped to a speed the deck runs (DECK_PROFILE), then kept in bounds.
-    Ok(state
-        .snap_speed(kmh.min(max).max(state.min_physical_speed()))
-        .min(max))
-}
-
-/// `Command::SetSpeed`: a speed set by hand, clamped (`clamp_manual_speed`).
-/// The sim's scenarios set speeds through here too.
-pub(crate) fn set_speed(state: &mut OrchestratorState, kmh: f32) -> Result<(), String> {
-    let speed = clamp_manual_speed(state, kmh)?;
-    log::info!("Speed set by hand: {speed:.2} km/h (asked {kmh:.2})");
-    bluetooth::apply_manual_intent(state, Some(speed), None);
-    Ok(())
-}
-
-pub(super) fn clamp_incline_level(state: &OrchestratorState, level: u8) -> u8 {
-    // Snapped to a level the deck runs (DECK_PROFILE), then kept in bounds.
-    state.snap_incline_level(level.min(state.max_incline))
-}
 
 /// A button press, handled by the same code as the hotkeys.
 async fn press(action: &str) -> Result<(), String> {
@@ -558,7 +520,11 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
                     state.to_physical_speed(state.top_hw_speed()),
                 )
             };
-            blocking(move || calibration::stride_fit::set(&app, kmh, min, max).map(|_| ())).await
+            blocking(move || {
+                calibration::stride_fit::set(&crate::persistence::AppDb(&app), kmh, min, max)
+                    .map(|_| ())
+            })
+            .await
         }
 
         // ---- GHOST_POD (Labs) ----
@@ -682,57 +648,6 @@ mod tests {
         ] {
             assert!(takes_the_belt(&c), "{c:?}");
         }
-    }
-
-    #[test]
-    fn manual_speed_and_incline_clamping() {
-        // min 0.6, max 12.0, no calibration
-        let state = OrchestratorState {
-            max_incline: 12,
-            ..OrchestratorState::default()
-        };
-
-        assert_eq!(clamp_manual_speed(&state, 0.0).unwrap(), 0.0);
-        assert_eq!(clamp_manual_speed(&state, 0.04).unwrap(), 0.0);
-        assert_eq!(clamp_manual_speed(&state, -3.0).unwrap(), 0.0);
-        assert_eq!(clamp_manual_speed(&state, 0.3).unwrap(), 0.6);
-        assert_eq!(clamp_manual_speed(&state, 4.5).unwrap(), 4.5);
-        assert_eq!(clamp_manual_speed(&state, 99.0).unwrap(), 12.0);
-        assert!(clamp_manual_speed(&state, f32::NAN).is_err());
-
-        // On a moving belt a speed control's lowest setting is the floor.
-        let moving = OrchestratorState {
-            last_status: crate::protocol::MachineStatus::Running,
-            ..OrchestratorState::default()
-        };
-        assert_eq!(clamp_manual_speed(&moving, 0.0).unwrap(), 0.6);
-        assert_eq!(clamp_manual_speed(&moving, -3.0).unwrap(), 0.6);
-        assert_eq!(clamp_manual_speed(&moving, 0.04).unwrap(), 0.6);
-        assert_eq!(clamp_manual_speed(&moving, 4.5).unwrap(), 4.5);
-
-        assert_eq!(clamp_incline_level(&state, 5), 5);
-        assert_eq!(clamp_incline_level(&state, 200), 12);
-    }
-
-    /// `min_speed` is hardware units: with a calibration the clamp holds a
-    /// speed at the calibrated floor, which the deck gets as its floor byte.
-    #[test]
-    fn manual_speed_clamps_to_the_calibrated_floor() {
-        let mut state = OrchestratorState::default();
-        state.sync_config(&crate::engine::slow_floor_config());
-        let floor = state.min_physical_speed();
-        assert!((floor - 1.2).abs() < 1e-4, "{floor}");
-        let kmh = clamp_manual_speed(&state, 0.8).unwrap();
-        assert_eq!(kmh, floor);
-        let byte = crate::engine::calculate_hardware_bytes(
-            kmh,
-            0,
-            &state.calibration_points,
-            state.max_speed,
-        )
-        .0;
-        assert_eq!(byte, 6, "the deck's floor byte (0.6 hardware km/h)");
-        assert_eq!(clamp_manual_speed(&state, 3.0).unwrap(), 3.0);
     }
 
     #[test]

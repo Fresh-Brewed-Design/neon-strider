@@ -1,6 +1,6 @@
 // GAIT_TEMPO, cadence from the deck's steps (#472). ?cadence pins it on the HUD
 // after STEPS (or DISPLACEMENT) at 104 steps a minute, and in History every walk has an average
-// cadence and its samples a cadence; ?cadence=none pins it with no live counter
+// cadence and its samples a cadence with a short gap (the walk chart's line); ?cadence=none pins it with no live counter
 // (--) and leaves History without cadence.
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";

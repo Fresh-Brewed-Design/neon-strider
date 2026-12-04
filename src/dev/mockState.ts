@@ -6,7 +6,7 @@ import type { AppSnapshot, DeskSync, WallClock } from "../ipc";
 import type { RustConfig } from "../services/controlOrchestrator";
 import { applyCardQueue } from "./cardQueue";
 
-// Same defaults as src-tauri/src/strava_template.rs.
+// Same defaults as src-tauri/neon-core/src/strava_template.rs.
 export const DEFAULT_TITLE = "NEON STRIDER // {distance_km} KM UPLINK";
 export const DEFAULT_ROLLUP_TITLE = "NEON STRIDER // DAILY UPLINK · {walks} WALKS · {distance_km} KM";
 export const DEFAULT_DESCRIPTION =
@@ -288,7 +288,7 @@ export const snapshot: AppSnapshot = {
     poll_ms: 150,
     poll_choices_ms: [150, 100, 50, 300, 600],
   },
-  // Same limits as src-tauri/src/calibration.rs.
+  // Same limits as src-tauri/neon-core/src/calibration.rs.
   calibration: {
     offer: false,
     limits: {

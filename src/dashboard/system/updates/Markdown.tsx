@@ -23,8 +23,8 @@ function InlineText({ text }: { text: string }) {
 const HEADING: Record<HeadingLevel, string> = {
   1: "font-digital text-sm font-bold tracking-[0.12em] text-neon-cyan",
   2: "font-digital text-xs font-bold tracking-[0.15em] text-neon-cyan",
-  3: "font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-neon-cyan",
-  4: "font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-white/70",
+  3: "font-mono text-2xs font-bold uppercase tracking-[0.2em] text-neon-cyan",
+  4: "font-mono text-2xs font-bold uppercase tracking-[0.15em] text-white/70",
 };
 
 /**
@@ -43,7 +43,7 @@ export function Markdown({
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col gap-2 break-words font-mono text-[11px] leading-relaxed text-white/75 ${className}`}
+      className={`flex min-w-0 flex-col gap-2 break-words font-mono text-2xs leading-relaxed text-white/75 ${className}`}
     >
       {noteBlocks(text, shownVersion).map((b, i) => {
         switch (b.kind) {

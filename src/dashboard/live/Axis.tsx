@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { HudWidget } from "../../ipc";
-import { LINEUP_ITEM, Lineup } from "../lineup";
+import { LINEUP_ITEM, Lineup, WRAP_ITEM, WrapRow } from "../lineup";
 import { Label, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { useWheelSteps } from "../../hud/useWheelSteps";
@@ -38,12 +38,15 @@ function Nudge({ label, icon, disabled, onClick }: { label: string; icon: ReactN
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-10 w-9 shrink-0 items-center justify-center rounded border axis-narrow:h-9 axis-narrow:w-8 border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
+      className="flex h-full w-9 shrink-0 items-center justify-center rounded border border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
     >
       {icon}
     </button>
   );
 }
+
+/** A unit as the reading writes it: one space before it, and "%" against its number. */
+const unitText = (u: string) => (u === "%" ? u : ` ${u}`);
 
 /** One controlled value (speed or tilt): the live reading, nudge buttons, a slider and presets. */
 export function Axis({
@@ -67,6 +70,7 @@ export function Axis({
   spark = null,
   wheelHint,
   status = null,
+  units = [unit],
 }: {
   pin: { widget: HudWidget; pinned: boolean };
   /** Tooltip on the readout, where the mouse wheel nudges the value. */
@@ -95,6 +99,8 @@ export function Axis({
   status?: ReactNode;
   /** The reading's spark chart in the title row (VELOCITY's speed trace); null shows none. */
   spark?: SparkData | null;
+  /** Every unit the pair of cards shows, so this card's unit keeps the room of the longest. */
+  units?: readonly string[];
 }) {
   const [value, setDraft] = useDraft(target);
   /** The reading's longest form: the deck's top, one decimal. */
@@ -111,73 +117,65 @@ export function Axis({
   };
 
   const markLabel = mark && mark.value >= min - 1e-6 && mark.value <= max + 1e-6 && (
-    <span data-testid="slider-mark-label" title={mark.title} className="mr-1.5 shrink-0 whitespace-nowrap font-mono text-[11px] leading-none text-neon-yellow">
+    <span data-testid="slider-mark-label" title={mark.title} className="whitespace-nowrap font-mono text-2xs text-neon-yellow">
       {mark.label}
     </span>
   );
 
   // A preset the deck skips is left out.
   const shown = presets.filter((p) => p >= min - 1e-6 && p <= max + 1e-6 && Math.abs(snap(p) - p) < 1e-6);
-  // In a narrow panel (two side by side at a large Windows text size) six presets take two rows of three.
-  const cols = { "--cols": shown.length, "--cols-narrow": shown.length > 4 ? Math.ceil(shown.length / 2) : shown.length } as CSSProperties;
 
   return (
     // A lineup item (lineup.css) of `AxisPair`: its four rows, name, reading, target slider and
     // presets, are the pair's four lines, so each row sits level with the other card's whatever
-    // wraps in either. The pair's width decides the narrow layout (`axis-narrow`, index.css): a
-    // lineup item can't be a size container. The slider's target sits at the slider's end, so the
-    // card needs no caption row and the stats keep the page's height.
-    <Panel className={cx(LINEUP_ITEM, "px-2.5 py-2 axis-narrow:px-2")}>
-        {/* The chart and the status give way to the mark's label and the pin when the row is short (a
-            paused belt with STRIDE_FIT set, or 150 % text). Each keeps its 8 px spacing inside a
-            box that can shrink to nothing, so a hidden one leaves no gap behind to push the pin out. */}
-        <div className="flex items-center justify-between">
-          <Label>{title}</Label>
-          {/* In the title row, a row the pin already makes 24 px tall, so the chart costs the panel
-              no height. Same height and stroke as PULSE_RATE's chart. */}
-          {spark && (
-            <span className="flex min-w-0 flex-1 overflow-hidden">
-              <span className="flex w-full pl-2">
-                <Sparkline data={spark} className={cx("block h-5 min-w-0 flex-1", TONE_TEXT[tone])} />
-              </span>
-            </span>
-          )}
-          <div className="flex min-w-0 items-center pl-2">
-            {status && (
-              <span className="flex min-w-0 overflow-hidden">
-                <span className="flex min-w-0 pr-2">{status}</span>
-              </span>
-            )}
-            {/* A mark's label (fit 4.5 km/h) sits beside the pin, in the mark's yellow, so a mark set or
-                cleared adds no row and the slider keeps its whole row (beside the slider it left a
-                90 px track at 150 % text). */}
-            {markLabel}
-            <PinToggle widget={pin.widget} pinned={pin.pinned} />
+    // wraps in either. The slider's target sits at the slider's end, so the card needs no caption
+    // row and the stats keep the page's height. Its one column is the card's width, never its
+    // content's: the digits and presets give way inside it instead.
+    <Panel className={cx(LINEUP_ITEM, "grid-cols-[minmax(0,1fr)] px-2.5 py-2")}>
+        {/* The name, the chart and the status (with a mark's label), then the pin at the row's end.
+            The name, the chart and the pin keep the title line; the chart takes what width is left
+            between them, and the status goes under the name once it no longer fits beside it. The
+            title line is the pin's 1.5rem, which the name and the status are centred in. With no
+            chart, a status on the title line still ends by the pin (the line's items spread). */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+            <Label className="flex min-h-6 items-center">{title}</Label>
+            {/* Same height and stroke as PULSE_RATE's chart, in a line the pin already makes
+                1.5rem tall, so the chart costs the panel no height. No width of its own, so it
+                never pushes the status off the line. */}
+            {spark && <Sparkline data={spark} className={cx("block h-5 w-0 min-w-0 flex-1", TONE_TEXT[tone])} />}
+            {status && <span className="flex min-h-6 items-center">{status}</span>}
+            {/* A mark's label (fit 4.5 km/h), in the mark's yellow, wrapping by itself: a mark set
+                or cleared adds no row to the slider, which keeps its whole row. */}
+            {markLabel && <span className="flex min-h-6 items-center">{markLabel}</span>}
           </div>
+          <PinToggle widget={pin.widget} pinned={pin.pinned} />
         </div>
 
-        <div className="flex items-center gap-2 axis-narrow:gap-1">
+        {/* 2.5rem tall: the steppers' comfortable press, and the height the digits fill. */}
+        <div className="flex h-10 items-center gap-2">
           <Nudge label={`${title} down`} disabled={disabled} onClick={() => nudge(false)} icon={<Minus size={16} />} />
           {/* Disabled means no treadmill is linked: the reading is the last one it sent, so it
               recedes as the HUD's readings do. */}
           <div
             ref={wheel}
             title={wheelHint}
-            // The row's whole height, its words at the foot: every reading and unit sits on the
-            // row's foot, so a reading drawn smaller (four digits) keeps its unit level with the
-            // other card's.
-            className={cx("flex min-w-0 flex-1 items-end justify-center gap-2 self-stretch axis-narrow:gap-1", disabled && "opacity-45")}
+            // The row's whole height, its words at the foot: the digits are 2rem tall, the steppers'
+            // height less their frame, and draw smaller only where the card is short of width,
+            // their foot staying on the row's foot with the unit.
+            className={cx("flex min-w-0 flex-1 items-end justify-center gap-0.5 self-stretch", disabled && "opacity-45")}
           >
-            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing.
-                40 px tall, the steppers' height; four digits (10.0) take 32 px to fit between them. */}
-            <SegmentedDisplay
-              value={actual}
-              length={hold.length}
-              color={hex}
-              className={hold.length > 3 ? "h-8 max-w-full axis-narrow:h-7" : "h-10 max-w-full axis-narrow:h-9"}
+            {/* Digits for the deck's top value, so a reading going to 10.0 adds no digit and moves nothing. */}
+            <SegmentedDisplay value={actual} length={hold.length} color={hex} className="h-8 min-w-0" />
+            {/* One space before the unit, as the stats write it; "%" sits against the number, as
+                "5.0%" reads everywhere else. The unit keeps the room of the pair's longest, so both
+                cards' digits get the same width and draw at the same size. */}
+            <Swap
+              className="whitespace-pre pb-0.5 font-mono text-xs text-white/60"
+              shown={unitText(unit)}
+              all={units.map(unitText)}
+              align="start"
             />
-            {/* "%" sits against the number, as "5.0%" reads everywhere else (no space before %). */}
-            <span className={cx("pb-0.5 font-mono text-xs text-white/60", unit === "%" && "-ml-1.5 axis-narrow:-ml-0.5")}>{unit}</span>
           </div>
           <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
         </div>
@@ -205,10 +203,9 @@ export function Axis({
         </div>
 
         <div>
-        <div
-          style={cols}
-          className="grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 axis-narrow:grid-cols-[repeat(var(--cols-narrow),minmax(0,1fr))]"
-        >
+        {/* The presets wrap by themselves (lineup.css, wrap row): all in one row while they fit,
+            then in pairs, every row filled edge to edge. */}
+        <WrapRow gap="0.25rem">
           {shown.map((p) => {
             // The preset the target is on shows as pressed: filled, with a bar along its foot.
             const current = Math.abs(value - p) < step / 2 + 1e-6;
@@ -220,8 +217,9 @@ export function Axis({
                 aria-pressed={current}
                 onClick={() => set(p)}
                 className={cx(
-                  // 28 px tall: a comfortable mouse target that keeps the card short.
-                  "min-h-7 min-w-0 rounded border py-0.5 font-mono text-xs font-bold transition-colors disabled:opacity-30",
+                  // At least 1.75rem tall: a comfortable mouse target that keeps the card short.
+                  WRAP_ITEM,
+                  "min-h-7 rounded border px-1 py-0.5 font-mono text-xs font-bold transition-colors disabled:opacity-30",
                   current
                     ? tone === "cyan"
                       ? "border-neon-cyan bg-neon-cyan/20 text-neon-cyan shadow-[inset_0_-3px_0_var(--color-neon-cyan)]"
@@ -233,7 +231,7 @@ export function Axis({
               </button>
             );
           })}
-        </div>
+        </WrapRow>
         <ActionStatus error={sent.error ?? note} />
         </div>
     </Panel>
@@ -242,15 +240,12 @@ export function Axis({
 
 /**
  * VELOCITY and TILT side by side: one grid whose cards share its four lines (lineup.css). Two
- * columns while each gets 12rem, which keeps them side by side up to 150 % Windows text; above that
- * they stack. The pair is the `axes` container the cards' narrow layout reads.
+ * columns while each gets 12rem, else stacked; between, the digits draw smaller.
  */
 export function AxisPair({ children }: { children: ReactNode }) {
   return (
-    <div className="@container/axes">
-      <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-3">
-        {children}
-      </Lineup>
-    </div>
+    <Lineup lines={4} gap="0.75rem" lineGap="0.375rem" className="grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-3">
+      {children}
+    </Lineup>
   );
 }

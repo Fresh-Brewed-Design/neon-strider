@@ -11,6 +11,7 @@ import { calibration } from "./calibration";
 import { calls } from "./calls";
 import { climb } from "./climb";
 import { dataHaven } from "./datahaven";
+import { dayStrip } from "./daystrip";
 import { deadman } from "./deadman";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
@@ -119,6 +120,7 @@ export const SCENARIOS: Scenario[] = [
   shortcuts,
   stepMap,
   dataHaven,
+  dayStrip,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

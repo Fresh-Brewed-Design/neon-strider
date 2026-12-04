@@ -21,6 +21,7 @@ import { TodayPanel } from "../history/Today";
 import { monthName, useHistoryWalks } from "../history/useHistoryWalks";
 import { useSessionUploads } from "../history/useSessionUploads";
 import { WallClockPanel } from "../history/WallClock";
+import { SIDE_TEXT, SideRow } from "../lineup";
 import { GhostButton, Label, NeonButton, OptionPicker, Page, Panel } from "../ui";
 import { cx } from "../util";
 import { formatDate } from "../../format";
@@ -133,7 +134,7 @@ export function HistoryPage() {
       }}
       optionClassName={(active) =>
         cx(
-          "px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors",
+          "px-2.5 py-1 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
           active ? "bg-neon-cyan/15 text-neon-cyan" : "text-white/60 hover:bg-white/5 hover:text-white",
         )
       }
@@ -146,7 +147,8 @@ export function HistoryPage() {
       title="History"
       actions={
         <NeonButton
-          className="h-7 px-3"
+          // The xs line, 0.3125rem padding and the border: 1.75rem tall, the height it always had.
+          className="px-3 py-1.25"
           onClick={exportCsv}
           // With no walks saved there is nothing to export.
           disabled={exportAction.pending || nothingYet}
@@ -171,7 +173,8 @@ export function HistoryPage() {
         )}
         {weekly && !nothingYet && <WeeklyPanel weekly={weekly} />}
         {deskSync && (!nothingYet || deskSync.desk_days > 0) && <DeskSyncPanel sync={deskSync} />}
-        {todayTimeline && <TodayPanel timeline={todayTimeline} />}
+        {/* Today's strip from the snapshot, or the strip of the day picked in the calendar. */}
+        <TodayPanel timeline={todayTimeline} day={day} />
         {wallClock && (!nothingYet || wallClock.desk_days > 0) && <WallClockPanel clock={wallClock} />}
 
         {!nothingYet && (
@@ -189,11 +192,12 @@ export function HistoryPage() {
         )}
 
         {!nothingYet && (
-        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Label>Sessions</Label>
-          {/* The program select keeps a set width whatever its names; a large text size wraps it under the clear button. */}
+          {/* The clear button and the program select, one height on their line; a large text size
+              wraps the select under the clear button. */}
           {(day || programs.length > 0) && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-stretch gap-x-2 gap-y-1">
               {day && (
                 <GhostButton onClick={() => setDay(null)} className="border border-white/15">
                   Clear day filter
@@ -222,12 +226,12 @@ export function HistoryPage() {
             <section key={g.key} className="session-list grid-cols-subgrid gap-y-1.5">
               {/* Today's heading carries DAILY_UPLINK while a Strava account is linked, like the rows' upload buttons. */}
               {strava?.connected && g.key === todayKey() ? (
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-1">
-                  {/* The heading takes a line the height of UPLINK TODAY (28 px) and centres on it,
-                      as the button centres its words: a bordered button beside plain text centres. */}
-                  <h2 className="flex min-h-7 items-center font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
+                // The heading sits on UPLINK TODAY's words' baseline; the button and its line end at
+                // the list's edge, or go under the heading at the full width once they don't fit.
+                <SideRow align="baseline" gap="0.25rem 0.75rem" className="px-1">
+                  <h2 className={cx(SIDE_TEXT, "font-mono text-xs font-bold tracking-[0.08em] text-white/60")}>{g.heading}</h2>
                   <DailyUplink strava={strava} action={uplink} compact onDone={reload} />
-                </div>
+                </SideRow>
               ) : (
                 <h2 className="px-1 font-mono text-xs font-bold tracking-[0.08em] text-white/60">{g.heading}</h2>
               )}

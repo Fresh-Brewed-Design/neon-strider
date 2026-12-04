@@ -1,12 +1,33 @@
 [package]
 name = "neon-strider"
-version = "2.15.1"
+version = "2.19.0"
 description = "Desktop controller for FitShow Bluetooth treadmills"
 authors = ["Fresh Brewed Design"]
 license = "MIT"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# The app and its shared core (neon-core: the engine, programs, calibration,
+# sessions and the database, which the Android app builds too). One Cargo.lock
+# and one target/ folder here, so release paths stay src-tauri/target.
+[workspace]
+members = ["neon-core"]
+# `cargo test`, `clippy` and `fmt` here cover the core too (its belt-safety
+# tests and its ts-rs bindings).
+default-members = [".", "neon-core"]
+
+# Versions both crates use, kept in one place.
+[workspace.dependencies]
+log = "0.4"
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+tokio = { version = "1", features = ["time", "sync", "macros"] }
+# no-serde-warnings: ts-rs ignores `serde(alias)` (a load-only spelling, as on
+# CalibrationPoint), which is right for the types, and would warn on each one.
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -24,13 +45,14 @@ png = "0.18"
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
-log = "0.4"
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+neon-core = { path = "neon-core" }
+log = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 btleplug = "0.11"
 futures = "0.3"
-tokio = { version = "1", features = ["time", "sync", "macros"] }
+tokio = { workspace = true }
 # v4: the random OAuth `state` for each Strava Connect (strava/auth.rs).
 uuid = { version = "1.0", features = ["v4"] }
 # Native TLS (Windows SChannel) without ALPN, as on 0.11; 0.13 defaults to rustls.
@@ -40,10 +62,8 @@ tiny_http = "0.12"
 # DATA_HAVEN's PKCE S256 challenge (cloud/pkce.rs): SHA-256, then base64url.
 sha2 = "0.10"
 base64 = "0.23"
-chrono = "0.4"
-# no-serde-warnings: ts-rs ignores `serde(alias)` (a load-only spelling, as on
-# CalibrationPoint), which is right for the types, and would warn on each one.
-ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+chrono = { workspace = true }
+ts-rs = { workspace = true }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 # Windows Credential Manager on Windows, the Keychain on macOS.
@@ -52,7 +72,9 @@ tauri-plugin-updater = "2"
 
 [dev-dependencies]
 # A paused clock for the simulated treadmill's seam test (sim_link.rs).
-tokio = { version = "1", features = ["rt", "test-util"] }
+tokio = { workspace = true, features = ["rt", "test-util"] }
+# The core's test helpers, for the tests here that drive its state machines (sim.rs).
+neon-core = { path = "neon-core", features = ["test-support"] }
 
 # Windows-only code lives in src/platform/windows.rs.
 [target.'cfg(windows)'.dependencies]

@@ -11,7 +11,7 @@ export function ZoneReadout({ zone }: { zone: ZoneBand }) {
   const tone = zone.position ? TONE_TEXT[ZONE_ACCENT[zone.position]] : "text-white/60";
   return (
     <span
-      className="ml-auto min-w-0 text-right font-mono text-[11px] leading-snug tracking-[0.08em] [overflow-wrap:anywhere]"
+      className="ml-auto min-w-0 text-right font-mono text-2xs leading-tight tracking-[0.08em] [overflow-wrap:anywhere]"
       title={zone.message}
       data-testid="live-zone"
     >

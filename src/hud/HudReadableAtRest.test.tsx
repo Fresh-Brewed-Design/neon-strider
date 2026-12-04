@@ -78,7 +78,7 @@ describe("HUD status row placement", () => {
   it("sits under the controls at the program block's top, taking no room while it has nothing to say", () => {
     show(panel((s) => (s.deck.status = "Running")));
     const row = screen.getByTestId("hud-status-row");
-    expect(row).toHaveClass("grows-down", "folds", "in-program");
+    expect(row).toHaveClass("folds", "in-program");
     expect(row.parentElement).toHaveClass("hud-program-live");
     expect(row.parentElement!.firstElementChild).toBe(row);
     const controls = document.querySelector(".hud-transport")!.closest(".hud-module")!;
@@ -127,7 +127,7 @@ describe("HUD waiting for GO", () => {
       const first = b.childNodes[0];
       return (first instanceof Element ? (first.querySelector(".is-shown") ?? first) : first).textContent?.trim();
     };
-    const transport = Array.from(document.querySelectorAll(".hud-transport > button")).map(word);
+    const transport = Array.from(document.querySelectorAll(".hud-transport button")).map(word);
     expect(transport).toEqual(["GO", "DUMP", "QUIET"]);
     expect(screen.getByRole("button", { name: "QUIET slow down" })).toBeInTheDocument();
   });
