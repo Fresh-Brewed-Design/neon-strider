@@ -1,0 +1,2 @@
+- History: a day picked in the Past year calendar shows its own strip of walking, PC time and time away, under the day's date.
+- A day picked in the calendar with no saved 5-minute slots says so in one line.

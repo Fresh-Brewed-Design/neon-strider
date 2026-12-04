@@ -410,7 +410,8 @@ pub fn run() {
             hud::set_hud_hit_region,
             logging::open_log_folder,
             export::export_sessions_csv,
-            echo::program_from_session
+            echo::program_from_session,
+            snapshot::pc_walk_share::desk_day_timeline
         ])
         .on_window_event(on_window_event)
         .build(app_context())
