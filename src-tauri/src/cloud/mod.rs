@@ -69,10 +69,14 @@ impl AuthError {
     /// The sentence the dashboard shows.
     pub fn sentence(&self) -> String {
         match self {
-            AuthError::NotAllowed => "Only the owner's Google account can use the built-in project.".to_string(),
+            AuthError::NotAllowed => {
+                "Only the owner's Google account can use the built-in project.".to_string()
+            }
             AuthError::Cancelled => "Google sign-in was cancelled.".to_string(),
             AuthError::TimedOut => "Google sent no answer within 5 minutes.".to_string(),
-            AuthError::SessionEnded => "DATA_HAVEN signed out because Firebase ended the sign-in.".to_string(),
+            AuthError::SessionEnded => {
+                "DATA_HAVEN signed out because Firebase ended the sign-in.".to_string()
+            }
             AuthError::Refused { by, code } => {
                 let who = match by {
                     Service::Google => "Google",
@@ -80,8 +84,12 @@ impl AuthError {
                 };
                 format!("{who} refused the sign-in ({code}).")
             }
-            AuthError::Network => "Could not reach Google. Check your internet connection.".to_string(),
-            AuthError::BadReply => "Google or Firebase sent a reply Neon Strider could not read.".to_string(),
+            AuthError::Network => {
+                "Could not reach Google. Check your internet connection.".to_string()
+            }
+            AuthError::BadReply => {
+                "Google or Firebase sent a reply Neon Strider could not read.".to_string()
+            }
         }
     }
 
