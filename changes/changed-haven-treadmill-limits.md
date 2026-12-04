@@ -1,0 +1,3 @@
+- The speed and incline limits in System -> Treadmill are now kept for each treadmill, and the ones you set before move to your saved treadmill. A new treadmill starts from the defaults.
+- DATA_HAVEN (Labs) syncs a treadmill's limits with the rest of its calibration, and your body mass with your other settings. A change from another device waits while the belt runs or a walk is open.
+- With your own Firebase project, paste the rules from cloud/firestore.rules again so the body mass can sync.
