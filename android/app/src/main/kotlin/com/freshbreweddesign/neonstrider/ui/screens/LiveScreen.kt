@@ -163,7 +163,7 @@ private fun DockOrInline(
     val column = Modifier
         .fillMaxWidth()
         .verticalScroll(scroll)
-        .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+        .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp)
     SubcomposeLayout(modifier) { constraints ->
         val loose = constraints.copy(minHeight = 0)
         val docked = subcompose("probe") { dock(false) }.map { it.measure(loose.copy(maxHeight = Constraints.Infinity)) }
