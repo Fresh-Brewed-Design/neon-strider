@@ -91,7 +91,9 @@ One walk's totals: start and end, duration (under a day), distance, steps, calor
 speed and incline, climb, heart rate, cadence, the program it ran, the device that recorded it
 (`sourceDeviceId`) and its Strava state (`stravaUploadState`: `none`, `queued`, `uploaded`,
 `failed` or `skipped`, and `stravaActivityId`). The owner, start time and recording device are
-fixed once written, so another device can't upload the same walk to Strava twice.
+fixed once written, so another device can't upload the same walk to Strava twice. The device
+that recorded a walk is the one that uploads it (#582): the PC and the phone each send only
+their own walks, and the other takes the Strava id from this document at its next pull.
 
 ### `users/{uid}/devices/{deviceId}`
 
@@ -329,14 +331,16 @@ reminder's service date and the heart rate sensor: `lastDeviceId`, `lastDeviceNa
 `maintenance_last_service_ms`, `heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
 app-wide keys the first treadmill adopts: `calibrationPoints`, `deckProfile`. Labs switches:
 `ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_data_haven`,
-`labs_deck_sweep`, `labs_phone_heart`, `labs_phone_link`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
+`labs_deck_sweep`, `labs_phone_heart`, `labs_phone_link`, `labs_phone_strava`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
 runs: `programs`, `program_next_id`, `program_last_run_id`, `program_active_run`. DATA_HAVEN's
 own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_id`,
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
 `data_haven_items_uid`, `data_haven_project`, `data_haven_pull_devices`,
 `data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. The phone's
 BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's walk being recorded and its
-screen-awake setting: `pocket_open_walk`, `phone_keep_awake`. One-time markers:
+screen-awake setting: `pocket_open_walk`, `phone_keep_awake`. The phone's own Strava
+auto-sync (#582), apart from the PC's `stravaAutoSync`: `phone_strava_auto_sync`,
+`phone_strava_since`. One-time markers:
 `session_averages_backfill_v1`.
 
 Per treadmill: `calibrationOfferSkipped:<id>` (the first-connect offer's "Don't ask again"),

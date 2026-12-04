@@ -15,8 +15,8 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
 - Rust crates under `src-tauri/` own all Bluetooth I/O and BLE packet parsing.
 - `src-tauri/` is a Cargo workspace (one `Cargo.lock`, one `target/`). `neon-core/` is the shared
   core: `protocol`, `engine`, `programs`, `calibration`, `heart_rate` decoding, `link` state, the
-  session lifecycle, `persistence` with its migrations, Strava's pure `strava_plan` and
-  `strava_template`, DATA_HAVEN's shared `cloud` (config sources, Firebase Auth REST, Firestore,
+  session lifecycle, `persistence` with its migrations, Strava's pure `strava_plan`,
+  `strava_template`, `strava_status` and `strava_oauth`, DATA_HAVEN's shared `cloud` (config sources, Firebase Auth REST, Firestore,
   the walks pull), with no Tauri, Bluetooth or OS code, so the Android app builds the same
   engine. The desktop crate keeps every old module path: `lib.rs` re-exports a core module, or
   declares its `*_host.rs` desktop half, which re-exports the core module and adds what needs the
@@ -47,7 +47,15 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   still belt). HEART_LINK on the phone (#581, Labs switch `labs_phone_heart`) is neon-core's
   `pocket_heart.rs` (the sensor's scan, find, link and backoff beside the treadmill's, one scan at
   a time, `TickPlan.heart`) driven by `link/HeartTransport.kt`; its reading saves with the samples
-  and never reaches the engine, and the max heart rate comes from the synced profile. Live docks
+  and never reaches the engine, and the max heart rate comes from the synced profile. Strava
+  from the phone (#582, Labs switch `labs_phone_strava`, its own auto-sync
+  `phone_strava_auto_sync`) is neon-core's `pocket_strava.rs` (the desktop's `strava_plan` over
+  the phone's own walks only, the PC's synced Strava settings, HTTP with rustls; `Strava` in
+  `ffi.rs`); the OAuth pieces and `strava_status` are neon-core's, shared with the PC. The device
+  that recorded a walk uploads it: the PC refuses a walk from another device and the phone never
+  sends a pulled one. Kotlin opens Strava's mobile sign-in, gets the redirect
+  (`StravaCallbackActivity`), keeps the client secret and tokens in `KeystoreSecrets` and runs a
+  pass each minute on screen and once after a walk through WorkManager. Live docks
   the belt controls at the bottom for one thumb; LIGHTS_ON
   (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
   (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS

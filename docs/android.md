@@ -13,6 +13,8 @@ the phone, saves there and goes through DATA_HAVEN to the PC
 ([#559](https://github.com/Fresh-Brewed-Design/neon-strider/issues/559), see "Walks on the
 phone" below), and HEART_LINK reads a watch's heart rate into it
 ([#581](https://github.com/Fresh-Brewed-Design/neon-strider/issues/581), see "Heart rate on the
+phone" below). Strava auto-sync sends the phone's walks from the phone
+([#582](https://github.com/Fresh-Brewed-Design/neon-strider/issues/582), see "Strava from the
 phone" below). There is no store listing: debug builds are sideloaded.
 
 ## Layout
@@ -215,7 +217,7 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
   it is paused or still.
 - **Notification.** Time, distance and belt speed, with STASIS (HOLD for a walking program) and
   DUMP. There is no start button in the notification.
-- **Not yet.** Strava from the phone (#582).
+- **Strava.** With STRAVA on, the phone sends the walk itself (see "Strava from the phone").
 
 ### Try on hardware: #559
 
@@ -271,6 +273,60 @@ database), off by default.
 - [ ] The saved walk carries heart rate on the PC after a sync, with its average and maximum.
 - [ ] With BIO_FEED on, Health Connect shows the walk's heart rate.
 - [ ] A max heart rate set on the PC shows on the HEART_LINK panel after a sync.
+
+## Strava from the phone (#582)
+
+STRAVA on the System tab sends the walks recorded on the phone to Strava with the phone's own
+sign-in. It sits behind its own LABS switch (System, LABS, `labs_phone_strava` in the phone's
+database), off by default, and uploads only while its AUTO_SYNC switch is on
+(`phone_strava_auto_sync`, the phone's own: the PC's `stravaAutoSync` stays the PC's).
+
+- **One upload per walk.** The device that recorded a walk uploads it. The phone considers only
+  its own walks (`source_device_id` empty); a walk DATA_HAVEN pulled from the PC is the PC's,
+  and its Strava id comes with it. A phone walk uploaded from the phone gets its Strava id, the
+  outbox sends the new totals, and the PC's next pull shows it uploaded. The PC leaves walks
+  from another device out of its auto-sync, UPLINK TODAY and its upload button (History says
+  the device that recorded the walk sends it). No Firestore rules change: the session document
+  already carries `sourceDeviceId`, `stravaUploadState` and `stravaActivityId`.
+- **The PC's rules.** neon-core's `pocket_strava.rs` runs the desktop's plan: `strava_plan`'s
+  walk selection (or the daily roll-up), the merge window, the TCX, the duplicate check, the
+  shoe and the mute, with Strava's errors in `strava_status`'s sentences. The phone takes the
+  PC's Strava settings from the synced profile at each DATA_HAVEN pass: the title, roll-up
+  title and description templates, the shoe, the mute, the daily roll-up and its shift end, and
+  the merge gap. With DATA_HAVEN off the phone uses the defaults.
+- **When.** A walk goes once its merge window (10 min by default) has passed after it ends, as
+  on the PC: each minute while the app is on screen, and once through WorkManager after a walk
+  ends with the app closed (a network connection required). UPLOAD NOW sends what waits at once
+  and clears a back-off. A failure waits 15 minutes (Strava's rate window); one retrying can't
+  fix (an API app Strava turned off) waits for UPLOAD NOW. Only walks that end after AUTO_SYNC
+  was switched on go.
+- **Sign-in.** Strava's token endpoint needs the API app's client secret (it has no PKCE), so as
+  on the PC you enter your own Strava API app's client ID and secret (SAVE APP). CONNECT opens
+  Strava's mobile sign-in (the Strava app when installed, else the browser) with the redirect
+  `neonstrider://localhost/strava`, which only this app opens (`StravaCallbackActivity`).
+  neon-core checks the redirect's `state` before it trades the code (`strava_oauth.rs`, shared
+  with the PC).
+- **Tokens.** The client secret and the token set are kept by `KeystoreSecrets` (AES-256-GCM
+  under an Android Keystore key, `stravaClientSecret` and `stravaAuth`), never in the database,
+  never synced and never logged. DISCONNECT forgets them and asks Strava to revoke the token.
+- **History.** Each walk says "On Strava." or, for a phone walk the phone will send, "Waits for
+  Strava."
+- **Mock.** The mock flavor signs in at once as a sample athlete and sends one waiting walk.
+
+### Owner step: the callback domain
+
+Strava checks the redirect's host against the API app's **Authorization Callback Domain**
+(strava.com/settings/api). `localhost` is always allowed, and the PC's sign-in already uses a
+local address, so most API apps need nothing. If Strava answers the phone's CONNECT with a
+redirect error, set the callback domain to `localhost`.
+
+### Try on hardware: #582
+
+- [ ] SAVE APP with your Strava API app, then CONNECT: Strava signs in and the phone reads "Connected as" your name.
+- [ ] With AUTO_SYNC on, a phone walk shows on Strava once, about 10 minutes after DUMP, with the app closed.
+- [ ] The PC shows the walk as uploaded after a sync and doesn't upload it again.
+- [ ] A PC walk in the phone's History never goes to Strava from the phone.
+- [ ] DISCONNECT, then open the app again: still disconnected.
 
 ### Try on hardware: #573
 
