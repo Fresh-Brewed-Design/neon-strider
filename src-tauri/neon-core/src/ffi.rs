@@ -34,6 +34,11 @@
 //! totals and the walks for Health Connect (`pocket_haven.rs`). Its calls
 //! that go to the network wait for the answer, so Kotlin calls them off the
 //! main thread. Its TLS is rustls with Mozilla's roots (`phone_http`).
+//!
+//! Strava from the phone (#582) is [`Strava`]: the phone's own sign-in, its
+//! token set in the Keystore through the same [`SecretStore`], and the
+//! auto-sync of the phone's walks (`pocket_strava.rs`). Its network calls
+//! wait too.
 
 use crate::cloud::config::{self, ConfigSource, OwnProject, ProjectConfig};
 use crate::cloud::firebase::{self, SignIn};
@@ -51,6 +56,8 @@ pub use crate::pocket_haven::{
     WalkRow,
 };
 pub use crate::pocket_heart::{HeartLinkView, HeartStep};
+use crate::pocket_strava::{self, PocketStrava};
+pub use crate::pocket_strava::{StravaView, WalkStrava};
 use crate::pocket_theme;
 pub use crate::pocket_theme::PhoneTheme;
 use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
@@ -765,6 +772,125 @@ impl Haven {
         }) {
             log::warn!("BIO_FEED: could not note what was sent: {}", e);
         }
+    }
+}
+
+// ---- Strava (#582) ----
+
+/// One Strava pass at a time in the process: the app's and a background
+/// worker's [`Strava`] share the phone's walks, and each pass reads them
+/// again after taking it, so none is sent twice.
+static STRAVA_PASS: Mutex<()> = Mutex::new(());
+
+/// Strava on the phone.
+#[derive(uniffi::Object)]
+pub struct Strava {
+    state: Mutex<PocketStrava>,
+    secrets: Box<dyn SecretStore>,
+    db: PhoneDb,
+    runtime: tokio::runtime::Runtime,
+    http: reqwest::Client,
+}
+
+impl Strava {
+    fn lock(&self) -> MutexGuard<'_, PocketStrava> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn secrets(&self) -> SecretsOf<'_> {
+        SecretsOf(self.secrets.as_ref())
+    }
+}
+
+#[uniffi::export]
+impl Strava {
+    /// Strava in the app's folder (the same database as [`Deck`]), with the
+    /// app's Keystore-backed store for the client secret and the tokens.
+    #[uniffi::constructor]
+    pub fn new(data_dir: String, secrets: Box<dyn SecretStore>) -> Result<Arc<Self>, CoreError> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| CoreError::from(format!("Strava could not start ({e}).")))?;
+        Ok(Arc::new(Self {
+            state: Mutex::new(PocketStrava::default()),
+            secrets,
+            db: PhoneDb {
+                dir: data_dir.into(),
+            },
+            runtime,
+            http: phone_http(),
+        }))
+    }
+
+    pub fn view(&self) -> StravaView {
+        self.lock().view(&self.db, &self.secrets(), now_ms())
+    }
+
+    /// STRAVA's Labs switch, saved in the phone's database.
+    pub fn set_labs(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_labs(on, &self.db)?)
+    }
+
+    /// The phone's auto-sync switch.
+    pub fn set_auto_sync(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_auto_sync(on, &self.db, now_ms())?)
+    }
+
+    /// SAVE APP: the user's own Strava API app.
+    pub fn save_app(&self, client_id: String, client_secret: String) -> Result<(), CoreError> {
+        let secrets = self.secrets();
+        Ok(self
+            .lock()
+            .save_app(&client_id, &client_secret, &self.db, &secrets)?)
+    }
+
+    /// CONNECT: the address of Strava's sign-in page to open.
+    pub fn connect_url(&self) -> Result<String, CoreError> {
+        let secrets = self.secrets();
+        Ok(self.lock().start_connect(&self.db, &secrets)?)
+    }
+
+    pub fn cancel_connect(&self) {
+        self.lock().cancel_connect();
+    }
+
+    /// Strava's redirect to the app: the code is traded for the token set,
+    /// which goes to the Keystore. Waits for Strava.
+    pub fn finish_connect(&self, redirect: String) -> Result<(), CoreError> {
+        let cb = self.lock().take_callback(&redirect)?;
+        let secrets = self.secrets();
+        let result = match pocket_strava::credentials(&self.db, &secrets) {
+            Some((id, secret)) => self
+                .runtime
+                .block_on(pocket_strava::exchange(&self.http, &id, &secret, &cb)),
+            None => Err("Save your Strava API app's client ID and secret first.".to_string()),
+        };
+        Ok(self.lock().finish_connect(result, &secrets)?)
+    }
+
+    /// DISCONNECT: the login goes, and Strava is asked to revoke it.
+    pub fn disconnect(&self) {
+        let secrets = self.secrets();
+        if let Some(token) = self.lock().disconnect(&secrets) {
+            self.runtime
+                .block_on(pocket_strava::deauthorize(&self.http, token));
+        }
+    }
+
+    /// One auto-sync pass; `manual` is UPLOAD NOW. Returns the activities
+    /// sent. Waits for Strava; one pass at a time.
+    pub fn upload(&self, manual: bool) -> Result<u32, CoreError> {
+        let _one = STRAVA_PASS.lock().unwrap_or_else(PoisonError::into_inner);
+        let secrets = self.secrets();
+        Ok(self.runtime.block_on(pocket_strava::pass(
+            &self.http,
+            &self.state,
+            &self.db,
+            &secrets,
+            manual,
+            chrono::Local::now,
+        ))?)
     }
 }
 

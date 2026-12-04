@@ -37,6 +37,7 @@ use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport, WriteErro
 use crate::cloud::treadmills::{self, KEY_TREADMILLS_CURSOR};
 use crate::cloud::{outbox, pull, AuthError, Login};
 use crate::persistence::{self, Sample, Session, SESSION_COLS};
+use crate::pocket_strava::{self, WaitRule, WalkStrava};
 use crate::strava_plan::{self, Naming};
 use crate::strava_template::Templates;
 use chrono::{DateTime, Datelike, Days, Local, TimeZone};
@@ -199,6 +200,8 @@ pub struct WalkRow {
     pub from_device: String,
     /// Recorded on the phone itself (#559).
     pub recorded_here: bool,
+    /// On Strava, waiting for the phone's auto-sync, or neither (#582).
+    pub strava: WalkStrava,
 }
 
 /// DAILY_TOTAL and this week's totals over every walk here.
@@ -819,8 +822,8 @@ async fn changed<T: Transport>(
 
 /// One pass: the device names, then the walks changed since the last pass
 /// (merged by `cloud::pull`, as on the desktop), then the treadmill profiles
-/// (calibration and DECK_PROFILE, #559), then the profile's Strava title
-/// template. Only reads: the phone's walks go up in [`push_pass`].
+/// (calibration and DECK_PROFILE, #559), then the profile's Strava settings
+/// and maximum heart rate. Only reads: the phone's walks go up in [`push_pass`].
 pub async fn pull_pass<T: Transport, S: Store>(
     t: &T,
     store: &S,
@@ -974,13 +977,19 @@ pub async fn pull_pass<T: Transport, S: Store>(
         .await
         .map_err(PassError::Read)?;
     let profile = firestore::parse_get(status, &body).map_err(PassError::Read)?;
-    let template = profile
-        .as_ref()
-        .and_then(|d| d.text("stravaTitleTemplate"))
-        .map(str::to_string);
-    db(&|c| match &template {
-        Some(t) => put_setting(c, KEY_TITLE_TEMPLATE, t),
-        None => delete_setting(c, KEY_TITLE_TEMPLATE),
+    // With the rest of the PC's Strava settings, for the phone's own
+    // uploads (#582): templates, shoe, mute, roll-up and the merge gap.
+    db(&|c| {
+        for (field, key, kind) in pocket_strava::PROFILE_FIELDS {
+            match profile
+                .as_ref()
+                .and_then(|d| pocket_strava::profile_value(d, field, *kind))
+            {
+                Some(v) => put_setting(c, key, &v)?,
+                None => delete_setting(c, key)?,
+            }
+        }
+        Ok(())
     })?;
     // The maximum heart rate the PC syncs (`maxHeartRate`), for HEART_LINK
     // on the phone; one out of range is left out, as the PC leaves it.
@@ -1033,6 +1042,7 @@ fn treadmill_values(c: &Connection, id: &str) -> rusqlite::Result<Vec<Option<Str
 
 /// The walks here, newest first, at most `limit`.
 pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
+    let rule = WaitRule::read(c)?;
     let mut stmt = c.prepare(&format!(
         "SELECT {SESSION_COLS}, cloud_id FROM sessions WHERE cloud_id IS NOT NULL
          ORDER BY start_time DESC LIMIT ?1"
@@ -1046,6 +1056,7 @@ pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
             distance_m: s.distance_meters,
             steps: s.steps,
             calories: s.calories as f64,
+            strava: rule.state(&s),
             recorded_here: s.from_device.is_none(),
             from_device: s.from_device.unwrap_or_default(),
         })

@@ -253,6 +253,10 @@ pub const LOCAL: &[&str] = &[
     "pocket_open_walk",
     // The phone's screen-awake setting while the belt runs (#559).
     "phone_keep_awake",
+    // The phone's Strava (#582): its Labs switch, its own auto-sync and since when.
+    "labs_phone_strava",
+    "phone_strava_auto_sync",
+    "phone_strava_since",
     "footfall_stop",
     "maintenance_last_service_ms",
     "heart_rate_sensor_id",

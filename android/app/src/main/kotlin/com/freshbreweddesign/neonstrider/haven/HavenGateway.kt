@@ -118,7 +118,12 @@ data class WalkEntry(
     val fromDevice: String,
     /** Recorded on the phone itself (#559). */
     val recordedHere: Boolean = false,
+    /** On Strava, waiting for the phone's auto-sync, or neither (#582). */
+    val strava: StravaMark = StravaMark.NONE,
 )
+
+/** A walk's Strava state: neon-core's `WalkStrava`. */
+enum class StravaMark { NONE, WAITING, UPLOADED }
 
 /** DAILY_TOTAL and this week, from neon-core. */
 data class HavenTotals(

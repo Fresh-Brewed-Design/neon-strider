@@ -36,6 +36,7 @@ import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.haven.HavenUi
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
+import com.freshbreweddesign.neonstrider.strava.StravaUi
 import com.freshbreweddesign.neonstrider.ui.components.ChoiceButton
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
 import com.freshbreweddesign.neonstrider.ui.components.LinesText
@@ -106,6 +107,8 @@ fun SystemScreen(
     keepAwake: Boolean = true,
     heart: HeartLink = HeartLink.OFF,
     heartRefusal: String? = null,
+    strava: StravaUi = StravaUi(),
+    onStrava: (StravaAction) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -120,8 +123,9 @@ fun SystemScreen(
         if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
+        if (strava.state.labsOn) StravaPanel(strava, onStrava)
         ThemePanel(theme, themeRefusal, onTheme)
-        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven)
+        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
@@ -379,6 +383,8 @@ private fun Labs(
     onLink: (LinkAction) -> Unit,
     havenOn: Boolean,
     onHaven: (HavenAction) -> Unit,
+    stravaOn: Boolean,
+    onStrava: (StravaAction) -> Unit,
 ) {
     Panel {
         Text(text = "LABS", style = NeonType.codename, color = NeonCyan)
@@ -411,6 +417,7 @@ private fun Labs(
         }
         PlainText("Reads heart rate from your watch over Bluetooth.")
         DataHavenLab(havenOn, onHaven)
+        StravaLab(stravaOn, onStrava)
     }
 }
 

@@ -72,7 +72,9 @@ import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.LiveScreen
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramsScreen
+import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
+import com.freshbreweddesign.neonstrider.strava.StravaUi
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
@@ -114,6 +116,8 @@ fun NeonStriderApp(
     onTheme: (ThemeChoice) -> Unit = {},
     wide: Boolean = isWideWindow(),
     startTab: Tab = Tab.LIVE,
+    strava: StravaUi = StravaUi(),
+    onStrava: (StravaAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val backScale = remember { Animatable(1f) }
@@ -161,6 +165,8 @@ fun NeonStriderApp(
                     keepAwake = snapshot.belt.keepAwake,
                     heart = snapshot.heart,
                     heartRefusal = heartRefusal,
+                    strava = strava,
+                    onStrava = onStrava,
                 )
             }
         }

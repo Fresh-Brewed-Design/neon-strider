@@ -16,6 +16,7 @@ import com.freshbreweddesign.neonstrider.haven.Account
 import com.freshbreweddesign.neonstrider.haven.HavenTotals
 import com.freshbreweddesign.neonstrider.haven.HavenUi
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
+import com.freshbreweddesign.neonstrider.haven.StravaMark
 import com.freshbreweddesign.neonstrider.haven.WalkEntry
 import com.freshbreweddesign.neonstrider.ui.Format
 import com.freshbreweddesign.neonstrider.ui.components.Panel
@@ -78,6 +79,7 @@ private fun WalkRow(w: WalkEntry) {
         Text(text = HistoryWords.day(w.startMs), style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
         PlainText(HistoryWords.walk(w))
         PlainText(HistoryWords.device(w.fromDevice, w.recordedHere))
+        HistoryWords.strava(w.strava)?.let { PlainText(it) }
     }
 }
 
@@ -96,6 +98,13 @@ object HistoryWords {
     fun week(t: HavenTotals): String {
         val walks = if (t.weekWalks == 1) "1 walk" else "${t.weekWalks} walks"
         return "${Format.km(t.weekM)} km in ${Format.clock(t.weekS)} over $walks."
+    }
+
+    /** The walk's Strava state; null when it is neither on Strava nor waiting. */
+    fun strava(mark: StravaMark): String? = when (mark) {
+        StravaMark.UPLOADED -> "On Strava."
+        StravaMark.WAITING -> "Waits for Strava."
+        StravaMark.NONE -> null
     }
 
     fun device(name: String, here: Boolean = false): String = when {

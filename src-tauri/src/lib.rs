@@ -73,7 +73,8 @@ pub mod snapshot;
 pub mod strava;
 pub use neon_core::strava_plan;
 pub mod strava_save;
-pub mod strava_status;
+pub use neon_core::strava_oauth;
+pub use neon_core::strava_status;
 pub use neon_core::strava_template;
 pub mod traffic;
 #[path = "typing_speed_host.rs"]

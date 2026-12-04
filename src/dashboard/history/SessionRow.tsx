@@ -169,17 +169,21 @@ export function SessionRow({
   };
   const showSavedLine = saved && !uploaded;
   // The icon shows the state; its word leads the tooltip and the accessible name.
+  // A walk from another device goes to Strava from that device (#582); its Strava id syncs here.
+  const elsewhere = s.from_device !== null;
   const uploadLabel = uploaded
     ? "Uploaded to Strava."
-    : live
-      ? "Recording. Upload once your walk has ended."
-      : uploadState === "uploading"
-        ? `Uploading. ${step ?? "Sending your walk to Strava…"}`
-        : uploadState === "error"
-          ? `Upload failed. ${error ? `${error} ` : ""}Click to try again.`
-          : showSavedLine
-            ? "Saved for Strava, not uploaded. Click to upload."
-            : "Not uploaded. Click to upload to Strava.";
+    : elsewhere
+      ? "The device that recorded the walk sends it to Strava."
+      : live
+        ? "Recording. Upload once your walk has ended."
+        : uploadState === "uploading"
+          ? `Uploading. ${step ?? "Sending your walk to Strava…"}`
+          : uploadState === "error"
+            ? `Upload failed. ${error ? `${error} ` : ""}Click to try again.`
+            : showSavedLine
+              ? "Saved for Strava, not uploaded. Click to upload."
+              : "Not uploaded. Click to upload to Strava.";
   const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
   const programs = programNames(s.program_name);
@@ -295,7 +299,7 @@ export function SessionRow({
                 type="button"
                 aria-label={uploadLabel}
                 title={uploadLabel}
-                disabled={uploaded || live || uploadState === "uploading"}
+                disabled={uploaded || elsewhere || live || uploadState === "uploading"}
                 onClick={onUpload}
                 className={cx(
                   "rounded px-2 py-1 font-mono text-xs transition-colors",
