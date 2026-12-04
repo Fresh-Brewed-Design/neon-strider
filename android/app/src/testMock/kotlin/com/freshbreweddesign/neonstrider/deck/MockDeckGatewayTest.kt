@@ -173,4 +173,28 @@ class MockDeckGatewayTest {
         assertFalse(gateway.snapshot.value.belt.keepAwake)
         assertFalse(gateway.snapshot.value.belt.keepScreenOn)
     }
+
+    @Test
+    fun heartLinkScansPicksAndReads() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertEquals("Turn on HEART_LINK in LABS first.", gateway.heartScan())
+        assertNull(gateway.setHeartLab(true))
+        assertNull(gateway.heartScan())
+        assertEquals(SampleSnapshots.foundSensors, gateway.snapshot.value.heart.found)
+        assertNull(gateway.heartPick(SampleSnapshots.foundSensors[0].id))
+        val heart = gateway.snapshot.value.heart
+        assertEquals(HeartPhase.CONNECTED, heart.phase)
+        assertNotNull(gateway.snapshot.value.heartBpm)
+        assertNull(gateway.heartForget())
+        assertNull(gateway.snapshot.value.heart.sensor)
+        assertNull(gateway.snapshot.value.heartBpm)
+    }
+
+    @Test
+    fun theFakePulseClimbsOnAWalk() {
+        val gateway = MockDeckGateway(SampleSnapshots.walking)
+        val before = gateway.snapshot.value.heartBpm!!
+        gateway.advance(5)
+        assertEquals(before + 5, gateway.snapshot.value.heartBpm)
+    }
 }

@@ -24,6 +24,9 @@ class CoreRuntime private constructor(context: Context) {
     private val app = context.applicationContext
     val transport = GattTransport(app)
 
+    /** HEART_LINK's transport for the heart rate sensor, beside the treadmill's. */
+    val heart = HeartTransport(app)
+
     /** neon-core's database sits in the app's private files. */
     val deck = Deck(transport, app.filesDir.path)
 
@@ -31,6 +34,7 @@ class CoreRuntime private constructor(context: Context) {
 
     init {
         transport.deck = deck
+        heart.deck = deck
         deck.setRadio(radioNow(app).toCore())
         state = MutableStateFlow(deck.snapshot().toApp())
     }

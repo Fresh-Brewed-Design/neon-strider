@@ -3,6 +3,9 @@ package com.freshbreweddesign.neonstrider.deck
 import com.freshbreweddesign.neonstrider.core.CoreSnapshot
 import com.freshbreweddesign.neonstrider.core.DeckCommand
 import com.freshbreweddesign.neonstrider.core.DeckStatus
+import com.freshbreweddesign.neonstrider.core.HeartLinkView
+import com.freshbreweddesign.neonstrider.core.HeartRateSensor
+import com.freshbreweddesign.neonstrider.core.HeartStatus
 import com.freshbreweddesign.neonstrider.core.PhoneLinkView
 import com.freshbreweddesign.neonstrider.core.ProgramSummary
 import com.freshbreweddesign.neonstrider.core.ProgramView
@@ -35,9 +38,34 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
         savedWalks = session.savedWalks.toInt(),
     ),
     program = program?.toApp(),
-    heartBpm = heartRate.bpm?.toInt(),
     programMessage = programMessage,
+    heart = heartRate.toApp(),
 )
+
+/** HEART_LINK in the app's own types. */
+fun HeartLinkView.toApp(): HeartLink = HeartLink(
+    labsOn = labsOn,
+    phase = status.toApp(),
+    word = word,
+    message = message,
+    sensor = sensor?.toApp(),
+    found = found.map { it.toApp() },
+    problem = problem,
+    busy = busy,
+    scanning = scanning,
+    bpm = bpm?.toInt(),
+    maxBpm = maxBpm?.toInt(),
+)
+
+fun HeartRateSensor.toApp(): HeartSensor = HeartSensor(id = id, name = name)
+
+fun HeartStatus.toApp(): HeartPhase = when (this) {
+    HeartStatus.OFF -> HeartPhase.OFF
+    HeartStatus.SEARCHING -> HeartPhase.SEARCHING
+    HeartStatus.WAITING -> HeartPhase.WAITING
+    HeartStatus.CONNECTED -> HeartPhase.CONNECTED
+    HeartStatus.ERROR -> HeartPhase.ERROR
+}
 
 fun DeckStatus.toApp(): BeltStatus = when (this) {
     DeckStatus.STOPPED -> BeltStatus.STOPPED

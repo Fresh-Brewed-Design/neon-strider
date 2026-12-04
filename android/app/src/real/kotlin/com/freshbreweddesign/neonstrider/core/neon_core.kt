@@ -789,13 +789,27 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_neon_core_checksum_func_parse_heart_rate_measurement(
-    ): Int
     external fun uniffi_neon_core_checksum_method_deck_connect(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_dispatch(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_forget(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_forget(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_link_down(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_link_up(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_measurement(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_pick(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_scan(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_scan_finished(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_scan_found(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_link_down(
     ): Int
@@ -813,9 +827,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_foreground(
     ): Int
-    external fun uniffi_neon_core_checksum_method_deck_set_heart_rate(
-    ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_keep_awake(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_heart(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_link(
     ): Int
@@ -902,6 +916,22 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_forget(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_forget(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_link_down(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_link_up(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_measurement(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_pick(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_scan(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_scan_finished(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_scan_found(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`rssi`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_link_down(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_link_up(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -918,9 +948,9 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_foreground(`ptr`: Long,`foreground`: Byte,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_neon_core_fn_method_deck_set_heart_rate(`ptr`: Long,`bpm`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_keep_awake(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_labs_phone_heart(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_labs_phone_link(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -970,8 +1000,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_init_callback_vtable_secretstore(`vtable`: UniffiVTableCallbackInterfaceSecretStore,
     ): Unit
-    external fun uniffi_neon_core_fn_func_parse_heart_rate_measurement(`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun ffi_neon_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_neon_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1091,9 +1119,6 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_neon_core_checksum_func_parse_heart_rate_measurement() and 0xFFFF) != 58843) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1101,6 +1126,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_forget() and 0xFFFF) != 36124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_forget() and 0xFFFF) != 44847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_link_down() and 0xFFFF) != 5421) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_link_up() and 0xFFFF) != 2940) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_measurement() and 0xFFFF) != 38105) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_pick() and 0xFFFF) != 330) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_scan() and 0xFFFF) != 16588) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_scan_finished() and 0xFFFF) != 36172) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_scan_found() and 0xFFFF) != 4840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_link_down() and 0xFFFF) != 54182) {
@@ -1127,10 +1176,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_set_foreground() and 0xFFFF) != 27064) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_set_heart_rate() and 0xFFFF) != 16665) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_keep_awake() and 0xFFFF) != 15586) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_set_keep_awake() and 0xFFFF) != 15586) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_heart() and 0xFFFF) != 35702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_link() and 0xFFFF) != 36600) {
@@ -1420,33 +1469,6 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 
     override fun write(value: UByte, buf: ByteBuffer) {
         buf.put(value.toByte())
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterUShort: FfiConverter<UShort, Short> {
-    override fun lift(value: Short): UShort {
-        return value.toUShort()
-    }
-
-    fun lift(value: Int): UShort {
-        return value.toUShort()
-    }
-
-    override fun read(buf: ByteBuffer): UShort {
-        return lift(buf.getShort())
-    }
-
-    override fun lower(value: UShort): Short {
-        return value.toShort()
-    }
-
-    override fun allocationSize(value: UShort) = 2UL
-
-    override fun write(value: UShort, buf: ByteBuffer) {
-        buf.putShort(value.toShort())
     }
 }
 
@@ -1781,6 +1803,47 @@ public interface DeckInterface {
     fun `forget`()
     
     /**
+     * FORGET the heart rate sensor.
+     */
+    fun `heartForget`()
+    
+    /**
+     * The sensor's link went down, or a try failed (`failure` says why).
+     */
+    fun `heartLinkDown`(`failure`: LinkFailure?)
+    
+    /**
+     * The sensor's link came up (subscribed to Heart Rate Measurement).
+     */
+    fun `heartLinkUp`(`id`: kotlin.String)
+    
+    /**
+     * One Heart Rate Measurement notification (0x2A37). It only reads:
+     * heart rate never starts or moves the belt.
+     */
+    fun `heartMeasurement`(`bytes`: kotlin.ByteArray)
+    
+    /**
+     * PICK on a listed heart rate sensor.
+     */
+    fun `heartPick`(`id`: kotlin.String)
+    
+    /**
+     * SCAN for heart rate sensors.
+     */
+    fun `heartScan`()
+    
+    /**
+     * The sensor scan ended, with what went wrong if it failed.
+     */
+    fun `heartScanFinished`(`failure`: LinkFailure?)
+    
+    /**
+     * A heart rate sensor the scan heard.
+     */
+    fun `heartScanFound`(`id`: kotlin.String, `name`: kotlin.String, `rssi`: kotlin.Int)
+    
+    /**
      * The link went down, or a connect try failed (`failure` says why).
      */
     fun `linkDown`(`failure`: LinkFailure?)
@@ -1823,15 +1886,14 @@ public interface DeckInterface {
     fun `setForeground`(`foreground`: kotlin.Boolean)
     
     /**
-     * The heart rate from the Android app's sensor, or none. It only reads:
-     * heart rate never starts or moves the belt.
-     */
-    fun `setHeartRate`(`bpm`: kotlin.UInt?)
-    
-    /**
      * Keep the screen on while the belt runs, saved in the app's database.
      */
     fun `setKeepAwake`(`on`: kotlin.Boolean)
+    
+    /**
+     * HEART_LINK's Labs switch, saved in the app's database.
+     */
+    fun `setLabsPhoneHeart`(`on`: kotlin.Boolean)
     
     /**
      * The HARDWARE_LINK Labs switch, saved in the app's database.
@@ -2034,6 +2096,138 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * FORGET the heart rate sensor.
+     */
+    @Throws(CoreException::class)override fun `heartForget`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_forget(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The sensor's link went down, or a try failed (`failure` says why).
+     */override fun `heartLinkDown`(`failure`: LinkFailure?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_link_down(
+        it,
+        
+        FfiConverterOptionalTypeLinkFailure.lower(`failure`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The sensor's link came up (subscribed to Heart Rate Measurement).
+     */override fun `heartLinkUp`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_link_up(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One Heart Rate Measurement notification (0x2A37). It only reads:
+     * heart rate never starts or moves the belt.
+     */override fun `heartMeasurement`(`bytes`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_measurement(
+        it,
+        
+        FfiConverterByteArray.lower(`bytes`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * PICK on a listed heart rate sensor.
+     */
+    @Throws(CoreException::class)override fun `heartPick`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_pick(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * SCAN for heart rate sensors.
+     */
+    @Throws(CoreException::class)override fun `heartScan`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_scan(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The sensor scan ended, with what went wrong if it failed.
+     */override fun `heartScanFinished`(`failure`: LinkFailure?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_scan_finished(
+        it,
+        
+        FfiConverterOptionalTypeLinkFailure.lower(`failure`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A heart rate sensor the scan heard.
+     */override fun `heartScanFound`(`id`: kotlin.String, `name`: kotlin.String, `rssi`: kotlin.Int)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_scan_found(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`name`),
+        FfiConverterInt.lower(`rssi`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * The link went down, or a connect try failed (`failure` says why).
      */override fun `linkDown`(`failure`: LinkFailure?)
         = 
@@ -2164,23 +2358,6 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
-     * The heart rate from the Android app's sensor, or none. It only reads:
-     * heart rate never starts or moves the belt.
-     */override fun `setHeartRate`(`bpm`: kotlin.UInt?)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_deck_set_heart_rate(
-        it,
-        
-        FfiConverterOptionalUInt.lower(`bpm`),_status)
-}
-    }
-    
-    
-
-    
-    /**
      * Keep the screen on while the belt runs, saved in the app's database.
      */
     @Throws(CoreException::class)override fun `setKeepAwake`(`on`: kotlin.Boolean)
@@ -2188,6 +2365,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_neon_core_fn_method_deck_set_keep_awake(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * HEART_LINK's Labs switch, saved in the app's database.
+     */
+    @Throws(CoreException::class)override fun `setLabsPhoneHeart`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_labs_phone_heart(
         it,
         
         FfiConverterBoolean.lower(`on`),_status)
@@ -3008,7 +3202,10 @@ data class CoreSnapshot (
     , 
     var `program`: ProgramView?
     , 
-    var `heartRate`: HeartRateView
+    /**
+     * HEART_LINK (#581): the sensor's link, the scan list and the reading.
+     */
+    var `heartRate`: HeartLinkView
     , 
     /**
      * The program's last message (a rest ending soon, a wait for GO).
@@ -3034,7 +3231,7 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeDeckView.read(buf),
             FfiConverterTypeSessionView.read(buf),
             FfiConverterOptionalTypeProgramView.read(buf),
-            FfiConverterTypeHeartRateView.read(buf),
+            FfiConverterTypeHeartLinkView.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -3044,7 +3241,7 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeDeckView.allocationSize(value.`deck`) +
             FfiConverterTypeSessionView.allocationSize(value.`session`) +
             FfiConverterOptionalTypeProgramView.allocationSize(value.`program`) +
-            FfiConverterTypeHeartRateView.allocationSize(value.`heartRate`) +
+            FfiConverterTypeHeartLinkView.allocationSize(value.`heartRate`) +
             FfiConverterOptionalString.allocationSize(value.`programMessage`)
     )
 
@@ -3053,7 +3250,7 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeDeckView.write(value.`deck`, buf)
             FfiConverterTypeSessionView.write(value.`session`, buf)
             FfiConverterOptionalTypeProgramView.write(value.`program`, buf)
-            FfiConverterTypeHeartRateView.write(value.`heartRate`, buf)
+            FfiConverterTypeHeartLinkView.write(value.`heartRate`, buf)
             FfiConverterOptionalString.write(value.`programMessage`, buf)
     }
 }
@@ -3395,10 +3592,58 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
 
 
 /**
- * The heart rate the Android app last fed in.
+ * HEART_LINK as the screens show it: Rust's words throughout.
  */
-data class HeartRateView (
+data class HeartLinkView (
+    var `labsOn`: kotlin.Boolean
+    , 
+    var `status`: HeartStatus
+    , 
+    /**
+     * The status codename: LINKED, SEEKING, WAITING, FAULT or NO_CARRIER.
+     */
+    var `word`: kotlin.String
+    , 
+    /**
+     * One plain sentence for the status.
+     */
+    var `message`: kotlin.String
+    , 
+    /**
+     * The picked sensor; none means nothing is read.
+     */
+    var `sensor`: HeartRateSensor?
+    , 
+    /**
+     * The last scan's sensors, strongest first.
+     */
+    var `found`: List<HeartRateSensor>
+    , 
+    /**
+     * What the last scan or press met, one short sentence a line.
+     */
+    var `problem`: List<kotlin.String>
+    , 
+    /**
+     * A scan or a connect try is under way: SCAN waits.
+     */
+    var `busy`: kotlin.Boolean
+    , 
+    /**
+     * The picker's scan is asked for or running.
+     */
+    var `scanning`: kotlin.Boolean
+    , 
+    /**
+     * Beats per minute now; none while there is no fresh reading.
+     */
     var `bpm`: kotlin.UInt?
+    , 
+    /**
+     * The maximum heart rate from the profile the PC syncs; none until set
+     * there.
+     */
+    var `maxBpm`: kotlin.UInt?
     
 ){
     
@@ -3412,19 +3657,90 @@ data class HeartRateView (
 /**
  * @suppress
  */
-public object FfiConverterTypeHeartRateView: FfiConverterRustBuffer<HeartRateView> {
-    override fun read(buf: ByteBuffer): HeartRateView {
-        return HeartRateView(
+public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkView> {
+    override fun read(buf: ByteBuffer): HeartLinkView {
+        return HeartLinkView(
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeHeartStatus.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeHeartRateSensor.read(buf),
+            FfiConverterSequenceTypeHeartRateSensor.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalUInt.read(buf),
             FfiConverterOptionalUInt.read(buf),
         )
     }
 
-    override fun allocationSize(value: HeartRateView) = (
-            FfiConverterOptionalUInt.allocationSize(value.`bpm`)
+    override fun allocationSize(value: HeartLinkView) = (
+            FfiConverterBoolean.allocationSize(value.`labsOn`) +
+            FfiConverterTypeHeartStatus.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`word`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterOptionalTypeHeartRateSensor.allocationSize(value.`sensor`) +
+            FfiConverterSequenceTypeHeartRateSensor.allocationSize(value.`found`) +
+            FfiConverterSequenceString.allocationSize(value.`problem`) +
+            FfiConverterBoolean.allocationSize(value.`busy`) +
+            FfiConverterBoolean.allocationSize(value.`scanning`) +
+            FfiConverterOptionalUInt.allocationSize(value.`bpm`) +
+            FfiConverterOptionalUInt.allocationSize(value.`maxBpm`)
     )
 
-    override fun write(value: HeartRateView, buf: ByteBuffer) {
+    override fun write(value: HeartLinkView, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`labsOn`, buf)
+            FfiConverterTypeHeartStatus.write(value.`status`, buf)
+            FfiConverterString.write(value.`word`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterOptionalTypeHeartRateSensor.write(value.`sensor`, buf)
+            FfiConverterSequenceTypeHeartRateSensor.write(value.`found`, buf)
+            FfiConverterSequenceString.write(value.`problem`, buf)
+            FfiConverterBoolean.write(value.`busy`, buf)
+            FfiConverterBoolean.write(value.`scanning`, buf)
             FfiConverterOptionalUInt.write(value.`bpm`, buf)
+            FfiConverterOptionalUInt.write(value.`maxBpm`, buf)
+    }
+}
+
+
+
+/**
+ * A sensor from a scan, or the one picked.
+ */
+data class HeartRateSensor (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartRateSensor: FfiConverterRustBuffer<HeartRateSensor> {
+    override fun read(buf: ByteBuffer): HeartRateSensor {
+        return HeartRateSensor(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HeartRateSensor) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: HeartRateSensor, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
     }
 }
 
@@ -3883,6 +4199,12 @@ data class TickPlan (
     var `nextTickMs`: kotlin.UInt
     , 
     /**
+     * HEART_LINK's step for the heart rate sensor (#581), done beside the
+     * treadmill's.
+     */
+    var `heart`: HeartStep
+    , 
+    /**
      * Something is linked, under way or waiting to reconnect: the phone
      * keeps its foreground service (and the link) going.
      */
@@ -3905,6 +4227,7 @@ public object FfiConverterTypeTickPlan: FfiConverterRustBuffer<TickPlan> {
         return TickPlan(
             FfiConverterTypeLinkStep.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterTypeHeartStep.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
@@ -3912,12 +4235,14 @@ public object FfiConverterTypeTickPlan: FfiConverterRustBuffer<TickPlan> {
     override fun allocationSize(value: TickPlan) = (
             FfiConverterTypeLinkStep.allocationSize(value.`step`) +
             FfiConverterUInt.allocationSize(value.`nextTickMs`) +
+            FfiConverterTypeHeartStep.allocationSize(value.`heart`) +
             FfiConverterBoolean.allocationSize(value.`keepAlive`)
     )
 
     override fun write(value: TickPlan, buf: ByteBuffer) {
             FfiConverterTypeLinkStep.write(value.`step`, buf)
             FfiConverterUInt.write(value.`nextTickMs`, buf)
+            FfiConverterTypeHeartStep.write(value.`heart`, buf)
             FfiConverterBoolean.write(value.`keepAlive`, buf)
     }
 }
@@ -4569,6 +4894,193 @@ public object FfiConverterTypeHavenProject: FfiConverterRustBuffer<HavenProject>
 
 
 
+
+enum class HeartStatus {
+    
+    /**
+     * No sensor picked (the default).
+     */
+    OFF,
+    /**
+     * A sensor is picked and the link is being made.
+     */
+    SEARCHING,
+    /**
+     * A sensor is picked but not broadcasting yet (a watch outside an
+     * activity); the retry links it as soon as it starts.
+     */
+    WAITING,
+    /**
+     * Linked and subscribed.
+     */
+    CONNECTED,
+    /**
+     * A real failure, such as Bluetooth off or the adapter missing.
+     */
+    ERROR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartStatus: FfiConverterRustBuffer<HeartStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        HeartStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: HeartStatus) = 4UL
+
+    override fun write(value: HeartStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What the transport should do for the sensor next.
+ */
+sealed class HeartStep {
+    
+    /**
+     * Nothing to do on the radio this beat.
+     */
+    object Wait : HeartStep()
+    
+    
+    /**
+     * Scan for the Heart Rate service this long, report each sensor with
+     * `heart_scan_found`, then `heart_scan_finished`.
+     */
+    data class Scan(
+        val `millis`: kotlin.UInt) : HeartStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Look for the sensor `id` for up to `find_millis` (a scan filtered to
+     * it), then connect, discover and subscribe to Heart Rate Measurement,
+     * then `heart_link_up`; or `heart_link_down` with the reason
+     * (`NotFound` when it never showed).
+     */
+    data class Connect(
+        val `id`: kotlin.String, 
+        val `findMillis`: kotlin.UInt) : HeartStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Close the sensor's link (or the try under way), then `heart_link_down`.
+     */
+    object Disconnect : HeartStep()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartStep : FfiConverterRustBuffer<HeartStep>{
+    override fun read(buf: ByteBuffer): HeartStep {
+        return when(buf.getInt()) {
+            1 -> HeartStep.Wait
+            2 -> HeartStep.Scan(
+                FfiConverterUInt.read(buf),
+                )
+            3 -> HeartStep.Connect(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            4 -> HeartStep.Disconnect
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: HeartStep): ULong = when(value) {
+        is HeartStep.Wait -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is HeartStep.Scan -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`millis`)
+            )
+        }
+        is HeartStep.Connect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterUInt.allocationSize(value.`findMillis`)
+            )
+        }
+        is HeartStep.Disconnect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: HeartStep, buf: ByteBuffer) {
+        when(value) {
+            is HeartStep.Wait -> {
+                buf.putInt(1)
+                Unit
+            }
+            is HeartStep.Scan -> {
+                buf.putInt(2)
+                FfiConverterUInt.write(value.`millis`, buf)
+                Unit
+            }
+            is HeartStep.Connect -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterUInt.write(value.`findMillis`, buf)
+                Unit
+            }
+            is HeartStep.Disconnect -> {
+                buf.putInt(4)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 /**
  * What went wrong on the radio, as the transport saw it.
  */
@@ -5028,38 +5540,6 @@ public object FfiConverterTypeSecretStore: FfiConverterCallbackInterface<SecretS
 /**
  * @suppress
  */
-public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
-    override fun read(buf: ByteBuffer): kotlin.UShort? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterUShort.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.UShort?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterUShort.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.UShort?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterUShort.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
     override fun read(buf: ByteBuffer): kotlin.UInt? {
         if (buf.get().toInt() == 0) {
@@ -5178,6 +5658,38 @@ public object FfiConverterOptionalTypeFoundDeck: FfiConverterRustBuffer<FoundDec
         } else {
             buf.put(1)
             FfiConverterTypeFoundDeck.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeHeartRateSensor: FfiConverterRustBuffer<HeartRateSensor?> {
+    override fun read(buf: ByteBuffer): HeartRateSensor? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeHeartRateSensor.read(buf)
+    }
+
+    override fun allocationSize(value: HeartRateSensor?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeHeartRateSensor.allocationSize(value)
+        }
+    }
+
+    override fun write(value: HeartRateSensor?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeHeartRateSensor.write(value, buf)
         }
     }
 }
@@ -5340,6 +5852,34 @@ public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<Fou
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeHeartRateSensor: FfiConverterRustBuffer<List<HeartRateSensor>> {
+    override fun read(buf: ByteBuffer): List<HeartRateSensor> {
+        val len = buf.getInt()
+        return List<HeartRateSensor>(len) {
+            FfiConverterTypeHeartRateSensor.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HeartRateSensor>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeartRateSensor.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HeartRateSensor>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeartRateSensor.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHeartReading: FfiConverterRustBuffer<List<HeartReading>> {
     override fun read(buf: ByteBuffer): List<HeartReading> {
         val len = buf.getInt()
@@ -5445,19 +5985,4 @@ public object FfiConverterSequenceTypeWalkRow: FfiConverterRustBuffer<List<WalkR
         }
     }
 }
-        /**
-         * The beats per minute in one Heart Rate Measurement (0x2A37), or none
-         * (`heart_rate::parse_measurement`).
-         */ fun `parseHeartRateMeasurement`(`bytes`: kotlin.ByteArray): kotlin.UShort? {
-            return FfiConverterOptionalUShort.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_neon_core_fn_func_parse_heart_rate_measurement(
-    
-        
-        FfiConverterByteArray.lower(`bytes`),_status)
-}
-    )
-    }
-    
-
 

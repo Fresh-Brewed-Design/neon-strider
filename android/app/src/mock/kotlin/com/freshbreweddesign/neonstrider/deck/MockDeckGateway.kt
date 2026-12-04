@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
  * once, CONNECT links, FORGET lets go, all in neon-core's words, so the
  * connect screen runs in previews and tools with no Bluetooth.
  *
+ * HEART_LINK is fake as well (#581): SCAN hears [SampleSnapshots.foundSensors],
+ * USE links one, and its reading drifts each second while [ticking].
+ *
  * A walk runs as on the phone (#559): with [ticking] its time, distance and
  * steps count each second while the belt moves ([advance]), DUMP saves it
  * (`savedWalks` counts up), and the screen stays on while the belt runs
@@ -46,6 +49,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     /** [seconds] of walking: the walk counts on while the belt moves, and a program step's time runs down. */
     fun advance(seconds: Long) {
+        pulse(seconds)
         val s = state.value
         if (!s.link.connected || !s.belt.status.moving || !s.walk.active) return
         val walk = s.walk.copy(
@@ -110,6 +114,53 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         s.copy(belt = s.belt.copy(keepScreenOn = s.belt.keepAwake && s.link.connected && s.belt.status.moving))
 
     override fun close() = clock.cancel()
+
+    override fun setHeartLab(on: Boolean): String? {
+        val heart = state.value.heart
+        setHeart(
+            when {
+                !on -> HeartLink.OFF.copy(sensor = heart.sensor)
+                heart.sensor != null -> hearts.reading(RESTING_BPM).copy(sensor = heart.sensor, found = heart.found)
+                else -> hearts.idle
+            },
+        )
+        return null
+    }
+
+    override fun heartScan(): String? {
+        val heart = state.value.heart
+        if (!heart.labsOn) return HEART_OFF
+        setHeart(heart.copy(found = SampleSnapshots.foundSensors, problem = emptyList()))
+        return null
+    }
+
+    override fun heartPick(id: String): String? {
+        val heart = state.value.heart
+        if (!heart.labsOn) return HEART_OFF
+        val sensor = heart.found.firstOrNull { it.id == id } ?: return "Scan again to find that sensor."
+        setHeart(hearts.reading(RESTING_BPM).copy(sensor = sensor, found = heart.found))
+        return null
+    }
+
+    override fun heartForget(): String? {
+        setHeart(hearts.idle.copy(found = state.value.heart.found))
+        return null
+    }
+
+    /** The fake watch's pulse: it climbs while the belt moves and eases back while it is still. */
+    private fun pulse(seconds: Long) {
+        val s = state.value
+        val bpm = s.heart.bpm ?: return
+        val target = if (s.belt.status.moving) WALKING_BPM else RESTING_BPM
+        val step = (target - bpm).coerceIn(-seconds.toInt(), seconds.toInt())
+        if (step != 0) setHeart(s.heart.copy(bpm = bpm + step))
+    }
+
+    private val hearts = SampleSnapshots.Hearts
+
+    private fun setHeart(heart: HeartLink) {
+        state.value = state.value.copy(heart = heart)
+    }
 
     override val needsRadioPermissions = false
 
@@ -239,7 +290,12 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         /** Each fake program step's length. */
         const val STEP_SECONDS = 300
 
+        /** The fake watch's pulse at rest and on a steady walk, bpm. */
+        const val RESTING_BPM = 72
+        const val WALKING_BPM = 112
+
         const val OFFLINE = "Treadmill offline."
+        const val HEART_OFF = "Turn on HEART_LINK in LABS first."
         const val LABS_OFF = "Turn on HARDWARE_LINK in LABS first."
         const val NO_PROGRAM = "No program is running."
         const val SPEED_REFUSED = "Speed out of range for the sample deck."

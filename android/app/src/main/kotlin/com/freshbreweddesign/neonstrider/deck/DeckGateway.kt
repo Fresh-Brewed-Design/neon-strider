@@ -51,6 +51,18 @@ interface DeckGateway : AutoCloseable {
 
     /** The screen-awake setting while the belt runs. Null when saved, else why not in words. */
     fun setKeepAwake(on: Boolean): String?
+
+    /** The HEART_LINK Labs switch. Null when saved, else why not in words. */
+    fun setHeartLab(on: Boolean): String?
+
+    /** SCAN for heart rate sensors. Null when a scan begins, else why not in words. */
+    fun heartScan(): String?
+
+    /** PICK on a listed heart rate sensor. Null when picked, else why not in words. */
+    fun heartPick(id: String): String?
+
+    /** FORGET the heart rate sensor. Null when done, else why not in words. */
+    fun heartForget(): String?
 }
 
 /** Whether the phone's radio can be used, as neon-core's `RadioState`. */
@@ -179,10 +191,60 @@ data class DeckSnapshot(
     val belt: BeltState,
     val walk: WalkState,
     val program: ProgramState?,
-    val heartBpm: Int?,
     /** The program's last message (a rest ending soon, a wait for GO). */
     val programMessage: String?,
-)
+    /** HEART_LINK: the heart rate sensor's link and its reading. */
+    val heart: HeartLink = HeartLink.OFF,
+) {
+    /** PULSE_RATE now; null with no fresh reading. */
+    val heartBpm: Int? get() = heart.bpm
+}
+
+/** Where HEART_LINK stands: neon-core's `HeartStatus`. */
+enum class HeartPhase { OFF, SEARCHING, WAITING, CONNECTED, ERROR }
+
+/** A heart rate sensor a scan heard, or the picked one. */
+data class HeartSensor(val id: String, val name: String)
+
+/**
+ * HEART_LINK as neon-core words it (`HeartLinkView`): the status codename and
+ * its sentence, the picked sensor, the scan list and the reading.
+ */
+data class HeartLink(
+    val labsOn: Boolean,
+    val phase: HeartPhase,
+    val word: String,
+    val message: String,
+    val sensor: HeartSensor?,
+    val found: List<HeartSensor>,
+    /** What the last scan met, one short sentence a line. */
+    val problem: List<String>,
+    /** A scan or a connect try is under way. */
+    val busy: Boolean,
+    /** The scan for sensors is asked for or running. */
+    val scanning: Boolean,
+    /** Beats per minute now; null with no fresh reading. */
+    val bpm: Int?,
+    /** The maximum heart rate the PC syncs; null until set there. */
+    val maxBpm: Int?,
+) {
+    companion object {
+        /** The Labs switch off: nothing is read. */
+        val OFF = HeartLink(
+            labsOn = false,
+            phase = HeartPhase.OFF,
+            word = "NO_CARRIER",
+            message = "Scan for a heart rate sensor and pick your watch to show heart rate.",
+            sensor = null,
+            found = emptyList(),
+            problem = emptyList(),
+            busy = false,
+            scanning = false,
+            bpm = null,
+            maxBpm = null,
+        )
+    }
+}
 
 data class ProgramEntry(val id: Int, val name: String)
 

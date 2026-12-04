@@ -74,6 +74,7 @@ fun NeonStriderApp(
     permissions: LinkPermissionsUi = LinkPermissionsUi.NONE_NEEDED,
     linkRefusal: String? = null,
     onLink: (LinkAction) -> Unit = {},
+    heartRefusal: String? = null,
     haven: HavenUi = HavenUi(),
     googleReady: Boolean = false,
     onHaven: (HavenAction) -> Unit = {},
@@ -100,6 +101,8 @@ fun NeonStriderApp(
                 googleReady,
                 onHaven,
                 keepAwake = snapshot.belt.keepAwake,
+                heart = snapshot.heart,
+                heartRefusal = heartRefusal,
             )
         }
     }

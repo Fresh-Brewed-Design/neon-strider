@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The UI's gateway onto neon-core's `Deck` (UniFFI bindings, libneon_core.so),
- * shared with the link's foreground service through [CoreRuntime].
+ * shared with the link's foreground service through [CoreRuntime]. HEART_LINK's
+ * presses go to the same `Deck`, and its transport rides the same service.
  *
  * With the HARDWARE_LINK Labs switch off the link stays down, nothing ticks,
  * and the snapshot changes only on a press, as the first build had it. On,
@@ -41,6 +42,14 @@ class CoreDeckGateway(context: Context) : DeckGateway {
     override fun forget(): String? = act { runtime.deck.forget() }
 
     override fun setKeepAwake(on: Boolean): String? = act { runtime.deck.setKeepAwake(on) }
+
+    override fun setHeartLab(on: Boolean): String? = act { runtime.deck.setLabsPhoneHeart(on) }
+
+    override fun heartScan(): String? = act { runtime.deck.heartScan() }
+
+    override fun heartPick(id: String): String? = act { runtime.deck.heartPick(id) }
+
+    override fun heartForget(): String? = act { runtime.deck.heartForget() }
 
     /** The deck lives on with the service; the activity going away leaves it be. */
     override fun close() = Unit

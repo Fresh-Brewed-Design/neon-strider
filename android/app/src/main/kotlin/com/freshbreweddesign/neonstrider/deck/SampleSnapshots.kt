@@ -5,6 +5,12 @@ package com.freshbreweddesign.neonstrider.deck
  * previews show. Kept in `main` so previews work in either flavor.
  */
 object SampleSnapshots {
+    /** The heart rate sensors a fake scan hears; declared first, since the walk samples read them. */
+    val foundSensors = listOf(
+        HeartSensor(id = "D1:5E:A5:E0:00:01", name = "Forerunner 265"),
+        HeartSensor(id = "D1:5E:A5:E0:00:02", name = "Heart rate sensor"),
+    )
+
     private val stillBelt = BeltState(
         status = BeltStatus.STOPPED,
         speedKmh = 0f,
@@ -21,7 +27,6 @@ object SampleSnapshots {
         belt = stillBelt,
         walk = noWalk,
         program = null,
-        heartBpm = null,
         programMessage = null,
     )
 
@@ -39,7 +44,7 @@ object SampleSnapshots {
             keepScreenOn = true,
         ),
         walk = WalkState(active = true, durationS = 23 * 60 + 41L, distanceM = 1384.0, steps = 2412.0),
-        heartBpm = 104,
+        heart = Hearts.reading(104),
     )
 
     /** Brisk on its second step, 3:12 left in it. */
@@ -57,7 +62,7 @@ object SampleSnapshots {
             speedKmh = 5.0f,
             inclinePct = 0f,
         ),
-        heartBpm = 121,
+        heart = Hearts.reading(121),
     )
 
     /** Interval walk paused until GO: its next step would start a still belt. */
@@ -130,6 +135,32 @@ object SampleSnapshots {
                 "Nearby devices is off for Neon Strider.",
                 "Allow Nearby devices in Android settings.",
             ),
+        )
+    }
+
+    /** HEART_LINK in each state, in neon-core's words (`pocket_heart.rs`). */
+    object Hearts {
+        val idle = HeartLink.OFF.copy(labsOn = true)
+        val found = idle.copy(found = foundSensors)
+        val waiting = idle.copy(
+            phase = HeartPhase.WAITING,
+            word = "WAITING",
+            message = "Waiting for heart rate. On a Garmin watch, start an activity or turn on Broadcast Heart Rate.",
+            sensor = foundSensors[0],
+        )
+        val nothingFound = idle.copy(
+            problem = listOf("No heart rate sensor found. On a watch, switch on Broadcast Heart Rate."),
+        )
+
+        /** Linked to the watch and reading [bpm], with a maximum synced from the PC. */
+        fun reading(bpm: Int) = idle.copy(
+            phase = HeartPhase.CONNECTED,
+            word = "LINKED",
+            message = "Reading heart rate from the sensor.",
+            sensor = foundSensors[0],
+            found = foundSensors,
+            bpm = bpm,
+            maxBpm = 185,
         )
     }
 
