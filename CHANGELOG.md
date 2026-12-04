@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.23.1 (2026-12-04)
+
+### Changed
+
+- DATA_HAVEN's walk upload queue now lives in the shared engine, so walks recorded on the phone (Labs) reach the PC's History.
+
 ## 2.23.0 (2026-12-04)
 
 ### New
