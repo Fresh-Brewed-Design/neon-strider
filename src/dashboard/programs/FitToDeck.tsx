@@ -27,7 +27,7 @@ export function FitToDeckButton({ className, ...rest }: ButtonHTMLAttributes<HTM
   );
 }
 
-/** Rust's line for the offer ("1 step runs above STRIDE_FIT 4.5 km/h."), in the card's text. */
+/** Rust's line for the offer ("1 program step is faster than STRIDE_FIT 4.5 km/h."), in the card's text. */
 export function FitToDeckSummary({ offer }: { offer: FitToDeckOffer | null }) {
   if (!offer) return null;
   // "STRIDE_FIT 4.5 km/h." stays whole, so a narrow card never leaves its unit alone on a line.
