@@ -16,6 +16,8 @@ pub mod deck_profile;
 pub mod easy_start;
 pub mod easy_stop;
 pub mod engine;
+#[cfg(feature = "uniffi")]
+pub mod ffi;
 pub mod footfall;
 pub mod footfall_stop;
 pub mod heart_rate;
@@ -31,3 +33,7 @@ pub mod strava_plan;
 pub mod strava_template;
 pub mod typing_speed;
 pub mod util;
+
+// The Kotlin bindings' scaffolding, for `ffi` (Android only).
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
