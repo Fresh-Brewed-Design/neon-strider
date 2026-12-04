@@ -1,1 +1,0 @@
-- DATA_HAVEN's walk upload queue now lives in the shared engine, so walks recorded on the phone (Labs) reach the PC's History.
