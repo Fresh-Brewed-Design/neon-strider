@@ -91,6 +91,8 @@ pub struct HeartLinkView {
     pub problem: Vec<String>,
     /// A scan or a connect try is under way: SCAN waits.
     pub busy: bool,
+    /// The picker's scan is asked for or running.
+    pub scanning: bool,
     /// Beats per minute now; none while there is no fresh reading.
     pub bpm: Option<u32>,
     /// The maximum heart rate from the profile the PC syncs; none until set
@@ -469,6 +471,7 @@ impl HeartLink {
             found: self.found.iter().map(|(_, s)| s.clone()).collect(),
             problem: self.problem.iter().cloned().collect(),
             busy: self.scan != Scan::Idle || self.connecting_since.is_some(),
+            scanning: self.scan != Scan::Idle,
             bpm,
             max_bpm: self.max_bpm.map(u32::from),
         }
