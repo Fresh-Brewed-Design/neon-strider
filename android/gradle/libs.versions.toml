@@ -12,6 +12,14 @@ coroutines = "1.11.0"
 # UniFFI's Kotlin bindings call the native library through JNA.
 jna = "5.19.1"
 junit = "4.13.2"
+# DATA_HAVEN on the phone (#556): Google sign-in through Credential Manager.
+credentials = "1.6.0"
+googleid = "1.2.1"
+# Google's code scanner (ML Kit through Play services): reads the PC's SHOW
+# QR in a Play services screen, so the app needs no camera permission.
+codeScanner = "16.1.0"
+# BIO_FEED (#557): Health Connect, the newest stable release.
+healthConnect = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -28,6 +36,11 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
+androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -815,7 +815,7 @@ pub(crate) async fn sync(r: &Reader<'_>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cloud::firestore::tests::{check_against_rules, rest_doc};
+    use crate::cloud::firestore::test_support::{check_against_rules, rest_doc};
     use crate::persistence::memory_db;
     use keys::Conv;
 

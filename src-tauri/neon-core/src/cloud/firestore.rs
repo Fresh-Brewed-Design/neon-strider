@@ -996,14 +996,17 @@ pub async fn query(
     parse_query(status, &text)
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Test helpers: the rules file the documents must pass, a walk and its
+/// samples, a document as the REST API sends it, and a Firestore stand-in.
+/// The desktop crate's tests use them too (`test-support`).
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
     use super::*;
     use std::collections::VecDeque;
     use std::sync::Mutex;
 
     /// The rules file the documents must pass.
-    const RULES: &str = include_str!("../../../cloud/firestore.rules");
+    const RULES: &str = include_str!("../../../../cloud/firestore.rules");
 
     /// The body of `function <name>(` in the rules, up to the next function.
     fn rule_body(name: &str) -> &'static str {
@@ -1076,10 +1079,7 @@ pub(crate) mod tests {
     }
 
     /// Each key is allowed and has the rules' type; every required key is there.
-    pub(crate) fn check_against_rules<K: AsRef<str> + Ord>(
-        fields: &BTreeMap<K, Value>,
-        rule: &str,
-    ) {
+    pub fn check_against_rules<K: AsRef<str> + Ord>(fields: &BTreeMap<K, Value>, rule: &str) {
         let body = rule_body(rule);
         let required = listed(body, "hasAll");
         let allowed = listed(body, "hasOnly");
@@ -1115,18 +1115,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn int_of(v: &Value) -> i64 {
-        v["integerValue"].as_str().unwrap().parse().unwrap()
-    }
-
-    fn list_of(v: &Value) -> Vec<Value> {
-        v["arrayValue"]["values"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn walk() -> WalkTotals {
+    pub fn walk() -> WalkTotals {
         WalkTotals {
             start_ms: 1_700_000_000_000,
             end_ms: 1_700_001_800_000,
@@ -1146,7 +1135,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn samples(n: usize, start_ms: i64) -> Vec<WalkSample> {
+    pub fn samples(n: usize, start_ms: i64) -> Vec<WalkSample> {
         (0..n)
             .map(|i| WalkSample {
                 at_ms: start_ms + i as i64 * 1000,
@@ -1157,6 +1146,83 @@ pub(crate) mod tests {
                 cadence: (i % 2 == 0).then_some(102),
             })
             .collect()
+    }
+
+    /// A Firestore stand-in: answers from a script and keeps every request.
+    #[derive(Default)]
+    pub struct FakeFirestore {
+        pub replies: Mutex<VecDeque<Result<(u16, String), ()>>>,
+        pub requests: Mutex<Vec<(String, String, Value)>>,
+    }
+
+    impl FakeFirestore {
+        pub fn answering(replies: Vec<Result<(u16, String), ()>>) -> Self {
+            Self {
+                replies: Mutex::new(replies.into()),
+                ..Default::default()
+            }
+        }
+
+        pub fn bodies(&self) -> Vec<Value> {
+            self.requests
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|r| r.2.clone())
+                .collect()
+        }
+    }
+
+    impl Transport for FakeFirestore {
+        async fn post(&self, url: &str, bearer: &str, body: &Value) -> Result<(u16, String), ()> {
+            self.requests
+                .lock()
+                .unwrap()
+                .push((url.to_string(), bearer.to_string(), body.clone()));
+            self.replies
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Ok((200, "{}".into())))
+        }
+
+        async fn get(&self, url: &str, bearer: &str) -> Result<(u16, String), ()> {
+            self.requests
+                .lock()
+                .unwrap()
+                .push((url.to_string(), bearer.to_string(), Value::Null));
+            self.replies
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Ok((200, "{}".into())))
+        }
+    }
+
+    /// A document as the REST API sends it back.
+    pub fn rest_doc<K: AsRef<str> + Ord>(name: &str, fields: &BTreeMap<K, Value>) -> Value {
+        let fields: serde_json::Map<String, Value> = fields
+            .iter()
+            .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+            .collect();
+        json!({ "name": name, "fields": fields })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::*;
+    use super::*;
+
+    fn int_of(v: &Value) -> i64 {
+        v["integerValue"].as_str().unwrap().parse().unwrap()
+    }
+
+    fn list_of(v: &Value) -> Vec<Value> {
+        v["arrayValue"]["values"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn target() -> Target {
@@ -1416,66 +1482,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// A Firestore stand-in: answers from a script and keeps every request.
-    #[derive(Default)]
-    pub(crate) struct FakeFirestore {
-        pub replies: Mutex<VecDeque<Result<(u16, String), ()>>>,
-        pub requests: Mutex<Vec<(String, String, Value)>>,
-    }
-
-    impl FakeFirestore {
-        pub fn answering(replies: Vec<Result<(u16, String), ()>>) -> Self {
-            Self {
-                replies: Mutex::new(replies.into()),
-                ..Default::default()
-            }
-        }
-
-        pub fn bodies(&self) -> Vec<Value> {
-            self.requests
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|r| r.2.clone())
-                .collect()
-        }
-    }
-
-    impl Transport for FakeFirestore {
-        async fn post(&self, url: &str, bearer: &str, body: &Value) -> Result<(u16, String), ()> {
-            self.requests
-                .lock()
-                .unwrap()
-                .push((url.to_string(), bearer.to_string(), body.clone()));
-            self.replies
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or(Ok((200, "{}".into())))
-        }
-
-        async fn get(&self, url: &str, bearer: &str) -> Result<(u16, String), ()> {
-            self.requests
-                .lock()
-                .unwrap()
-                .push((url.to_string(), bearer.to_string(), Value::Null));
-            self.replies
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or(Ok((200, "{}".into())))
-        }
-    }
-
-    /// A document as the REST API sends it back.
-    pub(crate) fn rest_doc<K: AsRef<str> + Ord>(name: &str, fields: &BTreeMap<K, Value>) -> Value {
-        let fields: serde_json::Map<String, Value> = fields
-            .iter()
-            .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
-            .collect();
-        json!({ "name": name, "fields": fields })
-    }
-
     #[test]
     fn plain_json_goes_to_firestore_and_back_unchanged() {
         let plain = json!({
@@ -1591,7 +1597,10 @@ pub(crate) mod tests {
             vec![Write::Delete { name: "b".into() }],
             vec![Write::Delete { name: "c".into() }],
         ];
-        let got = futures::executor::block_on(send(&fake, &target(), "tok", &plan));
+        let got = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(send(&fake, &target(), "tok", &plan));
         assert_eq!(got, Err(WriteError::Server { status: 503 }));
         let requests = fake.requests.lock().unwrap();
         assert_eq!(requests.len(), 2);

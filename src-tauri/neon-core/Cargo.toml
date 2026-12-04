@@ -16,7 +16,20 @@ crate-type = ["lib"]
 
 [features]
 # The Kotlin-facing surface (src/ffi.rs) for the Android app. Off for the desktop.
-uniffi = ["dep:uniffi"]
+# It brings the phone's TLS for DATA_HAVEN's requests: rustls with ring and
+# Mozilla's root certificates (webpki-root-certs), handed to reqwest as a
+# finished configuration. rustls cross-compiles with cargo-ndk with no
+# OpenSSL to build for Android, ring needs only the NDK's C compiler, and
+# bundled roots need no JNI set-up (reqwest's own rustls verifier would read
+# Android's store through a Java component the app would have to carry). And
+# a tokio runtime, so the Kotlin calls can wait on a request.
+uniffi = [
+    "dep:uniffi",
+    "dep:rustls",
+    "dep:webpki-root-certs",
+    "reqwest/rustls-no-provider",
+    "tokio/rt",
+]
 # The `uniffi-bindgen` tool that writes the Kotlin bindings from a built library.
 uniffi-cli = ["uniffi", "uniffi/cli"]
 # Test helpers (in-memory database, test clocks and globals) for the desktop
@@ -33,6 +46,12 @@ chrono = { workspace = true }
 tokio = { workspace = true }
 ts-rs = { workspace = true }
 uniffi = { version = "0.33", optional = true }
+# DATA_HAVEN's REST calls (cloud/). No TLS feature here: the desktop crate's
+# reqwest features pick native TLS, the `uniffi` feature rustls.
+reqwest = { version = "0.13", default-features = false, features = ["json", "form"] }
+url = "2.2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-root-certs = { version = "1", optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "test-util"] }

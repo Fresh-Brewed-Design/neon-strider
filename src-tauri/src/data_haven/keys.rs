@@ -275,6 +275,10 @@ pub const LOCAL: &[&str] = &[
     "data_haven_pull_programs",
     "data_haven_pull_treadmills",
     "data_haven_pull_walks",
+    // The phone's BIO_FEED (#557): its switch and what waits for Health Connect.
+    "bio_feed_enabled",
+    "bio_feed_last",
+    "bio_feed_queue",
     // One-time markers.
     "session_averages_backfill_v1",
 ];

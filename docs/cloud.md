@@ -188,8 +188,13 @@ SIGN OUT deletes the stored sign-in. Tokens, codes and the email are never logge
 error sentence and never sent to a window; the WebView runs no Firebase SDK and the Content
 Security Policy is unchanged.
 
-`cloud/` has no Tauri or OS calls, so it can move into the shared core (#567); only the browser,
-the listener and the credential store are desktop code. A project the user brings (#568) is a
+The parts the phone shares live in neon-core's `cloud/` (#567): the project config sources, the
+Firebase Auth REST calls (`signInWithIdp`, `signInWithPassword`, the token refresh), the stored
+sign-in's shape (`Login`), the Firestore documents and REST calls, and the walks pull (`pull.rs`).
+The desktop crate's `cloud/` re-exports them under their old paths and keeps its own parts: the
+built-in project from its build-time variables, PKCE and Google's installed-app OAuth, TEST and the
+programs and settings sync. The browser, the listener and the credential store are desktop code;
+the phone's side is in docs/android.md. A project the user brings (#568) is a
 second `cloud::config::ConfigSource`: the stored sign-in records its project ID and is only used
 with the same project.
 
@@ -329,8 +334,9 @@ runs: `programs`, `program_next_id`, `program_last_run_id`, `program_active_run`
 own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_id`,
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
 `data_haven_items_uid`, `data_haven_project`, `data_haven_pull_devices`,
-`data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. One-time
-markers: `session_averages_backfill_v1`.
+`data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. The phone's
+BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. One-time markers:
+`session_averages_backfill_v1`.
 
 Per treadmill: `calibrationOfferSkipped:<id>` (the first-connect offer's "Don't ask again"),
 `deckStepsLive:<id>` (the step counter proved live) and `strideTally:<id>` (DECK_GAIT's walks;

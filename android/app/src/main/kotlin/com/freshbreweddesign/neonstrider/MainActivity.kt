@@ -1,6 +1,7 @@
 package com.freshbreweddesign.neonstrider
 
 import android.bluetooth.BluetoothManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -15,25 +16,56 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.deck.DeckViewModel
 import com.freshbreweddesign.neonstrider.deck.LinkPermissions
 import com.freshbreweddesign.neonstrider.deck.PermissionState
 import com.freshbreweddesign.neonstrider.deck.createDeckGateway
+import com.freshbreweddesign.neonstrider.haven.HavenViewModel
+import com.freshbreweddesign.neonstrider.haven.createHavenGateway
+import com.freshbreweddesign.neonstrider.haven.createHealthPort
 import com.freshbreweddesign.neonstrider.ui.NeonStriderApp
+import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val deck: DeckViewModel by viewModels {
         viewModelFactory { initializer { DeckViewModel(createDeckGateway(applicationContext)) } }
     }
 
+    private val haven: HavenViewModel by viewModels {
+        viewModelFactory {
+            initializer { HavenViewModel(createHavenGateway(applicationContext), createHealthPort(applicationContext)) }
+        }
+    }
+
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
+
+    /** Health Connect's own permission screen for BIO_FEED's write permissions. */
+    private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        haven.permissionsAnswered(it)
+    }
 
     /** Asked in this run: a refusal with no rationale after that means Android won't ask again. */
     private var askedRadio = false
@@ -63,6 +95,7 @@ class MainActivity : ComponentActivity() {
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
+            val havenUi by haven.ui.collectAsStateWithLifecycle()
             NeonStriderTheme {
                 NeonStriderApp(
                     snapshot = snapshot,
@@ -73,6 +106,9 @@ class MainActivity : ComponentActivity() {
                     permissions = asks,
                     linkRefusal = linkRefusal,
                     onLink = ::onLink,
+                    haven = havenUi,
+                    googleReady = haven.googleClientId != null,
+                    onHaven = ::onHaven,
                 )
             }
         }
@@ -87,6 +123,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         deck.setForeground(true)
+        haven.setForeground(true)
     }
 
     override fun onResume() {
@@ -97,6 +134,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         deck.setForeground(false)
+        haven.setForeground(false)
         super.onStop()
     }
 
@@ -111,6 +149,87 @@ class MainActivity : ComponentActivity() {
             LinkAction.Scan -> deck.scan()
             is LinkAction.Connect -> deck.connect(action.id)
             LinkAction.Forget -> deck.forget()
+        }
+    }
+
+    private fun onHaven(action: HavenAction) {
+        when (action) {
+            is HavenAction.Labs -> haven.setLabs(action.on)
+            HavenAction.SignInGoogle -> signInWithGoogle()
+            is HavenAction.SignInPassword -> haven.signInPassword(action.email, action.password)
+            HavenAction.ScanQr -> scanQr()
+            HavenAction.UseBuiltIn -> haven.useBuiltIn()
+            HavenAction.SignOut -> haven.signOut()
+            HavenAction.Sync -> haven.syncNow()
+            is HavenAction.BioFeed -> haven.setBioFeed(action.on)
+            HavenAction.AllowHealth -> if (haven.fake) haven.grantFake() else askHealth.launch(HealthPermissions.WRITE)
+            HavenAction.InstallHealth -> installHealthConnect()
+            is HavenAction.SendHistory -> haven.sendHistory(action.fromMs, action.toMs)
+        }
+    }
+
+    /**
+     * Google sign-in through Credential Manager: the account picker gives a
+     * Google ID token for the built-in project's Web OAuth client, and
+     * neon-core trades it for a Firebase sign-in. The mock signs in at once.
+     */
+    private fun signInWithGoogle() {
+        val clientId = haven.googleClientId ?: return
+        if (haven.fake) {
+            haven.signInGoogle("mock")
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val option = GetSignInWithGoogleOption.Builder(clientId).build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val credential = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, request).credential
+                if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    haven.signInGoogle(GoogleIdTokenCredential.createFrom(credential.data).idToken)
+                } else {
+                    haven.note("Google sent no sign-in for the app.")
+                }
+            } catch (e: GetCredentialCancellationException) {
+                haven.note("Google sign-in was cancelled.")
+            } catch (e: NoCredentialException) {
+                haven.note("The phone has no Google account to sign in with.")
+            } catch (e: GetCredentialException) {
+                haven.note("Google sign-in did not open on the phone.")
+            } catch (e: GoogleIdTokenParsingException) {
+                haven.note("Google sent no sign-in for the app.")
+            }
+        }
+    }
+
+    /**
+     * Read the PC's SHOW QR with Google's code scanner: Play services shows the
+     * camera, so the app holds no camera permission. The mock takes a fake code.
+     */
+    private fun scanQr() {
+        if (haven.fake) {
+            haven.scanned("mock")
+            return
+        }
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { code -> haven.scanned(code.rawValue.orEmpty()) }
+            .addOnFailureListener { haven.note("The code scanner did not open.") }
+    }
+
+    /** Health Connect from the Play Store (Android 13 and older), or its settings page. */
+    private fun installHealthConnect() {
+        val market = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("market://details?id=${HealthPermissions.PROVIDER}&url=healthconnect%3A%2F%2Fonboarding"),
+        ).setPackage("com.android.vending")
+        try {
+            startActivity(market)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${HealthPermissions.PROVIDER}")))
+            } catch (e: ActivityNotFoundException) {
+                haven.note("The phone has no app store to install Health Connect.")
+            }
         }
     }
 

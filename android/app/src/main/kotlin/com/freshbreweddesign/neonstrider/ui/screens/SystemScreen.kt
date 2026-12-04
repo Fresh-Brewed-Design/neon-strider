@@ -30,6 +30,8 @@ import com.freshbreweddesign.neonstrider.deck.PermissionState
 import com.freshbreweddesign.neonstrider.deck.PhoneLink
 import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
+import com.freshbreweddesign.neonstrider.haven.HavenUi
+import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
 import com.freshbreweddesign.neonstrider.ui.components.LinesText
 import com.freshbreweddesign.neonstrider.ui.components.NeonButton
@@ -80,6 +82,9 @@ fun SystemScreen(
     linkRefusal: String?,
     onLink: (LinkAction) -> Unit,
     modifier: Modifier = Modifier,
+    haven: HavenUi = HavenUi(),
+    googleReady: Boolean = false,
+    onHaven: (HavenAction) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -90,7 +95,9 @@ fun SystemScreen(
     ) {
         ScreenHeading("SYSTEM")
         HardwareLink(link, permissions, linkRefusal, onLink)
-        Labs(link.labsOn, onLink)
+        DataHavenPanel(haven, googleReady, onHaven)
+        if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
+        Labs(link.labsOn, onLink, haven.haven.labsOn, onHaven)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
@@ -218,7 +225,7 @@ private fun NotificationPermission(p: LinkPermissionsUi, onLink: (LinkAction) ->
 
 /** LABS: switches for what is new and untested, each off by default. */
 @Composable
-private fun Labs(phoneLinkOn: Boolean, onLink: (LinkAction) -> Unit) {
+private fun Labs(phoneLinkOn: Boolean, onLink: (LinkAction) -> Unit, havenOn: Boolean, onHaven: (HavenAction) -> Unit) {
     Panel {
         Text(text = "LABS", style = NeonType.codename, color = NeonCyan)
         Row(
@@ -235,6 +242,7 @@ private fun Labs(phoneLinkOn: Boolean, onLink: (LinkAction) -> Unit) {
             )
         }
         PlainText("Links your treadmill to your phone over Bluetooth.")
+        DataHavenLab(havenOn, onHaven)
     }
 }
 
@@ -279,6 +287,24 @@ private fun SystemAskPreview() {
                 LinkPermissionsUi(true, PermissionState.NOT_ASKED, PermissionState.NOT_ASKED, true),
                 null,
                 {},
+            )
+        }
+    }
+}
+
+@Preview(name = "System, DATA_HAVEN signed in", heightDp = 1400)
+@Composable
+private fun SystemHavenPreview() {
+    NeonStriderTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SystemScreen(
+                EngineKind.MOCK,
+                PhoneLink.OFF,
+                LinkPermissionsUi.NONE_NEEDED,
+                null,
+                {},
+                haven = HavenUi(haven = SampleHaven.signedIn, healthGranted = true),
+                googleReady = true,
             )
         }
     }

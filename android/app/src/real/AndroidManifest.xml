@@ -32,7 +32,45 @@
         android:name="android.hardware.bluetooth_le"
         android:required="false" />
 
+    <!-- DATA_HAVEN (#556): Firebase Auth and Firestore over HTTPS. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- BIO_FEED (#557): write only. Neon Strider reads nothing from Health Connect. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+
+    <!-- Android 13 and older: Health Connect is an app, which the client must see. -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+
     <application>
+        <!-- What BIO_FEED does with Health Connect: the rationale Health Connect
+             shows from its permission screen (Android 13 and older). -->
+        <activity
+            android:name=".bio.PermissionsRationaleActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android 14 and later: the same page as the app's privacy policy in
+             Health Connect's permission settings. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".bio.PermissionsRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".link.LinkService"
             android:exported="false"

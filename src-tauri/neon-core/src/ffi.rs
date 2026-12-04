@@ -24,15 +24,32 @@
 //! ones. The phone's few settings (the Labs switch, the remembered
 //! treadmill) go in neon-core's database in the folder the app gives
 //! [`Deck::new`], the same schema as the desktop's.
+//!
+//! DATA_HAVEN and BIO_FEED on the phone (#556, #557) are [`Haven`]: the
+//! account, the pull of every device's walks into that database, History's
+//! totals and the walks for Health Connect (`pocket_haven.rs`). Its calls
+//! that go to the network wait for the answer, so Kotlin calls them off the
+//! main thread. Its TLS is rustls with Mozilla's roots (`phone_http`).
 
-use crate::persistence::{DbHost, SettingsStore};
+use crate::cloud::config::{self, ConfigSource, OwnProject, ProjectConfig};
+use crate::cloud::firebase::{self, SignIn};
+use crate::cloud::firestore::ReadError;
+use crate::cloud::{self, AuthError};
+use crate::persistence::{self, DbHost, SettingsStore};
 pub use crate::pocket::{
     DeckCommand, FoundDeck, LinkFailure, LinkStep, PhoneLinkPhase, PhoneLinkView, RadioState,
     TickPlan,
 };
 use crate::pocket::{MemoryStore, PocketDeck};
+use crate::pocket_haven::{self, PassError, PocketHaven, ReadBudget, TokenPlan};
+pub use crate::pocket_haven::{
+    BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, WalkExport,
+    WalkRow,
+};
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
+use crate::util::now_ms;
+use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
@@ -361,6 +378,314 @@ impl Deck {
 #[uniffi::export]
 pub fn parse_heart_rate_measurement(bytes: Vec<u8>) -> Option<u16> {
     crate::heart_rate::parse_measurement(&bytes)
+}
+
+// ---- DATA_HAVEN and BIO_FEED (#556, #557) ----
+
+/// The built-in Firebase project from the app's build config (Gradle,
+/// docs/android.md). None of the values is a secret.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BuiltInProject {
+    pub project_id: String,
+    pub api_key: String,
+    /// Empty for `(default)`.
+    pub database_id: String,
+}
+
+/// Android Keystore-backed storage for the stored sign-in (the Firebase
+/// refresh token with its account and project). Kotlin implements it.
+#[uniffi::export(callback_interface)]
+pub trait SecretStore: Send + Sync {
+    fn get(&self, key: String) -> Option<String>;
+    /// False when the store refused the value.
+    fn put(&self, key: String, value: String) -> bool;
+    fn delete(&self, key: String);
+}
+
+struct SecretsOf<'a>(&'a dyn SecretStore);
+
+impl pocket_haven::Secrets for SecretsOf<'_> {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key.to_string())
+    }
+    fn put(&self, key: &str, value: &str) -> bool {
+        self.0.put(key.to_string(), value.to_string())
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key.to_string())
+    }
+}
+
+impl pocket_haven::Store for PhoneDb {
+    fn db<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T, String> {
+        persistence::with_conn(self, f)
+    }
+}
+
+/// What a sync pass changed.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SyncReport {
+    /// Walks were added, changed or deleted here (History reloads).
+    pub changed: bool,
+    /// BIO_FEED has walks waiting.
+    pub bio_feed_waiting: bool,
+}
+
+/// The phone's HTTP client: rustls with ring and Mozilla's root
+/// certificates, so no OpenSSL is built for Android and no Java component
+/// is needed to read Android's store.
+fn phone_http() -> reqwest::Client {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    match rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+    {
+        Ok(builder) => {
+            let tls = builder.with_root_certificates(roots).with_no_client_auth();
+            cloud::http_client_with(reqwest::Client::builder().tls_backend_preconfigured(tls))
+        }
+        Err(e) => {
+            log::warn!("DATA_HAVEN: TLS set-up failed: {}", e);
+            cloud::http_client()
+        }
+    }
+}
+
+/// DATA_HAVEN and BIO_FEED on the phone.
+#[derive(uniffi::Object)]
+pub struct Haven {
+    state: Mutex<PocketHaven>,
+    secrets: Box<dyn SecretStore>,
+    db: PhoneDb,
+    runtime: tokio::runtime::Runtime,
+    http: reqwest::Client,
+    budget: ReadBudget,
+    /// One pass at a time.
+    pass: Mutex<()>,
+}
+
+impl Haven {
+    fn lock(&self) -> MutexGuard<'_, PocketHaven> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn secrets(&self) -> SecretsOf<'_> {
+        SecretsOf(self.secrets.as_ref())
+    }
+
+    /// An ID token, refreshed first when it is close to expiring.
+    fn id_token(&self) -> Result<String, String> {
+        let plan = self.lock().token_plan(now_ms())?;
+        match plan {
+            TokenPlan::Ready(token) => Ok(token),
+            TokenPlan::Refresh {
+                cfg,
+                refresh_token,
+                generation,
+            } => {
+                let result = self.runtime.block_on(firebase::refresh(
+                    &self.http,
+                    &cfg,
+                    &refresh_token,
+                    now_ms,
+                ));
+                self.lock()
+                    .finish_refresh(generation, result, &self.secrets())
+            }
+        }
+    }
+
+    fn sign_in_with(
+        &self,
+        go: impl FnOnce(&ProjectConfig) -> Result<SignIn, AuthError>,
+    ) -> Result<(), CoreError> {
+        let (cfg, generation) = self.lock().sign_in_ready()?;
+        let result = go(&cfg);
+        Ok(self
+            .lock()
+            .finish_sign_in(&cfg, generation, result, &self.secrets())?)
+    }
+}
+
+#[uniffi::export]
+impl Haven {
+    /// DATA_HAVEN in the app's folder (the same database as [`Deck`]), with
+    /// the build's built-in project, if it carries one, and the app's
+    /// Keystore-backed store for the sign-in.
+    #[uniffi::constructor]
+    pub fn new(
+        data_dir: String,
+        built_in: Option<BuiltInProject>,
+        secrets: Box<dyn SecretStore>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let db = PhoneDb {
+            dir: data_dir.into(),
+        };
+        let built_in = built_in.and_then(|b| {
+            config::from_values(
+                ConfigSource::BuiltIn,
+                Some(&b.project_id),
+                Some(&b.api_key),
+                Some(&b.database_id),
+                None,
+                None,
+            )
+        });
+        let state = PocketHaven::load(built_in, &db, &SecretsOf(secrets.as_ref()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| CoreError::from(format!("DATA_HAVEN could not start ({e}).")))?;
+        Ok(Arc::new(Self {
+            state: Mutex::new(state),
+            secrets,
+            db,
+            runtime,
+            http: phone_http(),
+            budget: ReadBudget::default(),
+            pass: Mutex::new(()),
+        }))
+    }
+
+    /// What to show.
+    pub fn view(&self) -> HavenView {
+        self.lock().view(&self.db, chrono::Local::now())
+    }
+
+    /// DATA_HAVEN's Labs switch, saved in the phone's database.
+    pub fn set_labs(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_labs(on, &self.db)?)
+    }
+
+    /// A code scanned from the desktop's SHOW QR: the user's own project.
+    pub fn use_scanned_project(&self, payload: String) -> Result<(), CoreError> {
+        let project = OwnProject::from_qr(&payload)?;
+        let secrets = self.secrets();
+        Ok(self.lock().use_own(project, &self.db, &secrets)?)
+    }
+
+    /// USE BUILT-IN: back to the built-in project.
+    pub fn use_built_in(&self) -> Result<(), CoreError> {
+        let secrets = self.secrets();
+        Ok(self.lock().use_built_in(&self.db, &secrets)?)
+    }
+
+    /// Sign in with the Google ID token Credential Manager gave. Waits for
+    /// Firebase.
+    pub fn sign_in_google(&self, google_id_token: String) -> Result<(), CoreError> {
+        self.sign_in_with(|cfg| {
+            self.runtime.block_on(firebase::sign_in_with_google(
+                &self.http,
+                cfg,
+                &google_id_token,
+                now_ms,
+            ))
+        })
+    }
+
+    /// Sign in to the user's own project with email and password. The
+    /// password goes to Firebase once and is never kept or logged.
+    pub fn sign_in_password(&self, email: String, password: String) -> Result<(), CoreError> {
+        self.sign_in_with(|cfg| {
+            self.runtime.block_on(firebase::sign_in_with_password(
+                &self.http, cfg, &email, &password, now_ms,
+            ))
+        })
+    }
+
+    /// SIGN OUT. The walks stay on the phone.
+    pub fn sign_out(&self) {
+        let secrets = self.secrets();
+        self.lock().sign_out(&secrets);
+    }
+
+    /// One pull pass. Waits for Firestore; one at a time.
+    pub fn sync(&self) -> Result<SyncReport, CoreError> {
+        let _one = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(target) = self.lock().target() else {
+            return Ok(SyncReport {
+                changed: false,
+                bio_feed_waiting: false,
+            });
+        };
+        self.lock().start_pass();
+        let result = self.id_token().and_then(|token| {
+            self.runtime
+                .block_on(pocket_haven::pull_pass(
+                    &self.http,
+                    &self.db,
+                    &target,
+                    &token,
+                    &self.budget,
+                    now_ms(),
+                ))
+                .map_err(|e| {
+                    if e == PassError::Read(ReadError::Unauthenticated) {
+                        self.lock().forget_id_token();
+                    }
+                    e.sentence()
+                })
+        });
+        let mut state = self.lock();
+        state.finish_pass(&result, now_ms());
+        let report = result?;
+        let waiting =
+            state.bio_feed_on() && state.view(&self.db, chrono::Local::now()).bio_feed_waiting > 0;
+        Ok(SyncReport {
+            changed: report.changed(),
+            bio_feed_waiting: waiting,
+        })
+    }
+
+    /// History: the walks here, newest first.
+    pub fn walks(&self) -> Vec<WalkRow> {
+        persistence::with_conn(&self.db, |c| {
+            pocket_haven::walks(c, pocket_haven::HISTORY_LIMIT)
+        })
+        .unwrap_or_default()
+    }
+
+    /// DAILY_TOTAL and this week.
+    pub fn totals(&self) -> HavenTotals {
+        persistence::with_conn(&self.db, |c| pocket_haven::totals(c, chrono::Local::now()))
+            .unwrap_or_default()
+    }
+
+    /// BIO_FEED's switch, saved in the phone's database.
+    pub fn set_bio_feed(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_bio_feed(on, &self.db)?)
+    }
+
+    /// Walks waiting for Health Connect (at most `limit`) and deletes.
+    pub fn bio_feed_work(&self, limit: u32) -> BioFeedWork {
+        persistence::with_conn(&self.db, |c| pocket_haven::bio_feed_work(c, limit))
+            .unwrap_or_default()
+    }
+
+    /// SEND HISTORY: the walks that started in `[from_ms, to_ms)`.
+    pub fn bio_feed_range(&self, from_ms: i64, to_ms: i64) -> Vec<String> {
+        persistence::with_conn(&self.db, |c| {
+            pocket_haven::walks_in_range(c, from_ms, to_ms)
+        })
+        .unwrap_or_default()
+    }
+
+    /// One walk as Health Connect gets it.
+    pub fn bio_feed_walk(&self, cloud_id: String) -> Option<WalkExport> {
+        persistence::with_conn(&self.db, |c| pocket_haven::walk_export(c, &cloud_id))
+            .ok()
+            .flatten()
+    }
+
+    /// Health Connect took these sends and deletes.
+    pub fn bio_feed_done(&self, sent: Vec<String>, deleted: Vec<String>) {
+        if let Err(e) = persistence::with_conn(&self.db, |c| {
+            pocket_haven::bio_feed_done(c, &sent, &deleted)
+        }) {
+            log::warn!("BIO_FEED: could not note what was sent: {}", e);
+        }
+    }
 }
 
 #[cfg(test)]

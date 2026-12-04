@@ -1,0 +1,1569 @@
+//! The phone's DATA_HAVEN (#556) and BIO_FEED (#557): the account, the pull
+//! of every device's walks into the phone's database, History's totals, and
+//! the walks BIO_FEED hands to Health Connect.
+//!
+//! The phone uses the desktop's cloud code (`cloud/`): the same project
+//! config sources (the built-in project from the app's build config, or the
+//! user's own scanned from the desktop's SHOW QR), the same Firebase Auth
+//! REST calls (a Google ID token from Android's Credential Manager through
+//! `signInWithIdp`, or email and password), the same token refresh, and the
+//! same merge of a pulled walk into neon-core's database (`cloud::pull`).
+//! Kotlin moves bytes only: it asks Google for the ID token, keeps the stored
+//! sign-in in Android Keystore-backed storage through [`Secrets`], and
+//! writes the records Health Connect takes.
+//!
+//! Everything here sits behind DATA_HAVEN's Labs switch ([`KEY_LABS`], the
+//! desktop's key, in the phone's own database), off by default. BIO_FEED is
+//! a setting of its own ([`KEY_BIO_FEED`]), off by default.
+//!
+//! The phone keeps no walks of its own yet, so it only reads: its device id
+//! is never on a walk, and nothing here writes to Firestore.
+//!
+//! **Reads on the free plan.** An idle pass costs 3 reads (device names,
+//! walks, the profile); at one pass every 5 minutes while the app is on
+//! screen, even a whole day on screen is 864 reads. [`READS_PER_DAY`] caps
+//! the phone at a quarter of the plan's 50,000: the desktop caps itself at
+//! half, which leaves the last quarter for other PCs.
+//!
+//! Tokens, the password and the email are never logged. The types that hold
+//! a token do not implement `Debug`.
+
+use crate::cloud::config::{OwnProject, ProjectConfig};
+use crate::cloud::firebase::{IdToken, Refreshed, SignIn};
+use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport};
+use crate::cloud::{pull, AuthError, Login};
+use crate::persistence::{self, Sample, Session, SESSION_COLS};
+use crate::strava_plan::{self, Naming};
+use crate::strava_template::Templates;
+use chrono::{DateTime, Datelike, Days, Local, TimeZone};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+
+/// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
+/// each device keeps its own.
+pub const KEY_LABS: &str = "labs_data_haven";
+/// Settings key: the user's own project (#568), as JSON, while it is in use.
+pub const KEY_PROJECT: &str = "data_haven_project";
+/// Settings key: this install's random id (`sourceDeviceId`).
+pub const KEY_DEVICE_ID: &str = "data_haven_device_id";
+/// Settings key: BIO_FEED, "true" when on. Off by default.
+pub const KEY_BIO_FEED: &str = "bio_feed_enabled";
+/// Settings key: the walks waiting for Health Connect, as JSON.
+const KEY_BIO_FEED_QUEUE: &str = "bio_feed_queue";
+/// Settings key: the last walk Health Connect took, as JSON.
+const KEY_BIO_FEED_LAST: &str = "bio_feed_last";
+/// Settings key: the Strava title template, as the desktop names it. The
+/// phone takes it from the profile the desktop syncs (`stravaTitleTemplate`),
+/// so a walk in Health Connect has the title it has on Strava.
+pub const KEY_TITLE_TEMPLATE: &str = "strava_title_template";
+/// The stored sign-in's key in [`Secrets`], the desktop's entry name.
+pub const SECRET_LOGIN: &str = "dataHavenLogin";
+
+/// Walks read per query. 100 keeps a page's reply small (a session document
+/// is under 1 KB) and a pass short, as on the desktop.
+const PAGE: u32 = 100;
+/// Pages one pass reads. A first pull of a long history carries on at the
+/// next pass, so one pass never holds the phone's network for long.
+const MAX_PAGES: u32 = 5;
+/// A query re-reads the last 10 minutes before its cursor, so a document
+/// written by a device whose clock runs up to 10 minutes behind is still
+/// found (the desktop's `CLOCK_SLACK_MS`).
+const CLOCK_SLACK_MS: i64 = 10 * 60 * 1000;
+/// The most document reads the phone spends in a day: a quarter of the free
+/// plan's 50,000 (the module comment has the sum).
+pub const READS_PER_DAY: u32 = 12_500;
+/// Walks History lists at most. Two years of three walks a day; an older
+/// walk stays in the database and in the totals.
+pub const HISTORY_LIMIT: u32 = 2_000;
+
+const OVER_BUDGET: &str =
+    "DATA_HAVEN used the phone's share of today's free reads, so sync goes on tomorrow.";
+const LABS_OFF: &str = "Switch DATA_HAVEN on in Labs first.";
+const NOT_CONFIGURED: &str = "Scan your own project's code from the PC first.";
+const SIGNED_OUT: &str = "DATA_HAVEN is signed out.";
+const NOT_SAVED: &str = "The phone's secure storage did not keep the sign-in.";
+
+/// Where the phone's database is. The app's is neon-core's shared connection
+/// on its file; tests use an in-memory one.
+pub trait Store {
+    fn db<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T, String>;
+}
+
+/// Android Keystore-backed storage for the stored sign-in.
+pub trait Secrets {
+    fn get(&self, key: &str) -> Option<String>;
+    /// False when the store refused the value.
+    fn put(&self, key: &str, value: &str) -> bool;
+    fn delete(&self, key: &str);
+}
+
+/// Where the account stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum HavenAccount {
+    /// The Labs switch is off.
+    Off,
+    /// No project to sign in to: a build without the built-in project and
+    /// no project of the user's own.
+    NotConfigured,
+    SignedOut,
+    SignedIn,
+}
+
+/// Which project is in use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum HavenProject {
+    None,
+    BuiltIn,
+    Own,
+}
+
+/// What the phone shows of DATA_HAVEN and BIO_FEED.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct HavenView {
+    pub labs_on: bool,
+    pub account: HavenAccount,
+    pub project: HavenProject,
+    /// The build carries the built-in project (Google sign-in).
+    pub built_in: bool,
+    /// The user's own project's ID while it is in use.
+    pub own_project_id: Option<String>,
+    /// The signed-in account's email, for the account section only.
+    pub email: Option<String>,
+    pub syncing: bool,
+    /// When the last pass finished, in one sentence.
+    pub sync_line: Option<String>,
+    /// The last failure, in one sentence, until the next pass or sign-in.
+    pub error: Option<String>,
+    /// Walks from other devices kept here.
+    pub pulled_walks: u32,
+    /// Changes whenever a pull changed the walks here (History reloads).
+    pub walks_rev: u32,
+    pub bio_feed_on: bool,
+    /// Walks waiting for Health Connect.
+    pub bio_feed_waiting: u32,
+    /// The last walk Health Connect took, in one sentence.
+    pub bio_feed_last: Option<String>,
+}
+
+/// One walk in History.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct WalkRow {
+    pub cloud_id: String,
+    pub start_ms: i64,
+    pub duration_s: i64,
+    pub distance_m: f64,
+    pub steps: f64,
+    pub calories: f64,
+    /// The device that recorded it; empty while its name is unknown.
+    pub from_device: String,
+}
+
+/// DAILY_TOTAL and this week's totals over every walk here.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct HavenTotals {
+    pub today_m: f64,
+    pub today_s: i64,
+    /// From Monday 00:00, local time.
+    pub week_m: f64,
+    pub week_s: i64,
+    pub week_walks: u32,
+}
+
+/// One heart rate reading of a walk.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct HeartReading {
+    pub at_ms: i64,
+    pub bpm: u32,
+}
+
+/// A walk as BIO_FEED sends it to Health Connect.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct WalkExport {
+    /// The walk's id in the cloud, the stem of every record's
+    /// `clientRecordId`.
+    pub cloud_id: String,
+    /// Grows with every change of the walk in the cloud (its `updatedAtMs`),
+    /// the records' `clientRecordVersion`, so a resend updates them.
+    pub version: i64,
+    pub start_ms: i64,
+    /// After `start_ms`.
+    pub end_ms: i64,
+    /// From the Strava title template, as Strava would name the walk.
+    pub title: String,
+    pub distance_m: f64,
+    pub steps: i64,
+    /// METABOLIC_BURN, kcal.
+    pub calories: f64,
+    pub heart: Vec<HeartReading>,
+}
+
+/// What BIO_FEED has to do.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct BioFeedWork {
+    pub send: Vec<WalkExport>,
+    /// Cloud ids of walks deleted since they were sent.
+    pub delete: Vec<String>,
+}
+
+/// The phone's reads today and whether the last walks page was full.
+#[derive(Default)]
+pub struct ReadBudget(Mutex<BudgetState>);
+
+#[derive(Default)]
+struct BudgetState {
+    /// The local day (days since 1970) and the reads spent in it.
+    day: i64,
+    reads: u32,
+    /// The last walks page was full: the next query skips the clock slack,
+    /// or it could read the same page for ever.
+    page_full: bool,
+}
+
+impl ReadBudget {
+    fn state(&self) -> std::sync::MutexGuard<'_, BudgetState> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Spend `n` reads; false when today's share is gone.
+    pub fn spend(&self, n: u32, now_ms: i64) -> bool {
+        let day = now_ms.div_euclid(86_400_000);
+        let mut s = self.state();
+        if s.day != day {
+            s.day = day;
+            s.reads = 0;
+        }
+        if s.reads >= READS_PER_DAY {
+            return false;
+        }
+        s.reads = s.reads.saturating_add(n.max(1));
+        true
+    }
+}
+
+/// Why a pass stopped.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PassError {
+    Read(ReadError),
+    OverBudget,
+    Db(String),
+}
+
+impl PassError {
+    pub fn sentence(&self) -> String {
+        match self {
+            PassError::Read(e) => e.sentence(),
+            PassError::OverBudget => OVER_BUDGET.to_string(),
+            PassError::Db(e) => format!("The phone's database refused the sync ({e})."),
+        }
+    }
+}
+
+/// What a pass changed here.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PassReport {
+    /// Walks added or changed (cloud ids).
+    pub upserted: Vec<String>,
+    /// Walks another device deleted (cloud ids).
+    pub deleted: Vec<String>,
+}
+
+impl PassReport {
+    pub fn changed(&self) -> bool {
+        !self.upserted.is_empty() || !self.deleted.is_empty()
+    }
+}
+
+/// What the next request needs for its ID token.
+pub enum TokenPlan {
+    Ready(String),
+    /// Refresh first. `generation` tells a sign-out meanwhile apart.
+    Refresh {
+        cfg: ProjectConfig,
+        refresh_token: String,
+        generation: u64,
+    },
+}
+
+/// The phone's DATA_HAVEN state. The I/O around it is `ffi.rs`'s: it reads
+/// what a request needs here, sends it without the lock, and hands the
+/// answer back.
+pub struct PocketHaven {
+    built_in: Option<ProjectConfig>,
+    labs_on: bool,
+    own: Option<OwnProject>,
+    login: Option<Login>,
+    id_token: Option<IdToken>,
+    bio_feed_on: bool,
+    syncing: bool,
+    last_sync_ms: Option<i64>,
+    error: Option<String>,
+    walks_rev: u32,
+    /// Bumped by every sign-in and sign-out, so an answer to an older
+    /// request is dropped.
+    generation: u64,
+}
+
+fn flag(store: &impl Store, key: &str) -> bool {
+    store.db(|c| get_setting(c, key)).ok().flatten().as_deref() == Some("true")
+}
+
+fn get_setting(c: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    c.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![key],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+fn put_setting(c: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+        params![key, value],
+    )
+    .map(|_| ())
+}
+
+fn delete_setting(c: &Connection, key: &str) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM settings WHERE key = ?1", params![key])
+        .map(|_| ())
+}
+
+impl PocketHaven {
+    /// The state as the app starts: the switches and the project from the
+    /// database, the sign-in from [`Secrets`] (used only with its project).
+    pub fn load(
+        built_in: Option<ProjectConfig>,
+        store: &impl Store,
+        secrets: &impl Secrets,
+    ) -> Self {
+        let own = store
+            .db(|c| get_setting(c, KEY_PROJECT))
+            .ok()
+            .flatten()
+            .and_then(|raw| serde_json::from_str::<OwnProject>(&raw).ok());
+        let mut h = Self {
+            built_in,
+            labs_on: flag(store, KEY_LABS),
+            own,
+            login: None,
+            id_token: None,
+            bio_feed_on: flag(store, KEY_BIO_FEED),
+            syncing: false,
+            last_sync_ms: None,
+            error: None,
+            walks_rev: 0,
+            generation: 0,
+        };
+        let current = h.project().map(|c| c.project_id);
+        h.login = secrets
+            .get(SECRET_LOGIN)
+            .and_then(|raw| serde_json::from_str::<Login>(&raw).ok())
+            .filter(|l| !l.refresh_token.is_empty() && Some(&l.project_id) == current.as_ref());
+        h
+    }
+
+    /// The project in use: the user's own while set, else the built-in one.
+    pub fn project(&self) -> Option<ProjectConfig> {
+        self.own
+            .as_ref()
+            .map(OwnProject::config)
+            .or_else(|| self.built_in.clone())
+    }
+
+    /// Where the walks are, while the switch is on and the account signed in.
+    pub fn target(&self) -> Option<Target> {
+        if !self.labs_on {
+            return None;
+        }
+        let cfg = self.project()?;
+        let login = self
+            .login
+            .as_ref()
+            .filter(|l| l.project_id == cfg.project_id)?;
+        Some(Target {
+            project_id: cfg.project_id,
+            database_id: cfg.database_id,
+            uid: login.uid.clone(),
+        })
+    }
+
+    pub fn bio_feed_on(&self) -> bool {
+        self.bio_feed_on
+    }
+
+    pub fn view(&self, store: &impl Store, now: DateTime<Local>) -> HavenView {
+        let account = if !self.labs_on {
+            HavenAccount::Off
+        } else if self.project().is_none() {
+            HavenAccount::NotConfigured
+        } else if self.target().is_some() {
+            HavenAccount::SignedIn
+        } else {
+            HavenAccount::SignedOut
+        };
+        let project = match (&self.own, &self.built_in) {
+            (Some(_), _) => HavenProject::Own,
+            (None, Some(_)) => HavenProject::BuiltIn,
+            (None, None) => HavenProject::None,
+        };
+        let (pulled, waiting, last) = store
+            .db(|c| {
+                Ok((
+                    pull::pulled_count(c)?,
+                    queue(c)?.send.len() as u32,
+                    last_sent_line(c)?,
+                ))
+            })
+            .unwrap_or((0, 0, None));
+        HavenView {
+            labs_on: self.labs_on,
+            account,
+            project,
+            built_in: self.built_in.is_some(),
+            own_project_id: self.own.as_ref().map(|o| o.project_id.clone()),
+            email: (account == HavenAccount::SignedIn)
+                .then(|| self.login.as_ref().map(|l| l.email.clone()))
+                .flatten()
+                .filter(|e| !e.is_empty()),
+            syncing: self.syncing,
+            sync_line: self.last_sync_ms.map(|ms| sync_line(ms, now)),
+            error: self.error.clone(),
+            pulled_walks: pulled,
+            walks_rev: self.walks_rev,
+            bio_feed_on: self.bio_feed_on,
+            bio_feed_waiting: waiting,
+            bio_feed_last: last,
+        }
+    }
+
+    /// DATA_HAVEN's Labs switch. Off keeps the sign-in and the walks; nothing
+    /// syncs until it is on again.
+    pub fn set_labs(&mut self, on: bool, store: &impl Store) -> Result<(), String> {
+        store.db(|c| put_setting(c, KEY_LABS, if on { "true" } else { "false" }))?;
+        self.labs_on = on;
+        self.error = None;
+        Ok(())
+    }
+
+    /// BIO_FEED's switch. From on, each walk that reaches the phone waits for
+    /// Health Connect; older walks go with SEND HISTORY.
+    pub fn set_bio_feed(&mut self, on: bool, store: &impl Store) -> Result<(), String> {
+        store.db(|c| put_setting(c, KEY_BIO_FEED, if on { "true" } else { "false" }))?;
+        self.bio_feed_on = on;
+        Ok(())
+    }
+
+    /// Use the project scanned from the desktop's SHOW QR (#568). A sign-in
+    /// to another project ends, since it belongs to that one.
+    pub fn use_own(
+        &mut self,
+        project: OwnProject,
+        store: &impl Store,
+        secrets: &impl Secrets,
+    ) -> Result<(), String> {
+        let json = serde_json::to_string(&project).map_err(|e| e.to_string())?;
+        store.db(|c| put_setting(c, KEY_PROJECT, &json))?;
+        self.own = Some(project);
+        self.drop_login_of_another_project(secrets);
+        Ok(())
+    }
+
+    /// Back to the built-in project.
+    pub fn use_built_in(
+        &mut self,
+        store: &impl Store,
+        secrets: &impl Secrets,
+    ) -> Result<(), String> {
+        store.db(|c| delete_setting(c, KEY_PROJECT))?;
+        self.own = None;
+        self.drop_login_of_another_project(secrets);
+        Ok(())
+    }
+
+    fn drop_login_of_another_project(&mut self, secrets: &impl Secrets) {
+        let current = self.project().map(|c| c.project_id);
+        if self
+            .login
+            .as_ref()
+            .is_some_and(|l| Some(&l.project_id) != current.as_ref())
+        {
+            self.sign_out(secrets);
+        }
+        self.error = None;
+    }
+
+    /// The project a sign-in goes to, and the generation its answer must
+    /// match.
+    pub fn sign_in_ready(&self) -> Result<(ProjectConfig, u64), String> {
+        if !self.labs_on {
+            return Err(LABS_OFF.to_string());
+        }
+        let cfg = self.project().ok_or(NOT_CONFIGURED)?;
+        Ok((cfg, self.generation))
+    }
+
+    /// A sign-in's answer. Only the refresh token is kept, through
+    /// [`Secrets`]; the ID token stays in memory.
+    pub fn finish_sign_in(
+        &mut self,
+        cfg: &ProjectConfig,
+        generation: u64,
+        result: Result<SignIn, AuthError>,
+        secrets: &impl Secrets,
+    ) -> Result<(), String> {
+        if generation != self.generation
+            || self.project().map(|c| c.project_id) != Some(cfg.project_id.clone())
+        {
+            return Err("DATA_HAVEN's sign-in changed meanwhile.".to_string());
+        }
+        let signed = match result {
+            Ok(s) => s,
+            Err(e) => {
+                let sentence = e.sentence();
+                self.error = Some(sentence.clone());
+                return Err(sentence);
+            }
+        };
+        let login = Login {
+            refresh_token: signed.refresh_token,
+            uid: signed.uid,
+            email: signed.email,
+            project_id: cfg.project_id.clone(),
+        };
+        let json = serde_json::to_string(&login).map_err(|e| e.to_string())?;
+        if !secrets.put(SECRET_LOGIN, &json) {
+            self.error = Some(NOT_SAVED.to_string());
+            return Err(NOT_SAVED.to_string());
+        }
+        self.generation += 1;
+        self.login = Some(login);
+        self.id_token = Some(signed.id_token);
+        self.error = None;
+        log::info!("DATA_HAVEN: signed in on the phone");
+        Ok(())
+    }
+
+    /// SIGN OUT: the stored sign-in goes. The walks stay on the phone.
+    pub fn sign_out(&mut self, secrets: &impl Secrets) {
+        self.generation += 1;
+        secrets.delete(SECRET_LOGIN);
+        self.login = None;
+        self.id_token = None;
+        self.error = None;
+        self.last_sync_ms = None;
+        log::info!("DATA_HAVEN: signed out on the phone");
+    }
+
+    /// The ID token for a request, or what refreshing it needs.
+    pub fn token_plan(&self, now_ms: i64) -> Result<TokenPlan, String> {
+        if let Some(t) = self.id_token.as_ref().filter(|t| t.usable(now_ms)) {
+            return Ok(TokenPlan::Ready(t.token.clone()));
+        }
+        let cfg = self.project().ok_or(NOT_CONFIGURED)?;
+        let login = self.login.as_ref().ok_or(SIGNED_OUT)?;
+        Ok(TokenPlan::Refresh {
+            cfg,
+            refresh_token: login.refresh_token.clone(),
+            generation: self.generation,
+        })
+    }
+
+    /// A refresh's answer. A refresh token Firebase no longer takes signs
+    /// DATA_HAVEN out; any other failure keeps the sign-in.
+    pub fn finish_refresh(
+        &mut self,
+        generation: u64,
+        result: Result<Refreshed, AuthError>,
+        secrets: &impl Secrets,
+    ) -> Result<String, String> {
+        if generation != self.generation {
+            return Err("DATA_HAVEN's sign-in changed meanwhile.".to_string());
+        }
+        match result {
+            Ok(r) => {
+                if let Some(old) = self.login.clone() {
+                    if r.refresh_token != old.refresh_token {
+                        let login = Login {
+                            refresh_token: r.refresh_token,
+                            ..old
+                        };
+                        if let Ok(json) = serde_json::to_string(&login) {
+                            if !secrets.put(SECRET_LOGIN, &json) {
+                                log::warn!("DATA_HAVEN: the phone's store refused the new sign-in");
+                            }
+                        }
+                        self.login = Some(login);
+                    }
+                }
+                let token = r.id_token.token.clone();
+                self.id_token = Some(r.id_token);
+                Ok(token)
+            }
+            Err(AuthError::SessionEnded) => {
+                log::info!("DATA_HAVEN: Firebase no longer takes the phone's sign-in");
+                self.sign_out(secrets);
+                let sentence = AuthError::SessionEnded.sentence();
+                self.error = Some(sentence.clone());
+                Err(sentence)
+            }
+            Err(e) => Err(e.sentence()),
+        }
+    }
+
+    /// Firestore asked for a fresh sign-in: the next request refreshes.
+    pub fn forget_id_token(&mut self) {
+        self.id_token = None;
+    }
+
+    pub fn start_pass(&mut self) {
+        self.syncing = true;
+    }
+
+    /// A pass ended: its time or its error, and whether History reloads.
+    pub fn finish_pass(&mut self, result: &Result<PassReport, String>, now_ms: i64) {
+        self.syncing = false;
+        match result {
+            Ok(report) => {
+                self.last_sync_ms = Some(now_ms);
+                self.error = None;
+                if report.changed() {
+                    self.walks_rev = self.walks_rev.wrapping_add(1);
+                }
+            }
+            Err(e) => {
+                log::info!("DATA_HAVEN: the phone's sync failed: {}", e);
+                self.error = Some(e.clone());
+            }
+        }
+    }
+}
+
+/// "Synced at 14:05." or, on another day, "Synced on 3 Dec at 14:05."
+fn sync_line(ms: i64, now: DateTime<Local>) -> String {
+    let Some(at) = Local.timestamp_millis_opt(ms).earliest() else {
+        return "Synced.".to_string();
+    };
+    if at.date_naive() == now.date_naive() {
+        format!("Synced at {}.", at.format("%H:%M"))
+    } else {
+        format!(
+            "Synced on {} at {}.",
+            at.format("%-d %b"),
+            at.format("%H:%M")
+        )
+    }
+}
+
+/// This install's id, made once.
+pub fn device_id(c: &Connection) -> rusqlite::Result<String> {
+    if let Some(id) = get_setting(c, KEY_DEVICE_ID)?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return Ok(id);
+    }
+    let id: String = c.query_row(
+        "SELECT lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' \
+         || substr(lower(hex(randomblob(2))), 2) || '-' \
+         || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) \
+         || '-' || lower(hex(randomblob(6)))",
+        [],
+        |r| r.get(0),
+    )?;
+    put_setting(c, KEY_DEVICE_ID, &id)?;
+    Ok(id)
+}
+
+// ---- The pull ----
+
+async fn changed<T: Transport>(
+    t: &T,
+    target: &Target,
+    token: &str,
+    budget: &ReadBudget,
+    collection: &str,
+    after_ms: i64,
+    now_ms: i64,
+) -> Result<Vec<Doc>, PassError> {
+    if !budget.spend(1, now_ms) {
+        return Err(PassError::OverBudget);
+    }
+    let docs = firestore::query(
+        t,
+        target,
+        token,
+        &firestore::changed_since(collection, after_ms, PAGE),
+    )
+    .await
+    .map_err(PassError::Read)?;
+    budget.spend(docs.len().saturating_sub(1) as u32, now_ms);
+    Ok(docs)
+}
+
+/// One pass: the device names, then the walks changed since the last pass
+/// (merged by `cloud::pull`, as on the desktop), then the profile's Strava
+/// title template. Never writes to Firestore.
+pub async fn pull_pass<T: Transport, S: Store>(
+    t: &T,
+    store: &S,
+    target: &Target,
+    token: &str,
+    budget: &ReadBudget,
+    now_ms: i64,
+) -> Result<PassReport, PassError> {
+    let db = |f: &dyn Fn(&mut Connection) -> rusqlite::Result<()>| {
+        store.db(|c| f(c)).map_err(PassError::Db)
+    };
+    let uid = target.uid.clone();
+
+    // Device names, for "recorded on" in History.
+    let after = store
+        .db(|c| pull::cursor(c, pull::KEY_DEVICES_CURSOR, &uid))
+        .map_err(PassError::Db)?;
+    let docs = changed(
+        t,
+        target,
+        token,
+        budget,
+        "devices",
+        (after - CLOCK_SLACK_MS).max(0),
+        now_ms,
+    )
+    .await?;
+    db(&|c| {
+        let mut newest = after;
+        for d in &docs {
+            if let Some(name) = d.text("name") {
+                pull::store_device(c, &d.id, name, d.updated_ms())?;
+            }
+            newest = newest.max(d.updated_ms());
+        }
+        pull::set_cursor(c, pull::KEY_DEVICES_CURSOR, &uid, newest)
+    })?;
+
+    // Walks.
+    let me = store.db(|c| device_id(c)).map_err(PassError::Db)?;
+    let mut report = PassReport::default();
+    for _ in 0..MAX_PAGES {
+        let cursor = store
+            .db(|c| pull::cursor(c, pull::KEY_WALKS_CURSOR, &uid))
+            .map_err(PassError::Db)?;
+        let slack = if budget.state().page_full {
+            0
+        } else {
+            CLOCK_SLACK_MS
+        };
+        let docs = changed(
+            t,
+            target,
+            token,
+            budget,
+            "sessions",
+            (cursor - slack).max(0),
+            now_ms,
+        )
+        .await?;
+        let full = docs.len() as u32 >= PAGE;
+        budget.state().page_full = full;
+        let mut newest = cursor;
+        for doc in &docs {
+            if let Some(w) = firestore::walk_from_doc(doc) {
+                let plan = store
+                    .db(|c| pull::plan_walk(c, &w, &me, None))
+                    .map_err(PassError::Db)?;
+                match plan {
+                    pull::Plan::Skip => {}
+                    pull::Plan::Update(id) => {
+                        db(&|c| pull::update_walk(c, id, &w))?;
+                        report.upserted.push(w.cloud_id.clone());
+                    }
+                    pull::Plan::Delete(id) => {
+                        store
+                            .db(|c| pull::delete_walk(c, id))
+                            .map_err(PassError::Db)?;
+                        report.deleted.push(w.cloud_id.clone());
+                    }
+                    pull::Plan::Fetch { replace } => {
+                        if !budget.spend(1, now_ms) {
+                            return Err(PassError::OverBudget);
+                        }
+                        let (status, body) =
+                            firestore::get_doc(t, &target.chunks_url(&w.cloud_id), token)
+                                .await
+                                .map_err(PassError::Read)?;
+                        let chunks =
+                            firestore::parse_list(status, &body).map_err(PassError::Read)?;
+                        budget.spend(chunks.len().saturating_sub(1) as u32, now_ms);
+                        let samples = firestore::samples_from_chunks(&chunks);
+                        let count = chunks.len() as u32;
+                        store
+                            .db(|c| pull::store_walk(c, &w, &samples, count, replace, now_ms))
+                            .map_err(PassError::Db)?;
+                        report.upserted.push(w.cloud_id.clone());
+                    }
+                }
+            }
+            newest = newest.max(doc.updated_ms());
+            db(&|c| pull::set_cursor(c, pull::KEY_WALKS_CURSOR, &uid, newest))?;
+        }
+        if !full {
+            break;
+        }
+    }
+
+    // The Strava title template the desktop syncs, for BIO_FEED's titles.
+    if !budget.spend(1, now_ms) {
+        return Err(PassError::OverBudget);
+    }
+    let (status, body) = firestore::get_doc(t, &Target::doc_url(&target.user_name()), token)
+        .await
+        .map_err(PassError::Read)?;
+    let profile = firestore::parse_get(status, &body).map_err(PassError::Read)?;
+    let template = profile
+        .as_ref()
+        .and_then(|d| d.text("stravaTitleTemplate"))
+        .map(str::to_string);
+    db(&|c| match &template {
+        Some(t) => put_setting(c, KEY_TITLE_TEMPLATE, t),
+        None => delete_setting(c, KEY_TITLE_TEMPLATE),
+    })?;
+
+    // BIO_FEED waits for these.
+    let on = store
+        .db(|c| get_setting(c, KEY_BIO_FEED))
+        .map_err(PassError::Db)?
+        .as_deref()
+        == Some("true");
+    if on && report.changed() {
+        store
+            .db(|c| queue_changes(c, &report.upserted, &report.deleted))
+            .map_err(PassError::Db)?;
+    }
+    Ok(report)
+}
+
+// ---- History ----
+
+/// The walks here, newest first, at most `limit`.
+pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
+    let mut stmt = c.prepare(&format!(
+        "SELECT {SESSION_COLS}, cloud_id FROM sessions WHERE cloud_id IS NOT NULL
+         ORDER BY start_time DESC LIMIT ?1"
+    ))?;
+    let rows = stmt.query_map(params![limit], |r| {
+        let s = persistence::session_from_row(r)?;
+        Ok(WalkRow {
+            cloud_id: r.get(25)?,
+            start_ms: s.start_time,
+            duration_s: s.duration_seconds,
+            distance_m: s.distance_meters,
+            steps: s.steps,
+            calories: s.calories as f64,
+            from_device: s.from_device.unwrap_or_default(),
+        })
+    })?;
+    rows.collect()
+}
+
+/// Local midnight of the Monday of `now`'s week, epoch ms.
+fn week_start_ms(now: DateTime<Local>) -> i64 {
+    let monday = now
+        .date_naive()
+        .checked_sub_days(Days::new(now.weekday().num_days_from_monday().into()))
+        .unwrap_or_else(|| now.date_naive());
+    monday
+        .and_hms_opt(0, 0, 0)
+        .and_then(|naive| Local.from_local_datetime(&naive).earliest())
+        .map(|dt| dt.timestamp_millis())
+        // DST gap at midnight: a rolling 7 days instead.
+        .unwrap_or_else(|| now.timestamp_millis() - 7 * 86_400_000)
+}
+
+/// DAILY_TOTAL and this week: every walk here, by the local day it started
+/// on, as the desktop counts them.
+pub fn totals(c: &Connection, now: DateTime<Local>) -> rusqlite::Result<HavenTotals> {
+    let sum = |since: i64| -> rusqlite::Result<(f64, i64, u32)> {
+        c.query_row(
+            "SELECT COALESCE(SUM(distance_meters), 0), COALESCE(SUM(duration_seconds), 0), COUNT(*)
+             FROM sessions WHERE start_time >= ?1",
+            params![since],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    };
+    let (today_m, today_s, _) = sum(persistence::local_midnight_ms(now))?;
+    let (week_m, week_s, week_walks) = sum(week_start_ms(now))?;
+    Ok(HavenTotals {
+        today_m,
+        today_s,
+        week_m,
+        week_s,
+        week_walks,
+    })
+}
+
+// ---- BIO_FEED ----
+
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Queue {
+    #[serde(default)]
+    send: Vec<String>,
+    #[serde(default)]
+    delete: Vec<String>,
+}
+
+fn queue(c: &Connection) -> rusqlite::Result<Queue> {
+    Ok(get_setting(c, KEY_BIO_FEED_QUEUE)?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default())
+}
+
+fn save_queue(c: &Connection, q: &Queue) -> rusqlite::Result<()> {
+    if q.send.is_empty() && q.delete.is_empty() {
+        return delete_setting(c, KEY_BIO_FEED_QUEUE);
+    }
+    put_setting(
+        c,
+        KEY_BIO_FEED_QUEUE,
+        &serde_json::to_string(q).unwrap_or_default(),
+    )
+}
+
+/// Walks a pull changed wait for Health Connect: a send replaces a delete of
+/// the same walk and the other way round, and none waits twice.
+pub fn queue_changes(
+    c: &Connection,
+    upserted: &[String],
+    deleted: &[String],
+) -> rusqlite::Result<()> {
+    let mut q = queue(c)?;
+    for id in upserted {
+        q.delete.retain(|d| d != id);
+        if !q.send.contains(id) {
+            q.send.push(id.clone());
+        }
+    }
+    for id in deleted {
+        q.send.retain(|s| s != id);
+        if !q.delete.contains(id) {
+            q.delete.push(id.clone());
+        }
+    }
+    save_queue(c, &q)
+}
+
+/// Up to `limit` waiting walks, oldest queued first, and every delete. A
+/// waiting walk no longer here leaves the queue.
+pub fn bio_feed_work(c: &Connection, limit: u32) -> rusqlite::Result<BioFeedWork> {
+    let mut q = queue(c)?;
+    let mut send = Vec::new();
+    let mut gone = Vec::new();
+    for id in &q.send {
+        if send.len() as u32 >= limit {
+            break;
+        }
+        match walk_export(c, id)? {
+            Some(w) => send.push(w),
+            None => gone.push(id.clone()),
+        }
+    }
+    if !gone.is_empty() {
+        q.send.retain(|id| !gone.contains(id));
+        save_queue(c, &q)?;
+    }
+    Ok(BioFeedWork {
+        send,
+        delete: q.delete,
+    })
+}
+
+/// Health Connect took these: they leave the queue, and the newest walk sent
+/// becomes the status line's.
+pub fn bio_feed_done(c: &Connection, sent: &[String], deleted: &[String]) -> rusqlite::Result<()> {
+    let mut q = queue(c)?;
+    q.send.retain(|id| !sent.contains(id));
+    q.delete.retain(|id| !deleted.contains(id));
+    save_queue(c, &q)?;
+    let mut newest: Option<(i64, String)> = None;
+    for id in sent {
+        if let Some(w) = walk_export(c, id)? {
+            if newest.as_ref().is_none_or(|(at, _)| w.start_ms > *at) {
+                newest = Some((w.start_ms, w.title));
+            }
+        }
+    }
+    if let Some((start_ms, title)) = newest {
+        let last = serde_json::json!({ "title": title, "startMs": start_ms }).to_string();
+        put_setting(c, KEY_BIO_FEED_LAST, &last)?;
+    }
+    Ok(())
+}
+
+/// "Last walk sent: NEON STRIDER // 2.41 KM UPLINK, 3 Dec."
+fn last_sent_line(c: &Connection) -> rusqlite::Result<Option<String>> {
+    let Some(v) = get_setting(c, KEY_BIO_FEED_LAST)?
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    else {
+        return Ok(None);
+    };
+    let title = v["title"].as_str().unwrap_or_default();
+    let day = v["startMs"]
+        .as_i64()
+        .and_then(|ms| Local.timestamp_millis_opt(ms).earliest())
+        .map(|d| d.format("%-d %b").to_string());
+    Ok(day.map(|day| format!("Last walk sent: {title}, {day}.")))
+}
+
+/// The walks that started from `from_ms` up to `to_ms`, oldest first, for
+/// SEND HISTORY.
+pub fn walks_in_range(c: &Connection, from_ms: i64, to_ms: i64) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = c.prepare(
+        "SELECT cloud_id FROM sessions WHERE cloud_id IS NOT NULL
+         AND start_time >= ?1 AND start_time < ?2 ORDER BY start_time ASC",
+    )?;
+    let rows = stmt.query_map(params![from_ms, to_ms], |r| r.get(0))?;
+    rows.collect()
+}
+
+/// One walk as Health Connect gets it; none when it is not here or too
+/// short to be a record (no time between its start and end).
+pub fn walk_export(c: &Connection, cloud_id: &str) -> rusqlite::Result<Option<WalkExport>> {
+    let found = c
+        .query_row(
+            &format!(
+                "SELECT {SESSION_COLS}, COALESCE(cloud_updated_ms, cloud_synced_ms, end_time)
+                 FROM sessions WHERE cloud_id = ?1"
+            ),
+            params![cloud_id],
+            |r| Ok((persistence::session_from_row(r)?, r.get::<_, i64>(25)?)),
+        )
+        .optional()?;
+    let Some((session, version)) = found else {
+        return Ok(None);
+    };
+    let samples = persistence::samples_of(c, session.id.unwrap_or_default())?;
+    let template = get_setting(c, KEY_TITLE_TEMPLATE)?;
+    Ok(export_of(
+        cloud_id,
+        version,
+        session,
+        samples,
+        template.as_deref(),
+    ))
+}
+
+/// The pure part of [`walk_export`].
+pub fn export_of(
+    cloud_id: &str,
+    version: i64,
+    session: Session,
+    samples: Vec<Sample>,
+    title_template: Option<&str>,
+) -> Option<WalkExport> {
+    let start_ms = session.start_time;
+    let end_ms = if session.end_time > start_ms {
+        session.end_time
+    } else {
+        start_ms + session.duration_seconds.max(0) * 1000
+    };
+    if end_ms <= start_ms {
+        return None;
+    }
+    // Readings inside the walk only: Health Connect refuses a sample outside
+    // its record's start and end.
+    let heart: Vec<HeartReading> = samples
+        .iter()
+        .filter_map(|s| {
+            let at_ms = s.timestamp?;
+            let bpm = s.heart_rate.filter(|b| *b > 0)?;
+            (at_ms >= start_ms && at_ms < end_ms).then_some(HeartReading {
+                at_ms,
+                bpm: bpm.into(),
+            })
+        })
+        .collect();
+    let templates = Templates::from_stored(title_template, None, None);
+    let (distance_m, steps, calories) = (
+        session.distance_meters.max(0.0),
+        session.steps.max(0.0).round() as i64,
+        (session.calories as f64).max(0.0),
+    );
+    let title =
+        strava_plan::plan_activity(&[(session, samples)], Naming::Walk, &templates, None).name;
+    Some(WalkExport {
+        cloud_id: cloud_id.to_string(),
+        version,
+        start_ms,
+        end_ms,
+        title,
+        distance_m,
+        steps,
+        calories,
+        heart,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cloud::config::{from_values, ConfigSource};
+    use crate::cloud::firestore::test_support::{rest_doc, samples, walk, FakeFirestore};
+    use crate::cloud::firestore::{sample_chunks, session_fields, tombstone_fields, Tombstone};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    struct Mem(Mutex<Connection>);
+
+    impl Mem {
+        fn new() -> Self {
+            Mem(Mutex::new(persistence::memory_db()))
+        }
+    }
+
+    impl Store for Mem {
+        fn db<T>(
+            &self,
+            f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+        ) -> Result<T, String> {
+            f(&mut self.0.lock().unwrap()).map_err(|e| e.to_string())
+        }
+    }
+
+    #[derive(Default)]
+    struct Vault {
+        map: RefCell<HashMap<String, String>>,
+        refuse: bool,
+    }
+
+    impl Secrets for Vault {
+        fn get(&self, key: &str) -> Option<String> {
+            self.map.borrow().get(key).cloned()
+        }
+        fn put(&self, key: &str, value: &str) -> bool {
+            if self.refuse {
+                return false;
+            }
+            self.map.borrow_mut().insert(key.into(), value.into());
+            true
+        }
+        fn delete(&self, key: &str) {
+            self.map.borrow_mut().remove(key);
+        }
+    }
+
+    fn built_in() -> ProjectConfig {
+        from_values(
+            ConfigSource::BuiltIn,
+            Some("neon-built-in"),
+            Some("KEY"),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    }
+
+    fn signed(uid: &str) -> SignIn {
+        SignIn {
+            uid: uid.into(),
+            email: "walker@example.com".into(),
+            id_token: IdToken {
+                token: "id1".into(),
+                expires_at_ms: i64::MAX,
+            },
+            refresh_token: "r1".into(),
+        }
+    }
+
+    const OWN: &str = r#"{"neonStrider":"firebase","projectId":"my-walks-1234","apiKey":"AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q","appId":"1:123456789012:web:0a1b2c3d4e5f6a7b","databaseId":"(default)"}"#;
+
+    fn now() -> DateTime<Local> {
+        Local::now()
+    }
+
+    #[test]
+    fn everything_is_off_until_the_labs_switch_and_a_sign_in() {
+        let (store, vault) = (Mem::new(), Vault::default());
+        let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
+        assert_eq!(h.view(&store, now()).account, HavenAccount::Off);
+        assert!(
+            !h.view(&store, now()).bio_feed_on,
+            "BIO_FEED is off by default"
+        );
+        assert_eq!(h.sign_in_ready().err().unwrap(), LABS_OFF);
+        h.set_labs(true, &store).unwrap();
+        assert_eq!(h.view(&store, now()).account, HavenAccount::SignedOut);
+        assert!(h.target().is_none());
+        let (cfg, generation) = h.sign_in_ready().unwrap();
+        h.finish_sign_in(&cfg, generation, Ok(signed("u1")), &vault)
+            .unwrap();
+        let v = h.view(&store, now());
+        assert_eq!(v.account, HavenAccount::SignedIn);
+        assert_eq!(v.email.as_deref(), Some("walker@example.com"));
+        assert_eq!(h.target().unwrap().uid, "u1");
+        // Only the refresh token is stored, with its project.
+        let stored = vault.get(SECRET_LOGIN).unwrap();
+        assert!(stored.contains("\"refreshToken\":\"r1\""));
+        assert!(!stored.contains("id1"));
+        // A restart reads the switch and the sign-in back.
+        let again = PocketHaven::load(Some(built_in()), &store, &vault);
+        assert_eq!(again.target().unwrap().uid, "u1");
+        let mut h = again;
+        h.sign_out(&vault);
+        assert!(vault.get(SECRET_LOGIN).is_none());
+        assert_eq!(h.view(&store, now()).account, HavenAccount::SignedOut);
+    }
+
+    #[test]
+    fn a_build_without_the_built_in_project_needs_a_scanned_one() {
+        let (store, vault) = (Mem::new(), Vault::default());
+        let mut h = PocketHaven::load(None, &store, &vault);
+        h.set_labs(true, &store).unwrap();
+        assert_eq!(h.view(&store, now()).account, HavenAccount::NotConfigured);
+        assert_eq!(h.sign_in_ready().err().unwrap(), NOT_CONFIGURED);
+        h.use_own(OwnProject::from_qr(OWN).unwrap(), &store, &vault)
+            .unwrap();
+        let v = h.view(&store, now());
+        assert_eq!(
+            (v.account, v.project),
+            (HavenAccount::SignedOut, HavenProject::Own)
+        );
+        assert_eq!(v.own_project_id.as_deref(), Some("my-walks-1234"));
+        // Kept as a setting, as the desktop keeps it.
+        let again = PocketHaven::load(None, &store, &vault);
+        assert_eq!(again.project().unwrap().project_id, "my-walks-1234");
+    }
+
+    #[test]
+    fn switching_projects_ends_the_sign_in_and_a_refused_store_keeps_none() {
+        let (store, vault) = (Mem::new(), Vault::default());
+        let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
+        h.set_labs(true, &store).unwrap();
+        let (cfg, g) = h.sign_in_ready().unwrap();
+        h.finish_sign_in(&cfg, g, Ok(signed("u1")), &vault).unwrap();
+        h.use_own(OwnProject::from_qr(OWN).unwrap(), &store, &vault)
+            .unwrap();
+        assert!(h.target().is_none());
+        assert!(vault.get(SECRET_LOGIN).is_none());
+        // An answer to a sign-in begun before the switch is dropped.
+        assert!(h.finish_sign_in(&cfg, g, Ok(signed("u1")), &vault).is_err());
+        let refusing = Vault {
+            refuse: true,
+            ..Vault::default()
+        };
+        let (cfg, g) = h.sign_in_ready().unwrap();
+        assert_eq!(
+            h.finish_sign_in(&cfg, g, Ok(signed("u2")), &refusing)
+                .unwrap_err(),
+            NOT_SAVED
+        );
+        assert!(h.target().is_none());
+        h.use_built_in(&store, &vault).unwrap();
+        assert_eq!(h.project().unwrap().project_id, "neon-built-in");
+    }
+
+    #[test]
+    fn a_dead_refresh_token_signs_out_and_other_failures_keep_the_sign_in() {
+        let (store, vault) = (Mem::new(), Vault::default());
+        let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
+        h.set_labs(true, &store).unwrap();
+        let (cfg, g) = h.sign_in_ready().unwrap();
+        h.finish_sign_in(&cfg, g, Ok(signed("u1")), &vault).unwrap();
+        assert!(matches!(h.token_plan(0), Ok(TokenPlan::Ready(t)) if t == "id1"));
+        h.forget_id_token();
+        let Ok(TokenPlan::Refresh { generation, .. }) = h.token_plan(0) else {
+            panic!("a refresh");
+        };
+        assert!(h
+            .finish_refresh(generation, Err(AuthError::Network), &vault)
+            .is_err());
+        assert!(h.target().is_some());
+        let renewed = Refreshed {
+            id_token: IdToken {
+                token: "id2".into(),
+                expires_at_ms: i64::MAX,
+            },
+            refresh_token: "r2".into(),
+        };
+        assert_eq!(
+            h.finish_refresh(generation, Ok(renewed), &vault).unwrap(),
+            "id2"
+        );
+        assert!(vault.get(SECRET_LOGIN).unwrap().contains("r2"));
+        h.forget_id_token();
+        let Ok(TokenPlan::Refresh { generation, .. }) = h.token_plan(0) else {
+            panic!("a refresh");
+        };
+        h.finish_refresh(generation, Err(AuthError::SessionEnded), &vault)
+            .unwrap_err();
+        assert!(h.target().is_none());
+        assert!(vault.get(SECRET_LOGIN).is_none());
+    }
+
+    fn target() -> Target {
+        Target {
+            project_id: "neon-built-in".into(),
+            database_id: "(default)".into(),
+            uid: "u1".into(),
+        }
+    }
+
+    fn query_reply(docs: &[serde_json::Value]) -> Result<(u16, String), ()> {
+        let entries: Vec<serde_json::Value> = docs
+            .iter()
+            .map(|d| serde_json::json!({ "document": d }))
+            .collect();
+        Ok((200, serde_json::Value::Array(entries).to_string()))
+    }
+
+    fn walk_doc(id: &str, updated: i64) -> serde_json::Value {
+        rest_doc(
+            &format!("projects/p/databases/(default)/documents/users/u1/sessions/{id}"),
+            &session_fields("u1", "pc-1", &walk(), updated),
+        )
+    }
+
+    fn chunks_reply() -> Result<(u16, String), ()> {
+        let chunks: Vec<serde_json::Value> =
+            sample_chunks("u1", walk().start_ms, &samples(700, walk().start_ms))
+                .iter()
+                .enumerate()
+                .map(|(i, f)| rest_doc(&format!("x/sampleChunks/{i}"), f))
+                .collect();
+        Ok((200, serde_json::json!({ "documents": chunks }).to_string()))
+    }
+
+    fn profile_reply(template: &str) -> Result<(u16, String), ()> {
+        let mut f = std::collections::BTreeMap::new();
+        f.insert(
+            "stravaTitleTemplate",
+            serde_json::json!({ "stringValue": template }),
+        );
+        Ok((200, rest_doc("x/users/u1", &f).to_string()))
+    }
+
+    fn run<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    #[test]
+    fn a_pass_pulls_a_pc_walk_and_queues_it_for_bio_feed() {
+        let store = Mem::new();
+        store.db(|c| put_setting(c, KEY_BIO_FEED, "true")).unwrap();
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[walk_doc("c1", 10)]),
+            chunks_reply(),
+            profile_reply("{distance_km} KM // DESK"),
+        ]);
+        let budget = ReadBudget::default();
+        let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        assert_eq!(report.upserted, vec!["c1".to_string()]);
+        let rows = store.db(|c| walks(c, HISTORY_LIMIT)).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cloud_id, "c1");
+        // Nothing was written to Firestore: every request was a read.
+        let requests = fake.requests.lock().unwrap();
+        assert!(requests.iter().all(|r| !r.0.contains(":commit")));
+        assert!(requests.iter().all(|r| r.1 == "tok"));
+        drop(requests);
+        let work = store.db(|c| bio_feed_work(c, 10)).unwrap();
+        assert_eq!(work.send.len(), 1);
+        let w = &work.send[0];
+        assert_eq!((w.cloud_id.as_str(), w.version), ("c1", 10));
+        assert_eq!(w.title, "1.75 KM // DESK", "the synced template");
+        assert_eq!(w.heart.len(), 699, "the first sample has no reading");
+        assert_eq!(w.steps, 2400);
+        // Health Connect took it: the queue empties and the line names it.
+        store
+            .db(|c| bio_feed_done(c, &["c1".to_string()], &[]))
+            .unwrap();
+        assert!(store.db(|c| bio_feed_work(c, 10)).unwrap().send.is_empty());
+        let line = store.db(|c| last_sent_line(c)).unwrap().unwrap();
+        assert!(
+            line.starts_with("Last walk sent: 1.75 KM // DESK, "),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn an_edit_queues_the_walk_again_and_a_tombstone_queues_its_delete() {
+        let store = Mem::new();
+        store.db(|c| put_setting(c, KEY_BIO_FEED, "true")).unwrap();
+        let budget = ReadBudget::default();
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[walk_doc("c1", 10)]),
+            chunks_reply(),
+            profile_reply("x"),
+        ]);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        store
+            .db(|c| bio_feed_done(c, &["c1".to_string()], &[]))
+            .unwrap();
+        // Edited on the PC (a Strava upload): the newer copy goes again with
+        // a higher version.
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[walk_doc("c1", 20)]),
+            profile_reply("x"),
+        ]);
+        let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
+        assert_eq!(report.upserted, vec!["c1".to_string()]);
+        let work = store.db(|c| bio_feed_work(c, 10)).unwrap();
+        assert_eq!(work.send[0].version, 20);
+        // Deleted on the PC.
+        let gone = rest_doc(
+            "x/users/u1/sessions/c1",
+            &tombstone_fields("u1", "pc-1", &Tombstone::default(), 30),
+        );
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[gone]),
+            profile_reply("x"),
+        ]);
+        let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 3)).unwrap();
+        assert_eq!(report.deleted, vec!["c1".to_string()]);
+        let work = store.db(|c| bio_feed_work(c, 10)).unwrap();
+        assert!(work.send.is_empty(), "a delete replaces a waiting send");
+        assert_eq!(work.delete, vec!["c1".to_string()]);
+        store
+            .db(|c| bio_feed_done(c, &[], &["c1".to_string()]))
+            .unwrap();
+        assert_eq!(
+            store.db(|c| bio_feed_work(c, 10)).unwrap(),
+            BioFeedWork::default()
+        );
+    }
+
+    #[test]
+    fn with_bio_feed_off_nothing_waits() {
+        let store = Mem::new();
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[walk_doc("c1", 10)]),
+            chunks_reply(),
+            profile_reply("x"),
+        ]);
+        let budget = ReadBudget::default();
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        assert!(store.db(|c| bio_feed_work(c, 10)).unwrap().send.is_empty());
+        // SEND HISTORY finds it by its start.
+        let start = walk().start_ms;
+        assert_eq!(
+            store.db(|c| walks_in_range(c, start, start + 1)).unwrap(),
+            vec!["c1".to_string()]
+        );
+        assert!(store
+            .db(|c| walks_in_range(c, 0, start))
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn the_phone_stops_at_its_share_of_the_free_reads() {
+        const { assert!(READS_PER_DAY == 50_000 / 4) };
+        // A day on screen: 3 reads a pass, one pass every 5 minutes.
+        const { assert!(288 * 3 < READS_PER_DAY / 10) };
+        let budget = ReadBudget::default();
+        budget.state().reads = READS_PER_DAY;
+        let store = Mem::new();
+        let fake = FakeFirestore::answering(vec![]);
+        let err = run(pull_pass(&fake, &store, &target(), "tok", &budget, 5)).unwrap_err();
+        assert_eq!(err, PassError::OverBudget);
+        assert!(fake.requests.lock().unwrap().is_empty());
+        assert!(budget.spend(1, 86_400_000), "a new day starts over");
+    }
+
+    #[test]
+    fn totals_count_today_and_this_week() {
+        let store = Mem::new();
+        let now = Local::now();
+        let midnight = persistence::local_midnight_ms(now);
+        let week = week_start_ms(now);
+        store
+            .db(|c| {
+                c.execute(
+                    "INSERT INTO sessions (start_time, end_time, distance_meters, duration_seconds)
+                     VALUES (?1, ?1, 1500, 900), (?2, ?2, 1000, 600)",
+                    params![midnight + 1, week - 1],
+                )
+                .map(|_| ())
+            })
+            .unwrap();
+        let t = store.db(|c| totals(c, now)).unwrap();
+        assert_eq!((t.today_m, t.today_s), (1500.0, 900));
+        assert_eq!((t.week_m, t.week_walks), (1500.0, 1));
+        assert!(week <= midnight);
+    }
+
+    #[test]
+    fn an_export_keeps_readings_inside_the_walk_and_needs_some_time() {
+        let mut s = Session {
+            start_time: 1_000_000,
+            end_time: 1_060_000,
+            duration_seconds: 60,
+            distance_meters: 80.0,
+            steps: 99.6,
+            raw_distance_meters: 80.0,
+            calories: 4.0,
+            raw_steps: 0.0,
+            estimated_steps: 0.0,
+            avg_speed: 4.8,
+            raw_avg_speed: 4.8,
+            avg_incline: 0.0,
+            strava_id: None,
+            neural_heat: 0.0,
+            neural_ticks: 0,
+            last_hardware_time: 0,
+            hardware_time_offset: 0,
+            avg_heart_rate: None,
+            max_heart_rate: None,
+            program_name: None,
+            avg_cadence: None,
+            climb_m: 0.0,
+            backed_up: true,
+            from_device: Some(String::new()),
+            id: Some(1),
+        };
+        let reading = |at: i64, hr: Option<u16>| Sample {
+            timestamp: Some(at),
+            heart_rate: hr,
+            ..Sample::default()
+        };
+        let samples = vec![
+            reading(999_000, Some(90)),
+            reading(1_000_000, Some(100)),
+            reading(1_001_000, None),
+            reading(1_059_000, Some(110)),
+            reading(1_060_000, Some(120)),
+        ];
+        let w = export_of("c9", 3, s.clone(), samples, None).unwrap();
+        assert_eq!(
+            w.heart.iter().map(|h| h.bpm).collect::<Vec<_>>(),
+            vec![100, 110]
+        );
+        assert_eq!(w.steps, 100);
+        assert_eq!(w.title, "NEON STRIDER // 0.08 KM UPLINK");
+        // No end time: the duration gives one.
+        s.end_time = 0;
+        assert_eq!(
+            export_of("c9", 3, s.clone(), vec![], None).unwrap().end_ms,
+            1_060_000
+        );
+        s.duration_seconds = 0;
+        assert!(export_of("c9", 3, s, vec![], None).is_none());
+    }
+}
