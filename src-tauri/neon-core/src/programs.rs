@@ -9,9 +9,7 @@
 //! All runtime logic is pure over `OrchestratorState` plus an explicit
 //! `Instant` so it can be unit-tested without Tauri or a treadmill.
 
-use crate::bluetooth::ORCHESTRATOR;
 use crate::engine::{OrchestratorState, STILL_KMH};
-use crate::persistence;
 use crate::protocol::{ControlIntent, MachineStatus};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -20,11 +18,11 @@ pub mod fit_to_deck;
 pub mod fit_to_time;
 
 pub const KEY_PROGRAMS: &str = "programs";
-const KEY_NEXT_ID: &str = "program_next_id";
-const KEY_LAST_RUN: &str = "program_last_run_id";
+pub const KEY_NEXT_ID: &str = "program_next_id";
+pub const KEY_LAST_RUN: &str = "program_last_run_id";
 /// The running program, saved so it survives an app restart (crash, update,
 /// reboot, or a Rust rebuild under `tauri dev`).
-const KEY_ACTIVE_RUN: &str = "program_active_run";
+pub const KEY_ACTIVE_RUN: &str = "program_active_run";
 /// A saved run that was walking is dropped on startup when older than this:
 /// the treadmill has almost certainly been stopped or reset in the meantime.
 const RESUME_MAX_AGE_MS: i64 = 10 * 60 * 1000;
@@ -37,10 +35,10 @@ const RESUME_STILL_MAX_AGE_MS: i64 = 4 * 60 * 60 * 1000;
 const ACTIVE_RUN_SAVE_EVERY: Duration = Duration::from_secs(5);
 
 /// Fits a program button on the HUD and the idle-nudge card.
-pub(crate) const MAX_NAME_CHARS: usize = 40;
+pub const MAX_NAME_CHARS: usize = 40;
 /// A long interval program (the VO2 max one has 10 steps) with room to spare,
 /// while the editor stays one screen.
-pub(crate) const MAX_STEPS: usize = 20;
+pub const MAX_STEPS: usize = 20;
 /// Below this a speed means "belt held still": the engine's own threshold.
 const MOVING_KMH: f32 = STILL_KMH;
 /// Half a minute to finish a sentence before the belt stops for a rest.
@@ -63,7 +61,7 @@ const ZONE_TRIM_RANGE_KMH: f32 = 1.0;
 /// Hunt, Fankhauser and Saengsuwan 2015, docs/research.md). Two time constants
 /// cover about 86 % of the change, and leave half of a 4 minute VO2 max climb
 /// to trim in; three (about 3 minutes) would leave one minute.
-pub(crate) const ZONE_SETTLE: Duration = Duration::from_secs(120);
+pub const ZONE_SETTLE: Duration = Duration::from_secs(120);
 /// A zone that trims incline (Labs, ZONE_TILT) stays within this many
 /// percent of grade of the step's incline. By the ACSM walking equation, 1 km/h
 /// at 3 to 4 km/h costs about as much as 1.5 to 2 % of grade, so 2 % matches
@@ -93,7 +91,7 @@ const ZONE_MAX_PCT: f32 = 100.0;
 /// falling and half a time constant costs little; a single low reading
 /// (wrist sensors read 1 to 7 bpm off on walks, Thiebaud et al. 2018,
 /// docs/research.md) can't end the step.
-pub(crate) const PULSE_END_HOLD: Duration = Duration::from_secs(30);
+pub const PULSE_END_HOLD: Duration = Duration::from_secs(30);
 /// At most this much of one tick counts toward `PULSE_END_HOLD`. Sensors send
 /// about one reading a second and the tick is 1 Hz, so a reading speaks for
 /// about the second before it; a longer gap (the app closed, then restored)
@@ -102,24 +100,24 @@ const PULSE_TICK_MAX_S: f64 = 2.0;
 /// The lowest cool-down pulse target, in % of maximum heart rate: under 50 %,
 /// deep in the ACSM very light band (under 57 %), an easy walk may never get
 /// there and the step would walk on until SKIP.
-pub(crate) const PULSE_END_MIN_PCT: f32 = 50.0;
+pub const PULSE_END_MIN_PCT: f32 = 50.0;
 /// The highest: 77 % and up is the ACSM vigorous band (Garber et al. 2011),
 /// so a target over 76 % would end a cool-down that never cooled down.
-pub(crate) const PULSE_END_MAX_PCT: f32 = 76.0;
+pub const PULSE_END_MAX_PCT: f32 = 76.0;
 /// Every COOL_DOWN step's target unless the user changes it (the editor
 /// ticks it on a new cool-down, the seeded VO2 max carries it): inside the
 /// ACSM light band (57 to 63 %), a few bpm clear of moderate (64 %), and
 /// under the 4x4's 70 % rests. One value whatever comes before: a harder
 /// program makes the fall slower, not its end higher (docs/research.md).
 /// 114 bpm at the default 190 bpm max.
-pub(crate) const PULSE_END_DEFAULT_PCT: f32 = 60.0;
+pub const PULSE_END_DEFAULT_PCT: f32 = 60.0;
 /// A start at the treadmill counts once the deck has reported the belt moving
 /// (Starting or Running) for this long without a break, after reporting it
 /// still. The deck answers a status poll every 150 ms while the belt moves (600 ms
 /// while still), so this spans several frames in a row: one stray frame can't pass for a press. It is well
 /// inside the deck's own start countdown (about 3 s of Starting), so the
 /// program's speed is set by the time the belt turns.
-pub(crate) const DECK_GO_DEBOUNCE: Duration = Duration::from_millis(1000);
+pub const DECK_GO_DEBOUNCE: Duration = Duration::from_millis(1000);
 /// An app start (the handshake's Start) counts as in flight this long, until
 /// the deck answers it: motion in that window is the app's own start.
 const APP_START_IN_FLIGHT: Duration = crate::link::START_TIMEOUT;
@@ -186,7 +184,7 @@ impl PulseEnd {
     /// The target a COOL_DOWN step gets unless the user changes it:
     /// `PULSE_END_DEFAULT_PCT`, the same for every cool-down whatever comes
     /// before it (docs/research.md).
-    pub(crate) const fn default_target() -> Self {
+    pub const fn default_target() -> Self {
         PulseEnd {
             below_pct: PULSE_END_DEFAULT_PCT,
         }
@@ -663,7 +661,7 @@ impl ProgramRun {
 /// none its minutes end it), or a walking step after a 0 km/h step, which
 /// waits for GO. Pure: the run's own copy (FIT_TO_TIME's scaled one) in,
 /// so a paused run, whose `elapsed_s` holds, gives the same answer.
-pub(crate) fn program_left_s(
+pub fn program_left_s(
     program: &Program,
     phase: ProgramPhase,
     step_index: usize,
@@ -720,7 +718,7 @@ fn level_to_incline_pct(level: u8, tilt_multiplier: f32, incline_offset: f32) ->
 
 /// Validate a program for saving. `min_speed` / `max_speed` are the calibrated
 /// belt limits. The error is a short message fit to show the user.
-pub(crate) fn validate_program(p: &Program, min_speed: f32, max_speed: f32) -> Result<(), String> {
+pub fn validate_program(p: &Program, min_speed: f32, max_speed: f32) -> Result<(), String> {
     let name_len = p.name.trim().chars().count();
     if name_len == 0 {
         return Err("Name is required".to_string());
@@ -1010,8 +1008,8 @@ pub const NOTE_INTERVAL_WALK: &str =
 /// and 10 %, Workday 5 min every 30 at 3.0 km/h and 5 %, Focus at 2.5 km/h and
 /// 5 % until ended), with ids 1 to 3. The engine and program tests are written
 /// against these, so they don't move when the seeds do.
-#[cfg(test)]
-pub(crate) fn classic_programs() -> Vec<Program> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn classic_programs() -> Vec<Program> {
     let program = |id, name: &str, minutes, speed_kmh, incline_pct, repeat| Program {
         id,
         name: name.to_string(),
@@ -1043,7 +1041,7 @@ pub struct LoadedPrograms {
 /// Decide what to load from the raw stored values. Seeds the examples only
 /// when the `programs` key is absent; a present-but-unreadable value is NOT
 /// reseeded (that would overwrite the user's data on the next save).
-fn initial_programs(stored: Option<&str>, stored_next_id: Option<&str>) -> LoadedPrograms {
+pub fn initial_programs(stored: Option<&str>, stored_next_id: Option<&str>) -> LoadedPrograms {
     let (programs, seeded) = match stored {
         None => (seed_programs(), true),
         Some(raw) => match serde_json::from_str::<Vec<Program>>(raw) {
@@ -1067,51 +1065,8 @@ fn initial_programs(stored: Option<&str>, stored_next_id: Option<&str>) -> Loade
 }
 
 // ---------------------------------------------------------------------------
-// Persistence
+// Persistence: the desktop's `programs` saves through its database handle.
 // ---------------------------------------------------------------------------
-
-pub fn persist(app: &tauri::AppHandle, programs: &[Program], next_id: u32) -> Result<(), String> {
-    let json = serde_json::to_string(programs).map_err(|e| e.to_string())?;
-    persistence::write_setting(app, KEY_PROGRAMS, &json)?;
-    persistence::write_setting(app, KEY_NEXT_ID, &next_id.to_string())
-}
-
-pub fn persist_last_run(app: &tauri::AppHandle, id: Option<u32>) -> Result<(), String> {
-    let v = id.map(|i| i.to_string()).unwrap_or_default();
-    persistence::write_setting(app, KEY_LAST_RUN, &v)
-}
-
-/// Load programs into the orchestrator at startup (after init_db).
-pub async fn init(app: &tauri::AppHandle) {
-    let stored = persistence::read_setting(app, KEY_PROGRAMS);
-    let stored_next = persistence::read_setting(app, KEY_NEXT_ID);
-    let loaded = initial_programs(stored.as_deref(), stored_next.as_deref());
-    if loaded.seeded {
-        if let Err(e) = persist(app, &loaded.programs, loaded.next_id) {
-            log::error!("Failed to persist seeded programs: {}", e);
-        }
-    }
-    let last_run = persistence::read_setting(app, KEY_LAST_RUN)
-        .and_then(|s| s.trim().trim_matches('"').parse::<u32>().ok());
-
-    let saved: Option<SavedRun> = persistence::read_setting(app, KEY_ACTIVE_RUN)
-        .and_then(|s| serde_json::from_str::<Option<SavedRun>>(&s).ok())
-        .flatten();
-
-    let mut state = ORCHESTRATOR.lock().await;
-    state.programs = loaded.programs;
-    state.program_next_id = loaded.next_id;
-    state.program_last_run_id = last_run;
-
-    if let Some(saved) = saved {
-        let now_ms = crate::util::now_ms();
-        let now = state.now();
-        match state.restore_run(&saved, now_ms, now) {
-            Ok(()) => log::info!("Resumed program {} after restart", saved.program_id),
-            Err(why) => log::info!("Not resuming program {}: {}", saved.program_id, why),
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Runtime
@@ -1304,7 +1259,7 @@ impl OrchestratorState {
     /// automatic starts is left to the program's own wait (`BeltStill`), and a
     /// run restored after a restart to its re-apply. Nothing is sent: the deck
     /// is paused already, and the program's paused target is zero.
-    pub(crate) fn notice_deck_pause(&mut self, now: Instant) {
+    pub fn notice_deck_pause(&mut self, now: Instant) {
         if self.awaiting_first_packet || self.stop_requested || self.hold_auto_start {
             return;
         }
@@ -1338,7 +1293,7 @@ impl OrchestratorState {
         }
     }
 
-    pub(crate) fn watch_for_deck_start(&mut self, now: Instant) -> bool {
+    pub fn watch_for_deck_start(&mut self, now: Instant) -> bool {
         let moving = self.last_status.is_moving();
         let app_start = self.handshake_step != crate::protocol::HandshakeStep::Idle
             || self
@@ -1410,7 +1365,7 @@ impl OrchestratorState {
 
     /// The program toast raised since the last call, if any (the worker sends
     /// it to the HUD right after the engine's tick).
-    pub(crate) fn take_program_toast(&mut self) -> Option<ProgramToast> {
+    pub fn take_program_toast(&mut self) -> Option<ProgramToast> {
         self.program_toast.take()
     }
 
@@ -2457,7 +2412,7 @@ impl OrchestratorState {
     /// on the reconnect (see `tick_program`). A run that holds the belt still
     /// keeps for hours (a program left waiting for GO over lunch is still
     /// there); a walking one only for minutes.
-    pub(crate) fn restore_run(
+    pub fn restore_run(
         &mut self,
         saved: &SavedRun,
         now_ms: i64,
@@ -2520,28 +2475,7 @@ impl OrchestratorState {
     }
 }
 
-/// Save the running program when it changes shape, or every few seconds
-/// while it runs; clear it once nothing is running. `last` remembers the
-/// previous save.
-pub fn persist_active_run(
-    app: &tauri::AppHandle,
-    current: Option<SavedRun>,
-    last: &mut Option<(Option<SavedRun>, Instant)>,
-) {
-    if !active_run_save_due(last.as_ref(), current.as_ref()) {
-        return;
-    }
-    let value = match &current {
-        Some(run) => serde_json::to_string(run).unwrap_or_default(),
-        None => "null".to_string(),
-    };
-    if let Err(e) = persistence::write_setting(app, KEY_ACTIVE_RUN, &value) {
-        log::warn!("Could not save the running program: {}", e);
-    }
-    *last = Some((current, Instant::now()));
-}
-
-/// Whether `persist_active_run` would write: checked first, so the emitter
+/// Whether `persist_active_run` (desktop) would write: checked first, so the emitter
 /// only leaves the async threads for a write that happens.
 pub fn active_run_save_due(
     last: Option<&(Option<SavedRun>, Instant)>,

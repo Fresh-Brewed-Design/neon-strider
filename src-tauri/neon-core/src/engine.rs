@@ -25,19 +25,19 @@ use std::time::{Duration, Instant};
 /// told so). The session stays open: a resume continues it.
 /// Five minutes: past a short break, so an ordinary pause doesn't save half a
 /// session, and soon enough that a walk left paused is saved while the PC is on.
-const PAUSE_SAVE_AFTER: Duration = Duration::from_secs(300);
+pub const PAUSE_SAVE_AFTER: Duration = Duration::from_secs(300);
 
 /// Below this a speed means "belt still" (km/h, physical or hardware).
 /// Half the deck's 0.1 km/h step: float noise at zero never reads as moving, and
 /// the slowest real step always does.
-pub(crate) const STILL_KMH: f32 = 0.05;
+pub const STILL_KMH: f32 = 0.05;
 /// A stopped deck is only auto-started for a target above this.
 /// The deck's smallest speed step.
 const AUTO_START_MIN_KMH: f32 = 0.1;
 /// Manual input wins over a running program for this long.
 /// Each press restarts it, so a run of presses ends before a program takes its
 /// speed back; 5 s is a few presses' worth without the program feeling ignored.
-pub(crate) const MANUAL_LOCKOUT: Duration = Duration::from_secs(5);
+pub const MANUAL_LOCKOUT: Duration = Duration::from_secs(5);
 /// Least time between the last write and the next command packet.
 /// Several BLE connection intervals (7.5 to 50 ms) between two writes, and a
 /// quarter of the 600 ms still-belt poll, so a press still feels immediate.
@@ -89,14 +89,14 @@ const POLL_STILL: Duration = Duration::from_millis(600);
 /// poll every tick; the deck answered a poll about 55 ms after it in the one
 /// recording timed (`sim::REPLY_DELAY`), yet at 50 ms it answered only 44 to
 /// 77 % of polls, so 50 ms shows how a deck that cannot keep up behaves.
-pub(crate) const POLL_CHOICES_MS: [u32; 5] = [150, 100, 50, 300, 600];
+pub const POLL_CHOICES_MS: [u32; 5] = [150, 100, 50, 300, 600];
 /// While GAIT_SYNC counts the deck's footsteps the belt is polled at least
 /// this often. The double-step rule judges a count by frame timing
 /// (`footfall::DOUBLE_STEP_GAP`, 0.3 s), which needs frames about 0.18 s
 /// apart; at 600 ms a frame spans two steps and a double can't be told from
 /// a step. One of `POLL_CHOICES_MS`, and the rate #466 polls a moving belt
 /// at anyway, so the link has room for it; commands keep `COMMAND_GAP`.
-pub(crate) const FOOTSTEP_POLL: Duration = Duration::from_millis(150);
+pub const FOOTSTEP_POLL: Duration = Duration::from_millis(150);
 /// While a stop is in flight it is repeated this often...
 /// About a second, so a stop the deck missed goes out again before the walker notices.
 const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
@@ -115,17 +115,17 @@ const STOP_REISSUE_INTERVAL: Duration = Duration::from_secs(1);
 /// DEADMAN_SWITCH checks the belt again on the next connection's first frame).
 /// A stop the user pressed (END, DUMP) keeps the 20 s: the user is at the
 /// belt, and the treadmill's own buttons rule after that.
-pub(crate) const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+pub const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 /// Incline levels above this are never sent, whatever the settings say.
 /// The top of the Highest incline level setting (0 to 20, TreadmillSection), so a
 /// corrupted setting can never send a level no FitShow deck has.
-pub(crate) const INCLINE_LEVEL_LIMIT: u8 = 20;
+pub const INCLINE_LEVEL_LIMIT: u8 = 20;
 /// A sample is recorded at most this often...
 /// One sample a second, the usual trackpoint rate of a recorded activity.
 const SAMPLE_EVERY: Duration = Duration::from_secs(1);
 /// ...and the session row rewritten at most this often, so a crash loses little.
 /// A crash loses at most 5 s of totals, at one small write every 5 s.
-const SESSION_FLUSH_EVERY: Duration = Duration::from_secs(5);
+pub const SESSION_FLUSH_EVERY: Duration = Duration::from_secs(5);
 /// A deck timer at or under this on connect is an idle deck, not a workout.
 /// The deck's 3, 2, 1 countdown (docs/protocol.md) can leave up to 3 s on its timer
 /// with no workout behind it.
@@ -152,7 +152,7 @@ const RESUME_SLACK_MS: i64 = 2 * 60 * 60 * 1000;
 /// HUD toast text for a saved walk: duration, distance, average speed (left
 /// out for a zero-length walk) and today's total including this walk. A
 /// no-break space joins each number to its unit, so a wrap never splits them.
-fn session_saved_message(duration_s: i64, distance_m: f64, today_m: f64) -> String {
+pub fn session_saved_message(duration_s: i64, distance_m: f64, today_m: f64) -> String {
     let mut msg = format!(
         "SESSION SAVED · {} · {:.2}\u{a0}km",
         crate::util::format_duration(duration_s),
@@ -234,7 +234,7 @@ impl fmt::Display for DeckAction {
 /// change the engine already makes (`CurveHoldKey`), or the belt leaves
 /// Running. The new curve applies from that change on.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CurveHold {
+pub struct CurveHold {
     key: CurveHoldKey,
     byte: u8,
 }
@@ -383,19 +383,19 @@ pub struct OrchestratorState {
 
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
-    pub(crate) target_pending: Option<(u8, u8, Instant)>,
+    pub target_pending: Option<(u8, u8, Instant)>,
     /// What the deck did with the last target when it was not what we asked:
     /// plain words and when, for the windows to show for a while.
-    pub(crate) target_note: Option<(String, Instant)>,
+    pub target_note: Option<(String, Instant)>,
     /// The plain reason under `target_note` and what to do, from what the
     /// engine knew when the deck answered (`deck_note_hint`).
-    pub(crate) target_note_hint: Option<String>,
+    pub target_note_hint: Option<String>,
     /// The last target packet changed the speed byte (not only the incline):
     /// a nack on it can be filed against that speed.
-    pub(crate) target_speed_changed: bool,
+    pub target_speed_changed: bool,
     /// The same for the incline level: a nack on a packet that changed only
     /// the incline is filed against that level.
-    pub(crate) target_incline_changed: bool,
+    pub target_incline_changed: bool,
     /// DECK_PROFILE: what the deck did with each speed byte asked, learned
     /// from its echoes and nacks (`deck_profile.rs`). Loaded at startup.
     pub deck_profile: crate::deck_profile::DeckProfile,
@@ -404,12 +404,12 @@ pub struct OrchestratorState {
     pub deck_profile_key: Option<String>,
     /// Replies are filed in `deck_profile`. Off on the simulated deck, whose
     /// limits are not the treadmill's.
-    pub(crate) profile_learning: bool,
+    pub profile_learning: bool,
     /// When a speed was last set by hand with no target sent since, for the
     /// log line saying why it hasn't gone out (`ProtocolEngine::note_unsent`).
-    pub(crate) press_unsent_since: Option<Instant>,
+    pub press_unsent_since: Option<Instant>,
     /// DECK_SWEEP in progress (`profile_sweep.rs`).
-    pub(crate) profile_sweep: Option<crate::profile_sweep::ProfileSweep>,
+    pub profile_sweep: Option<crate::profile_sweep::ProfileSweep>,
     /// The DECK_SWEEP Labs switch (persisted, off by default): a sweep starts
     /// only while it is on.
     pub profile_sweep_enabled: bool,
@@ -418,22 +418,22 @@ pub struct OrchestratorState {
     /// Whether the handshake under way is a pause (true) or a start. Decided
     /// once, at its first packet: the deck can report Paused between the two
     /// packets, and re-deciding then would turn a pause into a start.
-    pub(crate) handshake_is_pause: bool,
+    pub handshake_is_pause: bool,
     pub last_handshake_tx: Option<Instant>,
 
     /// When the last packet was written, poll or command.
     pub last_cmd_time: Instant,
     /// When the last packet that was not a status poll was written: commands
     /// keep `COMMAND_GAP` from each other whatever the poll rate.
-    pub(crate) last_command_time: Instant,
+    pub last_command_time: Instant,
     pub last_poll_time: Instant,
     /// How often the deck is asked for a status frame while the belt moves
     /// (a still belt: `POLL_STILL`): `POLL_EVERY` unless Diagnostics' POLL_RATE picked another of
     /// `POLL_CHOICES_MS`. Not saved, and kept across reconnects.
-    pub(crate) poll_every: Duration,
+    pub poll_every: Duration,
     /// GROUND_TRUTH's footstep phase is open (`calibration::on_footfalls`):
     /// a moving belt is polled at `FOOTSTEP_POLL` or faster meanwhile.
-    pub(crate) footstep_poll: bool,
+    pub footstep_poll: bool,
     /// Bumped for each protocol worker; an older worker that sees another id stops.
     pub worker_id: u64,
 
@@ -452,9 +452,9 @@ pub struct OrchestratorState {
     /// A session row being written (or looked up) outside the belt lock
     /// (#273): the ticket of that opening. While it is set no other path opens
     /// a session, so one walk never gets two rows. Cleared on disconnect.
-    pub(crate) session_opening: Option<u64>,
+    pub session_opening: Option<u64>,
     /// The last ticket handed out by `claim_session_open`.
-    pub(crate) session_open_seq: u64,
+    pub session_open_seq: u64,
     /// When the deck entered its current pause; `None` while not paused.
     pub paused_since: Option<Instant>,
     /// The long-pause save already happened for this pause.
@@ -467,11 +467,11 @@ pub struct OrchestratorState {
     /// The stop in flight is a safety stop (`safety_stop`): repeated past
     /// `STOP_TIMEOUT` while the deck reports the belt running. Cleared with
     /// `stop_requested`.
-    pub(crate) safety_stop_in_flight: bool,
+    pub safety_stop_in_flight: bool,
     /// The safety stop in flight passed `STOP_TIMEOUT` with the deck still
     /// reporting the belt running: the deck is ignoring it. Cleared with
     /// `stop_requested`.
-    pub(crate) stop_ignored: bool,
+    pub stop_ignored: bool,
     pub tilt_multiplier: f32,
     pub incline_offset: f32,
     /// Highest incline level the deck supports (`AppConfig::max_incline`).
@@ -494,7 +494,7 @@ pub struct OrchestratorState {
     /// deck reports Paused, only a speed set by hand since then may resume a
     /// manual walk (`ProtocolEngine::control_packet`): a rise from Neural flow,
     /// a call's restore or a new floor, before or during the pause, never does.
-    pub(crate) hand_epoch_before_pause: u64,
+    pub hand_epoch_before_pause: u64,
     /// When Neural flow last changed the target, so the protocol worker
     /// doesn't toast the deck's speed change that follows.
     pub neural_changed_at: Option<Instant>,
@@ -575,27 +575,27 @@ pub struct OrchestratorState {
     pub resend_target: bool,
     /// The deck byte kept on a running belt after a calibration change
     /// (`CurveHold`).
-    pub(crate) curve_hold: Option<CurveHold>,
+    pub curve_hold: Option<CurveHold>,
     /// Easy start: every belt start eases up from the slowest speed
     /// (`easy_start.rs`). The switch is loaded at startup (on unless switched
     /// off); off here so the engine's own tests run without it.
     pub easy_start_enabled: bool,
-    pub(crate) easy_start: crate::easy_start::EasyStart,
+    pub easy_start: crate::easy_start::EasyStart,
     /// Easy stop: STOP on a manual walk eases the belt down first
     /// (`easy_stop.rs`). Loaded at startup (off unless switched on).
     pub easy_stop_enabled: bool,
-    pub(crate) easy_stop: crate::easy_stop::EasyStop,
+    pub easy_stop: crate::easy_stop::EasyStop,
     /// DEADMAN_SWITCH, the footfall safety stop (`footfall_stop.rs`): the
     /// belt stops 3 s after the deck's steps stop. Loaded at startup (on
     /// unless switched off); off here so the engine's own tests and the sim
     /// scenarios of other features run without it.
     pub footfall_stop_enabled: bool,
-    pub(crate) footfall_stop: crate::footfall_stop::FootfallStop,
+    pub footfall_stop: crate::footfall_stop::FootfallStop,
 
     /// Tests only: the simulated instant `now()` reads instead of the real
     /// clock, so ticked time and the engine's own clock reads agree.
-    #[cfg(test)]
-    pub(crate) test_now: Option<Instant>,
+    #[cfg(any(test, feature = "test-support"))]
+    pub test_now: Option<Instant>,
 }
 
 impl Default for OrchestratorState {
@@ -695,14 +695,14 @@ impl Default for OrchestratorState {
             easy_stop: Default::default(),
             footfall_stop_enabled: false,
             footfall_stop: Default::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             test_now: None,
         }
     }
 }
 
 /// Whether a saved session can be the one the deck's running workout belongs to.
-fn resumable(s: &Session, deck_time_s: u16, now_ms: i64, local_midnight_ms: i64) -> bool {
+pub fn resumable(s: &Session, deck_time_s: u16, now_ms: i64, local_midnight_ms: i64) -> bool {
     let workout_began = now_ms - deck_time_s as i64 * 1000 - RESUME_SLACK_MS;
     s.strava_id.is_none() && s.start_time >= local_midnight_ms && s.end_time >= workout_began
 }
@@ -733,52 +733,6 @@ pub struct ConnectRow {
     pub cadence: persistence::CadenceTotals,
 }
 
-/// The database half of the connect decision, run without the belt lock
-/// (blocking): the latest session if the deck's running workout can be it,
-/// else a new row.
-pub fn connect_session_row(app: &tauri::AppHandle, deck_time: u16) -> Result<ConnectRow, String> {
-    let now_ms = crate::util::now_ms();
-    let midnight_ms = persistence::local_midnight_ms(chrono::Local::now());
-    let latest = persistence::get_latest_session(app)
-        .filter(|s| resumable(s, deck_time, now_ms, midnight_ms));
-    if let Some(id) = latest.as_ref().and_then(|s| s.id) {
-        log::info!(
-            "Connect: resuming session {} onto active deck (t={}s).",
-            id,
-            deck_time
-        );
-        // The heart rate so far, read once here; every later flush adds on.
-        let heart_rate = persistence::db_heart_rate_totals(app, id).unwrap_or_else(|e| {
-            log::warn!("Session {}: saved heart rate not read: {}", id, e);
-            Default::default()
-        });
-        let cadence = persistence::db_cadence_totals(app, id).unwrap_or_else(|e| {
-            log::warn!("Session {}: saved cadence not read: {}", id, e);
-            Default::default()
-        });
-        return Ok(ConnectRow {
-            id,
-            latest,
-            created: false,
-            heart_rate,
-            cadence,
-        });
-    }
-    let id = persistence::db_create_session(app)?;
-    log::info!(
-        "Connect: active deck (t={}s), no prior session — new session {}.",
-        deck_time,
-        id
-    );
-    Ok(ConnectRow {
-        id,
-        latest,
-        created: true,
-        heart_rate: Default::default(),
-        cadence: Default::default(),
-    })
-}
-
 /// Gross energy (kcal) burned walking for `dt_s` seconds at a calibrated
 /// `speed_kmh` and calibrated `grade_pct` (negative grade counts as level).
 ///
@@ -798,7 +752,7 @@ fn walking_kcal(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64, dt_s: f64) ->
 /// The rate behind `walking_kcal`, kcal per minute: METABOLIC_BURN's
 /// estimate, which GHOST_POD's power also comes from. 0 when the speed or
 /// the weight isn't positive.
-pub(crate) fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -> f64 {
+pub fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -> f64 {
     // Written as a negation so NaN counts as "not positive".
     if !(speed_kmh > 0.0 && body_mass_kg > 0.0) {
         return 0.0;
@@ -838,8 +792,8 @@ fn interpolate<T>(
 /// Tests: a calibration whose scale isn't 1 at the deck's floor. The default
 /// `min_speed` of 0.6 (hardware) runs the belt at 1.2 km/h (scale 0.5 there,
 /// 0.8 at hw 6.0 = 7.5 km/h).
-#[cfg(test)]
-pub(crate) fn slow_floor_config() -> persistence::AppConfig {
+#[cfg(any(test, feature = "test-support"))]
+pub fn slow_floor_config() -> persistence::AppConfig {
     let point = |speed: f32, distance_scale: f32| CalibrationPoint {
         speed,
         stride_length_cm: 60.0,
@@ -902,7 +856,7 @@ fn stride_curve(points: &[CalibrationPoint], sorted: &[CalibrationPoint]) -> Vec
 /// nearest the target (the lowest such byte on a tie). A calibration whose km/h
 /// doesn't rise with every byte has no formula inverse, and one worked out on
 /// a different curve would send a byte's own km/h as some other byte.
-pub(crate) fn calculate_hardware_bytes(
+pub fn calculate_hardware_bytes(
     physical_speed: f32,
     incline: u8,
     points: &[CalibrationPoint],
@@ -931,8 +885,8 @@ impl OrchestratorState {
     /// The engine's clock: every read of "now" that doesn't come from the
     /// tick goes through here. The real clock, except in tests, which can set
     /// a simulated instant (`set_test_now`).
-    pub(crate) fn now(&self) -> Instant {
-        #[cfg(test)]
+    pub fn now(&self) -> Instant {
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(now) = self.test_now {
             return now;
         }
@@ -940,8 +894,8 @@ impl OrchestratorState {
     }
 
     /// Tests only: make `now()` return `now` from here on.
-    #[cfg(test)]
-    pub(crate) fn set_test_now(&mut self, now: Instant) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_test_now(&mut self, now: Instant) {
         self.test_now = Some(now);
     }
 
@@ -1026,7 +980,7 @@ impl OrchestratorState {
 
     /// The byte a running belt keeps after a calibration change, while its
     /// target is the one the byte was kept for (`CurveHold`).
-    pub(crate) fn held_speed_byte(&self) -> Option<u8> {
+    pub fn held_speed_byte(&self) -> Option<u8> {
         self.curve_hold
             .filter(|h| {
                 self.last_status == MachineStatus::Running && h.key == self.curve_hold_key()
@@ -1044,8 +998,8 @@ impl OrchestratorState {
     }
 
     /// Every field `sync_config` sets, for tests that compare two states.
-    #[cfg(test)]
-    pub(crate) fn config_fingerprint(&self) -> String {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn config_fingerprint(&self) -> String {
         format!(
             "{:?}",
             (
@@ -1220,7 +1174,7 @@ impl OrchestratorState {
 
     /// How long the belt has been paused (the STASIS clock); `None` unless
     /// the deck's last known status is Paused.
-    pub(crate) fn paused_for(&self) -> Option<Duration> {
+    pub fn paused_for(&self) -> Option<Duration> {
         if self.last_status != MachineStatus::Paused {
             return None;
         }
@@ -1237,7 +1191,7 @@ impl OrchestratorState {
     /// known status stands, so a session neither ends nor begins on it, and
     /// `control_packet` sends nothing automatic while it lasts. Each new
     /// unknown byte is logged once.
-    pub(crate) fn take_status(&mut self, t: &protocol::Telemetry) {
+    pub fn take_status(&mut self, t: &protocol::Telemetry) {
         if t.status_known {
             self.last_status = t.status;
             if t.status == MachineStatus::Paused {
@@ -1378,7 +1332,7 @@ impl OrchestratorState {
     /// still for `KNOWN_LIVE_FROZEN` of running belt before it goes live is
     /// forgotten, and the walk swaps back to the estimate and goes on as on
     /// a deck never seen counting.
-    pub(crate) fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
+    pub fn take_footfalls(&mut self, t: &protocol::Telemetry) -> crate::footfall::Footfalls {
         let running = t.status_known && t.status == MachineStatus::Running;
         let found = self.footfall.on_frame(self.now(), t.steps, running);
         // The footfall safety stop arms on this frame's steps.
@@ -1451,7 +1405,7 @@ impl OrchestratorState {
     }
 
     /// The open session's totals as a row for `db_update_session`.
-    fn session_record(&self, session_id: i64) -> Session {
+    pub fn session_record(&self, session_id: i64) -> Session {
         let (avg_speed, raw_avg_speed, avg_incline) = self.session_averages();
         Session {
             id: Some(session_id),
@@ -1610,183 +1564,6 @@ impl OrchestratorState {
         None
     }
 
-    /// After each telemetry frame: sample, checkpoint and close the session as
-    /// the deck's state requires. Opening one writes a row, so the caller does
-    /// that after letting go of the belt lock (`bluetooth::open_session_if_due`).
-    pub fn manage_session_lifecycle(&mut self, app: &tauri::AppHandle) {
-        let now = self.now();
-
-        if self.should_record_sample() {
-            self.record_sample(app, now);
-        }
-
-        // A long pause saves the session but keeps it open: the deck holds its
-        // clock across a pause, so a new session on resume would re-adopt the
-        // deck's whole time and count it twice. Only a stop (which resets the
-        // deck's clock) ends it.
-        if self.last_status == MachineStatus::Paused {
-            if self.session.active_session_id.is_some() {
-                let started = *self.paused_since.get_or_insert(now);
-                if !self.pause_saved && now.duration_since(started) >= PAUSE_SAVE_AFTER {
-                    self.save_and_notify(app, "extended pause", false);
-                    self.pause_saved = true;
-                }
-            }
-        } else {
-            self.paused_since = None;
-            self.pause_saved = false;
-        }
-
-        if self.should_stop_session() {
-            self.save_and_notify(app, "stopped", true);
-        }
-    }
-
-    /// Write one sample, and the session row when a flush is due, off the
-    /// async runtime.
-    fn record_sample(&mut self, app: &tauri::AppHandle, now: Instant) {
-        let Some(session_id) = self.session.active_session_id else {
-            return;
-        };
-        if let Some(run) = &self.program {
-            self.session.program_name = crate::programs::with_program_name(
-                self.session.program_name.as_deref(),
-                &run.program.name,
-            );
-        }
-        let sample = persistence::Sample {
-            timestamp: None,
-            speed: self.to_physical_speed(self.hardware_speed),
-            // A calibrated grade: uploads, TCX altitude and the History plot
-            // all read it as one.
-            incline: self.incline_pct(self.hardware_incline),
-            distance: self.session.distance_meters as f32,
-            raw_distance: self.session.distance_meters as f32,
-            steps: self.session.steps as f32,
-            raw_steps: self.session.raw_steps as f32,
-            estimated_steps: self.session.estimated_steps as f32,
-            raw_speed: self.hardware_speed,
-            // Read only: heart rate never feeds back into the belt.
-            heart_rate: crate::heart_rate::current_bpm(),
-            // Labs, typing by speed: a minute's count lands on the next sample.
-            key_presses: self.typing_minute_done.take(),
-            cadence: self.deck_cadence_spm(),
-        };
-        // Before the record below, as the sample is written before the flush.
-        self.session.heart_rate.add(sample.heart_rate);
-        self.session.cadence.add(sample.cadence);
-        let flush = self
-            .session
-            .last_db_flush
-            .is_none_or(|last| now.duration_since(last) >= SESSION_FLUSH_EVERY);
-        let record = flush.then(|| self.session_record(session_id));
-        if flush {
-            self.session.last_db_flush = Some(now);
-        }
-
-        let app = app.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Err(e) = persistence::db_add_sample(&app, session_id, sample) {
-                log::debug!("Sample not saved: {}", e);
-            }
-            if let Some(record) = record {
-                if let Err(e) = persistence::db_update_session(&app, session_id, record) {
-                    log::debug!("Session {} not updated: {}", session_id, e);
-                }
-            }
-        });
-    }
-
-    /// Persist the active session and show "session saved" on the HUD. With
-    /// `end` (a stop) the session is also closed, so the next walk starts a new
-    /// one; without (a long pause) it stays open for the resume.
-    fn save_and_notify(&mut self, app: &tauri::AppHandle, reason: &str, end: bool) {
-        let Some(session_id) = self.session.active_session_id else {
-            return;
-        };
-        let duration = crate::util::format_duration(self.session.duration_seconds);
-        let km = self.session.distance_meters / 1000.0;
-        log::info!(
-            "Finalizing Session {} ({}) — {} · {:.2} km",
-            session_id,
-            reason,
-            duration,
-            km
-        );
-
-        let record = self.session_record(session_id);
-        let app_c = app.clone();
-        // A checkpoint keeps the session live, and the snapshot adds the live
-        // distance itself, so it must stay out of the cached daily base.
-        let exclude = if end { None } else { Some(session_id) };
-        let cut = if end {
-            self.session_cut
-                .take()
-                .filter(|c| c.session_id == session_id)
-        } else {
-            None
-        };
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Err(e) = persistence::db_update_session(&app_c, session_id, record) {
-                log::warn!("Session {} not saved: {}", session_id, e);
-            }
-            // After the save, in the same order, so the cut has the last word.
-            let cut_totals = cut.and_then(|c| {
-                match persistence::db_cut_session(&app_c, c.session_id, c.at_ms, c.empty_s) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        log::warn!("Session {} not cut: {}", session_id, e);
-                        None
-                    }
-                }
-            });
-            // After the write, so the day's total includes what was just saved.
-            crate::snapshot::refresh_daily_base(&app_c, exclude);
-            if let Some(t) = cut_totals {
-                log::info!(
-                    "Session {} cut where the walk-away began: {} · {:.2} km",
-                    session_id,
-                    crate::util::format_duration(t.duration_s),
-                    t.distance_m / 1000.0
-                );
-                crate::snapshot::refresh_after_session_edit(&app_c);
-                crate::hud::toast(
-                    &app_c,
-                    serde_json::json!({
-                        "type": "STATUS",
-                        "message": session_saved_message(
-                            t.duration_s,
-                            t.distance_m,
-                            crate::snapshot::daily_total_with_live(0.0),
-                        ),
-                        "isActionable": true,
-                    }),
-                );
-            }
-        });
-
-        if cut.is_none() {
-            crate::hud::toast(
-                app,
-                serde_json::json!({
-                    "type": "STATUS",
-                    "message": session_saved_message(
-                        self.session.duration_seconds,
-                        self.session.distance_meters,
-                        crate::snapshot::daily_total_with_live(self.session.distance_meters),
-                    ),
-                    "isActionable": true,
-                }),
-            );
-        }
-
-        if end {
-            self.stop_session();
-            // Let the Strava worker look soon (no-op unless auto-sync is on).
-            crate::strava::notify_session_ended();
-        }
-    }
-
     // -----------------------------------------------------------------------
     // Intents and actions
     // -----------------------------------------------------------------------
@@ -1794,7 +1571,7 @@ impl OrchestratorState {
     /// Set the manual speed and/or incline. `by_hand`: the user chose this
     /// speed, so Neural flow takes it as the new base (quiet mode on a call
     /// passes false). While a program walks, this edits its live step target.
-    pub(crate) fn set_intent(&mut self, speed: Option<f32>, incline: Option<u8>, by_hand: bool) {
+    pub fn set_intent(&mut self, speed: Option<f32>, incline: Option<u8>, by_hand: bool) {
         if by_hand && speed.is_some() {
             self.note_hand_speed(self.now());
         }
@@ -1933,7 +1710,7 @@ impl OrchestratorState {
     /// The physical speed of a hardware `byte`, which the transmit path
     /// (`calculate_hardware_bytes`, its exact inverse) turns back into that
     /// byte. The incline doesn't change the speed curve.
-    pub(crate) fn physical_for_byte(&self, byte: u8, _incline: u8) -> f32 {
+    pub fn physical_for_byte(&self, byte: u8, _incline: u8) -> f32 {
         self.to_physical_speed(byte as f32 / 10.0).max(0.0)
     }
 
@@ -2063,7 +1840,7 @@ impl OrchestratorState {
     /// incline the manual intent holds (the one Engage uses). For display (the
     /// snapshot's target) and for a speed nudge to step from; the engine never
     /// acts on it.
-    pub(crate) fn engage_preview(&self) -> Option<ControlIntent> {
+    pub fn engage_preview(&self) -> Option<ControlIntent> {
         if self.program_walking() || self.last_status.is_moving() {
             return None;
         }
@@ -2085,7 +1862,7 @@ impl OrchestratorState {
     /// manual intent, or below the floor the speed a program left for it
     /// (`engage_speed`), else the floor. For display (ENGAGE's plain line);
     /// the engine never acts on it.
-    pub(crate) fn engage_start_speed(&self) -> f32 {
+    pub fn engage_start_speed(&self) -> f32 {
         let current = self.manual_intent.map_or(0.0, |i| i.speed);
         let floor = self.min_physical_speed();
         if current < floor {
@@ -2097,7 +1874,7 @@ impl OrchestratorState {
 
     /// Stop the deck and clear every intent, so nothing restarts it. The session
     /// is saved by `manage_session_lifecycle` once the deck reports Stopped.
-    pub(crate) fn do_stop(&mut self, now: Instant) {
+    pub fn do_stop(&mut self, now: Instant) {
         self.pending_control = Some(Control::Stop);
         self.stop_requested = true;
         self.manual_intent = None;
@@ -2121,7 +1898,7 @@ impl OrchestratorState {
     /// nothing starts or resumes the belt afterwards until the user asks
     /// (`hold_auto_start`). The walk is saved by `manage_session_lifecycle`
     /// once the deck reports Stopped. It never sends anything but the Stop.
-    pub(crate) fn safety_stop(&mut self, now: Instant) {
+    pub fn safety_stop(&mut self, now: Instant) {
         self.stop_now(now);
         self.safety_stop_in_flight = true;
         self.hold_auto_start = true;
@@ -2133,7 +1910,7 @@ impl OrchestratorState {
     /// under a walker who chose to carry on (#480). The press itself then does
     /// what it does, `hold_auto_start` included; nothing here sends anything.
     /// END and DUMP are not takeovers: they bring their own stop.
-    pub(crate) fn user_took_over(&mut self) {
+    pub fn user_took_over(&mut self) {
         if !(self.stop_requested && self.safety_stop_in_flight) {
             return;
         }
@@ -2327,7 +2104,7 @@ impl OrchestratorState {
 
     /// The highest incline level to ask for: the max incline setting, or the
     /// deck's ceiling once DECK_PROFILE has seen it, whichever is lower.
-    pub(crate) fn top_incline_level(&self) -> u8 {
+    pub fn top_incline_level(&self) -> u8 {
         match self.deck_profile.incline_ceiling() {
             Some(c) => self.max_incline.min(c),
             None => self.max_incline,
@@ -2355,7 +2132,7 @@ impl OrchestratorState {
 
     /// The fastest hardware speed to ask for: the top speed setting, or the
     /// deck's ceiling once DECK_PROFILE has seen it, whichever is lower.
-    pub(crate) fn top_hw_speed(&self) -> f32 {
+    pub fn top_hw_speed(&self) -> f32 {
         match self.deck_profile.ceiling() {
             Some(c) => self.max_speed.min(c as f32 / 10.0),
             None => self.max_speed,
@@ -2364,7 +2141,7 @@ impl OrchestratorState {
 
     /// The slowest running hardware speed: the min speed setting, or the
     /// deck's floor once DECK_PROFILE has seen it, whichever is higher.
-    pub(crate) fn floor_hw_speed(&self) -> f32 {
+    pub fn floor_hw_speed(&self) -> f32 {
         match self.deck_profile.floor() {
             Some(f) => self.min_speed.max(f as f32 / 10.0),
             None => self.min_speed,
@@ -2373,7 +2150,7 @@ impl OrchestratorState {
 
     /// The hardware speed byte the transmit path sends for `kmh`, before
     /// DECK_PROFILE: the calibrated, nearest byte up to the top speed.
-    pub(crate) fn speed_byte(&self, kmh: f32) -> u8 {
+    pub fn speed_byte(&self, kmh: f32) -> u8 {
         calculate_hardware_bytes(kmh, 0, &self.calibration_points, self.top_hw_speed()).0
     }
 
@@ -2528,7 +2305,7 @@ impl OrchestratorState {
 
     /// The user set a speed by hand: Neural flow takes it as the new base, and
     /// a deck that went quiet on a start may be asked again.
-    pub(crate) fn note_hand_speed(&mut self, now: Instant) {
+    pub fn note_hand_speed(&mut self, now: Instant) {
         self.speed_hand_epoch = self.speed_hand_epoch.wrapping_add(1);
         self.press_unsent_since = Some(now);
         // The speed change that follows is the user's: toast it as usual.
@@ -2546,7 +2323,7 @@ impl OrchestratorState {
     /// False when the deck can't take a start now (see [`Self::start_refusal`]):
     /// nothing is sent, the user is told at once, and, as after an unanswered
     /// Engage, nothing starts the belt later by itself (`start_blocked`).
-    pub(crate) fn arm_start_watch(&mut self, now: Instant) -> bool {
+    pub fn arm_start_watch(&mut self, now: Instant) -> bool {
         if let Some(why) = self.start_refusal() {
             self.refuse_start(why);
             return false;
@@ -2564,7 +2341,7 @@ impl OrchestratorState {
     /// standby (off or asleep; it refuses every start and the app can't wake
     /// it), or winding the belt down after a stop (it refuses anything but
     /// polls until it has stopped).
-    pub(crate) fn start_refusal(&self) -> Option<&'static str> {
+    pub fn start_refusal(&self) -> Option<&'static str> {
         if self.deck_standby {
             Some(crate::link::START_STANDBY)
         } else if self.last_status == MachineStatus::Stopping {
@@ -2586,7 +2363,7 @@ impl OrchestratorState {
 
     /// Follow up on an Engage: clear the watch once the deck reports Starting or
     /// Running, or give up after `link::START_TIMEOUT` and say so.
-    pub(crate) fn check_start_watch(&mut self, now: Instant) {
+    pub fn check_start_watch(&mut self, now: Instant) {
         // The deck started some other way (its own buttons, the remote): the
         // block after an unanswered Engage no longer applies, or auto-resume
         // after a later pause would stay off for the rest of the session.
@@ -2682,7 +2459,7 @@ impl OrchestratorState {
     /// What the manual and program intents ask for, before Neural flow: the
     /// manual intent within the lockout after a manual change, else a running
     /// program's, else the manual one.
-    pub(crate) fn resolve_base(&self, now: Instant) -> (f32, u8, TargetSource) {
+    pub fn resolve_base(&self, now: Instant) -> (f32, u8, TargetSource) {
         let manual_locked =
             now.saturating_duration_since(self.last_manual_interaction) < MANUAL_LOCKOUT;
         match (self.manual_intent, self.program_intent) {
@@ -2715,11 +2492,9 @@ impl OrchestratorState {
         let speed = self.drift_speed(speed, source);
         // A speed set by hand since Neural flow's last tick wins at once; quiet
         // mode on a call takes the lower speed and is never slowed further.
-        let speed = self.neural.speed_for(
-            speed,
-            self.speed_hand_epoch,
-            crate::snapshot::calls::quiet_active(),
-        );
+        let speed = self
+            .neural
+            .speed_for(speed, self.speed_hand_epoch, crate::quiet::active());
         (speed, incline, source)
     }
 
@@ -2795,7 +2570,7 @@ impl OrchestratorState {
     /// the belt moves (running, counting down, or still winding down after a
     /// pause or stop), at most `FOOTSTEP_POLL` while GAIT_SYNC counts
     /// footsteps, else `POLL_STILL`.
-    pub(crate) fn poll_interval(&self) -> Duration {
+    pub fn poll_interval(&self) -> Duration {
         let moving = self.last_status.is_moving() || self.hardware_speed >= STILL_KMH;
         if moving && self.footstep_poll {
             self.poll_every.min(FOOTSTEP_POLL)
@@ -3400,6 +3175,32 @@ impl ProtocolEngine {
             kind: PacketKind::PollStatus,
         })
     }
+}
+
+// ---------------------------------------------------------------------------
+// The deck's side of the seam: what the transport (the desktop's
+// `bluetooth.rs`, the Android app through `ffi`) hands the state.
+// ---------------------------------------------------------------------------
+
+/// Take a decoded frame into the orchestrator. Gives the frame's footfalls,
+/// for what reacts to a new step (GAIT_SYNC's count, `calibration::on_footfalls`).
+pub fn apply_telemetry(
+    state: &mut OrchestratorState,
+    t: &crate::protocol::Telemetry,
+) -> crate::footfall::Footfalls {
+    state.take_status(t);
+    state.hardware_speed = t.speed_kmh;
+    state.hardware_incline = t.incline;
+    state.hardware_time = t.time_sec;
+    let found = state.take_footfalls(t);
+    state.awaiting_first_packet = false;
+    state.last_frame_at = Some(std::time::Instant::now());
+    found
+}
+
+/// Set the manual intent (speed and/or incline) as the user's own change.
+pub fn apply_manual_intent(state: &mut OrchestratorState, speed: Option<f32>, incline: Option<u8>) {
+    state.set_intent(speed, incline, true);
 }
 
 #[cfg(test)]
@@ -4058,7 +3859,7 @@ mod tests {
         assert!((3.2 - 1e-3..4.0).contains(&slowed), "{slowed}");
         assert!(state.neural_changed_at.is_some());
         // The user sets 4.5: it applies at once, unslowed.
-        crate::bluetooth::apply_manual_intent(&mut state, Some(4.5), None);
+        crate::engine::apply_manual_intent(&mut state, Some(4.5), None);
         assert!((state.resolve_target().0 - 4.5).abs() < 1e-4);
         assert!(state.neural_changed_at.is_none());
         // Quiet mode moves the base without counting as a hand change.
@@ -5478,7 +5279,7 @@ mod tests {
         let mut engine = ProtocolEngine::new();
         let t0 = Instant::now();
         assert!(!moves_belt(&kinds(&mut engine, &mut state, t0, 40)));
-        crate::bluetooth::apply_manual_intent(&mut state, Some(3.0), None);
+        crate::engine::apply_manual_intent(&mut state, Some(3.0), None);
         assert!(!state.hold_auto_start);
         let sent = kinds(&mut engine, &mut state, t0 + Duration::from_secs(3), 40);
         assert!(sent.contains(&PacketKind::HandshakeStart), "{sent:?}");
@@ -5580,7 +5381,7 @@ mod tests {
 
         fn rx(&mut self, bytes: &[u8]) {
             let t = protocol::parse_status(bytes).expect("a status frame");
-            crate::bluetooth::apply_telemetry(&mut self.state, &t);
+            crate::engine::apply_telemetry(&mut self.state, &t);
             self.state.update_physics();
             if self.state.should_start_session() {
                 self.sessions_started += 1;

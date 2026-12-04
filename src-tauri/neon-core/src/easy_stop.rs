@@ -36,20 +36,20 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// The settings key of the switch.
-const KEY_ENABLED: &str = "easy_stop";
+pub const KEY_ENABLED: &str = "easy_stop";
 
 /// The whole ease from the walking speed down to the slowest speed. The deck
 /// winds down about 0.5 km/h a second by itself (`sim.rs`, from the recorded
 /// wind-down), so 5 km/h to still takes it about 10 s. 20 s eases a 5 km/h
 /// walk down at under half that pace, a dozen or so slowing steps to step off
 /// at a desk, and stays short enough that STOP still feels like a stop.
-pub(crate) const RAMP: Duration = Duration::from_secs(20);
+pub const RAMP: Duration = Duration::from_secs(20);
 
 const _: () = assert!(STEP.as_secs() < RAMP.as_secs());
 
 /// The ramp under way.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Ramp {
+pub struct Ramp {
     started: Instant,
     /// The byte the deck ran when STOP was pressed.
     from: u8,
@@ -68,7 +68,7 @@ pub struct EasyStop {
 /// The ramp's byte `elapsed` into it, from `from` down to `to`, one `STEP`
 /// at a time, the first on the press itself, so the belt slows at once and
 /// sits at `to` for the last step before the Stop. None once it is over. Pure.
-pub(crate) fn ramp_down_byte(from: u8, to: u8, elapsed: Duration) -> Option<u8> {
+pub fn ramp_down_byte(from: u8, to: u8, elapsed: Duration) -> Option<u8> {
     if elapsed >= RAMP {
         return None;
     }
@@ -98,45 +98,11 @@ pub struct EasyStopSnapshot {
     pub message: Option<String>,
 }
 
-/// Load the saved switch at startup (off when never set).
-pub async fn init(app: &tauri::AppHandle) {
-    let app_c = app.clone();
-    let on = crate::util::blocking(move || {
-        Ok::<_, String>(crate::persistence::parse_setting::<bool>(
-            crate::persistence::read_setting(&app_c, KEY_ENABLED).as_deref(),
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(false);
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .easy_stop_enabled = on;
-}
-
-/// The switch (System -> Treadmill), saved. Off during a ramp stops the belt
-/// at once (the next tick, `track_easy_stop`): STOP was already pressed.
-pub async fn set_enabled(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
-    let app_c = app.clone();
-    crate::util::blocking(move || {
-        crate::persistence::write_setting(&app_c, KEY_ENABLED, if on { "true" } else { "false" })
-    })
-    .await?;
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .easy_stop_enabled = on;
-    log::info!("Easy stop {}", if on { "on" } else { "off" });
-    Ok(())
-}
-
 impl OrchestratorState {
     /// STOP pressed (`DeckAction::Stop`): a second press during the ramp
     /// stops at once; with easy stop on, a manual walk running above the
     /// slowest speed eases down first; anything else stops at once.
-    pub(crate) fn stop_pressed(&mut self, now: Instant) {
+    pub fn stop_pressed(&mut self, now: Instant) {
         if self.easy_stop.ramp.is_some() {
             log::info!("Easy stop: STOP pressed again, stopping now");
             self.stop_now(now);
@@ -174,7 +140,7 @@ impl OrchestratorState {
 
     /// Stop the belt at once, ending any ramp (a second STOP, Lights out, the
     /// end of the ramp).
-    pub(crate) fn stop_now(&mut self, now: Instant) {
+    pub fn stop_now(&mut self, now: Instant) {
         self.easy_stop.ramp = None;
         self.do_stop(now);
     }
@@ -185,7 +151,7 @@ impl OrchestratorState {
 
     /// Once per engine tick: end the ramp when something else takes the belt,
     /// and send the Stop when it is over.
-    pub(crate) fn track_easy_stop(&mut self, now: Instant) {
+    pub fn track_easy_stop(&mut self, now: Instant) {
         let Some(ramp) = self.easy_stop.ramp else {
             return;
         };
@@ -226,7 +192,7 @@ impl OrchestratorState {
     /// The link went down mid-ramp (`reset_connection`): STOP was pressed, so
     /// the intents clear as a STOP clears them, and a reconnect to a belt
     /// still moving adopts its speed instead of sending the walk's speed again.
-    pub(crate) fn easy_stop_link_lost(&mut self) {
+    pub fn easy_stop_link_lost(&mut self) {
         if self.easy_stop.ramp.take().is_some() {
             self.manual_intent = None;
             self.program_intent = None;
@@ -240,7 +206,7 @@ impl OrchestratorState {
     /// The speed byte to send for the target's `byte` while the belt eases
     /// down: the ramp's, at a speed the deck runs, never above `byte`. `byte`
     /// itself with no ramp under way.
-    pub(crate) fn easy_stop_byte(&self, byte: u8, now: Instant) -> u8 {
+    pub fn easy_stop_byte(&self, byte: u8, now: Instant) -> u8 {
         let Some(ramp) = self.easy_stop.ramp else {
             return byte;
         };
@@ -257,11 +223,11 @@ impl OrchestratorState {
     }
 
     /// The belt is easing down to stop.
-    pub(crate) fn easing_down(&self) -> bool {
+    pub fn easing_down(&self) -> bool {
         self.easy_stop.ramp.is_some()
     }
 
-    pub(crate) fn easy_stop_snapshot(&self) -> EasyStopSnapshot {
+    pub fn easy_stop_snapshot(&self) -> EasyStopSnapshot {
         let mut snap = EasyStopSnapshot {
             enabled: self.easy_stop_enabled,
             ramp_s: RAMP.as_secs() as u32,

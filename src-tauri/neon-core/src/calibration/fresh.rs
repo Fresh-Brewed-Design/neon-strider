@@ -20,9 +20,9 @@
 
 use super::{close_all, points_changed, with_belt, with_guide, with_run, with_sweep};
 use crate::engine::OrchestratorState;
+use crate::persistence::DbHost;
 use crate::persistence::{SettingsStore, KEY_CALIBRATION_POINTS};
 use crate::protocol::CalibrationPoint;
-use tauri::AppHandle;
 
 /// The settings key of the points START FRESH set aside for the treadmill with
 /// this id.
@@ -107,7 +107,7 @@ impl FreshSave {
 }
 
 /// Write `save` to the database. Run off the async runtime.
-pub fn persist(app: &AppHandle, save: &FreshSave) -> Result<(), String> {
+pub fn persist(app: &impl DbHost, save: &FreshSave) -> Result<(), String> {
     save.write(app).map_err(|e| {
         log::warn!("could not save the calibration points: {e}");
         format!("Could not save the calibration points: {e}")
@@ -121,7 +121,7 @@ fn treadmill() -> Result<String, String> {
 /// START FRESH: the treadmill's points go aside and the walk starts from none.
 /// Refused while a run, RUN ALL or the guided walk is open, since each of
 /// those works from the points it started with.
-pub(crate) fn start_fresh(state: &mut OrchestratorState) -> Result<FreshSave, String> {
+pub fn start_fresh(state: &mut OrchestratorState) -> Result<FreshSave, String> {
     let device_id = treadmill()?;
     let open =
         with_run(|r| r.is_some()) || with_sweep(|s| s.is_some()) || with_guide(|g| g.is_some());
@@ -149,7 +149,7 @@ pub(crate) fn start_fresh(state: &mut OrchestratorState) -> Result<FreshSave, St
 /// RESTORE: the set aside comes back and the points measured since are
 /// dropped. It abandons the new walk, so an open run, sweep or walk closes;
 /// the belt keeps going.
-pub(crate) fn restore(state: &mut OrchestratorState) -> Result<FreshSave, String> {
+pub fn restore(state: &mut OrchestratorState) -> Result<FreshSave, String> {
     let device_id = treadmill()?;
     let old = with_belt(|b| b.aside.take()).ok_or("No old points are set aside.")?;
     close_all();
@@ -164,7 +164,7 @@ pub(crate) fn restore(state: &mut OrchestratorState) -> Result<FreshSave, String
 }
 
 /// KEEP NEW: the set aside is deleted and the new points stay.
-pub(crate) fn keep_new() -> Result<FreshSave, String> {
+pub fn keep_new() -> Result<FreshSave, String> {
     let device_id = treadmill()?;
     let old = with_belt(|b| b.aside.take()).ok_or("No old points are set aside.")?;
     log::info!("KEEP NEW: {} old calibration points deleted", old.len());

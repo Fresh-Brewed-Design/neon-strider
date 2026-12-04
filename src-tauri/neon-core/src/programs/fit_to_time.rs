@@ -16,10 +16,10 @@ use super::{Program, ProgramStep, StepKind};
 /// shortest walk any example program has, and the smallest dose of the trial
 /// behind it that lowered the glucose rise after meals (Duran et al. 2023,
 /// docs/research.md); 1 min an hour did not.
-pub(crate) const MIN_FIT_MINUTES: f32 = 5.0;
+pub const MIN_FIT_MINUTES: f32 = 5.0;
 /// The longest: 180 min, a morning at the desk. A longer walk is what a
 /// program with no end is for, and the list of lengths stays short.
-pub(crate) const MAX_FIT_MINUTES: f32 = 180.0;
+pub const MAX_FIT_MINUTES: f32 = 180.0;
 /// A scaled step keeps at least 1 min. The deck takes a few seconds for each
 /// speed change and Easy start eases a start from still over 30 s, so a
 /// shorter step spends most of its time getting to its speed.

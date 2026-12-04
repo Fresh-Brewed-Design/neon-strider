@@ -795,6 +795,14 @@ mod tests {
     /// folder, runs the tests and fails on a diff.
     #[test]
     fn export_template_fields() {
-        crate::limits::write_binding("TEMPLATE_FIELDS.ts", &typescript());
+        // Into `src/ipc/bindings/`, as the ts-rs exports and the desktop's
+        // `limits::write_binding` do.
+        let dir = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/ipc/bindings"
+        ));
+        std::fs::create_dir_all(dir).expect("bindings folder");
+        std::fs::write(dir.join("TEMPLATE_FIELDS.ts"), typescript())
+            .expect("write TEMPLATE_FIELDS.ts");
     }
 }

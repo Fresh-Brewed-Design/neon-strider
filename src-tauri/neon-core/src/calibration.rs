@@ -42,19 +42,19 @@ pub mod stride_fit;
 mod tap;
 
 pub use fresh::{aside_key_for, persist as persist_fresh, FreshSave};
-pub(crate) use fresh::{keep_new, restore, start_fresh};
+pub use fresh::{keep_new, restore, start_fresh};
 
 pub use guide::{CalibrationGuideView, CheckVerdict};
 pub use learned::{speed_byte, tally_key_for, WalkCadence, WalkTally, FAST_POLL};
 pub use steps::{StepRunView, StepSource};
 
 use crate::engine::OrchestratorState;
+use crate::persistence::DbHost;
 use crate::protocol::{CalibrationPoint, MachineStatus};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
-use tauri::AppHandle;
 
 /// Stride a point may have, cm. Wider than a walking stride on purpose: short
 /// shuffles at a desk and long strides both happen. The deck's step count
@@ -96,8 +96,8 @@ static SWEEP: Mutex<Option<Sweep>> = Mutex::new(None);
 static GUIDE: Mutex<Option<guide::Guide>> = Mutex::new(None);
 /// Tests that drive the shared run, sweep and walk hold this, so they don't
 /// run into one another.
-#[cfg(test)]
-pub(crate) static TEST_GLOBALS: Mutex<()> = Mutex::new(());
+#[cfg(any(test, feature = "test-support"))]
+pub static TEST_GLOBALS: Mutex<()> = Mutex::new(());
 /// The stored target list; None until the user edits it (the defaults apply).
 static TARGETS: Mutex<Option<Vec<f32>>> = Mutex::new(None);
 /// Targets this close together are one speed.
@@ -957,20 +957,20 @@ impl Sweep {
 /// The physical (calibrated) intent that puts `target_hw_kmh` on the deck
 /// with the current calibration. Calibration intents are physical, so this
 /// goes through the same lookup the engine uses.
-pub(crate) fn intent_for_target(state: &OrchestratorState, target_hw_kmh: f32) -> f32 {
+pub fn intent_for_target(state: &OrchestratorState, target_hw_kmh: f32) -> f32 {
     state.to_physical_speed(target_hw_kmh)
 }
 
 /// RUN, his press: set the belt to the target, which starts a still belt.
 /// Refused while a program runs (it would take the speed back).
-pub(crate) fn begin_run(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), String> {
+pub fn begin_run(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), String> {
     check_target(state, target_hw_kmh)?;
     if state.active_program().is_some() {
         return Err("End the program first, then calibrate.".into());
     }
     // The speed is set as if typed in by hand (`note_hand_speed`).
     let speed = intent_for_target(state, target_hw_kmh);
-    crate::bluetooth::apply_manual_intent(state, Some(speed), None);
+    crate::engine::apply_manual_intent(state, Some(speed), None);
     // Taps time the belt at this speed: Easy start never eases it up.
     state.measure_at_set_speed();
     // RUN is the user's press, so a paused or stopped belt gets an explicit
@@ -1024,18 +1024,18 @@ fn tidy_targets(speeds: &[f32]) -> Vec<f32> {
 }
 
 /// The stored setting as a list; missing or damaged gives the defaults.
-pub(crate) fn decode_targets(raw: Option<&str>) -> Vec<f32> {
+pub fn decode_targets(raw: Option<&str>) -> Vec<f32> {
     raw.and_then(|r| serde_json::from_str::<Vec<f32>>(r).ok())
         .map(|v| tidy_targets(&v))
         .unwrap_or_else(|| DEFAULT_TARGETS_KMH.to_vec())
 }
 
-pub(crate) fn encode_targets(targets: &[f32]) -> String {
+pub fn encode_targets(targets: &[f32]) -> String {
     serde_json::to_string(targets).unwrap_or_else(|_| "[]".into())
 }
 
 /// ADD_SPEED: the list with `kmh` in it, or why it can't join.
-pub(crate) fn with_target_added(
+pub fn with_target_added(
     targets: &[f32],
     kmh: f32,
     min_kmh: f32,
@@ -1059,7 +1059,7 @@ pub(crate) fn with_target_added(
 
 /// Remove: the list without `kmh`. A speed with a saved point, or the open
 /// run's speed, keeps its row.
-pub(crate) fn with_target_removed(
+pub fn with_target_removed(
     targets: &[f32],
     kmh: f32,
     point_speeds: &[f32],
@@ -1080,7 +1080,7 @@ pub(crate) fn with_target_removed(
 
 /// RUN ALL's speeds: the list and every saved point's speed, the ones the
 /// treadmill can run now.
-pub(crate) fn sweep_targets(
+pub fn sweep_targets(
     targets: &[f32],
     point_speeds: &[f32],
     min_kmh: f32,
@@ -1105,7 +1105,7 @@ pub fn targets() -> Vec<f32> {
 /// Change the list and store it. The lock is held through the write so two
 /// edits can't lose one another.
 fn edit_targets(
-    app: &AppHandle,
+    app: &impl DbHost,
     edit: impl FnOnce(&[f32]) -> Result<Vec<f32>, String>,
 ) -> Result<(), String> {
     with_targets(|stored| {
@@ -1120,14 +1120,14 @@ fn edit_targets(
 }
 
 /// ADD_SPEED, checked against the treadmill's `min_kmh..=max_kmh`.
-pub fn add_target(app: &AppHandle, kmh: f32, min_kmh: f32, max_kmh: f32) -> Result<(), String> {
+pub fn add_target(app: &impl DbHost, kmh: f32, min_kmh: f32, max_kmh: f32) -> Result<(), String> {
     edit_targets(app, |t| with_target_added(t, kmh, min_kmh, max_kmh))?;
     log::info!("Calibration target {kmh:.1} km/h added");
     Ok(())
 }
 
 /// Remove one speed; `point_speeds` are the saved points' speeds.
-pub fn remove_target(app: &AppHandle, kmh: f32, point_speeds: &[f32]) -> Result<(), String> {
+pub fn remove_target(app: &impl DbHost, kmh: f32, point_speeds: &[f32]) -> Result<(), String> {
     let run_kmh = with_run(|r| r.as_ref().map(|run| run.target_kmh));
     edit_targets(app, |t| with_target_removed(t, kmh, point_speeds, run_kmh))?;
     log::info!("Calibration target {kmh:.1} km/h removed");
@@ -1267,7 +1267,7 @@ pub fn treadmill_id() -> Option<String> {
 
 /// SKIP on "Calibrate this treadmill": the offer stays off for this
 /// treadmill. Calibration stays in System, Calibration.
-pub fn skip_offer(app: &AppHandle) -> Result<(), String> {
+pub fn skip_offer(app: &impl DbHost) -> Result<(), String> {
     let id = with_belt(|b| b.device_id.clone()).ok_or("Connect your treadmill first.")?;
     crate::persistence::write_setting(app, &offer_skip_key_for(&id), "true")?;
     with_belt(|b| b.offer_skipped = true);
@@ -1287,7 +1287,7 @@ pub fn offer_wanted(
 }
 
 /// BELT_LOOP: the length of this treadmill's belt loop, kept for it.
-pub fn set_belt(app: &AppHandle, cm: f32) -> Result<(), String> {
+pub fn set_belt(app: &impl DbHost, cm: f32) -> Result<(), String> {
     if !in_range(cm, MIN_BELT_CM, MAX_BELT_CM) {
         return Err(format!(
             "Belt length must be {MIN_BELT_CM:.0} to {MAX_BELT_CM:.0} cm."
@@ -1307,8 +1307,8 @@ pub fn belt_cm() -> Option<f32> {
 }
 
 /// Tests: a treadmill with this belt length, without a database.
-#[cfg(test)]
-pub(crate) fn set_belt_for_test(cm: Option<f32>) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_belt_for_test(cm: Option<f32>) {
     with_belt(|b| {
         b.key = Some(belt_key_for("TEST"));
         b.cm = cm;
@@ -1319,13 +1319,13 @@ pub(crate) fn set_belt_for_test(cm: Option<f32>) {
 }
 
 /// Tests: SKIP on the offer, without a database.
-#[cfg(test)]
-pub(crate) fn skip_offer_for_test() {
+#[cfg(any(test, feature = "test-support"))]
+pub fn skip_offer_for_test() {
     with_belt(|b| b.offer_skipped = true);
 }
 
 /// Read the stored target list. Call once after the database is initialised.
-pub fn init(app: &AppHandle) {
+pub fn init(app: &impl DbHost) {
     let raw = crate::persistence::read_setting(app, KEY_TARGETS);
     with_targets(|t| *t = raw.map(|r| decode_targets(Some(&r))));
 }
@@ -1348,7 +1348,7 @@ fn open_run(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), Str
 
 /// RUN: a new run at `target_hw_kmh` (also "repeat this point"). A single
 /// run leaves any sweep.
-pub(crate) fn run_start(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), String> {
+pub fn run_start(state: &mut OrchestratorState, target_hw_kmh: f32) -> Result<(), String> {
     open_run(state, target_hw_kmh)?;
     with_sweep(|s| *s = None);
     with_guide(|g| *g = None);
@@ -1357,17 +1357,14 @@ pub(crate) fn run_start(state: &mut OrchestratorState, target_hw_kmh: f32) -> Re
 
 /// RUN ALL, his press: a sweep over the stored list and the saved points'
 /// speeds, running the slowest now.
-pub(crate) fn sweep_start(state: &mut OrchestratorState) -> Result<(), String> {
+pub fn sweep_start(state: &mut OrchestratorState) -> Result<(), String> {
     let points: Vec<f32> = state.calibration_points.iter().map(|p| p.speed).collect();
     let speeds = sweep_targets(&targets(), &points, state.min_speed, state.max_speed);
     sweep_start_over(state, &speeds)
 }
 
 /// RUN ALL over `targets_kmh`, slowest first.
-pub(crate) fn sweep_start_over(
-    state: &mut OrchestratorState,
-    targets_kmh: &[f32],
-) -> Result<(), String> {
+pub fn sweep_start_over(state: &mut OrchestratorState, targets_kmh: &[f32]) -> Result<(), String> {
     let sweep = Sweep::new(targets_kmh)?;
     for &t in &sweep.targets {
         check_target(state, t)?;
@@ -1380,7 +1377,7 @@ pub(crate) fn sweep_start_over(
 }
 
 /// RUN on the sweep's current speed, his press.
-pub(crate) fn sweep_run(state: &mut OrchestratorState) -> Result<(), String> {
+pub fn sweep_run(state: &mut OrchestratorState) -> Result<(), String> {
     let target = with_sweep(|s| s.as_ref().map(Sweep::current_target))
         .ok_or("Press RUN ALL first.")?
         .ok_or("Every speed is done.")?;
@@ -1389,14 +1386,14 @@ pub(crate) fn sweep_run(state: &mut OrchestratorState) -> Result<(), String> {
 
 /// SAVE or SKIP in a sweep: mark the current speed and close its run. The
 /// belt keeps its speed; the next one waits for RUN.
-pub(crate) fn sweep_next(saved: bool) -> Result<(), String> {
+pub fn sweep_next(saved: bool) -> Result<(), String> {
     with_sweep(|s| s.as_mut().ok_or("Press RUN ALL first.")?.advance(saved))?;
     with_run(|r| *r = None);
     Ok(())
 }
 
 /// End the sweep, the guided walk and any run. The belt keeps going.
-pub(crate) fn close_all() {
+pub fn close_all() {
     with_run(|r| *r = None);
     with_sweep(|s| *s = None);
     with_guide(|g| *g = None);
@@ -1432,7 +1429,7 @@ fn skipped_between(state: &OrchestratorState, slow_kmh: f32, top_kmh: f32) -> Ve
 /// "What's the fastest you'll walk?": open the guided walk from the deck's
 /// slowest speed to `top_kmh`. Plans the speeds only: the belt is not
 /// touched, and the first speed waits for the user's RUN.
-pub(crate) fn guide_start(state: &OrchestratorState, top_kmh: f32) -> Result<(), String> {
+pub fn guide_start(state: &OrchestratorState, top_kmh: f32) -> Result<(), String> {
     belt_cm().ok_or("Enter your belt loop length first.")?;
     if !top_kmh.is_finite() {
         return Err("Enter your top speed in km/h.".into());
@@ -1454,7 +1451,7 @@ pub(crate) fn guide_start(state: &OrchestratorState, top_kmh: f32) -> Result<(),
 }
 
 /// RUN on the walk's next speed, the user's press: it sets the belt there.
-pub(crate) fn guide_run(state: &mut OrchestratorState) -> Result<(), String> {
+pub fn guide_run(state: &mut OrchestratorState) -> Result<(), String> {
     let next = with_guide(|g| g.as_ref().map(guide::Guide::next))
         .ok_or("Pick your top speed first.")?
         .ok_or("Every speed is done.")?;
@@ -1463,7 +1460,7 @@ pub(crate) fn guide_run(state: &mut OrchestratorState) -> Result<(), String> {
 
 /// SKIP on the walk's next speed: no run there. Closes its run; the belt
 /// keeps its speed.
-pub(crate) fn guide_skip() -> Result<(), String> {
+pub fn guide_skip() -> Result<(), String> {
     with_guide(|g| g.as_mut().ok_or("Pick your top speed first.")?.skip_next())?;
     with_run(|r| *r = None);
     Ok(())
@@ -1473,7 +1470,7 @@ pub(crate) fn guide_skip() -> Result<(), String> {
 /// closes (a sweep stays on its speed for the next RUN). A measured run
 /// waiting to be saved stays open; a footstep phase still taking taps ends,
 /// and the belt result stays.
-pub(crate) fn on_stop() {
+pub fn on_stop() {
     with_run(|r| {
         if r.as_mut().is_some_and(|run| !run.stopped()) {
             *r = None;
@@ -1490,7 +1487,7 @@ fn on_run<T>(f: impl FnOnce(&mut Run) -> Result<T, String>) -> Result<T, String>
 
 /// TAP: the belt mark passed at `at` (taken as the press arrived, before any
 /// lock). Only reads the deck's speed; never sends anything to the belt.
-pub(crate) fn tap(
+pub fn tap(
     state: &mut OrchestratorState,
     at: Instant,
 ) -> Result<Option<Vec<CalibrationPoint>>, String> {
@@ -1537,7 +1534,7 @@ pub(crate) fn tap(
 /// UNDO: put the saved points back as they were before this run. Stays
 /// available until the next run starts or the run closes. Gives the points to
 /// keep.
-pub(crate) fn undo(state: &mut OrchestratorState) -> Result<Vec<CalibrationPoint>, String> {
+pub fn undo(state: &mut OrchestratorState) -> Result<Vec<CalibrationPoint>, String> {
     let (target, ran, points) =
         on_run(|run| run.undo(state).map(|p| (run.target_kmh, run.ran_kmh(), p)))?;
     with_sweep(|s| s.iter_mut().for_each(|s| s.mark_pending(target)));
@@ -1549,9 +1546,7 @@ pub(crate) fn undo(state: &mut OrchestratorState) -> Result<Vec<CalibrationPoint
 /// TAP AGAIN: clear the run's taps and result, taking back the point the
 /// result saved so the new measurement replaces it. The belt keeps going.
 /// Gives the points to keep when it took one back.
-pub(crate) fn retap(
-    state: &mut OrchestratorState,
-) -> Result<Option<Vec<CalibrationPoint>>, String> {
+pub fn retap(state: &mut OrchestratorState) -> Result<Option<Vec<CalibrationPoint>>, String> {
     let undone = on_run(|run| {
         let points = run
             .undo(state)
@@ -1573,7 +1568,7 @@ pub(crate) fn retap(
 /// same path as any save (`set_calibration_points`, `CurveHold`). Gives the
 /// points to keep, or none when nothing was learned. Call with the belt
 /// still, once the walk has ended.
-pub(crate) fn learn_into(
+pub fn learn_into(
     state: &mut OrchestratorState,
     kept: &mut Vec<WalkCadence>,
     walk: &[WalkCadence],
@@ -1616,43 +1611,58 @@ fn with_tally<T>(f: impl FnOnce(&mut Tally) -> T) -> T {
     f(&mut TALLY.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// What a walk taught DECK_GAIT, for the caller to save off its async
+/// runtime ([`save_learned`]).
+#[derive(Debug, Clone)]
+pub struct LearnedWalk {
+    /// The treadmill's walks setting key.
+    key: String,
+    /// The walks, encoded.
+    walks: String,
+    /// New calibration points, when the walk changed them.
+    points: Option<Vec<CalibrationPoint>>,
+}
+
 /// A walk ended: learn from it (`learn_into`) with the treadmill's stored
-/// walks, then save the walks and any new points off the async runtime.
+/// walks. Gives the walks and any new points to save ([`save_learned`]).
 /// Waits while START FRESH keeps a set aside, so the new set holds only the
 /// walk's runs.
-pub fn learn_after_walk(app: &AppHandle, state: &mut OrchestratorState, walk: &[WalkCadence]) {
+pub fn learn_after_walk(
+    state: &mut OrchestratorState,
+    walk: &[WalkCadence],
+) -> Option<LearnedWalk> {
     if with_belt(|b| b.aside.is_some()) {
-        return;
+        return None;
     }
-    let Some((key, points)) = with_tally(|t| {
+    let (key, points) = with_tally(|t| {
         let key = t.key.clone()?;
         let points = learn_into(state, &mut t.walks, walk);
         Some((key, points))
-    }) else {
-        return;
-    };
+    })?;
     if points.is_some() {
         points_changed();
     }
     let walks = with_tally(|t| learned::encode(&t.walks));
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        if let Err(e) = crate::persistence::write_setting(&app, &key, &walks) {
-            log::warn!("could not save the DECK_GAIT walks: {e}");
-        }
-        if let Some(points) = points {
-            persist_points(&app, &points);
-        }
-    });
+    Some(LearnedWalk { key, walks, points })
 }
 
-pub(crate) fn points_changed() {
+/// Save what [`learn_after_walk`] learned. Blocking: it writes the database.
+pub fn save_learned(app: &impl DbHost, learned: LearnedWalk) {
+    if let Err(e) = crate::persistence::write_setting(app, &learned.key, &learned.walks) {
+        log::warn!("could not save the DECK_GAIT walks: {e}");
+    }
+    if let Some(points) = learned.points {
+        persist_points(app, &points);
+    }
+}
+
+pub fn points_changed() {
     POINTS_REV.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Keep `points` as the saved calibration points, after Rust changed them.
 /// Run off the async runtime: it writes the database.
-pub fn persist_points(app: &AppHandle, points: &[CalibrationPoint]) {
+pub fn persist_points(app: &impl DbHost, points: &[CalibrationPoint]) {
     let mut config = crate::persistence::load_config(app);
     config.calibration_points = points.to_vec();
     if let Err(e) = crate::persistence::save_config(app, &config) {
@@ -1662,9 +1672,7 @@ pub fn persist_points(app: &AppHandle, points: &[CalibrationPoint]) {
 
 /// TAP STEPS: start the footstep phase on the measured run. Never moves the
 /// belt. Gives the points to keep when TAP AGAIN took a saved stride back.
-pub(crate) fn steps_start(
-    state: &mut OrchestratorState,
-) -> Result<Option<Vec<CalibrationPoint>>, String> {
+pub fn steps_start(state: &mut OrchestratorState) -> Result<Option<Vec<CalibrationPoint>>, String> {
     let undone = on_run(|run| run.start_steps(state))?;
     if undone.is_some() {
         points_changed();
@@ -1677,7 +1685,7 @@ pub(crate) fn steps_start(
 /// `engine::FOOTSTEP_POLL` while one is open (a phase closed by a command
 /// lets go of it at the next frame). Gives the points to keep when the
 /// frame settled and saved a stride. Only reads the deck.
-pub(crate) fn on_footfalls(
+pub fn on_footfalls(
     state: &mut OrchestratorState,
     f: &crate::footfall::Footfalls,
 ) -> Option<Vec<CalibrationPoint>> {
@@ -1693,7 +1701,7 @@ pub(crate) fn on_footfalls(
 }
 
 /// SKIP on the footsteps: the stride stays as it was.
-pub(crate) fn steps_skip() -> Result<(), String> {
+pub fn steps_skip() -> Result<(), String> {
     on_run(|run| {
         run.close_steps();
         Ok(())
@@ -1701,14 +1709,14 @@ pub(crate) fn steps_skip() -> Result<(), String> {
 }
 
 /// UNDO on the stride. Gives the points to keep.
-pub(crate) fn steps_undo(state: &mut OrchestratorState) -> Result<Vec<CalibrationPoint>, String> {
+pub fn steps_undo(state: &mut OrchestratorState) -> Result<Vec<CalibrationPoint>, String> {
     let points = on_run(|run| run.steps_undo(state))?;
     points_changed();
     Ok(points)
 }
 
 /// Close the run (saved or cancelled). The belt keeps going.
-pub(crate) fn close() {
+pub fn close() {
     with_run(|r| *r = None);
 }
 

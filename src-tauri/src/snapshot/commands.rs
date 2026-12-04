@@ -558,7 +558,11 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
                     state.to_physical_speed(state.top_hw_speed()),
                 )
             };
-            blocking(move || calibration::stride_fit::set(&app, kmh, min, max).map(|_| ())).await
+            blocking(move || {
+                calibration::stride_fit::set(&crate::persistence::AppDb(&app), kmh, min, max)
+                    .map(|_| ())
+            })
+            .await
         }
 
         // ---- GHOST_POD (Labs) ----

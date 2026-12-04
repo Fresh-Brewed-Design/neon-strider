@@ -222,26 +222,8 @@ pub struct StravaToday {
     pub note: Option<String>,
 }
 
-/// Which uploads are hidden from the Strava home feed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "../../src/ipc/bindings/")]
-pub enum MuteMode {
-    All,
-    Short,
-    None,
-}
-
-/// One pair of shoes from the Strava profile.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
-#[ts(export, export_to = "../../src/ipc/bindings/")]
-pub struct StravaGear {
-    pub id: String,
-    pub name: String,
-    pub distance_km: f64,
-    pub primary: bool,
-    pub retired: bool,
-}
+// The Strava feed's mute mode and a shoe are the upload plan's types (neon-core).
+pub use crate::strava_plan::{MuteMode, StravaGear};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]

@@ -132,8 +132,8 @@ pub fn exceeds(kmh: f32, fit_kmh: Option<f32>) -> bool {
 }
 
 /// Tests: the treadmill in use, with this speed, without a database.
-#[cfg(test)]
-pub(crate) fn set_for_test(device_id: &str, kmh: Option<f32>) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_for_test(device_id: &str, kmh: Option<f32>) {
     with_fit(|f| {
         f.key = Some(stride_fit_key_for(device_id));
         f.kmh = kmh;
