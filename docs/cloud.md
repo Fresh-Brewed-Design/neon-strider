@@ -329,7 +329,7 @@ reminder's service date and the heart rate sensor: `lastDeviceId`, `lastDeviceNa
 `maintenance_last_service_ms`, `heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
 app-wide keys the first treadmill adopts: `calibrationPoints`, `deckProfile`. Labs switches:
 `ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_data_haven`,
-`labs_deck_sweep`, `labs_phone_link`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
+`labs_deck_sweep`, `labs_phone_heart`, `labs_phone_link`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
 runs: `programs`, `program_next_id`, `program_last_run_id`, `program_active_run`. DATA_HAVEN's
 own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_id`,
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
