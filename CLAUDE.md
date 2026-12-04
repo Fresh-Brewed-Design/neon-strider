@@ -250,7 +250,7 @@ there. URL flags pick scenarios (one per line, sorted by flag name; add a new fl
 - `?custom`: the HUD sits where it was dragged
 - `?daily=12.34`: today's km (DAILY_TOTAL)
 - `?dailytime=659`: today's walking time beside DAILY_TOTAL, in minutes (659 is 10h 59m)
-- `?datahaven=signedout|signingin|signedin|error|notallowed|unconfigured`: System -> Labs DATA_HAVEN on, with its section on the LINKS tab signed out, waiting for Google in the browser, signed in (account, device name, SIGN OUT), after a sign-in that timed out, after Google refused the account (use your own project), or in a build without the built-in project
+- `?datahaven=signedout|signingin|signedin|error|notallowed|unconfigured`: System -> Labs DATA_HAVEN on, with its section on the LINKS tab signed out, waiting for Google in the browser, signed in (account, device name, SIGN OUT), after a sign-in that timed out, after Google refused the account (the built-in project is owner-only), or in a build without the built-in project
 - `?deadman=stopped|stopping|ignored|link|armed|off`: DEADMAN_SWITCH, the footfall safety stop: the HUD card after 3 s with no steps stopped the belt (also `?deadman` alone), the card while the treadmill has not confirmed the stop, the card once the treadmill ignored the stop past 20 s with the belt still running, the card after a reconnect found the belt running empty, a walk with the step counter counting and the stop armed (System -> Treadmill says so), or the switch off
 - `?deck=paused`: with `?stasis=...`, the belt is paused (Engage reads RE-JACK)
 - `?decknote=refused|adjusted`: the HUD note after the deck refuses or changes a target
