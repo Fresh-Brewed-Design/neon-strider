@@ -28,7 +28,7 @@ export function DataHavenSection() {
   const haven = useAppState((s) => s.data_haven);
   if (!haven?.enabled) return null;
   return (
-    <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Signed in, every saved walk backs up to DATA_HAVEN.">
+    <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Every saved walk backs up while you are signed in.">
       <Account haven={haven} />
     </Section>
   );
