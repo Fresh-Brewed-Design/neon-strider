@@ -1,3 +1,0 @@
-- The programs RUN PROGRAM and the sit-too-long card offer are picked on the HUD page now, under the HUD's pin order.
-- Each picked program shows its place on the HUD as a number.
-- System, Desk links to the HUD page's programs under the sit-too-long reminder.
