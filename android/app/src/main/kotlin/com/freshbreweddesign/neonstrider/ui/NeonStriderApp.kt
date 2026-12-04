@@ -1,7 +1,17 @@
 package com.freshbreweddesign.neonstrider.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
@@ -9,21 +19,25 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.EngineKind
@@ -63,35 +77,7 @@ fun NeonStriderApp(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        // One line: a large font size shrinks the label (never under
-                        // 11 sp) instead of breaking the word, then ends it with an
-                        // ellipsis if it still doesn't fit.
-                        label = {
-                            Text(
-                                t.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 12.sp),
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = NeonCyan,
-                            selectedTextColor = NeonCyan,
-                            indicatorColor = NeonCyan.copy(alpha = 0.15f),
-                            unselectedIconColor = PlainGrey,
-                            unselectedTextColor = PlainGrey,
-                        ),
-                    )
-                }
-            }
-        },
+        bottomBar = { NeonNavBar(tab, onPick = { tab = it }) },
     ) { padding ->
         val inner = Modifier.padding(padding)
         when (tab) {
@@ -103,9 +89,72 @@ fun NeonStriderApp(
     }
 }
 
+/**
+ * The bottom navigation: the tabs share the bar's width equally, and a label
+ * that no longer fits (a large font size) wraps to a second line, broken at
+ * a syllable with a hyphen, and the bar grows taller to hold it. Material's
+ * NavigationBar has a fixed height and one-line labels, which cut "Programs"
+ * off at font size 2.0 (#573).
+ */
+@Composable
+private fun NeonNavBar(selected: Tab, onPick: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                .selectableGroup(),
+        ) {
+            Tab.entries.forEach { t ->
+                NavItem(t, selected == t, onClick = { onPick(t) }, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** One tab: its icon in the selection pill, then its label. */
+@Composable
+private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val colour = if (selected) NeonCyan else PlainGrey
+    Column(
+        modifier = modifier
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .padding(horizontal = 2.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // Material's indicator pill: 64 by 32 dp.
+        Box(
+            modifier = Modifier
+                .size(width = 64.dp, height = 32.dp)
+                .background(if (selected) NeonCyan.copy(alpha = 0.15f) else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tab.icon, contentDescription = null, tint = colour)
+        }
+        Text(
+            text = tab.label,
+            color = colour,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelMedium.copy(
+                hyphens = Hyphens.Auto,
+                lineBreak = LineBreak.Heading,
+            ),
+        )
+    }
+}
+
 @Preview(name = "App, walk in progress", heightDp = 900)
 @Composable
 private fun AppPreview() {
+    NeonStriderTheme {
+        NeonStriderApp(SampleSnapshots.walking, SampleSnapshots.programs, EngineKind.MOCK, null, onPress = { _, _ -> })
+    }
+}
+
+@Preview(name = "App, font size 2.0", heightDp = 900, fontScale = 2f)
+@Composable
+private fun AppLargeFontPreview() {
     NeonStriderTheme {
         NeonStriderApp(SampleSnapshots.walking, SampleSnapshots.programs, EngineKind.MOCK, null, onPress = { _, _ -> })
     }
