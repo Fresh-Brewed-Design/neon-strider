@@ -3,8 +3,9 @@ package com.freshbreweddesign.neonstrider.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,8 +23,10 @@ import com.freshbreweddesign.neonstrider.ui.Format
 import com.freshbreweddesign.neonstrider.ui.components.Panel
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
-import com.freshbreweddesign.neonstrider.ui.components.StatTile
-import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
+import com.freshbreweddesign.neonstrider.ui.components.PanelGap
+import com.freshbreweddesign.neonstrider.ui.components.PanelSlice
+import com.freshbreweddesign.neonstrider.ui.components.SectionHeading
+import com.freshbreweddesign.neonstrider.ui.components.StatRow
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
 import java.time.Instant
@@ -41,12 +44,12 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { ScreenHeading("HISTORY") }
+        // No gap between items: the walks join into one panel, so each item above them keeps its own.
+        item { ScreenHeading("SESSION_ARCHIVE", "History", Modifier.padding(bottom = PanelGap)) }
         if (ui.walks.isEmpty()) {
             item {
-                Panel {
+                Panel(Modifier.padding(bottom = PanelGap)) {
                     when (ui.haven.account) {
                         Account.OFF -> PlainText("Turn on DATA_HAVEN in LABS to see your walks.")
                         Account.SIGNED_IN -> {
@@ -59,27 +62,31 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
             }
             return@LazyColumn
         }
-        item { StatTile("DAILY_TOTAL", "distance today", Format.km(ui.totals.todayM), "km", NeonCyan) }
-        item { WeekPanel(ui.totals) }
-        items(ui.walks, key = { it.cloudId }) { WalkRow(it) }
+        item { TotalsPanel(ui.totals, Modifier.padding(bottom = PanelGap)) }
+        // The walks as rows of one panel, as the desktop's session list.
+        itemsIndexed(ui.walks, key = { _, w -> w.cloudId }) { i, w ->
+            WalkRow(w, first = i == 0, last = i == ui.walks.lastIndex)
+        }
+    }
+}
+
+/** DAILY_TOTAL as a stat row, then this week under its ruled heading. */
+@Composable
+private fun TotalsPanel(t: HavenTotals, modifier: Modifier = Modifier) {
+    Panel(modifier) {
+        StatRow("DAILY_TOTAL", "distance today", Format.km(t.todayM), "km")
+        SectionHeading("This week")
+        Text(text = HistoryWords.week(t), style = NeonType.body, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 @Composable
-private fun WeekPanel(t: HavenTotals) {
-    Panel {
-        Text(text = "This week", style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
-        PlainText(HistoryWords.week(t))
-    }
-}
-
-@Composable
-private fun WalkRow(w: WalkEntry) {
-    Panel {
-        Text(text = HistoryWords.day(w.startMs), style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
-        PlainText(HistoryWords.walk(w))
-        PlainText(HistoryWords.device(w.fromDevice, w.recordedHere))
-        HistoryWords.strava(w.strava)?.let { PlainText(it) }
+private fun WalkRow(w: WalkEntry, first: Boolean, last: Boolean) {
+    PanelSlice(first = first, last = last) {
+        Text(text = HistoryWords.day(w.startMs), style = NeonType.label, color = MaterialTheme.colorScheme.onSurface)
+        Text(text = HistoryWords.walk(w), style = NeonType.body, color = MaterialTheme.colorScheme.onSurface)
+        Text(text = HistoryWords.device(w.fromDevice, w.recordedHere), style = NeonType.plain)
+        HistoryWords.strava(w.strava)?.let { Text(text = it, style = NeonType.plain) }
     }
 }
 

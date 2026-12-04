@@ -75,7 +75,7 @@ fun DataHavenPanel(ui: HavenUi, googleReady: Boolean, onHaven: (HavenAction) -> 
     val h = ui.haven
     val signedIn = h.account == Account.SIGNED_IN
     Panel(accent = if (signedIn) NeonCyan else NeonYellow) {
-        Text(text = "DATA_HAVEN: Cloud account", style = NeonType.codename, color = NeonCyan)
+        Text(text = "DATA_HAVEN: Cloud account", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         when (h.account) {
             Account.OFF -> {
                 PlainText("Turn on DATA_HAVEN in LABS to sign in.")
@@ -177,7 +177,7 @@ fun BioFeedPanel(ui: HavenUi, onHaven: (HavenAction) -> Unit) {
     val h = ui.haven
     var picking by rememberSaveable { mutableStateOf(false) }
     Panel(accent = if (h.bioFeedOn && ui.healthNote == null) NeonCyan else NeonYellow) {
-        Text(text = "BIO_FEED: Health Connect", style = NeonType.codename, color = NeonCyan)
+        Text(text = "BIO_FEED: Health Connect", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         if (h.account != Account.SIGNED_IN) {
             PlainText("Sign in to DATA_HAVEN to send walks.")
             return@Panel

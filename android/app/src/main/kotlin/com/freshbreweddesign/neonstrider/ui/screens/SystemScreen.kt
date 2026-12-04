@@ -115,9 +115,9 @@ fun SystemScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ScreenHeading("SYSTEM")
+        ScreenHeading("SYSTEM_CONFIG", "System")
         HardwareLink(link, permissions, linkRefusal, onLink)
         if (link.labsOn) LightsOn(keepAwake, onLink)
         if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
@@ -127,7 +127,7 @@ fun SystemScreen(
         ThemePanel(theme, themeRefusal, onTheme)
         Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava)
         Panel {
-            Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
+            Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
             PlainText(
                 when (engine) {
@@ -151,7 +151,7 @@ private fun HardwareLink(
 ) {
     val linked = link.phase == PhoneLinkPhase.LINKED
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
-        Text(text = "HARDWARE_LINK: Connect treadmill", style = NeonType.codename, color = NeonCyan)
+        Text(text = "HARDWARE_LINK: Connect treadmill", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         if (!link.labsOn) {
             PlainText("Turn on HARDWARE_LINK in LABS to link a treadmill.")
             return@Panel
@@ -197,7 +197,7 @@ private fun HeartLinkPanel(
 ) {
     val linked = heart.phase == HeartPhase.CONNECTED
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
-        Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = NeonCyan)
+        Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         CodenameLabel(heart.word, heart.bpm?.let { "$it bpm" }, if (linked) NeonCyan else NeonYellow)
         // One sentence a line; a fault in the warning colour.
         if (heart.phase == HeartPhase.ERROR) LinesText(heart.message) else heart.message.forEach { PlainText(it) }
@@ -387,7 +387,7 @@ private fun Labs(
     onStrava: (StravaAction) -> Unit,
 ) {
     Panel {
-        Text(text = "LABS", style = NeonType.codename, color = NeonCyan)
+        Text(text = "LABS", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

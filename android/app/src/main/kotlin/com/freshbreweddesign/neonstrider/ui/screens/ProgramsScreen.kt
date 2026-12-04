@@ -22,6 +22,7 @@ import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.ui.PressWords
 import com.freshbreweddesign.neonstrider.ui.components.Panel
+import com.freshbreweddesign.neonstrider.ui.components.PanelGap
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.PressButton
 import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
@@ -45,22 +46,23 @@ fun ProgramsScreen(
     val linked = snapshot.link.connected
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(PanelGap),
     ) {
-        item { ScreenHeading("PROGRAMS") }
+        item { ScreenHeading("ROUTINE_LIBRARY", "Programs") }
         if (!linked) item { PlainText("Programs run once your treadmill links.") }
         if (programs.isEmpty()) item { PlainText("No programs yet.") }
         items(programs, key = { it.id }) { p ->
             val running = snapshot.program?.id == p.id
+            // The desktop draws a program's name in white; its RUN takes the programs' yellow.
             Panel(accent = NeonYellow) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = p.name, style = NeonType.name, color = NeonYellow, modifier = Modifier.weight(1f))
+                    Text(text = p.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     if (running) {
-                        Text(text = "RUNNING", style = NeonType.codename, color = NeonYellow)
+                        Text(text = "RUNNING", style = NeonType.label, color = NeonYellow)
                     } else {
                         val run = PressWords("RUN", "start program", DeckPress.ProgramRun(p.id))
                         PressButton(

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.freshbreweddesign.neonstrider.R
 
@@ -42,9 +43,16 @@ private val NeonCyanHex = Color(0xFF00F3FF)
 private val NeonMagentaHex = Color(0xFFFF00FF)
 private val NeonYellowHex = Color(0xFFFFF300)
 val VoidBlack = Color(0xFF050505)
-val PanelSurface = Color(0xFF0D1117)
-val PanelContainer = Color(0xFF151B24)
-private val NeonGrey = Color(0xFF8B98A5)
+// The desktop's panel: `.hacker-panel`, near-black (8 to 12 of 255) with a
+// white hairline at 10 % (src/index.css, ui.tsx).
+val PanelSurface = Color(0xFF080808)
+val PanelContainer = Color(0xFF0C0C0C)
+
+/** The desktop's grey: white at 60 % (`text-white/60`) over the near-black. */
+private val NeonGrey = Color(0xFF9C9C9C)
+
+/** A panel's hairline on the desktop: white at 10 % (`border-white/10`). */
+val NeonHairline = Color(0x1AFFFFFF)
 
 /**
  * The deck's colour roles (CLAUDE.md, the desktop's index.css): cyan for on,
@@ -114,14 +122,14 @@ val NeonScheme: ColorScheme = darkColorScheme(
     surface = PanelSurface,
     onSurface = Color.White,
     surfaceVariant = PanelContainer,
-    onSurfaceVariant = Color(0xFFB3C0CC),
+    onSurfaceVariant = Color(0xFFB8B8B8),
     surfaceContainerLowest = VoidBlack,
     surfaceContainerLow = PanelSurface,
     surfaceContainer = PanelSurface,
     surfaceContainerHigh = PanelContainer,
     surfaceContainerHighest = PanelContainer,
-    outline = Color(0x4D00F3FF),
-    outlineVariant = Color(0x3300F3FF),
+    outline = NeonHairline,
+    outlineVariant = Color(0x14FFFFFF),
     error = NeonMagentaHex,
 )
 
@@ -148,8 +156,9 @@ fun deckColours(choice: ThemeChoice, dark: Boolean, scheme: ColorScheme): DeckCo
 fun isDark(choice: ThemeChoice, systemDark: Boolean): Boolean = choice == ThemeChoice.NEON || systemDark
 
 /**
- * Material 3 Expressive's rounder shape scale: panels take large (20 dp),
- * buttons medium (16 dp), and a press squares a button's corners down.
+ * MATERIAL_YOU's shapes, Material 3 Expressive's rounder scale: panels take
+ * large (20 dp), buttons medium (16 dp), and a press squares a button's
+ * corners down.
  */
 val DeckShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
@@ -160,41 +169,162 @@ val DeckShapes = Shapes(
 )
 
 /**
- * Material's type scale in the phone's sans-serif for explanations, labels
- * and names. Orbitron is only in [NeonType]'s codename, heading and stat.
+ * NEON's shapes, the desktop deck's tight corners (src/dashboard/ui.tsx):
+ * a panel's 8 dp (`rounded-lg`), a button's 4 dp (`rounded`).
  */
+val NeonShapes = Shapes(
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(8.dp),
+)
+
+/**
+ * The desktop's plain face is a monospace (Tailwind's `font-mono`, Consolas
+ * on Windows; the HUD names Cascadia Mono). The phone uses its own
+ * monospace, Droid Sans Mono or Noto Sans Mono, which ship with Android, so
+ * nothing more is bundled.
+ */
+val PlainMono: FontFamily = FontFamily.Monospace
+
+/** MATERIAL_YOU's type scale: Material's own, in the phone's sans-serif. */
 val DeckTypography = Typography()
 
-/** Text sizes. None is under 11 sp, the desktop's floor for UI text. */
+/** NEON's type scale: Material's sizes in the deck's monospace, for anything a screen leaves to Material. */
+val NeonTypography: Typography = Typography().let { t ->
+    fun TextStyle.mono() = copy(fontFamily = PlainMono)
+    Typography(
+        displayLarge = t.displayLarge.mono(),
+        displayMedium = t.displayMedium.mono(),
+        displaySmall = t.displaySmall.mono(),
+        headlineLarge = t.headlineLarge.mono(),
+        headlineMedium = t.headlineMedium.mono(),
+        headlineSmall = t.headlineSmall.mono(),
+        titleLarge = t.titleLarge.mono(),
+        titleMedium = t.titleMedium.mono(),
+        titleSmall = t.titleSmall.mono(),
+        bodyLarge = t.bodyLarge.mono(),
+        bodyMedium = t.bodyMedium.mono(),
+        bodySmall = t.bodySmall.mono(),
+        labelLarge = t.labelLarge.mono(),
+        labelMedium = t.labelMedium.mono(),
+        labelSmall = t.labelSmall.mono(),
+    )
+}
+
+/**
+ * The text styles of one look. Colours are left to the caller, except the
+ * plain line's and the unit's grey. None is under 11 sp, the desktop's
+ * floor for UI text.
+ */
+@Immutable
+data class DeckType(
+    /** A codename on a button or a panel's title: Orbitron. */
+    val codename: TextStyle,
+    /** A codename over its plain line in a list (DECK_CYCLES, a LABS switch). */
+    val label: TextStyle,
+    /** A ruled section heading (THIS WALK, NOW). */
+    val section: TextStyle,
+    /** A stat's number. */
+    val stat: TextStyle,
+    /** A name the user gave (a program's). */
+    val name: TextStyle,
+    /** A page's title under its codename. */
+    val title: TextStyle,
+    /** A page's codename over its title. */
+    val pageCodename: TextStyle,
+    /** The plain line under a codename, without its colour. */
+    val plain: TextStyle,
+    /** A unit beside a stat, without its colour. */
+    val unit: TextStyle,
+    /** A sentence-case explanation. */
+    val body: TextStyle,
+    /** Whether labels and section headings show in capitals, as the desktop's do. */
+    val caps: Boolean,
+) {
+    companion object {
+        /** The desktop's type (src/dashboard/ui.tsx, LiveStats.tsx): Orbitron for presses, titles and numbers, monospace for the rest. */
+        val NEON = DeckType(
+            // NeonButton: font-digital, bold, letter-spaced 0.18em.
+            codename = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.14.em),
+            // Label tight: font-mono, bold, 0.12em.
+            label = TextStyle(fontFamily = PlainMono, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.12.em),
+            // A stat group's heading: font-mono 11 px, 0.25em.
+            section = TextStyle(fontFamily = PlainMono, fontSize = 11.sp, letterSpacing = 0.25.em),
+            // A stat's reading: font-digital, tracking-wider.
+            stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Normal, fontSize = 24.sp, letterSpacing = 0.05.em),
+            // ActiveProgramCard's name: font-digital, bold.
+            name = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 0.02.em),
+            // Page's h1: font-digital, bold, 0.12em.
+            title = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 0.12.em),
+            // Page's codename: font-mono, 0.25em.
+            pageCodename = TextStyle(fontFamily = PlainMono, fontSize = 12.sp, letterSpacing = 0.25.em),
+            plain = TextStyle(fontFamily = PlainMono, fontSize = 12.sp, lineHeight = 16.sp),
+            unit = TextStyle(fontFamily = PlainMono, fontSize = 12.sp),
+            body = TextStyle(fontFamily = PlainMono, fontSize = 13.sp, lineHeight = 20.sp),
+            caps = true,
+        )
+
+        /** MATERIAL_YOU: Orbitron codenames and numbers, the phone's sans-serif for the rest. */
+        val MATERIAL_YOU: DeckType = DeckTypography.let { t ->
+            DeckType(
+                codename = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp),
+                label = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp),
+                section = t.labelMedium.copy(letterSpacing = 1.5.sp),
+                stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 26.sp),
+                name = t.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                title = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 1.sp),
+                pageCodename = t.labelMedium.copy(letterSpacing = 2.sp),
+                plain = t.bodySmall.copy(fontSize = 12.sp),
+                unit = t.labelMedium.copy(fontSize = 12.sp),
+                body = t.bodyMedium,
+                caps = false,
+            )
+        }
+    }
+}
+
+val LocalDeckType = staticCompositionLocalOf { DeckType.NEON }
+
+/** The stored THEME the screens draw in: NEON's panels and buttons differ from Material's, not only in colour. */
+val LocalThemeChoice = staticCompositionLocalOf { ThemeChoice.NEON }
+
+/** Text sizes, from the look in use ([DeckType]). */
 object NeonType {
-    /** A codename on a tile, card or button. */
-    val codename = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp)
+    /** A codename on a button or a panel's title. */
+    val codename: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.codename
 
-    /** A big stat. */
-    val stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 30.sp)
+    /** A codename over its plain line in a list. */
+    val label: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.label
 
-    /** A name the user gave (a program's): sans-serif, not a codename. */
-    val name: TextStyle
-        @Composable @ReadOnlyComposable
-        get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp)
+    /** A ruled section heading. */
+    val section: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.section
 
-    /** A `NEON STRIDER // ...` heading. */
-    val heading = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
+    /** A stat's number. */
+    val stat: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.stat
+
+    /** A name the user gave (a program's). */
+    val name: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.name
+
+    /** A page's title. */
+    val title: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.title
+
+    /** A page's codename over its title. */
+    val pageCodename: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.pageCodename
 
     /** The grey plain line under a codename. */
-    val plain: TextStyle
-        @Composable @ReadOnlyComposable
-        get() = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = PlainGrey)
+    val plain: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.plain.copy(color = PlainGrey)
 
     /** A unit beside a stat. */
-    val unit: TextStyle
-        @Composable @ReadOnlyComposable
-        get() = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, color = PlainGrey)
+    val unit: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.unit.copy(color = PlainGrey)
 
     /** A sentence-case explanation. */
-    val body: TextStyle
-        @Composable @ReadOnlyComposable
-        get() = MaterialTheme.typography.bodyMedium
+    val body: TextStyle @Composable @ReadOnlyComposable get() = LocalDeckType.current.body
+
+    /** A label's or a section heading's words as the look shows them: capitals in NEON. */
+    @Composable @ReadOnlyComposable
+    fun caps(text: String): String = if (LocalDeckType.current.caps) text.uppercase() else text
 }
 
 /**
@@ -219,12 +349,17 @@ fun NeonStriderTheme(
         null
     }
     val scheme = colourScheme(choice, useDark, wallpaper)
-    CompositionLocalProvider(LocalDeckColours provides deckColours(choice, useDark, scheme)) {
+    val neon = choice == ThemeChoice.NEON
+    CompositionLocalProvider(
+        LocalDeckColours provides deckColours(choice, useDark, scheme),
+        LocalDeckType provides if (neon) DeckType.NEON else DeckType.MATERIAL_YOU,
+        LocalThemeChoice provides choice,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
             motionScheme = MotionScheme.expressive(),
-            shapes = DeckShapes,
-            typography = DeckTypography,
+            shapes = if (neon) NeonShapes else DeckShapes,
+            typography = if (neon) NeonTypography else DeckTypography,
             content = content,
         )
     }

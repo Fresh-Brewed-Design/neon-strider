@@ -38,7 +38,18 @@ import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.PressButton
 import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
-import com.freshbreweddesign.neonstrider.ui.components.StatTile
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.em
+import com.freshbreweddesign.neonstrider.ui.components.ButtonLook
+import com.freshbreweddesign.neonstrider.ui.components.FillLastColumn
+import com.freshbreweddesign.neonstrider.ui.components.PanelGap
+import com.freshbreweddesign.neonstrider.ui.components.RoomyColumn
+import com.freshbreweddesign.neonstrider.ui.components.SectionHeading
+import com.freshbreweddesign.neonstrider.ui.components.SegmentDisplay
+import com.freshbreweddesign.neonstrider.ui.components.StatRow
+import com.freshbreweddesign.neonstrider.ui.components.isNeon
+import com.freshbreweddesign.neonstrider.ui.components.roomyRow
+import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
 import com.freshbreweddesign.neonstrider.ui.components.StepButton
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
@@ -55,10 +66,12 @@ const val SOURCE_PROGRAM = "program"
  * controls docked at the bottom for one thumb (#559): speed and incline
  * with their values, then ENGAGE (STASIS, RE-JACK, HOLD or GO) and DUMP.
  * The upper part scrolls; the dock stays put, so the controls never move
- * while the stats change. A dock taller than a third of the screen (a large
- * font size) scrolls at the end of the stats instead ([DockOrInline]). On a
- * tablet or an unfolded foldable ([twoPane]) the stats sit beside the rest,
- * with the controls docked under the link and the program.
+ * while the stats change, and the stats panel reaches down to the dock, its
+ * rows sharing any spare height, so no empty gap opens above it (#599). A
+ * dock taller than a third of the screen (a large font size) scrolls at the
+ * end of the stats instead ([DockOrInline]). On a tablet or an unfolded
+ * foldable ([twoPane]) the controls follow the link and the program in one
+ * pane, with the stats beside them (#596).
  */
 @Composable
 fun LiveScreen(
@@ -74,11 +87,11 @@ fun LiveScreen(
             refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
             onPress = { onPress(SOURCE_BELT, it) },
             // Inline, the scrolling column already gives the sides their margin.
-            modifier = if (inline) Modifier.padding(bottom = 16.dp) else Modifier.padding(16.dp),
+            modifier = if (inline) Modifier else Modifier.padding(start = 16.dp, end = 16.dp, top = PanelGap, bottom = 16.dp),
         )
     }
-    val controls: @Composable ColumnScope.() -> Unit = {
-        ScreenHeading("LIVE")
+    val top: @Composable () -> Unit = {
+        ScreenHeading("LOCOMOTION_DECK", "Live")
         LinkPanel(snapshot)
         snapshot.program?.let { program ->
             ProgramCard(
@@ -92,14 +105,31 @@ fun LiveScreen(
     }
     if (twoPane) {
         Row(modifier = modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            DockOrInline(modifier = Modifier.weight(1f).fillMaxHeight(), dock = belt, content = controls)
-            LiveColumn(Modifier.weight(1f)) {
+            // The controls right under the link and the program (#596): a wide window has the height, so no
+            // dock and no gap above them. The stats keep their own height beside them.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(PanelGap),
+            ) {
+                top()
+                belt(true)
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+            ) {
                 Stats(snapshot)
             }
         }
     } else {
-        DockOrInline(modifier = modifier.fillMaxSize(), dock = belt) {
-            controls()
+        DockOrInline(modifier = modifier.fillMaxSize(), dock = belt, top = top) {
             Stats(snapshot)
         }
     }
@@ -107,21 +137,23 @@ fun LiveScreen(
 
 /**
  * How much of the screen the docked controls may take: a third, so the
- * stats keep two thirds, room for at least two rows of tiles.
+ * stats keep two thirds, room for all their rows.
  */
 private const val DOCK_SHARE = 3
 
 /**
- * [content] scrolls above the [dock], which stays at the bottom while it
- * takes at most a [DOCK_SHARE]th of the height. A taller dock (a large font
- * size) goes at the end of the scrolling content instead, so the stats never
- * shrink to a sliver.
+ * [top] and the [stats] scroll above the [dock], which stays at the bottom
+ * while it takes at most a [DOCK_SHARE]th of the height; the stats panel
+ * stretches down to the dock. A taller dock (a large font size) goes at the
+ * end of the scrolling content instead, so the stats never shrink to a
+ * sliver.
  */
 @Composable
 private fun DockOrInline(
     dock: @Composable (inline: Boolean) -> Unit,
+    top: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+    stats: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val column = Modifier
@@ -136,11 +168,16 @@ private fun DockOrInline(
         val width = constraints.maxWidth
         val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
         if (fits) {
-            val top = subcompose("top") {
-                Column(column, verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-            }.map { it.measure(loose.copy(maxHeight = constraints.maxHeight - dockHeight)) }
+            // Exactly the height above the dock: the scroller hands it on as the column's
+            // minimum, which the stats panel fills.
+            val above = subcompose("top") {
+                FillLastColumn(column) {
+                    top()
+                    stats()
+                }
+            }.map { it.measure(Constraints.fixed(width, height - dockHeight)) }
             layout(width, height) {
-                top.forEach { it.place(0, 0) }
+                above.forEach { it.place(0, 0) }
                 var y = height - dockHeight
                 docked.forEach {
                     it.place(0, y)
@@ -149,8 +186,9 @@ private fun DockOrInline(
             }
         } else {
             val all = subcompose("all") {
-                Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    content()
+                Column(column, verticalArrangement = Arrangement.spacedBy(PanelGap)) {
+                    top()
+                    stats()
                     dock(true)
                 }
             }.map { it.measure(loose) }
@@ -158,20 +196,6 @@ private fun DockOrInline(
                 all.forEach { it.place(0, 0) }
             }
         }
-    }
-}
-
-/** One scrolling column of the Live screen. */
-@Composable
-private fun LiveColumn(modifier: Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        content()
     }
 }
 
@@ -188,7 +212,7 @@ private fun LinkPanel(s: DeckSnapshot) {
         ) {
             CodenameLabel(link.word, link.plain, if (linked) NeonCyan else NeonYellow)
             if (s.link.connected) {
-                Text(text = LiveWords.status(s.belt.status), style = NeonType.codename, color = NeonCyan)
+                Text(text = LiveWords.status(s.belt.status), style = NeonType.label, color = NeonCyan)
             }
         }
         LiveWords.offline(s)?.let { PlainText(it) }
@@ -204,7 +228,7 @@ private fun LinkPanel(s: DeckSnapshot) {
 @Composable
 private fun ButtonRow(weights: List<Float>, content: @Composable () -> Unit) {
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
-        val gap = 12.dp.roundToPx()
+        val gap = PanelGap.roundToPx()
         val width = constraints.maxWidth
         val needs = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
         val gaps = gap * (measurables.size - 1).coerceAtLeast(0)
@@ -246,10 +270,10 @@ private fun ProgramCard(
     Panel(accent = NeonYellow) {
         Text(text = program.name, style = NeonType.name, color = NeonYellow)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            Text(text = LiveWords.step(program), style = NeonType.codename, color = NeonYellow)
+            Text(text = LiveWords.step(program), style = NeonType.label, color = NeonYellow)
             LiveWords.timeLeft(program)?.let { Text(text = it, style = NeonType.plain) }
         }
-        if (message != null) Text(text = message, style = NeonType.codename, color = NeonYellow)
+        if (message != null) Text(text = message, style = NeonType.label, color = NeonYellow)
         ButtonRow(listOf(1f, 1f)) {
             PressButton(
                 words = LiveWords.next,
@@ -270,25 +294,22 @@ private fun ProgramCard(
 }
 
 /**
- * The walk's stat tiles, two to a row while both codenames fit on one line,
- * one to a row when the phone's font size makes them wider. Tiles in a row
- * share its width and height. Speed and incline read on their controls in
- * the dock.
+ * The walk's stats grouped as the desktop's Live page groups them: THIS
+ * WALK, then NOW, each a ruled heading over rows of codename, plain line and
+ * number. Given more height than they need, the rows share it. Speed and
+ * incline read on their controls in the dock.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Stats(s: DeckSnapshot) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        maxItemsInEachRow = 2,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val tile = Modifier.weight(1f).fillMaxRowHeight()
-        StatTile("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, NeonCyan, tile)
-        StatTile("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", NeonCyan, tile)
-        StatTile("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, NeonCyan, tile)
-        StatTile("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", NeonCyan, tile)
+    Panel(modifier = Modifier.fillMaxHeight()) {
+        RoomyColumn(modifier = Modifier.fillMaxHeight()) {
+            SectionHeading("This walk")
+            StatRow("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, Modifier.roomyRow())
+            StatRow("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", Modifier.roomyRow())
+            StatRow("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, Modifier.roomyRow())
+            SectionHeading("Now")
+            StatRow("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", Modifier.roomyRow())
+        }
     }
 }
 
@@ -323,18 +344,22 @@ private fun BeltControls(
         )
         val main = LiveWords.mainButton(s)
         val mainAccent = if (main.word == "HOLD" || main.word == "GO") NeonYellow else NeonCyan
+        // The desktop fills GO while a program waits for it: the press the program is waiting for.
+        val waitsForGo = main.word == "GO" && s.program?.waiting == true
         ButtonRow(listOf(2f, 1f)) {
             PressButton(
                 words = main,
                 accent = mainAccent,
                 enabled = linked,
                 onClick = { onPress(main.press) },
+                look = if (waitsForGo) ButtonLook.FILLED else ButtonLook.OUTLINE,
             )
             PressButton(
                 words = LiveWords.dump,
                 accent = NeonMagenta,
                 enabled = LiveWords.canDump(s),
                 onClick = { onPress(LiveWords.dump.press) },
+                look = ButtonLook.STOP,
             )
         }
         if (!s.belt.status.moving) s.belt.startRefusal?.let { RefusalLine(it) }
@@ -342,7 +367,10 @@ private fun BeltControls(
     }
 }
 
-/** Minus, the value with its codename, plus: one row a thumb can work. */
+/**
+ * Minus, the value with its codename, plus: one row a thumb can work. In
+ * NEON the value is the desktop's seven-segment reading in [accent].
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Stepper(
@@ -355,6 +383,7 @@ private fun Stepper(
     upDescription: String,
     onStep: (up: Boolean) -> Unit,
 ) {
+    val neon = isNeon
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -362,14 +391,22 @@ private fun Stepper(
     ) {
         StepButton("-", downDescription, accent, enabled) { onStep(false) }
         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = word, style = NeonType.codename, color = accent)
+            Text(
+                text = word,
+                style = if (neon) NeonType.label.copy(letterSpacing = 0.2.em) else NeonType.codename,
+                color = if (neon) PlainGrey else accent,
+            )
             // The unit wraps under the value when a large font size leaves no room beside it.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 itemVerticalAlignment = Alignment.Bottom,
             ) {
-                Text(text = value, style = NeonType.stat, color = MaterialTheme.colorScheme.onSurface)
-                Text(text = unit, style = NeonType.unit, modifier = Modifier.padding(bottom = 6.dp))
+                if (neon) {
+                    SegmentDisplay(value, accent, Modifier.alpha(if (enabled) 1f else 0.45f))
+                } else {
+                    Text(text = value, style = NeonType.stat, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(text = unit, style = NeonType.unit, modifier = Modifier.padding(bottom = 2.dp))
             }
         }
         StepButton("+", upDescription, accent, enabled) { onStep(true) }

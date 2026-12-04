@@ -1,0 +1,2 @@
+- POCKET_DECK: the phone's NEON look now matches the desktop deck, with tight hairline panels, the deck's monospace, glowing segment digits for speed and incline, and Live's stats in rows under THIS WALK and NOW.
+- POCKET_DECK: Live on a phone has no empty gap above the belt controls, and on a tablet the controls sit right under the program card.
