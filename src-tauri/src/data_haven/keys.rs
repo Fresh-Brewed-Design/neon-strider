@@ -233,6 +233,9 @@ pub const LOCAL: &[&str] = &[
     // The saved treadmill, its limits in System -> Treadmill, the safety stop
     // (DEADMAN_SWITCH stays a choice made at each treadmill) and the heart rate sensor.
     "lastDeviceId",
+    // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
+    "lastDeviceName",
+    "labs_phone_link",
     "maxSpeed",
     "minSpeed",
     "maxIncline",
