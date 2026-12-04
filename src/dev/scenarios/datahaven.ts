@@ -10,7 +10,7 @@ const DEVICE = "DESK-PC";
 // Rust's sentences (cloud/mod.rs `AuthError::sentence`).
 const TIMED_OUT = "Google sent no answer within 5 minutes.";
 const NOT_ALLOWED =
-  "Only the owner's Google account can use the built-in project.";
+  "Google refused the account. The built-in cloud project is private.";
 
 const STATES: Record<string, DataHavenAccount> = {
   signedout: { state: "signed_out" },
