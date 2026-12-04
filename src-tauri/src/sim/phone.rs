@@ -1,0 +1,427 @@
+//! The phone's lifecycle (POCKET_DECK, #558) against the simulated deck: the
+//! Android app's `PocketDeck` (neon-core `pocket.rs`, the code behind its
+//! UniFFI `Deck`) driven the way its Bluetooth transport and foreground
+//! service drive it. The app sent to the background, its process killed and
+//! started again (a fresh deck reading the same database), Bluetooth toggled,
+//! the phone asleep, and a deck whose one link a PC holds.
+//!
+//! Belt safety is the engine's: every new link holds the automatic start, so
+//! a moving belt is adopted and a still one stays still.
+
+use super::SimDeck;
+use crate::engine::{Packet, PacketKind};
+use crate::persistence::SettingsStore;
+use crate::protocol::{Control, MachineStatus};
+use neon_core::pocket::{
+    DeckCommand, FoundDeck, LinkFailure, LinkStep, MemoryStore, PhoneLinkPhase, PocketDeck,
+    RadioState,
+};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The simulated treadmill's Bluetooth address.
+const ID: &str = "C0:FF:EE:00:11:22";
+
+/// The phone's database: shared, so a restarted process reads what the
+/// killed one saved.
+#[derive(Clone, Default)]
+struct Db(Arc<MemoryStore>);
+
+impl SettingsStore for Db {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn put(&self, key: &str, value: &str) -> Result<(), String> {
+        self.0.put(key, value)
+    }
+    fn remove(&self, key: &str) -> Result<(), String> {
+        self.0.remove(key)
+    }
+}
+
+/// A phone and a deck on the test clock: the transport does what each beat's
+/// step asks at once (a scan hears the deck while it advertises; a connect
+/// links it unless it is off, held by another device or Bluetooth is off).
+struct Phone {
+    deck: SimDeck,
+    pocket: PocketDeck,
+    db: Db,
+    linked: bool,
+    bluetooth: bool,
+    t: Instant,
+    sent: Vec<Packet>,
+    connects: u32,
+    /// The walk's speed once `walking` got the belt up to it.
+    kmh: f32,
+}
+
+impl Phone {
+    /// HARDWARE_LINK on, a scan, CONNECT on the deck it found, linked.
+    fn linked() -> Self {
+        let t = Instant::now();
+        let db = Db::default();
+        let mut p = Self {
+            deck: SimDeck::new(t),
+            pocket: PocketDeck::new(Box::new(db.clone()), t),
+            db,
+            linked: false,
+            bluetooth: true,
+            t,
+            sent: vec![],
+            connects: 0,
+            kmh: 0.0,
+        };
+        p.pocket.set_labs(true, t).unwrap();
+        p.pocket.set_radio(RadioState::Ready, t);
+        p.pocket.scan().unwrap();
+        p.run(1.0);
+        assert_eq!(p.pocket.link_view(p.t).found.len(), 1);
+        p.pocket.connect(ID, p.t).unwrap();
+        p.run(2.0);
+        assert!(p.linked);
+        assert_eq!(p.phase(), PhoneLinkPhase::Linked);
+        p
+    }
+
+    /// Linked and walking after ENGAGE, the belt up to its speed.
+    fn walking() -> Self {
+        let mut p = Self::linked();
+        p.press(DeckCommand::ToggleStart);
+        p.run(40.0);
+        p.kmh = p.deck.speed_kmh();
+        assert!(p.kmh > 0.0 && p.deck.running_at(p.kmh));
+        assert!(p.walk().is_some());
+        p
+    }
+
+    /// The belt runs at the walk's speed.
+    fn walking_on(&self) -> bool {
+        self.deck.running_at(self.kmh)
+    }
+
+    fn phase(&self) -> PhoneLinkPhase {
+        self.pocket.link_view(self.t).phase
+    }
+
+    fn walk(&self) -> Option<i64> {
+        self.pocket.state().session.active_session_id
+    }
+
+    fn press(&mut self, command: DeckCommand) {
+        self.pocket.dispatch(&command, self.t).unwrap();
+    }
+
+    /// One beat at `self.t`; returns how long until the next.
+    fn beat(&mut self) -> Duration {
+        let t = self.t;
+        self.deck.advance(t);
+        if self.linked {
+            for frame in self.deck.take_notifications(t) {
+                self.pocket.on_notification(&frame, t);
+            }
+        }
+        let (plan, packet) = self.pocket.tick(t);
+        if let Some(packet) = packet {
+            if self.linked && self.deck.write(&packet.bytes, t).is_ok() {
+                self.pocket.note_written(&packet, t);
+                self.sent.push(packet);
+            }
+        }
+        match plan.step {
+            LinkStep::Wait => {}
+            LinkStep::Scan { .. } => {
+                if self.bluetooth && self.deck.advertising() {
+                    self.pocket.scan_found(FoundDeck {
+                        id: ID.to_string(),
+                        name: "FS-ARES".to_string(),
+                        rssi: -60,
+                    });
+                }
+                self.pocket.scan_finished(None);
+            }
+            LinkStep::Connect { id } => {
+                assert_eq!(id, ID);
+                if !self.bluetooth {
+                    self.pocket.link_down(Some(LinkFailure::BluetoothOff), t);
+                } else if self.deck.connect() {
+                    self.linked = true;
+                    self.connects += 1;
+                    self.pocket.link_up(&id, t);
+                } else {
+                    self.pocket.link_down(Some(LinkFailure::Busy), t);
+                }
+            }
+            LinkStep::Disconnect => {
+                self.deck.drop_link();
+                self.linked = false;
+                self.pocket.link_down(None, t);
+            }
+        }
+        Duration::from_millis(plan.next_tick_ms.into())
+    }
+
+    fn run(&mut self, secs: f64) {
+        let end = self.t + Duration::from_secs_f64(secs);
+        while self.t < end {
+            let next = self.beat();
+            self.t += next;
+        }
+    }
+
+    /// Android kills the process: its GATT link closes and the deck carries
+    /// on. The app opens again: a fresh deck reads the same database, the
+    /// permissions check out, and the first beats reconnect.
+    fn kill_and_reopen(&mut self) {
+        self.deck.drop_link();
+        self.linked = false;
+        self.run_deck_alone(5.0);
+        self.pocket = PocketDeck::new(Box::new(self.db.clone()), self.t);
+        self.pocket.set_radio(RadioState::Ready, self.t);
+    }
+
+    /// Time passes with no app running.
+    fn run_deck_alone(&mut self, secs: f64) {
+        self.t += Duration::from_secs_f64(secs);
+        self.deck.advance(self.t);
+    }
+
+    /// Bluetooth switched off on the phone: the link drops at once.
+    fn bluetooth_off(&mut self) {
+        self.bluetooth = false;
+        self.deck.drop_link();
+        self.linked = false;
+        self.pocket.set_radio(RadioState::BluetoothOff, self.t);
+        self.pocket
+            .link_down(Some(LinkFailure::BluetoothOff), self.t);
+    }
+
+    fn bluetooth_on(&mut self) {
+        self.bluetooth = true;
+        self.pocket.set_radio(RadioState::Ready, self.t);
+    }
+
+    fn mark(&self) -> usize {
+        self.sent.len()
+    }
+
+    /// Everything sent since `mark` but status polls.
+    fn commands_since(&self, mark: usize) -> Vec<PacketKind> {
+        self.sent[mark..]
+            .iter()
+            .map(|p| p.kind)
+            .filter(|k| *k != PacketKind::PollStatus)
+            .collect()
+    }
+
+    /// Start, resume or target packets since `mark`: anything that could
+    /// start the belt or change its speed.
+    fn moved_belt_since(&self, mark: usize) -> bool {
+        self.commands_since(mark).iter().any(|k| {
+            matches!(
+                k,
+                PacketKind::HandshakeReady | PacketKind::HandshakeStart | PacketKind::ControlSet
+            )
+        })
+    }
+
+    fn stops_since(&self, mark: usize) -> usize {
+        self.sent[mark..]
+            .iter()
+            .filter(|p| {
+                p.bytes.len() == 15 && p.bytes[1] == 0x53 && p.bytes[2] == Control::Stop as u8
+            })
+            .count()
+    }
+}
+
+#[test]
+fn the_phone_links_and_engage_starts_the_belt() {
+    let mut p = Phone::linked();
+    assert!(
+        p.pocket.state().hold_auto_start,
+        "a new link holds the start"
+    );
+    p.run(30.0);
+    assert!(p.deck.belt_still(), "linking starts nothing");
+    p.press(DeckCommand::ToggleStart);
+    p.run(30.0);
+    assert!(!p.deck.belt_still(), "ENGAGE starts it");
+    assert!(p.walk().is_some());
+}
+
+#[test]
+fn backgrounded_mid_walk_the_link_holds_and_nothing_changes_the_belt() {
+    let mut p = Phone::walking();
+    let walk = p.walk();
+    let mark = p.mark();
+    p.pocket.set_foreground(false);
+    p.run(300.0);
+    assert_eq!(p.connects, 1, "the same link throughout");
+    assert_eq!(p.commands_since(mark), vec![], "only polls");
+    assert!(p.walking_on());
+    assert_eq!(p.walk(), walk, "the same walk");
+    assert!(p.pocket.state().session.duration_seconds >= 300);
+}
+
+#[test]
+fn a_killed_process_adopts_the_moving_belt_and_never_starts_it() {
+    let mut p = Phone::walking();
+    p.kill_and_reopen();
+    assert!(
+        p.pocket.state().hold_auto_start,
+        "a fresh deck holds the start"
+    );
+    let mark = p.mark();
+    p.run(60.0);
+    assert_eq!(p.connects, 2, "reconnected to the remembered treadmill");
+    assert_eq!(p.phase(), PhoneLinkPhase::Linked);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert_eq!(p.stops_since(mark), 0);
+    assert!(p.walking_on(), "the walk carries on");
+    assert_eq!(p.pocket.state().last_status, MachineStatus::Running);
+    assert!(p.walk().is_some(), "the moving belt is adopted as a walk");
+    assert!(!p.pocket.state().hold_auto_start, "seen moving");
+}
+
+#[test]
+fn a_killed_process_leaves_a_still_belt_still() {
+    let mut p = Phone::linked();
+    p.run(10.0);
+    p.kill_and_reopen();
+    let mark = p.mark();
+    p.run(120.0);
+    assert_eq!(p.connects, 2);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.deck.belt_still());
+    assert!(p.pocket.state().hold_auto_start);
+    assert!(p.walk().is_none());
+}
+
+#[test]
+fn a_killed_process_leaves_a_paused_belt_paused() {
+    let mut p = Phone::walking();
+    p.press(DeckCommand::Pause);
+    p.run(10.0);
+    assert_eq!(p.deck.status_code(), 10, "paused");
+    p.kill_and_reopen();
+    let mark = p.mark();
+    p.run(120.0);
+    assert_eq!(p.connects, 2);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.deck.belt_still());
+    assert!(p.pocket.state().hold_auto_start);
+}
+
+/// Bluetooth off and on again inside the engine's dropout grace (30 s): the
+/// same walk carries on. A longer gap is adopted as a new walk, as on the
+/// desktop before its database resumes the old one; the phone keeps no
+/// walks yet.
+#[test]
+fn bluetooth_off_and_on_mid_walk_carries_on_the_same_walk() {
+    let mut p = Phone::walking();
+    let walk = p.walk();
+    p.bluetooth_off();
+    p.run(10.0);
+    assert!(!p.linked);
+    assert_eq!(p.phase(), PhoneLinkPhase::BluetoothOff);
+    assert!(p.walking_on(), "the belt carries on without the phone");
+    p.bluetooth_on();
+    let mark = p.mark();
+    p.run(30.0);
+    assert_eq!(p.connects, 2);
+    assert_eq!(p.phase(), PhoneLinkPhase::Linked);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.walking_on());
+    assert_eq!(p.walk(), walk, "the same walk");
+}
+
+#[test]
+fn bluetooth_off_and_on_with_a_still_belt_starts_nothing() {
+    let mut p = Phone::linked();
+    p.bluetooth_off();
+    p.run(10.0);
+    p.bluetooth_on();
+    let mark = p.mark();
+    p.run(120.0);
+    assert_eq!(p.connects, 2);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.deck.belt_still());
+    assert!(p.pocket.state().hold_auto_start);
+}
+
+/// The phone asleep with a stale subscription: frames stop while the link
+/// reads as up. Dropped after 10 s and linked again; the walk carries on.
+#[test]
+fn a_silent_link_while_the_phone_sleeps_is_relinked_and_the_walk_carries_on() {
+    let mut p = Phone::walking();
+    let walk = p.walk();
+    p.pocket.set_foreground(false);
+    p.deck.mute();
+    let mark = p.mark();
+    p.run(9.0);
+    assert_eq!(p.connects, 1, "not before 10 s");
+    p.run(20.0);
+    assert_eq!(p.connects, 2);
+    assert_eq!(p.phase(), PhoneLinkPhase::Linked);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.walking_on());
+    assert_eq!(p.walk(), walk);
+}
+
+/// One link at a time: while the PC holds the deck the phone says so and
+/// keeps trying; once the PC lets go the phone links, and a moving belt
+/// (started from the PC) is adopted, never started or changed.
+#[test]
+fn a_deck_held_by_the_pc_says_so_and_links_once_it_is_free() {
+    let mut p = Phone::walking();
+    // The PC takes the link over while the phone's process is gone.
+    p.deck.drop_link();
+    p.linked = false;
+    p.deck.hold_elsewhere(true);
+    p.kill_and_reopen();
+    p.run(10.0);
+    let v = p.pocket.link_view(p.t);
+    assert_eq!(v.phase, PhoneLinkPhase::Relink);
+    assert!(v.word.starts_with("RELINK "), "{}", v.word);
+    assert_eq!(
+        v.problem,
+        [
+            "Your treadmill did not take the link.",
+            "Your treadmill takes one link at a time.",
+            "Close Neon Strider on your PC and try again."
+        ]
+    );
+    p.pocket.scan().unwrap();
+    p.run(1.0);
+    assert!(
+        p.pocket.link_view(p.t).found.is_empty(),
+        "a held deck stays hidden from a scan"
+    );
+    // The PC lets go.
+    p.deck.hold_elsewhere(false);
+    let mark = p.mark();
+    p.run(30.0);
+    assert!(p.linked);
+    assert_eq!(p.phase(), PhoneLinkPhase::Linked);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.walking_on());
+    assert!(p.walk().is_some());
+}
+
+/// The notification's DUMP is a stop like any other, and FORGET lets the
+/// link go without touching the belt.
+#[test]
+fn dump_stops_the_belt_and_forget_leaves_the_deck_alone() {
+    let mut p = Phone::walking();
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert!(p.deck.belt_still());
+    assert!(p.walk().is_none());
+    let mark = p.mark();
+    p.pocket.forget().unwrap();
+    p.run(30.0);
+    assert!(!p.linked);
+    assert_eq!(p.connects, 1, "no reconnect after FORGET");
+    assert_eq!(p.commands_since(mark), vec![]);
+    assert_eq!(p.phase(), PhoneLinkPhase::Idle);
+}

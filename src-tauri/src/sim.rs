@@ -178,6 +178,9 @@ pub(crate) struct SimDeck {
     still_since: Option<Instant>,
     powered: bool,
     linked: bool,
+    /// Another device (a PC) holds the deck's one link: it neither
+    /// advertises nor takes a connection from anyone else.
+    held_elsewhere: bool,
     outbox: Vec<(Instant, Vec<u8>)>,
     /// Every status byte the deck has been in, each change once.
     pub(crate) history: Vec<u8>,
@@ -241,6 +244,7 @@ impl SimDeck {
             still_since: None,
             powered: true,
             linked: false,
+            held_elsewhere: false,
             outbox: vec![],
             history: vec![0],
             nacks: 0,
@@ -746,10 +750,25 @@ impl SimDeck {
 
     /// Connect; only a deck that is switched on answers.
     pub(crate) fn connect(&mut self) -> bool {
+        if self.held_elsewhere {
+            return false;
+        }
         self.muted = false;
         self.closed = false;
         self.linked = self.powered;
         self.linked
+    }
+
+    /// Another device takes the deck's one link (`on`), or lets it go.
+    #[cfg(test)]
+    pub(crate) fn hold_elsewhere(&mut self, on: bool) {
+        self.held_elsewhere = on;
+    }
+
+    /// A scan hears the deck: switched on, and no device holds its link.
+    #[cfg(test)]
+    pub(crate) fn advertising(&self) -> bool {
+        self.powered && !self.linked && !self.held_elsewhere
     }
 }
 
@@ -1013,6 +1032,10 @@ impl Rig {
         self.state.active_program().expect("a program is running")
     }
 }
+
+/// The phone's lifecycle against the same deck (POCKET_DECK, `pocket.rs`).
+#[cfg(test)]
+mod phone;
 
 #[cfg(test)]
 mod tests {

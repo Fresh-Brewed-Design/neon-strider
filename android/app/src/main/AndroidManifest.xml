@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions yet: the treadmill link (Bluetooth) and the cloud come in later steps. -->
+<!-- The treadmill link's permissions and service are the real flavor's (src/real); the mock links nothing. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application

@@ -101,4 +101,43 @@ class MockDeckGatewayTest {
         assertNull(gateway.press(DeckPress.ProgramEnd))
         assertNull(gateway.snapshot.value.program)
     }
+
+    @Test
+    fun theFakeLinkIsOffUntilItsLabsSwitch() {
+        val gateway = MockDeckGateway()
+        assertFalse(gateway.needsRadioPermissions)
+        assertEquals(PhoneLink.OFF, gateway.snapshot.value.link.phone)
+        assertEquals("Turn on HARDWARE_LINK in LABS first.", gateway.scan())
+        assertNull(gateway.setPhoneLinkLab(true))
+        assertEquals(PhoneLinkPhase.IDLE, gateway.snapshot.value.link.phone.phase)
+    }
+
+    @Test
+    fun aFakeScanConnectAndForget() {
+        val gateway = MockDeckGateway()
+        gateway.setPhoneLinkLab(true)
+        assertNull(gateway.scan())
+        val found = gateway.snapshot.value.link.phone.found
+        assertEquals(SampleSnapshots.foundDecks, found)
+        assertNull(gateway.connect(found[0].id))
+        var phone = gateway.snapshot.value.link.phone
+        assertEquals(PhoneLinkPhase.LINKED, phone.phase)
+        assertEquals("LINKED", phone.word)
+        assertEquals(found[0], phone.remembered)
+        assertNotNull(gateway.connect("not listed"))
+        assertNull(gateway.forget())
+        phone = gateway.snapshot.value.link.phone
+        assertNull(phone.remembered)
+        assertEquals(PhoneLinkPhase.IDLE, phone.phase)
+    }
+
+    @Test
+    fun theFakeLinkShowsBluetoothOffAndTheSwitchOff() {
+        val gateway = MockDeckGateway()
+        gateway.setPhoneLinkLab(true)
+        gateway.setRadio(Radio.BLUETOOTH_OFF)
+        assertEquals("BT OFF", gateway.snapshot.value.link.phone.word)
+        gateway.setPhoneLinkLab(false)
+        assertEquals(PhoneLinkPhase.OFF, gateway.snapshot.value.link.phone.phase)
+    }
 }

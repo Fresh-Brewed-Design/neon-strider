@@ -1657,7 +1657,8 @@ const SCALAR_FIELDS: [(&str, ScalarField); 7] = [
     ("bodyMassKg", |c| &mut c.body_mass_kg),
 ];
 
-const KEY_LAST_DEVICE_ID: &str = "lastDeviceId";
+/// Settings key: the treadmill to reconnect to (the phone keeps its own too).
+pub const KEY_LAST_DEVICE_ID: &str = "lastDeviceId";
 /// Settings no longer read: the old app-wide belt length (`beltLength`, a
 /// default of 120 cm rather than a measurement; the belt loop is kept per
 /// treadmill as `beltLoop:<id>`), and WRIST_LINK's switch (the watch data

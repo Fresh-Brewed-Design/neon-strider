@@ -6,6 +6,10 @@ import com.freshbreweddesign.neonstrider.core.DeckStatus
 import com.freshbreweddesign.neonstrider.core.DeckView
 import com.freshbreweddesign.neonstrider.core.HeartRateView
 import com.freshbreweddesign.neonstrider.core.LinkView
+import com.freshbreweddesign.neonstrider.core.PhoneLinkView
+import com.freshbreweddesign.neonstrider.core.RadioState
+import com.freshbreweddesign.neonstrider.core.FoundDeck as CoreFoundDeck
+import com.freshbreweddesign.neonstrider.core.PhoneLinkPhase as CorePhase
 import com.freshbreweddesign.neonstrider.core.ProgramView
 import com.freshbreweddesign.neonstrider.core.SessionView
 import org.junit.Assert.assertEquals
@@ -17,7 +21,22 @@ import org.junit.Test
  */
 class CoreMappingTest {
     private val core = CoreSnapshot(
-        link = LinkView(connected = true, awaitingFirstFrame = false),
+        link = LinkView(
+            connected = true,
+            awaitingFirstFrame = false,
+            phone = PhoneLinkView(
+                labsOn = true,
+                phase = CorePhase.LINKED,
+                word = "LINKED",
+                plain = null,
+                problem = emptyList(),
+                remembered = CoreFoundDeck("C0:FF:EE:00:11:22", "FS-ARES", -58),
+                found = listOf(CoreFoundDeck("C0:FF:EE:00:11:22", "FS-ARES", -58)),
+                activeId = "C0:FF:EE:00:11:22",
+                busy = false,
+                keepAlive = true,
+            ),
+        ),
         deck = DeckView(
             status = DeckStatus.RUNNING,
             speedKmh = 5.0f,
@@ -46,7 +65,9 @@ class CoreMappingTest {
     @Test
     fun theSnapshotCarriesOver() {
         val app = core.toApp()
-        assertEquals(LinkState(connected = true, awaitingFirstFrame = false), app.link)
+        assertEquals(true, app.link.connected)
+        assertEquals(false, app.link.awaitingFirstFrame)
+        assertEquals(SampleSnapshots.Links.linked.copy(found = SampleSnapshots.foundDecks.take(1), keepAlive = true), app.link.phone)
         assertEquals(BeltStatus.RUNNING, app.belt.status)
         assertEquals(3, app.belt.inclineLevel)
         assertEquals(1421L, app.walk.durationS)
@@ -73,5 +94,11 @@ class CoreMappingTest {
         assertEquals(DeckCommand.ProgramRun(7u, 30u), DeckPress.ProgramRun(7, 30).toCore())
         assertEquals(DeckCommand.ProgramRun(7u, null), DeckPress.ProgramRun(7).toCore())
         assertEquals(DeckCommand.ProgramEnd, DeckPress.ProgramEnd.toCore())
+    }
+
+    @Test
+    fun everyLinkPhaseAndRadioMaps() {
+        assertEquals(PhoneLinkPhase.entries.toList(), CorePhase.entries.map { it.toApp() })
+        assertEquals(RadioState.entries.toList(), Radio.entries.map { it.toCore() })
     }
 }

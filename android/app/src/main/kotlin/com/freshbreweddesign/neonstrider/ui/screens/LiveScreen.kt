@@ -21,6 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
 import com.freshbreweddesign.neonstrider.deck.ProgramState
 import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
@@ -82,7 +83,8 @@ fun LiveScreen(
 @Composable
 private fun LinkPanel(s: DeckSnapshot) {
     val link = LiveWords.link(s)
-    val linked = s.link.connected && !s.link.awaitingFirstFrame
+    val linked = s.link.connected && !s.link.awaitingFirstFrame &&
+        (!s.link.phone.labsOn || s.link.phone.phase == PhoneLinkPhase.LINKED)
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -94,7 +96,7 @@ private fun LinkPanel(s: DeckSnapshot) {
                 Text(text = LiveWords.status(s.belt.status), style = NeonType.codename, color = NeonCyan)
             }
         }
-        if (!s.link.connected) PlainText("Phone Bluetooth comes in a later build.")
+        LiveWords.offline(s)?.let { PlainText(it) }
     }
 }
 

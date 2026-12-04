@@ -76,6 +76,62 @@ object SampleSnapshots {
         programMessage = "BELT STILL // PRESS GO",
     )
 
+    /** The treadmills a fake scan hears. */
+    val foundDecks = listOf(
+        FoundDeck(id = "C0:FF:EE:00:11:22", name = "FS-ARES", rssi = -58),
+        FoundDeck(id = "C0:FF:EE:00:33:44", name = "FitShow treadmill", rssi = -81),
+    )
+
+    /**
+     * The phone link in each state, in neon-core's words (`pocket.rs`), for
+     * the previews and the mock.
+     */
+    object Links {
+        val idle = PhoneLink.OFF.copy(labsOn = true, phase = PhoneLinkPhase.IDLE)
+        val scanning = idle.copy(
+            phase = PhoneLinkPhase.SCANNING,
+            word = "SCANNING",
+            plain = "looking for treadmills",
+            found = foundDecks.take(1),
+            busy = true,
+        )
+        val found = idle.copy(found = foundDecks)
+        val linked = idle.copy(
+            phase = PhoneLinkPhase.LINKED,
+            word = "LINKED",
+            plain = null,
+            remembered = foundDecks[0],
+            found = foundDecks,
+            activeId = foundDecks[0].id,
+        )
+        val relinkBusy = idle.copy(
+            phase = PhoneLinkPhase.RELINK,
+            word = "RELINK 30S",
+            plain = "treadmill offline",
+            problem = listOf(
+                "Your treadmill did not take the link.",
+                "Your treadmill takes one link at a time.",
+                "Close Neon Strider on your PC and try again.",
+            ),
+            remembered = foundDecks[0],
+        )
+        val bluetoothOff = idle.copy(
+            phase = PhoneLinkPhase.BLUETOOTH_OFF,
+            word = "BT OFF",
+            plain = "phone Bluetooth off",
+            problem = listOf("Bluetooth is off.", "Turn on Bluetooth in Android settings."),
+            remembered = foundDecks[0],
+        )
+        val noPermission = idle.copy(
+            phase = PhoneLinkPhase.NO_PERMISSION,
+            plain = "Nearby devices not allowed",
+            problem = listOf(
+                "Nearby devices is off for Neon Strider.",
+                "Allow Nearby devices in Android settings.",
+            ),
+        )
+    }
+
     /** The desktop's seeded programs, by name. */
     val programs = listOf(
         ProgramEntry(1, "Workday"),

@@ -1,44 +1,57 @@
 package com.freshbreweddesign.neonstrider.deck
 
+import android.content.Context
 import com.freshbreweddesign.neonstrider.core.CoreException
-import com.freshbreweddesign.neonstrider.core.Deck
-import com.freshbreweddesign.neonstrider.core.DeckWriter
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.freshbreweddesign.neonstrider.link.CoreRuntime
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The UI's gateway onto neon-core's `Deck` (UniFFI bindings, libneon_core.so).
+ * The UI's gateway onto neon-core's `Deck` (UniFFI bindings, libneon_core.so),
+ * shared with the link's foreground service through [CoreRuntime].
  *
- * No transport yet: the Bluetooth link arrives in a later step, so the link
- * stays down and nothing calls `tick`, `linkUp` or `onNotification`. With the
- * link down the engine writes nothing and the snapshot changes only on a
- * press, so the gateway reads it again after each press instead of polling.
+ * With the HARDWARE_LINK Labs switch off the link stays down, nothing ticks,
+ * and the snapshot changes only on a press, as the first build had it. On,
+ * the service beats and reads the snapshot each beat; a press that needs the
+ * link kept (SCAN, CONNECT, the switch) starts the service.
  */
-class CoreDeckGateway(private val deck: Deck = Deck(NoTransport)) : DeckGateway {
-    private val state = MutableStateFlow(deck.snapshot().toApp())
-    override val snapshot: StateFlow<DeckSnapshot> = state.asStateFlow()
+class CoreDeckGateway(context: Context) : DeckGateway {
+    private val runtime = CoreRuntime.get(context)
+    override val snapshot: StateFlow<DeckSnapshot> = runtime.snapshot
     override val engine = EngineKind.CORE
+    override val needsRadioPermissions = true
 
-    override fun programs(): List<ProgramEntry> = deck.programs().map { it.toApp() }
+    override fun programs(): List<ProgramEntry> = runtime.deck.programs().map { it.toApp() }
 
-    override fun press(press: DeckPress): String? =
+    override fun press(press: DeckPress): String? = act { runtime.deck.dispatch(press.toCore()) }
+
+    override fun setPhoneLinkLab(on: Boolean): String? = act { runtime.deck.setLabsPhoneLink(on) }
+
+    override fun setRadio(radio: Radio) {
+        runtime.deck.setRadio(radio.toCore())
+        runtime.refresh()
+        runtime.keepAliveIfWanted()
+    }
+
+    override fun setForeground(visible: Boolean) = runtime.deck.setForeground(visible)
+
+    override fun scan(): String? = act { runtime.deck.scan() }
+
+    override fun connect(id: String): String? = act { runtime.deck.connect(id) }
+
+    override fun forget(): String? = act { runtime.deck.forget() }
+
+    /** The deck lives on with the service; the activity going away leaves it be. */
+    override fun close() = Unit
+
+    /** Run [call]; null when the core took it, else its refusal in words. */
+    private fun act(call: () -> Unit): String? =
         try {
-            deck.dispatch(press.toCore())
+            call()
             null
         } catch (e: CoreException.Refused) {
             e.reason
         } finally {
-            state.value = deck.snapshot().toApp()
+            runtime.refresh()
+            runtime.keepAliveIfWanted()
         }
-
-    override fun close() = deck.close()
-}
-
-/**
- * The deck writer while there is no Bluetooth link: every write fails, so the
- * engine counts nothing as sent. With the link down it never writes anyway.
- */
-object NoTransport : DeckWriter {
-    override fun write(bytes: ByteArray): Boolean = false
 }
