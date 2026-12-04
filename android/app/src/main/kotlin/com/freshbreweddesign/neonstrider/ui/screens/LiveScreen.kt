@@ -2,6 +2,7 @@ package com.freshbreweddesign.neonstrider.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
@@ -50,7 +54,8 @@ const val SOURCE_PROGRAM = "program"
  * controls docked at the bottom for one thumb (#559): speed and incline
  * with their values, then ENGAGE (STASIS, RE-JACK, HOLD or GO) and DUMP.
  * The upper part scrolls; the dock stays put, so the controls never move
- * while the stats change.
+ * while the stats change. A dock taller than a third of the screen (a large
+ * font size) scrolls at the end of the stats instead ([DockOrInline]).
  */
 @Composable
 fun LiveScreen(
@@ -59,34 +64,86 @@ fun LiveScreen(
     onPress: (source: String, press: DeckPress) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ScreenHeading("LIVE")
-            LinkPanel(snapshot)
-            snapshot.program?.let { program ->
-                ProgramCard(
-                    program = program,
-                    message = snapshot.programMessage,
-                    linked = snapshot.link.connected,
-                    refusal = refusal?.takeIf { it.source == SOURCE_PROGRAM }?.message,
-                    onPress = { onPress(SOURCE_PROGRAM, it) },
-                )
-            }
-            Stats(snapshot)
+    DockOrInline(
+        modifier = modifier.fillMaxSize(),
+        dock = { inline ->
+            BeltControls(
+                s = snapshot,
+                refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
+                onPress = { onPress(SOURCE_BELT, it) },
+                // Inline, the scrolling column already gives the sides their margin.
+                modifier = if (inline) Modifier.padding(bottom = 16.dp) else Modifier.padding(16.dp),
+            )
+        },
+    ) {
+        ScreenHeading("LIVE")
+        LinkPanel(snapshot)
+        snapshot.program?.let { program ->
+            ProgramCard(
+                program = program,
+                message = snapshot.programMessage,
+                linked = snapshot.link.connected,
+                refusal = refusal?.takeIf { it.source == SOURCE_PROGRAM }?.message,
+                onPress = { onPress(SOURCE_PROGRAM, it) },
+            )
         }
-        BeltControls(
-            s = snapshot,
-            refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
-            onPress = { onPress(SOURCE_BELT, it) },
-            modifier = Modifier.padding(16.dp),
-        )
+        Stats(snapshot)
+    }
+}
+
+/**
+ * How much of the screen the docked controls may take: a third, so the
+ * stats keep two thirds, room for at least two rows of tiles.
+ */
+private const val DOCK_SHARE = 3
+
+/**
+ * [content] scrolls above the [dock], which stays at the bottom while it
+ * takes at most a [DOCK_SHARE]th of the height. A taller dock (a large font
+ * size) goes at the end of the scrolling content instead, so the stats never
+ * shrink to a sliver.
+ */
+@Composable
+private fun DockOrInline(
+    dock: @Composable (inline: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val column = Modifier
+        .fillMaxWidth()
+        .verticalScroll(scroll)
+        .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+    SubcomposeLayout(modifier) { constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val docked = subcompose("probe") { dock(false) }.map { it.measure(loose.copy(maxHeight = Constraints.Infinity)) }
+        val dockHeight = docked.sumOf { it.height }
+        val fits = constraints.hasBoundedHeight && dockHeight * DOCK_SHARE <= constraints.maxHeight
+        val width = constraints.maxWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        if (fits) {
+            val top = subcompose("top") {
+                Column(column, verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            }.map { it.measure(loose.copy(maxHeight = constraints.maxHeight - dockHeight)) }
+            layout(width, height) {
+                top.forEach { it.place(0, 0) }
+                var y = height - dockHeight
+                docked.forEach {
+                    it.place(0, y)
+                    y += it.height
+                }
+            }
+        } else {
+            val all = subcompose("all") {
+                Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    content()
+                    dock(true)
+                }
+            }.map { it.measure(loose) }
+            layout(width, maxOf(height, all.maxOfOrNull { it.height } ?: 0)) {
+                all.forEach { it.place(0, 0) }
+            }
+        }
     }
 }
 
@@ -110,6 +167,46 @@ private fun LinkPanel(s: DeckSnapshot) {
     }
 }
 
+/**
+ * Buttons side by side, each as wide as its words on one line and sharing
+ * what is left by [weights], all as tall as the tallest. When they don't
+ * all fit whole on one line (a large font size), each takes a line of its
+ * own at full width, so a button never breaks inside a word.
+ */
+@Composable
+private fun ButtonRow(weights: List<Float>, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = 12.dp.roundToPx()
+        val width = constraints.maxWidth
+        val needs = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val gaps = gap * (measurables.size - 1).coerceAtLeast(0)
+        if (needs.sum() + gaps <= width) {
+            val spare = width - gaps - needs.sum()
+            val total = weights.take(measurables.size).sum().takeIf { it > 0f } ?: 1f
+            val widths = needs.mapIndexed { i, need -> need + (spare * (weights.getOrElse(i) { 0f } / total)).toInt() }
+            val height = measurables.mapIndexed { i, m -> m.maxIntrinsicHeight(widths[i]) }.maxOrNull() ?: 0
+            val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(widths[i], height)) }
+            layout(width, height) {
+                var x = 0
+                placeables.forEach {
+                    it.place(x, 0)
+                    x += it.width + gap
+                }
+            }
+        } else {
+            val placeables = measurables.map { it.measure(Constraints.fixedWidth(width)) }
+            val height = placeables.sumOf { it.height } + gaps
+            layout(width, height) {
+                var y = 0
+                placeables.forEach {
+                    it.place(0, y)
+                    y += it.height + gap
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProgramCard(
     program: ProgramState,
@@ -125,22 +222,20 @@ private fun ProgramCard(
             LiveWords.timeLeft(program)?.let { Text(text = it, style = NeonType.plain) }
         }
         if (message != null) Text(text = message, style = NeonType.codename, color = NeonYellow)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ButtonRow(listOf(1f, 1f)) {
             PressButton(
                 words = LiveWords.next,
                 accent = NeonYellow,
                 enabled = linked,
                 onClick = { onPress(LiveWords.next.press) },
-                modifier = Modifier.weight(1f),
-            )
+                            )
             // END works with the link down: the engine ends the program either way.
             PressButton(
                 words = LiveWords.end,
                 accent = NeonMagenta,
                 enabled = true,
                 onClick = { onPress(LiveWords.end.press) },
-                modifier = Modifier.weight(1f),
-            )
+                            )
         }
         RefusalLine(refusal)
     }
@@ -200,21 +295,19 @@ private fun BeltControls(
         )
         val main = LiveWords.mainButton(s)
         val mainAccent = if (main.word == "HOLD" || main.word == "GO") NeonYellow else NeonCyan
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ButtonRow(listOf(2f, 1f)) {
             PressButton(
                 words = main,
                 accent = mainAccent,
                 enabled = linked,
                 onClick = { onPress(main.press) },
-                modifier = Modifier.weight(2f),
-            )
+                            )
             PressButton(
                 words = LiveWords.dump,
                 accent = NeonMagenta,
                 enabled = LiveWords.canDump(s),
                 onClick = { onPress(LiveWords.dump.press) },
-                modifier = Modifier.weight(1f),
-            )
+                            )
         }
         if (!s.belt.status.moving) s.belt.startRefusal?.let { RefusalLine(it) }
         RefusalLine(refusal)
