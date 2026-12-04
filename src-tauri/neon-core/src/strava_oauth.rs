@@ -180,10 +180,9 @@ pub struct AthleteReply {
 impl TokenReply {
     /// A first login's token set; the athlete's name comes with it.
     pub fn into_login(self) -> Auth {
-        let athlete_name = self
-            .athlete
-            .as_ref()
-            .and_then(|a| plan::athlete_display_name(a.firstname.as_deref(), a.lastname.as_deref()));
+        let athlete_name = self.athlete.as_ref().and_then(|a| {
+            plan::athlete_display_name(a.firstname.as_deref(), a.lastname.as_deref())
+        });
         Auth {
             access_token: self.access_token,
             refresh_token: self.refresh_token,
@@ -321,11 +320,12 @@ mod tests {
 
     #[test]
     fn a_stored_login_needs_both_tokens() {
-        assert!(Auth::from_stored(
-            r#"{"accessToken":"a","refreshToken":"r","expiresAt":1}"#
-        )
-        .is_some());
-        assert!(Auth::from_stored(r#"{"accessToken":"","refreshToken":"r","expiresAt":1}"#).is_none());
+        assert!(
+            Auth::from_stored(r#"{"accessToken":"a","refreshToken":"r","expiresAt":1}"#).is_some()
+        );
+        assert!(
+            Auth::from_stored(r#"{"accessToken":"","refreshToken":"r","expiresAt":1}"#).is_none()
+        );
         assert!(Auth::from_stored("not json").is_none());
     }
 

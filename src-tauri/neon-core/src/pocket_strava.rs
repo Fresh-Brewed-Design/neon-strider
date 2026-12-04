@@ -96,7 +96,11 @@ const NOT_SAVED: &str = "The phone's secure storage did not keep the Strava sign
 /// The readers below check each value as the desktop does, so a stored
 /// value they can't read falls back to its default.
 pub const PROFILE_FIELDS: &[(&str, &str, FieldKind)] = &[
-    ("stravaTitleTemplate", "strava_title_template", FieldKind::Text),
+    (
+        "stravaTitleTemplate",
+        "strava_title_template",
+        FieldKind::Text,
+    ),
     (
         "stravaRollupTitleTemplate",
         "strava_rollup_title_template",
@@ -361,12 +365,10 @@ impl PocketStrava {
         let retry = if self.paused {
             Some("Strava auto-sync waits for UPLOAD NOW.".to_string())
         } else {
-            self.backoff_until_ms
-                .filter(|t| *t > now_ms)
-                .map(|t| {
-                    let min = ((t - now_ms) + 59_999) / 60_000;
-                    format!("Strava auto-sync tries again in {min} min.")
-                })
+            self.backoff_until_ms.filter(|t| *t > now_ms).map(|t| {
+                let min = ((t - now_ms) + 59_999) / 60_000;
+                format!("Strava auto-sync tries again in {min} min.")
+            })
         };
         StravaView {
             labs_on,
@@ -401,7 +403,12 @@ impl PocketStrava {
     }
 
     /// The phone's auto-sync. Switched on, only walks that end from now on go.
-    pub fn set_auto_sync(&mut self, on: bool, store: &impl Store, now_ms: i64) -> Result<(), String> {
+    pub fn set_auto_sync(
+        &mut self,
+        on: bool,
+        store: &impl Store,
+        now_ms: i64,
+    ) -> Result<(), String> {
         store.db(|c| {
             let was_on = flag(c, KEY_AUTO_SYNC)?;
             put(c, KEY_AUTO_SYNC, if on { "true" } else { "false" })?;
@@ -450,13 +457,22 @@ impl PocketStrava {
     }
 
     /// CONNECT: the address of Strava's sign-in page for a fresh `state`.
-    pub fn start_connect(&mut self, store: &impl Store, secrets: &impl Secrets) -> Result<String, String> {
+    pub fn start_connect(
+        &mut self,
+        store: &impl Store,
+        secrets: &impl Secrets,
+    ) -> Result<String, String> {
         if !store.db(|c| flag(c, KEY_LABS))? {
             return Err(LABS_OFF.to_string());
         }
         let (client_id, _) = credentials(store, secrets).ok_or(NO_APP)?;
         let state = oauth::new_state();
-        let url = oauth::authorize_url(oauth::MOBILE_AUTHORIZE_URL, &client_id, REDIRECT_URI, &state)?;
+        let url = oauth::authorize_url(
+            oauth::MOBILE_AUTHORIZE_URL,
+            &client_id,
+            REDIRECT_URI,
+            &state,
+        )?;
         self.pending = Some(state);
         self.error = None;
         self.result = None;
@@ -490,7 +506,11 @@ impl PocketStrava {
     }
 
     /// A sign-in's answer: the token set goes to the Keystore.
-    pub fn finish_connect(&mut self, result: Result<Auth, String>, secrets: &impl Secrets) -> Result<(), String> {
+    pub fn finish_connect(
+        &mut self,
+        result: Result<Auth, String>,
+        secrets: &impl Secrets,
+    ) -> Result<(), String> {
         let auth = match result {
             Ok(a) => a,
             Err(raw) => {
@@ -685,7 +705,10 @@ fn read_reply(r: Reply) -> Result<Value, ApiError> {
     serde_json::from_str(&r.body).map_err(|e| ApiError::Failed(e.to_string()))
 }
 
-async fn post_token(http: &impl StravaHttp, form: &[(&str, &str)]) -> Result<TokenReply, (u16, String)> {
+async fn post_token(
+    http: &impl StravaHttp,
+    form: &[(&str, &str)],
+) -> Result<TokenReply, (u16, String)> {
     let req = Request {
         method: Method::Post,
         url: oauth::TOKEN_URL.to_string(),
@@ -771,7 +794,9 @@ async fn call(
     let again = http.send(req, Some(&auth.access_token)).await?;
     read_reply(again).map_err(|e| match e {
         ApiError::Failed(e) => e,
-        ApiError::Unauthorized => "Strava rejected the login. Connect your account again.".to_string(),
+        ApiError::Unauthorized => {
+            "Strava rejected the login. Connect your account again.".to_string()
+        }
     })
 }
 
@@ -799,7 +824,12 @@ struct Work {
 }
 
 /// The walks to upload now, by the desktop's rules.
-fn find_work(c: &Connection, since_ms: i64, prefs: &Prefs, now: DateTime<Local>) -> rusqlite::Result<Vec<Work>> {
+fn find_work(
+    c: &Connection,
+    since_ms: i64,
+    prefs: &Prefs,
+    now: DateTime<Local>,
+) -> rusqlite::Result<Vec<Work>> {
     let active = get(c, KEY_OPEN_WALK)?.and_then(|v| v.trim().parse::<i64>().ok());
     let sessions = recorded_here_not_uploaded(c)?;
     Ok(if prefs.rollup {
@@ -862,7 +892,12 @@ fn load_walks(c: &Connection, ids: &[i64]) -> rusqlite::Result<WalkData> {
 
 /// Mark the walks uploaded; the outbox sends their new totals with the
 /// Strava id, so the PC sees it.
-fn mark_uploaded(c: &Connection, ids: &[i64], activity_id: &str, now_ms: i64) -> rusqlite::Result<()> {
+fn mark_uploaded(
+    c: &Connection,
+    ids: &[i64],
+    activity_id: &str,
+    now_ms: i64,
+) -> rusqlite::Result<()> {
     for id in ids {
         persistence::mark_uploaded(c, *id, activity_id)?;
         outbox::walk_edited(c, *id, outbox::Kind::Totals, now_ms)?;
@@ -912,7 +947,9 @@ async fn upload_one(
             "{API}/athlete/activities?after={after}&before={before}&per_page={LIST_PAGE_SIZE}"
         );
         let rows = call(http, store, secrets, &Request::get(url), now_s()).await?;
-        if let Some(existing) = plan::find_duplicate(&plan::parse_activities(&rows), activity.start_ms) {
+        if let Some(existing) =
+            plan::find_duplicate(&plan::parse_activities(&rows), activity.start_ms)
+        {
             let id = existing.id.clone();
             store.db(|c| mark_uploaded(c, &work.ids, &id, now_ms()))?;
             return Ok(Done {
@@ -1086,7 +1123,10 @@ pub async fn pass(
                 sent += 1;
                 let mut l = lock(live);
                 l.busy = None;
-                l.error = done.update_error.as_ref().map(|_| "Strava did not take the shoe or the mute.".to_string());
+                l.error = done
+                    .update_error
+                    .as_ref()
+                    .map(|_| "Strava did not take the shoe or the mute.".to_string());
                 l.result = Some(if done.already_there {
                     "The walk was already on Strava.".to_string()
                 } else {
@@ -1095,7 +1135,10 @@ pub async fn pass(
                 log::info!("Strava: a phone walk is on Strava");
             }
             Err(e) => {
-                log::info!("Strava: the phone's upload failed: {}", status::one_line(&e, 200));
+                log::info!(
+                    "Strava: the phone's upload failed: {}",
+                    status::one_line(&e, 200)
+                );
                 let mut l = lock(live);
                 l.fail(&e, now_ms());
                 return Err(l.error.clone().unwrap_or(e));
@@ -1105,22 +1148,16 @@ pub async fn pass(
     Ok(sent)
 }
 
-#[cfg(test)]
-mod tests {
+/// Fakes for the tests here and the desktop's phone scenarios (`sim/phone.rs`).
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
     use super::*;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    struct Mem(Mutex<Connection>);
-
-    impl Store for Mem {
-        fn db<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T, String> {
-            f(&mut self.0.lock().unwrap()).map_err(|e| e.to_string())
-        }
-    }
-
+    /// The Keystore, in memory.
     #[derive(Default)]
-    struct Keys(Mutex<HashMap<String, String>>);
+    pub struct Keys(pub Mutex<HashMap<String, String>>);
 
     impl Secrets for Keys {
         fn get(&self, key: &str) -> Option<String> {
@@ -1138,20 +1175,23 @@ mod tests {
     /// Strava, faked: every request is logged by method and path; uploads
     /// finish at once with activity 4242.
     #[derive(Default)]
-    struct FakeStrava {
-        log: Mutex<Vec<String>>,
-        uploads: AtomicUsize,
+    pub struct FakeStrava {
+        pub log: Mutex<Vec<String>>,
+        pub uploads: AtomicUsize,
         /// Activities already on Strava, for the duplicate check.
-        existing: Mutex<Vec<Value>>,
-        fail_upload: Mutex<Option<u16>>,
+        pub existing: Mutex<Vec<Value>>,
+        pub fail_upload: Mutex<Option<u16>>,
         /// `external_id`s sent.
-        external: Mutex<Vec<String>>,
+        pub external: Mutex<Vec<String>>,
     }
 
     impl StravaHttp for FakeStrava {
         async fn send(&self, req: &Request, bearer: Option<&str>) -> Result<Reply, String> {
             let path = req.url.split('?').next().unwrap_or("").to_string();
-            self.log.lock().unwrap().push(format!("{:?} {}", req.method, path));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("{:?} {}", req.method, path));
             let ok = |body: Value| {
                 Ok(Reply {
                     status: 200,
@@ -1183,9 +1223,29 @@ mod tests {
                     self.external.lock().unwrap().push(ext.1.clone());
                 }
                 self.uploads.fetch_add(1, Ordering::Relaxed);
-                return ok(serde_json::json!({ "id": 77, "activity_id": 4242, "status": "Your activity is ready." }));
+                return ok(
+                    serde_json::json!({ "id": 77, "activity_id": 4242, "status": "Your activity is ready." }),
+                );
             }
             ok(serde_json::json!({ "id": 4242 }))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::{FakeStrava, Keys};
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    struct Mem(Mutex<Connection>);
+
+    impl Store for Mem {
+        fn db<T>(
+            &self,
+            f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+        ) -> Result<T, String> {
+            f(&mut self.0.lock().unwrap()).map_err(|e| e.to_string())
         }
     }
 
@@ -1260,7 +1320,13 @@ mod tests {
 
     fn strava_id(store: &Mem, id: i64) -> Option<String> {
         store
-            .db(|c| c.query_row("SELECT strava_id FROM sessions WHERE id = ?1", params![id], |r| r.get(0)))
+            .db(|c| {
+                c.query_row(
+                    "SELECT strava_id FROM sessions WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+            })
             .unwrap()
     }
 
@@ -1270,14 +1336,20 @@ mod tests {
         let id = walk(&store, 1.2, None);
         let live = Mutex::new(PocketStrava::default());
         let fake = FakeStrava::default();
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 1);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            1
+        );
         assert_eq!(strava_id(&store, id).as_deref(), Some("4242"));
         assert_eq!(
             fake.external.lock().unwrap().as_slice(),
             [format!("neon-strider-phone-cloud-{id}")]
         );
         // The next pass finds nothing to send.
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
         assert_eq!(fake.uploads.load(Ordering::Relaxed), 1);
         let v = lock(&live).view(&store, &keys, NOW_MS);
         assert_eq!(v.result.as_deref(), Some("Uploaded 1.20 km to Strava."));
@@ -1290,7 +1362,10 @@ mod tests {
         let pc = walk(&store, 2.0, Some("pc-device"));
         let live = Mutex::new(PocketStrava::default());
         let fake = FakeStrava::default();
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
         assert!(fake.log.lock().unwrap().is_empty(), "no request at all");
         assert_eq!(strava_id(&store, pc), None);
         let rule = store.db(|c| WaitRule::read(c)).unwrap();
@@ -1306,7 +1381,10 @@ mod tests {
             set(&store, key, value);
             let live = Mutex::new(PocketStrava::default());
             let fake = FakeStrava::default();
-            assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+            assert_eq!(
+                run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+                0
+            );
             assert!(run(pass(&fake, &live, &store, &keys, true, now)).is_err());
             assert!(fake.log.lock().unwrap().is_empty());
         }
@@ -1315,7 +1393,10 @@ mod tests {
         keys.delete(SECRET_AUTH);
         let fake = FakeStrava::default();
         let live = Mutex::new(PocketStrava::default());
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
         assert!(fake.log.lock().unwrap().is_empty());
     }
 
@@ -1327,11 +1408,17 @@ mod tests {
         set(&store, KEY_SINCE, &(NOW_MS - 60_000).to_string());
         let live = Mutex::new(PocketStrava::default());
         let fake = FakeStrava::default();
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
         set(&store, KEY_SINCE, &(NOW_MS - 3_600_000).to_string());
         // The walk is still open (a long pause): never sent.
         set(&store, KEY_OPEN_WALK, &id.to_string());
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
         assert_eq!(fake.uploads.load(Ordering::Relaxed), 0);
     }
 
@@ -1346,7 +1433,10 @@ mod tests {
             "sport_type": "Walk"
         }));
         let live = Mutex::new(PocketStrava::default());
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 1);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            1
+        );
         assert_eq!(strava_id(&store, id).as_deref(), Some("999"));
         assert_eq!(fake.uploads.load(Ordering::Relaxed), 0);
     }
@@ -1361,11 +1451,20 @@ mod tests {
         let err = run(pass(&fake, &live, &store, &keys, false, now)).unwrap_err();
         assert!(err.contains("Strava is having problems"), "{err}");
         let v = lock(&live).view(&store, &keys, NOW_MS);
-        assert_eq!(v.retry.as_deref(), Some("Strava auto-sync tries again in 15 min."));
+        assert_eq!(
+            v.retry.as_deref(),
+            Some("Strava auto-sync tries again in 15 min.")
+        );
         // A timed pass waits; UPLOAD NOW goes at once.
         *fake.fail_upload.lock().unwrap() = None;
-        assert_eq!(run(pass(&fake, &live, &store, &keys, false, now)).unwrap(), 0);
-        assert_eq!(run(pass(&fake, &live, &store, &keys, true, now)).unwrap(), 1);
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, true, now)).unwrap(),
+            1
+        );
         assert!(strava_id(&store, id).is_some());
     }
 
@@ -1386,9 +1485,23 @@ mod tests {
             })
             .unwrap();
         let live = Mutex::new(PocketStrava::default());
-        run(pass(&FakeStrava::default(), &live, &store, &keys, false, now)).unwrap();
+        run(pass(
+            &FakeStrava::default(),
+            &live,
+            &store,
+            &keys,
+            false,
+            now,
+        ))
+        .unwrap();
         let queued: i64 = store
-            .db(|c| c.query_row("SELECT COUNT(*) FROM cloud_outbox WHERE kind = 'totals'", [], |r| r.get(0)))
+            .db(|c| {
+                c.query_row(
+                    "SELECT COUNT(*) FROM cloud_outbox WHERE kind = 'totals'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
             .unwrap();
         assert_eq!(queued, 1, "the PC learns the Strava id");
     }
@@ -1423,15 +1536,19 @@ mod tests {
         assert_eq!(v.athlete.as_deref(), Some("Ada Walker"));
         // Nothing of the login is in the database.
         let leaked: i64 = store
-            .db(|c| c.query_row(
+            .db(|c| {
+                c.query_row(
                 "SELECT COUNT(*) FROM settings WHERE value LIKE '%fresh%' OR value LIKE '%s3cret%'",
                 [],
                 |r| r.get(0),
-            ))
+            )
+            })
             .unwrap();
         assert_eq!(leaked, 0);
         // A second redirect finds no Connect waiting.
-        assert!(s.take_callback("neonstrider://localhost/strava?state=x&code=y").is_err());
+        assert!(s
+            .take_callback("neonstrider://localhost/strava?state=x&code=y")
+            .is_err());
     }
 
     #[test]

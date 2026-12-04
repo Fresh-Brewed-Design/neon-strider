@@ -746,3 +746,169 @@ fn off_screen_with_no_treadmill_the_watch_is_let_go() {
     assert!(!plan.keep_alive, "nothing left to keep");
     assert_eq!(p.commands_since(mark), vec![]);
 }
+
+/// The phone's session documents in a fake Firestore's commits, newest last,
+/// read back as the PC's pull reads them.
+fn walks_sent(
+    fake: &crate::cloud::firestore::test_support::FakeFirestore,
+) -> Vec<neon_core::cloud::firestore::CloudWalk> {
+    use neon_core::cloud::firestore;
+    fake.bodies()
+        .iter()
+        .flat_map(|b| b["writes"].as_array().cloned().unwrap_or_default())
+        .filter_map(|w| {
+            let doc = firestore::parse_get(200, &w["update"].to_string()).ok()??;
+            firestore::walk_from_doc(&doc)
+        })
+        .collect()
+}
+
+/// Strava from the phone (#582): a phone walk goes up once, from the phone;
+/// its Strava id reaches the PC through DATA_HAVEN, so the PC shows it
+/// uploaded and its auto-sync leaves it out; a PC walk pulled to the phone
+/// is never sent from the phone.
+#[test]
+fn a_phone_walk_goes_to_strava_once_and_a_pc_walk_never_from_the_phone() {
+    use neon_core::cloud::pull;
+    use neon_core::pocket_haven::Secrets;
+    use neon_core::pocket_strava::{
+        self,
+        test_support::{FakeStrava, Keys},
+        PocketStrava,
+    };
+    use std::sync::atomic::Ordering;
+
+    let book = Book::default();
+    book.set("labs_data_haven", "true");
+    book.set(pocket_strava::KEY_LABS, "true");
+    book.set(pocket_strava::KEY_AUTO_SYNC, "true");
+    book.set(
+        pocket_strava::KEY_SINCE,
+        &(neon_core::util::now_ms() - 60_000).to_string(),
+    );
+    book.set(pocket_strava::KEY_CLIENT_ID, "12345");
+    let keys = Keys::default();
+    keys.put(pocket_strava::SECRET_CLIENT_SECRET, "s3cret");
+    keys.put(
+        pocket_strava::SECRET_AUTH,
+        r#"{"accessToken":"a","refreshToken":"r","expiresAt":9999999999,"scope":"read,activity:write"}"#,
+    );
+
+    // A walk on the phone, ended.
+    let mut p = Phone::linked_with(book.clone());
+    p.press(DeckCommand::ToggleStart);
+    p.run(600.0);
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    assert_eq!(book.count("SELECT COUNT(*) FROM sessions"), 1);
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let firestore = crate::cloud::firestore::test_support::FakeFirestore::default();
+    let target = crate::cloud::firestore::Target {
+        project_id: "demo-p".into(),
+        database_id: "(default)".into(),
+        uid: "u1".into(),
+    };
+    let push = |fake: &crate::cloud::firestore::test_support::FakeFirestore| {
+        rt.block_on(neon_core::pocket_haven::push_pass(
+            fake,
+            &book,
+            &target,
+            "tok",
+            neon_core::util::now_ms(),
+        ))
+        .unwrap()
+    };
+    assert_eq!(push(&firestore), 1, "the walk reaches the cloud");
+
+    // Past the merge window, the phone's pass sends it once.
+    let strava = FakeStrava::default();
+    let live = std::sync::Mutex::new(PocketStrava::default());
+    let later = || chrono::Local::now() + chrono::Duration::minutes(11);
+    let sent = |manual| {
+        rt.block_on(pocket_strava::pass(
+            &strava, &live, &book, &keys, manual, later,
+        ))
+        .unwrap()
+    };
+    assert_eq!(sent(false), 1);
+    assert_eq!(sent(false), 0);
+    assert_eq!(sent(true), 0);
+    assert_eq!(
+        strava.uploads.load(Ordering::Relaxed),
+        1,
+        "one upload per walk"
+    );
+
+    // DATA_HAVEN sends the Strava id; the PC's pull takes it.
+    let firestore2 = crate::cloud::firestore::test_support::FakeFirestore::default();
+    assert_eq!(push(&firestore2), 1);
+    let phone_walk = walks_sent(&firestore2)
+        .pop()
+        .expect("the totals with the Strava id");
+    assert_eq!(phone_walk.totals.strava_id.as_deref(), Some("4242"));
+    let mut pc = crate::persistence::memory_db();
+    pull::store_walk(
+        &mut pc,
+        &phone_walk,
+        &[],
+        0,
+        None,
+        neon_core::util::now_ms(),
+    )
+    .unwrap();
+    let pc_sessions: Vec<crate::persistence::Session> = {
+        let mut stmt = pc
+            .prepare(&format!(
+                "SELECT {} FROM sessions",
+                crate::persistence::SESSION_COLS
+            ))
+            .unwrap();
+        let rows = stmt
+            .query_map([], crate::persistence::session_from_row)
+            .unwrap();
+        rows.collect::<Result<_, _>>().unwrap()
+    };
+    assert_eq!(pc_sessions.len(), 1);
+    assert!(
+        pc_sessions[0].from_device.is_some(),
+        "recorded on the phone"
+    );
+    assert!(
+        crate::strava_plan::is_uploaded(&pc_sessions[0].strava_id),
+        "History shows it uploaded"
+    );
+    let far = neon_core::util::now_ms() + 3_600_000;
+    assert!(
+        crate::strava_plan::select_walks(&pc_sessions, None, 0, 10, far).is_empty(),
+        "the PC's auto-sync never sends it"
+    );
+    // Even before its Strava id arrives, the PC leaves the phone's walk out.
+    let mut not_yet = pc_sessions[0].clone();
+    not_yet.strava_id = None;
+    assert!(crate::strava_plan::select_walks(&[not_yet], None, 0, 10, far).is_empty());
+
+    // A PC walk pulled to the phone stays the PC's to upload.
+    let mut pc_walk = phone_walk.clone();
+    pc_walk.cloud_id = "pc-walk-1".into();
+    pc_walk.device_id = "pc-device".into();
+    pc_walk.totals.strava_id = None;
+    pc_walk.totals.end_ms = neon_core::util::now_ms() - 1_000;
+    book.db(|c| pull::store_walk(c, &pc_walk, &[], 0, None, neon_core::util::now_ms()))
+        .unwrap();
+    let calls = strava.log.lock().unwrap().len();
+    assert_eq!(sent(false), 0);
+    assert_eq!(sent(true), 0);
+    assert_eq!(
+        strava.log.lock().unwrap().len(),
+        calls,
+        "no request for a PC walk"
+    );
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM sessions WHERE source_device_id IS NOT NULL AND strava_id IS NULL"),
+        1
+    );
+}

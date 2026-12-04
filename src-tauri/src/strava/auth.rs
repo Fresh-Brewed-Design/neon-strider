@@ -11,13 +11,13 @@ use super::settings;
 use super::upload;
 use crate::persistence;
 use crate::secrets::{self, Secret};
-use crate::strava_plan as plan;
-use crate::strava_status as status;
 pub(super) use crate::strava_oauth::Auth;
 use crate::strava_oauth::{
     self as oauth, classify_callback, new_state, Callback, CallbackOutcome, TokenReply,
     AUTHORIZE_URL, DEAUTHORIZE_URL, TOKEN_URL,
 };
+use crate::strava_plan as plan;
+use crate::strava_status as status;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -267,11 +267,11 @@ async fn post_token(form: &[(&str, &str)]) -> Result<TokenReply, TokenFailure> {
 
 async fn exchange_code(client_id: &str, client_secret: &str, code: &str) -> Result<Auth, String> {
     let reply = post_token(&oauth::code_form(client_id, client_secret, code))
-    .await
-    .map_err(|failure| match failure {
-        TokenFailure::Status(code, body) => status::answered(code, None, &body),
-        TokenFailure::Other(e) => e,
-    })?;
+        .await
+        .map_err(|failure| match failure {
+            TokenFailure::Status(code, body) => status::answered(code, None, &body),
+            TokenFailure::Other(e) => e,
+        })?;
     Ok(reply.into_login())
 }
 

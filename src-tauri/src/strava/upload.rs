@@ -22,6 +22,10 @@ const POLL_TRIES: u32 = 30;
 /// and each re-reads the sessions after taking it so none can be sent twice.
 pub(super) static UPLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Why a walk recorded on another device is not sent from here.
+pub(super) const FROM_ANOTHER_DEVICE: &str =
+    "The device that recorded the walk sends it to Strava.";
+
 /// `"s"` for any count but one.
 pub(super) fn plural(n: usize) -> &'static str {
     if n == 1 {
@@ -137,6 +141,11 @@ pub(super) async fn upload_sessions(
     let active = active_session_id().await;
     if data.iter().any(|(s, _)| active.is_some() && s.id == active) {
         return Err("Your walk is still running".to_string());
+    }
+    // One upload per walk (#582): a walk DATA_HAVEN pulled from another
+    // device goes to Strava from that device, which syncs its Strava id here.
+    if data.iter().any(|(s, _)| s.from_device.is_some()) {
+        return Err(FROM_ANOTHER_DEVICE.to_string());
     }
     if data.iter().any(|(s, _)| plan::is_uploaded(&s.strava_id)) {
         return Err(if explicit {
