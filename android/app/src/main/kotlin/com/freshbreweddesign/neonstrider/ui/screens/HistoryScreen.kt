@@ -31,9 +31,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Saved walks: every walk DATA_HAVEN pulled to the phone, newest first, under
- * DAILY_TOTAL and this week's totals. neon-core keeps them in the phone's
- * database; the phone records none of its own yet.
+ * Saved walks: the phone's own (#559) and every walk DATA_HAVEN pulled to
+ * the phone, newest first, under DAILY_TOTAL and this week's totals.
+ * neon-core keeps them in the phone's database.
  */
 @Composable
 fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
@@ -77,7 +77,7 @@ private fun WalkRow(w: WalkEntry) {
     Panel {
         Text(text = HistoryWords.day(w.startMs), style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
         PlainText(HistoryWords.walk(w))
-        PlainText(HistoryWords.device(w.fromDevice))
+        PlainText(HistoryWords.device(w.fromDevice, w.recordedHere))
     }
 }
 
@@ -98,8 +98,11 @@ object HistoryWords {
         return "${Format.km(t.weekM)} km in ${Format.clock(t.weekS)} over $walks."
     }
 
-    fun device(name: String): String =
-        if (name.isBlank()) "Recorded on another device." else "Recorded on $name."
+    fun device(name: String, here: Boolean = false): String = when {
+        here -> "Recorded on the phone."
+        name.isBlank() -> "Recorded on another device."
+        else -> "Recorded on $name."
+    }
 }
 
 @Preview(name = "History, walks from the PC", heightDp = 900)

@@ -45,7 +45,7 @@ class CoreHavenGateway(context: Context) : HavenGateway {
     override fun sync(): String? = act { haven.sync() }
 
     override fun walks(): List<WalkEntry> = haven.walks().map {
-        WalkEntry(it.cloudId, it.startMs, it.durationS, it.distanceM, it.steps, it.calories, it.fromDevice)
+        WalkEntry(it.cloudId, it.startMs, it.durationS, it.distanceM, it.steps, it.calories, it.fromDevice, it.recordedHere)
     }
 
     override fun totals(): HavenTotals = haven.totals().let {
@@ -103,6 +103,7 @@ internal fun HavenView.toApp() = HavenState(
     syncLine = syncLine,
     error = error,
     pulledWalks = pulledWalks.toInt(),
+    uploadWaiting = uploadWaiting.toInt(),
     walksRev = walksRev.toInt(),
     bioFeedOn = bioFeedOn,
     bioFeedWaiting = bioFeedWaiting.toInt(),

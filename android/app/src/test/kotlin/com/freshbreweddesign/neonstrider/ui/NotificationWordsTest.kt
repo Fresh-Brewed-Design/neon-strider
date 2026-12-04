@@ -23,10 +23,10 @@ class NotificationWordsTest {
     )
 
     @Test
-    fun aWalkShowsItsTimeAndDistance() {
+    fun aWalkShowsItsTimeDistanceAndSpeed() {
         val s = withLink(SampleSnapshots.walking)
         assertEquals("LINKED // FS-ARES", NotificationWords.title(s))
-        assertEquals("TIME 23:41 // DIST 1.38 km", NotificationWords.text(s))
+        assertEquals("TIME 23:41 // DIST 1.38 km // SPEED 3.5 km/h", NotificationWords.text(s))
         assertEquals(
             listOf(NotificationAction("STASIS", DeckPress.Pause), NotificationAction("DUMP", DeckPress.Stop)),
             NotificationWords.actions(s),

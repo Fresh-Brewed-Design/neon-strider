@@ -7,9 +7,10 @@ import org.junit.Test
 class HistoryWordsTest {
     @Test
     fun aWalkReadsAsOneSentence() {
-        assertEquals("2.41 km in 32:10, 3120 steps.", HistoryWords.walk(SampleHaven.walks[0]))
+        assertEquals("2.41 km in 32:10, 3120 steps.", HistoryWords.walk(SampleHaven.walks.first { it.cloudId == "w4" }))
         assertEquals("Recorded on Desk PC.", HistoryWords.device("Desk PC"))
         assertEquals("Recorded on another device.", HistoryWords.device(""))
+        assertEquals("Recorded on the phone.", HistoryWords.device("", here = true))
     }
 
     @Test
@@ -23,5 +24,12 @@ class HistoryWordsTest {
         assertEquals("Sending walk 3 of 40.", HavenWords.sending(3, 40))
         assertEquals("Sent 1 walk to Health Connect.", HavenWords.sent(1))
         assertEquals("No walks between the picked dates.", HavenWords.sent(0))
+    }
+
+    @Test
+    fun phoneWalksWaitingToUploadAreCounted() {
+        assertEquals(null, HavenWords.uploads(0))
+        assertEquals("1 phone walk waits to upload.", HavenWords.uploads(1))
+        assertEquals("3 phone walks wait to upload.", HavenWords.uploads(3))
     }
 }

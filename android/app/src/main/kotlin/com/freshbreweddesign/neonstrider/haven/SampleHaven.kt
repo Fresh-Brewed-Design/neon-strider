@@ -7,6 +7,7 @@ object SampleHaven {
     private const val BASE_MS = 1_796_288_400_000L
 
     val walks: List<WalkEntry> = listOf(
+        WalkEntry("w5", BASE_MS + 8 * 3_600_000, 1_210, 1_160.0, 1_580.0, 71.0, "", recordedHere = true),
         WalkEntry("w4", BASE_MS + 5 * 3_600_000, 1_930, 2_410.0, 3_120.0, 142.0, "Desk PC"),
         WalkEntry("w3", BASE_MS, 2_700, 3_350.0, 4_380.0, 198.0, "Desk PC"),
         WalkEntry("w2", BASE_MS - DAY_MS, 1_200, 1_480.0, 1_960.0, 88.0, ""),
@@ -22,7 +23,7 @@ object SampleHaven {
         builtIn = true,
         email = "walker@example.com",
         syncLine = "Synced at 14:05.",
-        pulledWalks = walks.size,
+        pulledWalks = walks.count { !it.recordedHere },
         bioFeedOn = true,
         bioFeedLast = "Last walk sent: NEON STRIDER // 2.41 KM UPLINK, 3 Dec.",
     )

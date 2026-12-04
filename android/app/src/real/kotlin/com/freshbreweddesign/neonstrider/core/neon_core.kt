@@ -4037,6 +4037,11 @@ data class WalkRow (
      * The device that recorded it; empty while its name is unknown.
      */
     var `fromDevice`: kotlin.String
+    , 
+    /**
+     * Recorded on the phone itself (#559).
+     */
+    var `recordedHere`: kotlin.Boolean
     
 ){
     
@@ -4060,6 +4065,7 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -4070,7 +4076,8 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.allocationSize(value.`distanceM`) +
             FfiConverterDouble.allocationSize(value.`steps`) +
             FfiConverterDouble.allocationSize(value.`calories`) +
-            FfiConverterString.allocationSize(value.`fromDevice`)
+            FfiConverterString.allocationSize(value.`fromDevice`) +
+            FfiConverterBoolean.allocationSize(value.`recordedHere`)
     )
 
     override fun write(value: WalkRow, buf: ByteBuffer) {
@@ -4081,6 +4088,7 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.write(value.`steps`, buf)
             FfiConverterDouble.write(value.`calories`, buf)
             FfiConverterString.write(value.`fromDevice`, buf)
+            FfiConverterBoolean.write(value.`recordedHere`, buf)
     }
 }
 

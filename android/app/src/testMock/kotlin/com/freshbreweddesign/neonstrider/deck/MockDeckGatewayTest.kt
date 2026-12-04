@@ -140,4 +140,37 @@ class MockDeckGatewayTest {
         gateway.setPhoneLinkLab(false)
         assertEquals(PhoneLinkPhase.OFF, gateway.snapshot.value.link.phone.phase)
     }
+
+    @Test
+    fun aWalkCountsOnWhileTheBeltMovesAndDumpSavesIt() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertNull(gateway.press(DeckPress.ToggleStart))
+        gateway.advance(60)
+        val walking = gateway.snapshot.value.walk
+        assertTrue(walking.active)
+        assertEquals(60L, walking.durationS)
+        assertEquals(3.5 / 3.6 * 60, walking.distanceM, 1e-6)
+        assertTrue(gateway.snapshot.value.belt.keepScreenOn)
+        // STASIS: the clock holds and the screen may sleep.
+        gateway.press(DeckPress.ToggleStart)
+        gateway.advance(30)
+        assertEquals(60L, gateway.snapshot.value.walk.durationS)
+        assertFalse(gateway.snapshot.value.belt.keepScreenOn)
+        assertNull(gateway.press(DeckPress.Stop))
+        assertEquals(1, gateway.snapshot.value.walk.savedWalks)
+        // The next ENGAGE is a new walk.
+        gateway.press(DeckPress.ToggleStart)
+        assertEquals(0L, gateway.snapshot.value.walk.durationS)
+        assertEquals(1, gateway.snapshot.value.walk.savedWalks)
+    }
+
+    @Test
+    fun lightsOnOffLetsTheScreenSleep() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        gateway.press(DeckPress.ToggleStart)
+        assertTrue(gateway.snapshot.value.belt.keepScreenOn)
+        assertNull(gateway.setKeepAwake(false))
+        assertFalse(gateway.snapshot.value.belt.keepAwake)
+        assertFalse(gateway.snapshot.value.belt.keepScreenOn)
+    }
 }

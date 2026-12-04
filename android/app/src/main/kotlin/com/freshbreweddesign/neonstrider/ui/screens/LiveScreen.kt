@@ -45,7 +45,13 @@ import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
 const val SOURCE_BELT = "belt"
 const val SOURCE_PROGRAM = "program"
 
-/** The link, the running program, the walk's stats and the belt controls. */
+/**
+ * The link, the running program and the walk's stats above, the belt
+ * controls docked at the bottom for one thumb (#559): speed and incline
+ * with their values, then ENGAGE (STASIS, RE-JACK, HOLD or GO) and DUMP.
+ * The upper part scrolls; the dock stays put, so the controls never move
+ * while the stats change.
+ */
 @Composable
 fun LiveScreen(
     snapshot: DeckSnapshot,
@@ -53,29 +59,33 @@ fun LiveScreen(
     onPress: (source: String, press: DeckPress) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ScreenHeading("LIVE")
-        LinkPanel(snapshot)
-        snapshot.program?.let { program ->
-            ProgramCard(
-                program = program,
-                message = snapshot.programMessage,
-                linked = snapshot.link.connected,
-                refusal = refusal?.takeIf { it.source == SOURCE_PROGRAM }?.message,
-                onPress = { onPress(SOURCE_PROGRAM, it) },
-            )
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ScreenHeading("LIVE")
+            LinkPanel(snapshot)
+            snapshot.program?.let { program ->
+                ProgramCard(
+                    program = program,
+                    message = snapshot.programMessage,
+                    linked = snapshot.link.connected,
+                    refusal = refusal?.takeIf { it.source == SOURCE_PROGRAM }?.message,
+                    onPress = { onPress(SOURCE_PROGRAM, it) },
+                )
+            }
+            Stats(snapshot)
         }
-        Stats(snapshot)
         BeltControls(
             s = snapshot,
             refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
             onPress = { onPress(SOURCE_BELT, it) },
+            modifier = Modifier.padding(16.dp),
         )
     }
 }
@@ -137,9 +147,10 @@ private fun ProgramCard(
 }
 
 /**
- * The stat tiles, two to a row while both codenames fit on one line, one to a
- * row when the phone's font size makes them wider. Tiles in a row share its
- * width and height.
+ * The walk's stat tiles, two to a row while both codenames fit on one line,
+ * one to a row when the phone's font size makes them wider. Tiles in a row
+ * share its width and height. Speed and incline read on their controls in
+ * the dock.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -151,8 +162,6 @@ private fun Stats(s: DeckSnapshot) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val tile = Modifier.weight(1f).fillMaxRowHeight()
-        StatTile("VELOCITY", "belt speed", Format.speed(s.belt.speedKmh), "km/h", NeonCyan, tile)
-        StatTile("TILT", "incline", Format.grade(s.belt.inclinePct), "%", NeonMagenta, tile)
         StatTile("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, NeonCyan, tile)
         StatTile("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", NeonCyan, tile)
         StatTile("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, NeonCyan, tile)
@@ -161,12 +170,18 @@ private fun Stats(s: DeckSnapshot) {
 }
 
 @Composable
-private fun BeltControls(s: DeckSnapshot, refusal: String?, onPress: (DeckPress) -> Unit) {
+private fun BeltControls(
+    s: DeckSnapshot,
+    refusal: String?,
+    onPress: (DeckPress) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val linked = s.link.connected
-    Panel {
+    Panel(modifier = modifier) {
         Stepper(
             word = "VELOCITY",
-            plain = "belt speed",
+            value = Format.speed(s.belt.speedKmh),
+            unit = "km/h",
             accent = NeonCyan,
             enabled = linked,
             downDescription = "Lower belt speed",
@@ -175,7 +190,8 @@ private fun BeltControls(s: DeckSnapshot, refusal: String?, onPress: (DeckPress)
         )
         Stepper(
             word = "TILT",
-            plain = "incline",
+            value = Format.grade(s.belt.inclinePct),
+            unit = "%",
             accent = NeonMagenta,
             enabled = linked,
             downDescription = "Lower incline",
@@ -205,10 +221,13 @@ private fun BeltControls(s: DeckSnapshot, refusal: String?, onPress: (DeckPress)
     }
 }
 
+/** Minus, the value with its codename, plus: one row a thumb can work. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Stepper(
     word: String,
-    plain: String,
+    value: String,
+    unit: String,
     accent: Color,
     enabled: Boolean,
     downDescription: String,
@@ -222,7 +241,15 @@ private fun Stepper(
     ) {
         StepButton("-", downDescription, accent, enabled) { onStep(false) }
         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            CodenameLabel(word, plain, accent)
+            Text(text = word, style = NeonType.codename, color = accent)
+            // The unit wraps under the value when a large font size leaves no room beside it.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                itemVerticalAlignment = Alignment.Bottom,
+            ) {
+                Text(text = value, style = NeonType.stat, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = unit, style = NeonType.unit, modifier = Modifier.padding(bottom = 6.dp))
+            }
         }
         StepButton("+", upDescription, accent, enabled) { onStep(true) }
     }
@@ -237,7 +264,15 @@ private fun LivePreview(snapshot: DeckSnapshot) {
     }
 }
 
-@Preview(name = "Walk in progress", heightDp = 1100)
+@Preview(name = "Walk in progress", heightDp = 800)
+@Composable
+private fun LiveWalkingPhonePreview() = LivePreview(SampleSnapshots.walking)
+
+@Preview(name = "Walk in progress, font size 2.0", heightDp = 800, fontScale = 2f)
+@Composable
+private fun LiveWalkingLargeFontPreview() = LivePreview(SampleSnapshots.walking)
+
+@Preview(name = "Walk in progress, tall", heightDp = 1100)
 @Composable
 private fun LiveWalkingPreview() = LivePreview(SampleSnapshots.walking)
 

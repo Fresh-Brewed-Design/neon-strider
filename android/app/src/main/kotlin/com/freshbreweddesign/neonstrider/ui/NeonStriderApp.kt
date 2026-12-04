@@ -99,6 +99,7 @@ fun NeonStriderApp(
                 haven,
                 googleReady,
                 onHaven,
+                keepAwake = snapshot.belt.keepAwake,
             )
         }
     }

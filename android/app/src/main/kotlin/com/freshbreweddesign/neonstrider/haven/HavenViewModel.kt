@@ -102,9 +102,24 @@ class HavenViewModel(
     /** A problem from Android (Credential Manager, the scanner), shown like a refusal. */
     fun note(sentence: String) = state.update { it.copy(accountNote = sentence) }
 
-    /** SYNC, the timer, a sign-in: one pull pass, then BIO_FEED. */
+    /** SYNC, the timer, a sign-in: one pass (the phone's walks up, then the pull), then BIO_FEED. */
     fun syncNow() {
         viewModelScope.launch { pass() }
+    }
+
+    /**
+     * A walk on the phone was saved (#559): History shows it, and while
+     * signed in a pass sends it at once. Signed out it waits in neon-core's
+     * outbox for the next pass.
+     */
+    fun walkSaved() {
+        viewModelScope.launch {
+            reload(walks = true)
+            when {
+                state.value.haven.account == Account.SIGNED_IN -> pass()
+                state.value.haven.bioFeedOn -> feed()
+            }
+        }
     }
 
     private suspend fun pass() {
@@ -263,8 +278,15 @@ class HavenViewModel(
     }
 }
 
-/** BIO_FEED's sentences that count. */
+/** DATA_HAVEN's and BIO_FEED's sentences that count. */
 object HavenWords {
+    /** The phone's walks waiting to upload, or null when none waits. */
+    fun uploads(n: Int) = when {
+        n <= 0 -> null
+        n == 1 -> "1 phone walk waits to upload."
+        else -> "$n phone walks wait to upload."
+    }
+
     fun sending(n: Int, of: Int) = "Sending walk $n of $of."
 
     fun sent(n: Int) = when (n) {

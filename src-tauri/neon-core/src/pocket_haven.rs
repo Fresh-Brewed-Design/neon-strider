@@ -187,6 +187,8 @@ pub struct WalkRow {
     pub calories: f64,
     /// The device that recorded it; empty while its name is unknown.
     pub from_device: String,
+    /// Recorded on the phone itself (#559).
+    pub recorded_here: bool,
 }
 
 /// DAILY_TOTAL and this week's totals over every walk here.
@@ -1010,6 +1012,7 @@ pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
             distance_m: s.distance_meters,
             steps: s.steps,
             calories: s.calories as f64,
+            recorded_here: s.from_device.is_none(),
             from_device: s.from_device.unwrap_or_default(),
         })
     })?;
