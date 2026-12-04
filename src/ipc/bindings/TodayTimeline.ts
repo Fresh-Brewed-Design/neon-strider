@@ -2,7 +2,9 @@
 import type { TimelineRun } from "./TimelineRun";
 
 /**
- * Today laid out from the first slot with PC input to now.
+ * Today laid out from the first slot with PC input to now, or a saved desk
+ * day from its first slot with input to the end of its last one
+ * (`desk_day_timeline`).
  */
 export type TodayTimeline = { 
 /**
@@ -10,7 +12,8 @@ export type TodayTimeline = {
  */
 start_min: number, 
 /**
- * Minutes after local midnight now is (the end of the current minute).
+ * Minutes after local midnight now is (the end of the current minute);
+ * for a saved day, where its last slot with input ends.
  */
 now_min: number, 
 /**

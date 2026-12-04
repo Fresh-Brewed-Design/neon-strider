@@ -27,8 +27,15 @@ dist-ssr
 .claude/worktrees/
 .claude/improvements/
 
-# Secrets, local data and exports
+# Secrets, Firebase config, Android signing, local data and exports
 .env*
+!.env.example
+firebase-applet-config.json
+android/app/google-services.json
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
 *.db
 *.db-wal
 *.db-shm

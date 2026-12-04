@@ -3,6 +3,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import { dispatch, SETTING_LIMITS, type MaintenanceBasis } from "../../ipc";
 import { useAppSnapshot } from "../../state/useAppState";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
 import { INPUT_CLASS, NumberField, Section } from "./fields";
@@ -73,7 +74,7 @@ export function MaintenanceSection() {
           <Reading label="Time" value={`${m.days_since} days`} limit={daysLimit} />
           <span
             className={cx(
-              "font-mono text-[11px] font-bold uppercase tracking-[0.2em]",
+              "font-mono text-2xs font-bold uppercase tracking-[0.2em]",
               m.due ? "text-neon-yellow" : "text-white/60",
             )}
           >
@@ -96,8 +97,10 @@ export function MaintenanceSection() {
             style={{ width: `${pct}%` }}
           />
         </div>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <div className="flex shrink-0 flex-col items-start gap-1">
+        {/* MARK SERVICED with the note beside it; once the note would get narrower than the side
+            row's 12rem the note goes under the button, which takes the section's width. */}
+        <SideRow align="start" gap="0.5rem 1rem">
+          <div className={cx(SIDE_CONTROLS, "flex flex-col gap-1")}>
             <NeonButton
               tone={m.due ? "yellow" : "cyan"}
               className="px-4 py-2"
@@ -108,16 +111,16 @@ export function MaintenanceSection() {
             </NeonButton>
             <ActionStatus pending={serviced.pending} error={serviced.error} />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className={SIDE_TEXT}>
             <Hint>To check, unplug, lift your belt edge and touch your deck.</Hint>
             <Hint>A slightly oily deck is fine. A dry deck needs oil.</Hint>
           </div>
-        </div>
+        </SideRow>
       </div>
 
       <div>
         <Label>Count service by</Label>
-        <div role="group" aria-label="Count service by" className="mt-1.5 flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Count service by" className="wrap-row mt-1.5 w-fit max-w-full [--wrap-gap:0.375rem]">
           {BASES.map((b) => (
             <button
               key={b.id}
@@ -129,7 +132,7 @@ export function MaintenanceSection() {
                 void basis.run(post({ type: "maintenance_set_basis", basis: b.id, hours: m.interval_hours }))
               }
               className={cx(
-                "rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors",
+                "rounded border px-2.5 py-1.5 font-mono text-2xs transition-colors",
                 m.basis === b.id
                   ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"
                   : "border-white/15 text-white/70 hover:border-neon-cyan/50",

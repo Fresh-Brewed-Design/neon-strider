@@ -29,7 +29,8 @@ export function lengthText(seconds: number): string {
 /**
  * A walking step's parts for the step line on the HUD and the Live card: its code in capitals
  * (Rust's kind label counted within its kind, else its number in the program), its place in the
- * program when the code is a kind, and the cycle. No-break spaces keep each part whole.
+ * program when the code is a kind, and the cycle. No-break spaces keep each count with what it
+ * counts: each part is a word or two and a number, which never needs a line of its own to fit.
  */
 export function stepParts(a: ActiveProgram): { code: string; place: string | null; cycle: string | null } {
   const position = a.step_count > 1 ? `${a.step_index + 1}/${a.step_count}` : null;
@@ -104,8 +105,8 @@ function distanceLabel(p: Program): string | null {
 }
 
 /**
- * One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5.0%". Each part's spaces are
- * no-break, so where the line wraps a part moves whole and never leaves a word of it alone.
+ * One-line description, e.g. "5 min every 20 min · 3.0 km/h · 5.0%". A number and its unit are
+ * joined by a no-break space; the words between may wrap where the line is narrow.
  */
 export function describeProgram(p: Program): string {
   if (p.steps.length === 0) return "No steps";
@@ -114,11 +115,15 @@ export function describeProgram(p: Program): string {
   const first = p.steps[0];
   const pace =
     p.steps.length === 1
-      ? [`${first.speed_kmh.toFixed(1)} km/h`, `${first.incline_pct.toFixed(1)}%`]
-      : [`${p.steps.length} steps`];
+      ? [`${first.speed_kmh.toFixed(1)}${NBSP}km/h`, `${first.incline_pct.toFixed(1)}%`]
+      : [`${p.steps.length}${NBSP}steps`];
 
-  const length = openEnded ? (p.steps.length === 1 ? "Continuous" : `${num(total)} min, then continuous`) : `${num(total)} min`;
-  const repeat = p.repeat_every_minutes != null ? ` every ${num(p.repeat_every_minutes)} min` : "";
+  const length = openEnded
+    ? p.steps.length === 1
+      ? "Continuous"
+      : `${num(total)}${NBSP}min, then continuous`
+    : `${num(total)}${NBSP}min`;
+  const repeat = p.repeat_every_minutes != null ? ` every ${num(p.repeat_every_minutes)}${NBSP}min` : "";
   const km = distanceLabel(p);
   const parts = [
     `${length}${repeat}`,
@@ -127,10 +132,7 @@ export function describeProgram(p: Program): string {
     p.steps.some((s) => s.zone) ? "heart zone" : null,
     p.steps.some((s) => s.pulse_end) ? "pulse end" : null,
   ];
-  return parts
-    .filter((part): part is string => part !== null)
-    .map((part) => part.replace(/ /g, NBSP))
-    .join(" · ");
+  return parts.filter((part): part is string => part !== null).join(" · ");
 }
 
 /** A walking step follows one that holds the belt still (0 km/h). */
@@ -233,7 +235,9 @@ export function activeLabel(a: ActiveProgram): string {
 export function describeActive(a: ActiveProgram): string {
   if (a.wait) return waitParts(a).filter((p): p is string => p !== null).join(" · ");
   const now = nowReading(a);
-  const reading = [now.lead, now.glance, now.tail].filter(Boolean).join(NBSP) || null;
+  // The number stays with the word that says what it is ("114 bpm", "02:08 left"); the words
+  // before it ("pulse to") may wrap apart from it.
+  const reading = [now.lead, [now.glance, now.tail].filter(Boolean).join(NBSP)].filter(Boolean).join(" ") || null;
   if (a.phase === "resting") return [now.code, reading].filter(Boolean).join(" · ");
   const { place, cycle } = stepParts(a);
   return [now.code, place, reading, cycle].filter(Boolean).join(" · ");

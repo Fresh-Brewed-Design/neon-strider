@@ -4,11 +4,21 @@ import { Fragment, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type 
 import { Swap } from "../components/Swap";
 import { cx, type Tone } from "./util";
 
-const TONE_BUTTON: Record<Tone, string> = {
-  cyan: "border-neon-cyan/60 text-neon-cyan bg-neon-cyan/5 hover:bg-neon-cyan/15",
-  magenta: "border-neon-magenta/60 text-neon-magenta bg-neon-magenta/5 hover:bg-neon-magenta/15",
-  yellow: "border-neon-yellow/60 text-neon-yellow bg-neon-yellow/5 hover:bg-neon-yellow/15",
-  green: "border-emerald-400/60 text-emerald-400 bg-emerald-400/5 hover:bg-emerald-400/15",
+/**
+ * A NeonButton's colours: an outline at 60 % over a 5 % fill in the tone's colour, or `go`, filled
+ * yellow with dark words and the digits' glow, for the press a program waits for (GO on the Live
+ * page's main button, as on the HUD). Yellow is the programs' colour: HOLD and GO take it.
+ */
+export type ButtonTone = Tone | "go";
+
+const DIM_HOVER = "disabled:hover:bg-transparent";
+const TONE_BUTTON: Record<ButtonTone, string> = {
+  cyan: cx("border-neon-cyan/60 text-neon-cyan bg-neon-cyan/5 hover:bg-neon-cyan/15", DIM_HOVER),
+  magenta: cx("border-neon-magenta/60 text-neon-magenta bg-neon-magenta/5 hover:bg-neon-magenta/15", DIM_HOVER),
+  yellow: cx("border-neon-yellow/60 text-neon-yellow bg-neon-yellow/5 hover:bg-neon-yellow/15", DIM_HOVER),
+  green: cx("border-emerald-400/60 text-emerald-400 bg-emerald-400/5 hover:bg-emerald-400/15", DIM_HOVER),
+  // The glow is a drawn effect, in px like the HUD's: 14px at rest, 20px on hover.
+  go: "border-neon-yellow bg-neon-yellow text-black shadow-[0_0_14px_rgba(255,243,0,0.6)] hover:shadow-[0_0_20px_rgba(255,243,0,0.9)]",
 };
 
 /** Page frame: a small themed codename over a plain title, then content. */
@@ -17,6 +27,7 @@ export function Page({
   title,
   actions,
   fitHeader = false,
+  stickyFoot = false,
   children,
 }: {
   codename: string;
@@ -24,6 +35,12 @@ export function Page({
   actions?: ReactNode;
   /** In a short window (index.css, `.dash-page-fit`) the codename and title are hidden but still read out; the actions stay. */
   fitHeader?: boolean;
+  /**
+   * The page holds something stuck to the bottom of the scrolling area (the program editor's
+   * Save bar): the space after the content goes inside it rather than on the scroller, whose
+   * padding would hold a sticky bar that far above the bottom edge.
+   */
+  stickyFoot?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -43,7 +60,9 @@ export function Page({
         </div>
         {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
-      <div className="dash-page-body min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
+      <div className={cx("dash-page-body min-h-0 flex-1 overflow-y-auto px-5", !stickyFoot && "pb-5")}>
+        {stickyFoot ? <div className="pb-5">{children}</div> : children}
+      </div>
     </section>
   );
 }
@@ -52,9 +71,13 @@ export function Panel({ className, children }: { className?: string; children: R
   return <div className={cx("hacker-panel rounded-lg border-white/10", className)}>{children}</div>;
 }
 
-export function Label({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * A small upper-case grey label. `tight` spaces its letters 0.12em in place of 0.2em, for a label
+ * that leads a line of values (NOW, DONE, PROGRAM RUNNING), as the HUD's do.
+ */
+export function Label({ children, className, tight = false }: { children: ReactNode; className?: string; tight?: boolean }) {
   return (
-    <span className={cx("font-mono text-xs font-bold uppercase tracking-[0.2em] text-white/60", className)}>
+    <span className={cx("font-mono text-xs font-bold uppercase text-white/60", tight ? "tracking-[0.12em]" : "tracking-[0.2em]", className)}>
       {children}
     </span>
   );
@@ -81,8 +104,9 @@ const SEPARATOR = { "·": /\s·\s/, "//": /\s\/\/\s/ } as const;
 /**
  * A monospace line of parts joined by " · " (or " // "), such as a program's step line. Each part
  * stays whole while it fits a line, and where the line wraps the separator that would start the
- * new line is clipped, so no line starts or ends with a lone separator. The separator is three (or
- * four) characters wide, so this is for monospace text with no letter spacing.
+ * new line is not seen, so no line starts or ends with a lone separator. A part longer than a whole
+ * line wraps inside itself rather than running out of the box. The separator is three (or four)
+ * characters wide, so this is for monospace text with no letter spacing.
  */
 export function Joined({
   text,
@@ -100,14 +124,15 @@ export function Joined({
   const held = hold ? hold.split(SEPARATOR[sep]) : [];
   const width = `${sep.length + 2}ch`;
   return (
-    <span data-joined className={cx("block overflow-hidden", className)}>
-      {/* Every part opens with its separator (the first with as much space), and the row is pulled
-          left by that width, so the one at the start of each line falls outside the box. */}
-      <span className="flex flex-wrap" style={{ marginLeft: `-${width}` }}>
+    // The parts wrap with a separator's width between them, and each part's separator hangs in that
+    // gap, out of the part's own box. The one before a part that opens a line hangs past the line's
+    // start, outside the box, which clips across only (a part never runs out of it: it wraps).
+    <span data-joined className={cx("block overflow-x-clip", className)}>
+      <span className="flex flex-wrap" style={{ columnGap: width }}>
         {parts.map((part, i) => (
-          <span key={i} className="min-w-0" style={i === 0 ? { paddingLeft: width } : undefined}>
+          <span key={i} className="relative min-w-0 [overflow-wrap:anywhere]">
             {i > 0 && (
-              <span data-joined-sep className="whitespace-pre">
+              <span data-joined-sep className="absolute right-full whitespace-pre">
                 {` ${sep} `}
               </span>
             )}
@@ -121,7 +146,7 @@ export function Joined({
 
 /** A codename's plain meaning: the small grey line under it (`PLAIN` in src/names.ts). */
 export function PlainLine({ text, className }: { text: ReactNode; className?: string }) {
-  return <span className={cx("block font-mono text-[11px] font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
+  return <span className={cx("block font-mono text-2xs font-normal normal-case leading-tight tracking-normal text-white/60", className)}>{text}</span>;
 }
 
 /** Small grey explanation under or beside a control. */
@@ -134,13 +159,13 @@ export function NeonButton({
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; ref?: Ref<HTMLButtonElement> }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: ButtonTone; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       type="button"
       className={cx(
         "rounded border font-digital text-xs font-bold uppercase tracking-[0.18em] transition-colors",
-        "disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent",
+        "disabled:cursor-default disabled:opacity-30",
         TONE_BUTTON[tone],
         className,
       )}
@@ -171,14 +196,34 @@ export function SecondaryButton({ className, children, ...rest }: ButtonHTMLAttr
   );
 }
 
-/** Small borderless control for secondary actions. */
-export function GhostButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+/**
+ * Small borderless control for secondary actions. `icon`: an icon alone, centred in a box at least
+ * 1.5rem square (a comfortable press). `danger`: magenta, for an action that can't be undone
+ * (a walk's delete). `active`: cyan, for an action whose state is on (a walk saved for Strava).
+ * `narrow`: 0.25rem each side in place of 0.5rem, for an icon alone on a line of text in a
+ * crowded row (the HUD page's move and remove buttons), the icon centred on the text's letters.
+ */
+export function GhostButton({
+  icon = false,
+  danger = false,
+  active = false,
+  narrow = false,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: boolean; danger?: boolean; active?: boolean; narrow?: boolean }) {
   return (
     <button
       type="button"
       className={cx(
-        "rounded px-2 py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] text-white/60",
-        "transition-colors hover:bg-white/5 hover:text-white disabled:opacity-30",
+        "rounded py-1 font-mono text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-30",
+        narrow ? "px-1" : "px-2",
+        danger
+          ? "text-neon-magenta/80 hover:bg-neon-magenta/15 hover:text-neon-magenta"
+          : active
+            ? "text-neon-cyan hover:bg-white/5"
+            : "text-white/60 hover:bg-white/5 hover:text-white",
+        icon && "flex min-h-6 min-w-6 items-center justify-center",
         className,
       )}
       {...rest}

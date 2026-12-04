@@ -8,30 +8,10 @@ import { NEW_PROGRAM, toClone, toDraft, type Draft } from "../programs/draft";
 import { ProgramEditor } from "../programs/ProgramEditor";
 import { ProgramRow } from "../programs/ProgramRow";
 import { NeonButton, Page, Panel, Waiting } from "../ui";
-import { linkState, linkView, linkViews } from "../../state/linkStatus";
-import type { AppSnapshot } from "../../ipc";
-import { StatusPill } from "../StatusPill";
-import { openLinkDialog } from "../util";
+import { LinkLine } from "../link/LinkLine";
 
-/**
- * Why Run is off while no treadmill is linked: the link's pill and line as Live shows them
- * (NO_CARRIER, "Treadmill offline."), with the dashboard's own CONNECT. It only links; it never
- * starts the belt.
- */
-function OfflineLine({ s, linking }: { s: AppSnapshot; linking: boolean }) {
-  const view = linkView(s.connection, s.platform.settings);
-  return (
-    <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 px-1" data-testid="programs-offline">
-      <StatusPill tone={view.tone} label={view.label} labels={linkViews(s.connection).map((v) => v.label)} title={view.title} className="shrink-0" />
-      <span className="min-w-0 flex-1 basis-32 font-mono text-xs text-white/60">{view.headline}</span>
-      {!linking && (
-        <NeonButton className="h-8 shrink-0 px-4" onClick={openLinkDialog}>
-          Connect
-        </NeonButton>
-      )}
-    </div>
-  );
-}
+/** New: its icon and word centred in it; the padding and the xs line make it 2rem tall with its border. */
+const NEW_BUTTON = "flex items-center gap-1.5 px-3 py-1.75";
 
 export function ProgramsPage() {
   const s = useAppSnapshot();
@@ -49,8 +29,6 @@ export function ProgramsPage() {
     clearProgramRequest();
   };
   const runningId = s.active_program?.program_id;
-  const state = linkState(s.connection).state;
-  const linking = state === "connecting" || state === "scanning";
 
   // The row deletes on Confirm, so a refusal shows under its own Delete button.
   const remove = (p: Program, onConfirm: () => void) =>
@@ -66,9 +44,10 @@ export function ProgramsPage() {
     <Page
       codename="ROUTINE_LIBRARY"
       title="Programs"
+      stickyFoot={Boolean(editing)}
       actions={
         !editing && (
-          <NeonButton className="flex h-8 items-center gap-1.5 px-3" onClick={() => setPicked(NEW_PROGRAM)}>
+          <NeonButton className={NEW_BUTTON} onClick={() => setPicked(NEW_PROGRAM)}>
             <Plus size={14} /> New
           </NeonButton>
         )
@@ -85,7 +64,7 @@ export function ProgramsPage() {
               <p>No programs yet.</p>
               <p>Use New to build a program or ECHO on History to turn a walk into a program.</p>
             </div>
-            <NeonButton className="flex h-8 items-center gap-1.5 px-3" onClick={() => setPicked(NEW_PROGRAM)}>
+            <NeonButton className={NEW_BUTTON} onClick={() => setPicked(NEW_PROGRAM)}>
               <Plus size={14} /> New
             </NeonButton>
           </Panel>
@@ -93,7 +72,8 @@ export function ProgramsPage() {
           <ul className="flex flex-col gap-2">
             {!s.connection.connected && (
               <li>
-                <OfflineLine s={s} linking={linking} />
+                {/* Why Run is off: the link's line as Live shows it, with CONNECT. */}
+                <LinkLine s={s} className="px-1" data-testid="programs-offline" />
               </li>
             )}
             {s.programs.map((p) => {

@@ -68,7 +68,8 @@ describe("DAILY_QUOTA on DAILY_TOTAL", () => {
   it("shows on the strip's TODAY beside Engage", () => {
     render(<StripRow snapshot={snap(QUOTA, true)} send={async () => true} note={null} />);
     expect(screen.getByTestId("quota-bar")).toBeInTheDocument();
-    expect(screen.getByText("/ 5.0")).toBeInTheDocument();
+    // The slot's unseen copy of today's total (`.hud-reserve`) holds its room, not words to read.
+    expect(screen.getByText("/ 5.0", { ignore: ".hud-reserve *" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ENGAGE/ })).toBeInTheDocument();
   });
 

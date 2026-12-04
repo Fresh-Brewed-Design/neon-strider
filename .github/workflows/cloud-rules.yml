@@ -1,0 +1,52 @@
+name: Cloud rules
+
+# DATA_HAVEN's Firestore rules (cloud/) against the Firestore emulator. Runs only when the
+# rules, their tests, the limits the tests read or this workflow change. Needs no Firebase
+# project: the tests use a demo- project ID, which the emulator serves offline.
+on:
+  pull_request:
+    paths:
+      - "cloud/**"
+      - "src/ipc/bindings/SETTING_LIMITS.ts"
+      - ".github/workflows/cloud-rules.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cloud/**"
+      - "src/ipc/bindings/SETTING_LIMITS.ts"
+      - ".github/workflows/cloud-rules.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # The Firestore emulator needs Java 21; the Ubuntu runner image ships it.
+      - name: Use Java 21
+        run: |
+          test -n "$JAVA_HOME_21_X64"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Install the Firebase CLI
+        run: npm install -g firebase-tools@15
+
+      - name: Rules tests (typecheck, then the emulator)
+        run: npm run test:rules

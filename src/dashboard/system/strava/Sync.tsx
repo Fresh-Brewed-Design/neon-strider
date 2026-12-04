@@ -6,15 +6,17 @@ import { ActionStatus } from "../../../components/ActionStatus";
 import { useAction, useBackendAction, type BackendAction } from "../../../components/useAction";
 import type { SavedFile, StravaSnapshot } from "../../../ipc";
 import { systemLabel } from "../../../names";
-import { DailyUplink } from "../../DailyUplink";
+import { DailyUplink, STRAVA_ACTION } from "../../DailyUplink";
 import { activityText as describeActivity } from "../../stravaStatus";
 import { useDailyUplink } from "../../dailyUplinkText";
+import { WrapRow } from "../../lineup";
 import { Hint, Label, NeonButton } from "../../ui";
 import { cx, post } from "../../util";
 import { dayTimeText } from "../dates";
 import { INPUT_CLASS, OutlineButton, Toggle } from "../fields";
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 
 /** Rust's reason, one sentence per line ("strava.com/settings/api." keeps its dots). */
 function sentences(text: string): string[] {
@@ -52,45 +54,50 @@ export function AutoSyncOptions({
 
   return (
     <div className="flex flex-col gap-4 border-t border-white/10 pt-4">
-      <Toggle
-        label="Auto-sync"
-        tag={activity.state === "paused" ? <span className="text-red-400">Paused</span> : undefined}
-        paused={activity.state === "paused"}
-        description="Uploads finished walks in the background, even with the dashboard closed."
-        hint="Walks that ended before auto-sync was on stay manual, in History."
-        checked={strava.auto_sync}
-        onChange={(v) => void toggles.run(post({ type: "strava_set_auto_sync", enabled: v }))}
-      />
-      {(stalled || retry.pending || retry.error || retry.done) && (
-        <div className="-mt-2 flex flex-col gap-1">
-          {stalled && !retry.pending ? (
-            <>
-              <div role="alert" className="flex min-w-0 items-start gap-1.5 font-mono text-[11px] leading-relaxed text-red-400">
-                <AlertCircle size={12} className="mt-0.5 shrink-0" />
-                <span className="min-w-0 break-words">
-                  {sentences(stallText ?? "").map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
-                  Retry now
-                </OutlineButton>
-                {activity.state === "paused" && <ApiSettingsLink />}
-              </div>
-            </>
-          ) : (
-            <ActionStatus
-              pending={retry.pending && (describeActivity(activity) ?? "Retrying…")}
-              error={retry.error}
-              done={retry.done}
-            />
-          )}
-        </div>
-      )}
+      {/* The switch and why it is stalled, closer together than the switches are to each other. */}
+      <div className="flex flex-col gap-2">
+        <Toggle
+          label="Auto-sync"
+          tag={activity.state === "paused" ? <span className="text-red-400">Paused</span> : undefined}
+          paused={activity.state === "paused"}
+          description="Uploads finished walks in the background, even with the dashboard closed."
+          hint="Walks that ended before auto-sync was on stay manual, in History."
+          checked={strava.auto_sync}
+          onChange={(v) => void toggles.run(post({ type: "strava_set_auto_sync", enabled: v }))}
+        />
+        {(stalled || retry.pending || retry.error || retry.done) && (
+          <div className="flex flex-col gap-1">
+            {stalled && !retry.pending ? (
+              <>
+                <div role="alert" className="flex min-w-0 items-start gap-1.5 font-mono text-2xs leading-relaxed text-red-400">
+                  <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {sentences(stallText ?? "").map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+                {/* As wide as its buttons while they fit one line; past that one under the other at
+                    the whole width. */}
+                <WrapRow gap="0.5rem" className="w-fit max-w-full font-mono text-2xs">
+                  <OutlineButton onClick={() => void retry.run(post({ type: "strava_retry_now" }))} disabled={busy}>
+                    Retry now
+                  </OutlineButton>
+                  {activity.state === "paused" && <ApiSettingsLink />}
+                </WrapRow>
+              </>
+            ) : (
+              <ActionStatus
+                pending={retry.pending && (describeActivity(activity) ?? "Retrying…")}
+                error={retry.error}
+                done={retry.done}
+              />
+            )}
+          </div>
+        )}
+      </div>
       <Toggle
         label={systemLabel("DAILY_UPLINK")}
         description="Uploads each day's walks as one Strava activity after the upload time."
@@ -175,13 +182,15 @@ export function SyncActions({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      {/* The actions, each a button over its line: 14rem each beside one another, or one under the
+          other at the whole width once two don't fit (strava-actions.css). */}
+      <div className="strava-actions">
         {connected && (
-          <div className="flex max-w-56 flex-col items-start gap-1.5">
+          <div className={STRAVA_ACTION}>
             <NeonButton
               disabled={!strava.auto_sync || busy || sync.pending}
               onClick={() => void sync.run(post({ type: "strava_sync_now" }))}
-              className="flex shrink-0 items-center gap-2 px-3 py-2"
+              className="strava-action-button flex shrink-0 items-center justify-center gap-2 px-3 py-2"
             >
               {busy || sync.pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
               <Either on={busy || sync.pending} yes="Syncing…" no="Sync now" glitch />
@@ -193,12 +202,12 @@ export function SyncActions({
             </Hint>
           </div>
         )}
-        <div className="flex max-w-56 flex-col items-start gap-1.5">
+        <div className={STRAVA_ACTION}>
           <NeonButton
             tone="cyan"
             disabled={save.pending}
             onClick={saveForStrava}
-            className="flex shrink-0 items-center gap-2 px-3 py-2"
+            className="strava-action-button flex shrink-0 items-center justify-center gap-2 px-3 py-2"
           >
             {save.pending ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
             <Either on={save.pending} yes="Saving…" no="Save for Strava" glitch />

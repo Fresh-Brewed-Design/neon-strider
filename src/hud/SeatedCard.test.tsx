@@ -37,8 +37,8 @@ describe("SeatedCard", () => {
     const { container } = render(<SeatedCard snapshot={s} />);
     const names = (id: number) => s.programs.find((p) => p.id === id)!.name;
     expect(buttons()).toEqual([names(3), names(1), "SNOOZE wait 15 min", "ENGAGE start 3.5 km/h"]);
-    // The programs share one grid; the two actions share one row under them.
-    expect(container.querySelector(".hud-seated-programs")?.children).toHaveLength(2);
+    // The programs share one wrap row; the two actions share one row under them.
+    expect(container.querySelectorAll(".hud-seated-programs button")).toHaveLength(2);
     const row = container.querySelector<HTMLElement>(".hud-card-actions")!;
     expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["SNOOZE wait 15 min", "ENGAGE start 3.5 km/h"]);
     expect(screen.getByText("63 min idle")).toBeInTheDocument();

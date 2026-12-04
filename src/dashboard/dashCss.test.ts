@@ -58,18 +58,7 @@ describe("dashboard CSS at larger text sizes", () => {
     expect(heading).not.toMatch(/display:\s*none/);
   });
 
-  it("wraps STEP_MAP rows and the editor's step rows when narrow", () => {
-    expect(rule(containerBlock("(max-width: 30rem)"), ".step-map-row")).toMatch(/flex-wrap:\s*wrap/);
-  });
-
-  it("lays the editor's steps on one grid, and narrow gives each field its name and input lines", () => {
-    const narrow = containerBlock("(max-width: 28rem)");
-    // Six even columns, so the three fields are thirds; no letter-spacing tuned to fit MINUTES.
-    expect(rule(narrow, ".program-step-row")).toMatch(/grid-template-columns:\s*repeat\(6, minmax\(0, 1fr\)\)/);
-    const cell = rule(narrow, ".program-step-row > .program-step-cell");
-    expect(cell).toMatch(/grid-template-rows:\s*subgrid/);
-    expect(cell).toMatch(/grid-row:\s*2 \/ span 2/);
-    expect(rule(narrow, ".program-step-cell-label")).not.toMatch(/letter-spacing/);
-    expect(rule(narrow, ".program-step-grid")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+  it("leaves STEP_MAP's rows and the editor's steps to wrap by themselves, at no measured width", () => {
+    for (const gone of [".step-map", ".program-step", "axis-narrow", "(max-width: 28rem)"]) expect(css).not.toContain(gone);
   });
 });
