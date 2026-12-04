@@ -3,12 +3,12 @@ import { ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { Either, Swap } from "../../components/Swap";
 import { useAction, useBackendAction } from "../../components/useAction";
-import type { DataHavenAccount, DataHavenBackup, DataHavenSnapshot } from "../../ipc";
+import type { DataHavenAccount, DataHavenBackup, DataHavenSnapshot, DataHavenSync } from "../../ipc";
 import { SETTING_LIMITS } from "../../ipc/bindings/SETTING_LIMITS";
 import { useAppState } from "../../state/useAppState";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
-import { backupLine, HISTORY_PACE, historyLine, WHAT_LEAVES, WHAT_STAYS } from "./dataHavenText";
+import { backupLine, HISTORY_PACE, historyLine, pulledLine, syncLine, WHAT_LEAVES, WHAT_STAYS } from "./dataHavenText";
 import { INPUT_CLASS, OutlineButton, Section } from "./fields";
 
 /** The sign-in button: at rest, while the browser opens, then while Google waits. */
@@ -38,7 +38,9 @@ function Account({ haven }: { haven: DataHavenSnapshot }) {
   const account = haven.account;
   if (account.state === "not_configured") return <Hint>{NOT_CONFIGURED}</Hint>;
   if (account.state === "signed_in") {
-    return <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} />;
+    return (
+      <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} sync={haven.sync} />
+    );
   }
   return <SignIn haven={haven} account={account} />;
 }
@@ -77,7 +79,17 @@ function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHav
   );
 }
 
-function SignedIn({ email, deviceName, backup }: { email: string; deviceName: string; backup: DataHavenBackup | null }) {
+function SignedIn({
+  email,
+  deviceName,
+  backup,
+  sync,
+}: {
+  email: string;
+  deviceName: string;
+  backup: DataHavenBackup | null;
+  sync: DataHavenSync | null;
+}) {
   const computer = useAppState((s) => s.platform.computer) ?? "PC";
   const signOut = useAction();
   const save = useAction();
@@ -111,6 +123,7 @@ function SignedIn({ email, deviceName, backup }: { email: string; deviceName: st
         <ActionStatus pending={signOut.pending} error={signOut.error} />
       </div>
       {backup && <Backup backup={backup} computer={computer} />}
+      {sync && <Sync sync={sync} />}
       <div className="flex flex-col gap-1">
         <label htmlFor="datahaven-device" className="block">
           <Label>Device name</Label>
@@ -169,6 +182,22 @@ function Backup({ backup, computer }: { backup: DataHavenBackup; computer: strin
           <Hint>{HISTORY_PACE}</Hint>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Sync with the other devices (#554): where it stands and the walks it brought. */
+function Sync({ sync }: { sync: DataHavenSync }) {
+  const pulled = pulledLine(sync);
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>Sync</Label>
+      <p role="status" className="flex items-center gap-2 font-mono text-xs text-neon-cyan">
+        {sync.syncing && <Loader2 size={12} className="shrink-0 animate-spin" />}
+        <span>{syncLine(sync)}</span>
+      </p>
+      <ActionStatus error={sync.last_error} />
+      {pulled && <Hint>{pulled}</Hint>}
     </div>
   );
 }

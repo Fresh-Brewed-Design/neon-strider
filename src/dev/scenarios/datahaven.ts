@@ -5,7 +5,9 @@
 // 312 walks only on the PC with BACK UP HISTORY offered (pressing it counts them up, one a
 // second), =syncing a walk uploading, =waiting two walks waiting, =syncerror two waiting after
 // Firestore could not be reached, =backfill BACK UP HISTORY 12 of 340 in.
-import type { DataHavenAccount, DataHavenBackup } from "../../ipc";
+// Sync with other devices (#554): =pulled three walks from a phone and one from a device whose
+// name hasn't arrived, in History with their device's line.
+import type { DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
 import { params, publish, snapshot } from "../mockState";
 import { sessions } from "./history";
 import type { Scenario } from "./types";
@@ -31,6 +33,7 @@ const STATES: Record<string, DataHavenAccount> = {
   waiting: SIGNED_IN,
   syncerror: SIGNED_IN,
   backfill: SIGNED_IN,
+  pulled: SIGNED_IN,
   error: { state: "error", message: TIMED_OUT, not_allowed: false },
   notallowed: { state: "error", message: NOT_ALLOWED, not_allowed: true },
   unconfigured: { state: "not_configured" },
@@ -44,6 +47,35 @@ const SYNCED: DataHavenBackup = {
   not_backed_up: 0,
   history: null,
 };
+
+const SYNC: DataHavenSync = {
+  last_sync_ms: Date.now() - 4 * MINUTE,
+  syncing: false,
+  last_error: null,
+  walks_rev: 0,
+  pulled_walks: 0,
+  conflict: null,
+};
+
+/** The sync in each signed-in state. */
+function syncFor(flag: string): DataHavenSync {
+  switch (flag) {
+    case "pulled":
+      return { ...SYNC, pulled_walks: 4 };
+    default:
+      return SYNC;
+  }
+}
+
+/** Mark walks as recorded on other devices: three of the phone's, one from a device not named yet. */
+function pull(flag: string) {
+  if (flag !== "pulled") return;
+  const n = sessions.length;
+  [n - 2, n - 4, n - 7].forEach((i) => {
+    if (sessions[i]) sessions[i].from_device = "PIXEL-8";
+  });
+  if (sessions[n - 9]) sessions[n - 9].from_device = "";
+}
 
 /** The backup in each signed-in state, and how many of History's newest walks it holds. */
 function backupFor(flag: string): { backup: DataHavenBackup; held: number } {
@@ -93,7 +125,9 @@ export const dataHaven: Scenario = {
     if (snapshot.data_haven.account.state === "signed_in") {
       const { backup, held } = backupFor(flag);
       snapshot.data_haven.backup = backup;
+      snapshot.data_haven.sync = syncFor(flag);
       hold(held);
+      pull(flag);
     }
   },
   tick() {
@@ -113,6 +147,7 @@ export const dataHaven: Scenario = {
       // Rust reports the backup only while the switch is on and the account signed in.
       const signedIn = snapshot.data_haven.account.state === "signed_in";
       snapshot.data_haven.backup = c.on && signedIn ? (snapshot.data_haven.backup ?? SYNCED) : null;
+      snapshot.data_haven.sync = c.on && signedIn ? (snapshot.data_haven.sync ?? SYNC) : null;
       if (!c.on && snapshot.data_haven.account.state === "signing_in") {
         stopWaiting();
         snapshot.data_haven.account = { state: "signed_out" };
@@ -127,6 +162,7 @@ export const dataHaven: Scenario = {
       signInTimer = setTimeout(() => {
         snapshot.data_haven.account = { state: "signed_in", email: EMAIL, device_name: deviceName };
         snapshot.data_haven.backup = { ...SYNCED, last_sync_ms: null, not_backed_up: sessions.length };
+        snapshot.data_haven.sync = { ...SYNC, last_sync_ms: Date.now() };
         record(true, "Signed in to DATA_HAVEN.");
         publish();
       }, 3000);
@@ -139,6 +175,7 @@ export const dataHaven: Scenario = {
       stopWaiting();
       snapshot.data_haven.account = { state: "signed_out" };
       snapshot.data_haven.backup = null;
+      snapshot.data_haven.sync = null;
       record(true, "Signed out of DATA_HAVEN.");
     },
     data_haven_back_up_history: () => {

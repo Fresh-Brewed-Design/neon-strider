@@ -1433,6 +1433,7 @@ impl OrchestratorState {
             climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
             backed_up: false,
+            from_device: None,
         }
     }
 
@@ -4274,6 +4275,7 @@ mod tests {
             climb_m: 0.0,
             avg_cadence: None,
             backed_up: false,
+            from_device: None,
         }
     }
 

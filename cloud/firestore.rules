@@ -247,6 +247,20 @@ service cloud.firestore {
         && (!('cadences' in data) || (data.cadences is list && data.cadences.size() <= 600 && (data.cadences.size() == 0 || data.cadences[0] is int)));
     }
 
+    // ---- users/{uid}/devices/{deviceId} ----
+
+    // One device the user syncs from, keyed by its random install id (the sessions'
+    // sourceDeviceId), so another device's History can name where a walk was recorded.
+    function isValidDevice(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'name', 'updatedAtMs'])
+        && data.keys().hasOnly(['ownerUid', 'name', 'updatedAtMs'])
+        && data.ownerUid == uid
+        // The app's device names are 1 to 40 characters (cloud/mod.rs
+        // MAX_DEVICE_NAME_CHARS): one line of the dashboard at 760 px.
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && isEpochMs(data.updatedAtMs);
+    }
+
     // ---- Collection rules ----
 
     match /users/{uid} {
@@ -297,6 +311,18 @@ service cloud.firestore {
             'inclinePctPerLevel', 'inclineOffsetPct', 'strideFitKmh', 'odometerKm',
             'odometerHours', 'maintenanceLastServiceMs', 'calibrationPoints', 'updatedAtMs'
           ]);
+        allow delete: if isValidId(uid) && isOwner(uid);
+      }
+
+      match /devices/{deviceId} {
+        allow get, list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(deviceId)
+          && isOwner(uid)
+          && isValidDevice(incoming(), uid);
+        allow update: if isValidId(uid) && isValidId(deviceId)
+          && isOwner(uid)
+          && isValidDevice(incoming(), uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAtMs']);
         allow delete: if isValidId(uid) && isOwner(uid);
       }
 

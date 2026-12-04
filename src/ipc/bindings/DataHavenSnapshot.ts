@@ -2,6 +2,7 @@
 import type { DataHavenAccount } from "./DataHavenAccount";
 import type { DataHavenBackup } from "./DataHavenBackup";
 import type { DataHavenResult } from "./DataHavenResult";
+import type { DataHavenSync } from "./DataHavenSync";
 
 /**
  * DATA_HAVEN as the windows see it. No token ever appears here.
@@ -18,4 +19,8 @@ last_result: DataHavenResult | null,
 /**
  * The walk backup, while the switch is on and the account signed in.
  */
-backup: DataHavenBackup | null, };
+backup: DataHavenBackup | null, 
+/**
+ * Sync with the other devices (#554, #553), while signed in.
+ */
+sync: DataHavenSync | null, };

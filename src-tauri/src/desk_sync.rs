@@ -119,6 +119,36 @@ pub fn walk_days<Tz: TimeZone>(rows: &[SessionRow], tz: &Tz) -> BTreeSet<NaiveDa
         .collect()
 }
 
+/// The walked days DESK_SYNC counts: every day walked on this PC, and a day
+/// walked on another device (pulled from DATA_HAVEN, #554) only when it is a
+/// desk day here. Consistency counts only days this PC was used, so a phone
+/// walk on a day away from the desk adds to the totals and nothing else.
+pub fn counted_walk_days<Tz: TimeZone>(
+    rows: &[SessionRow],
+    desk: &BTreeSet<NaiveDate>,
+    tz: &Tz,
+) -> BTreeSet<NaiveDate> {
+    let here: Vec<SessionRow> = rows.iter().filter(|r| !r.pulled).copied().collect();
+    let mut walked = walk_days(&here, tz);
+    walked.extend(walk_days(rows, tz).intersection(desk).copied());
+    walked
+}
+
+/// Metres walked today on other devices, which count toward today's mark
+/// only once today is a desk day.
+fn pulled_today_m<Tz: TimeZone>(rows: &[SessionRow], today: NaiveDate, tz: &Tz) -> f64 {
+    rows.iter()
+        .filter(|r| r.pulled && local_date(r.start_ms, tz) == Some(today))
+        .map(|r| {
+            if r.distance_m.is_finite() {
+                r.distance_m.max(0.0)
+            } else {
+                0.0
+            }
+        })
+        .sum()
+}
+
 /// Count the walked days among the last `window` desk days up to `today`.
 ///
 /// Desk days are `desk` plus every walked day (a walk happens at the desk).
@@ -218,6 +248,8 @@ struct State {
     writing: bool,
     /// Today's light switching on (`DeskSync::today_lit`).
     light: Light,
+    /// Metres walked on other devices on that day (#554).
+    pulled_today: (NaiveDate, f64),
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -259,7 +291,12 @@ pub fn refresh(app: &AppHandle, active_id: Option<i64>) {
             return;
         }
     };
-    let walked = walk_days(&rows, &tz);
+    let mut desk_known = desk.clone();
+    if let Some(d) = lock().as_ref().and_then(|st| st.recorded) {
+        desk_known.insert(d);
+    }
+    let walked = counted_walk_days(&rows, &desk_known, &tz);
+    let pulled_today = (today, pulled_today_m(&rows, today, &tz));
     if let Some(st) = lock().as_mut() {
         if desk.contains(&today) {
             st.recorded = Some(today);
@@ -270,6 +307,7 @@ pub fn refresh(app: &AppHandle, active_id: Option<i64>) {
             st.desk.insert(d);
         }
         st.walked = walked;
+        st.pulled_today = pulled_today;
         st.rows = rows;
         st.wall = None;
     }
@@ -326,6 +364,12 @@ pub fn snapshot(today_m: f64) -> DeskSync {
     let mut guard = lock();
     let Some(st) = guard.as_mut() else {
         return DeskSync::default();
+    };
+    // Today's distance includes walks from other devices; those count only
+    // once today is a desk day.
+    let today_m = match st.pulled_today {
+        (day, m) if day == today && !st.desk.contains(&today) => today_m - m,
+        _ => today_m,
     };
     let mut sync = compute(&st.desk, &st.walked, today, today_m > WALKED_MIN_M, WINDOW);
     sync.today_lit = st.light.note(today, today_counted(&sync, today));
@@ -397,6 +441,7 @@ mod tests {
             distance_m,
             duration_s: 600,
             calories: 30.0,
+            pulled: false,
         }
     }
 
@@ -596,6 +641,36 @@ mod tests {
         // Today walked and saved: in the window, the oldest day drops out.
         let c = wall_clock_for(&desk, &walked, &rows, d("2026-10-20"), &tz);
         assert_eq!((c.desk_days, c.hours[9]), (14, 14));
+    }
+
+    #[test]
+    fn walks_from_other_devices_count_only_on_desk_days() {
+        let at = |d: u32| {
+            Utc.with_ymd_and_hms(2026, 11, d, 12, 0, 0)
+                .unwrap()
+                .timestamp_millis()
+        };
+        let pulled = |start: i64, m: f64| SessionRow {
+            pulled: true,
+            ..row(start, m)
+        };
+        let rows = [
+            row(at(16), 400.0),
+            // The phone on a desk day: it counts.
+            pulled(at(17), 900.0),
+            // The phone on a Sunday away from the PC: totals only.
+            pulled(at(22), 900.0),
+            // 30 m here and 30 m on the phone on a desk day add up.
+            row(at(18), 30.0),
+            pulled(at(18), 30.0),
+        ];
+        let desk = set(&["2026-11-17", "2026-11-18"]);
+        assert_eq!(
+            counted_walk_days(&rows, &desk, &Utc),
+            set(&["2026-11-16", "2026-11-17", "2026-11-18"])
+        );
+        let today = NaiveDate::from_ymd_opt(2026, 11, 22).unwrap();
+        assert_eq!(pulled_today_m(&rows, today, &Utc), 900.0);
     }
 
     #[test]

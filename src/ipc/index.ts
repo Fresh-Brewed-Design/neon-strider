@@ -30,6 +30,7 @@ export type { DailyQuotaSnapshot } from "./bindings/DailyQuotaSnapshot";
 export type { DataHavenAccount } from "./bindings/DataHavenAccount";
 export type { DataHavenBackup } from "./bindings/DataHavenBackup";
 export type { DataHavenSnapshot } from "./bindings/DataHavenSnapshot";
+export type { DataHavenSync } from "./bindings/DataHavenSync";
 export type { DeckProfileSnapshot } from "./bindings/DeckProfileSnapshot";
 export type { DeckStepsReading } from "./bindings/DeckStepsReading";
 export type { DeckSnapshot } from "./bindings/DeckSnapshot";

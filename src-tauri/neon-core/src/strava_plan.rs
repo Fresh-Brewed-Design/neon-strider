@@ -313,15 +313,19 @@ pub fn merge_sessions(sessions: &[Session], threshold_minutes: u32) -> Vec<Merge
 
 // What should auto-sync upload?
 
-/// Sessions auto-sync may consider: ended after the cutoff and not on Strava
-/// yet. The live session is always kept so the group it belongs to can be
-/// recognised (and skipped) rather than split around it.
+/// Sessions auto-sync may consider: recorded on this device, ended after the
+/// cutoff and not on Strava yet. The live session is always kept so the group
+/// it belongs to can be recognised (and skipped) rather than split around it.
+/// A walk DATA_HAVEN pulled from another device (#554) is that device's to
+/// upload: its Strava id syncs, so it is never sent twice.
 fn candidates(sessions: &[Session], active: Option<i64>, since_ms: i64) -> Vec<Session> {
     sessions
         .iter()
         .filter(|s| {
             (active.is_some() && s.id == active)
-                || (s.end_time > since_ms && !is_uploaded(&s.strava_id))
+                || (s.end_time > since_ms
+                    && !is_uploaded(&s.strava_id)
+                    && s.from_device.is_none())
         })
         .cloned()
         .collect()
@@ -464,9 +468,11 @@ pub fn plan_today(
     today: NaiveDate,
     threshold_minutes: u32,
 ) -> TodayPlan {
+    // Only walks recorded here: one pulled from another device is that
+    // device's to upload (#554).
     let todays: Vec<&Session> = sessions
         .iter()
-        .filter(|s| local_day(s.start_time) == Some(today))
+        .filter(|s| local_day(s.start_time) == Some(today) && s.from_device.is_none())
         .collect();
     // Walks marked by hand after Save for Strava all carry `MANUAL_STRAVA_ID`,
     // so those count as walks, the rest by their activity id.
@@ -1130,6 +1136,7 @@ mod tests {
             climb_m: 0.0,
             avg_cadence: None,
             backed_up: false,
+            from_device: None,
         }
     }
 
@@ -1269,6 +1276,20 @@ mod tests {
         a.strava_id = Some("99".into());
         let w = select_walks(&[a, session(2, 100, 10)], None, -1, 10, 200 * MIN);
         assert_eq!(ids(&w), vec![vec![2]]);
+    }
+
+    #[test]
+    fn walks_and_today_leave_out_walks_from_another_device() {
+        // Walk 1 came from the phone through DATA_HAVEN (#554): the phone
+        // uploads it, so auto-sync and the day's roll-up never do.
+        let mut a = session(1, 0, 10);
+        a.from_device = Some("Pixel".into());
+        let w = select_walks(&[a, session(2, 100, 10)], None, -1, 10, 200 * MIN);
+        assert_eq!(ids(&w), vec![vec![2]]);
+        let mut phone = walk_at(5, 12, 8, 0, 20);
+        phone.from_device = Some(String::new());
+        let p = plan_today(&[phone, walk_at(6, 12, 11, 0, 20)], None, nov(12), 10);
+        assert_eq!(p.rollup.as_ref().unwrap().ids, vec![6]);
     }
 
     #[test]

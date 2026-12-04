@@ -28,7 +28,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
-    backed_up: false,
+    backed_up: false, from_device: null,
     ...extra,
   };
 }
@@ -36,6 +36,11 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
 describe("mergeSessions", () => {
   it("returns nothing for no sessions", () => {
     expect(mergeSessions([], 10)).toEqual([]);
+  });
+
+  it("never joins walks recorded on different devices (#554)", () => {
+    const rows = mergeSessions([session(1, 0, 10), session(2, 12, 10, { from_device: "PIXEL-8" })], 10);
+    expect(rows.map((r) => r.mergedIds)).toEqual([[1], [2]]);
   });
 
   it("keeps a lone session and records its id", () => {

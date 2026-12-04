@@ -391,7 +391,7 @@ pub fn session_rows_since(
     with_conn(app, |conn| {
         let mut stmt = conn.prepare(
             "SELECT start_time, COALESCE(distance_meters, 0), COALESCE(duration_seconds, 0),
-                    COALESCE(calories, 0), end_time
+                    COALESCE(calories, 0), end_time, source_device_id IS NOT NULL
              FROM sessions
              WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2)",
         )?;
@@ -402,6 +402,7 @@ pub fn session_rows_since(
                 duration_s: row.get(2)?,
                 calories: row.get(3)?,
                 end_ms: row.get(4)?,
+                pulled: row.get(5)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()

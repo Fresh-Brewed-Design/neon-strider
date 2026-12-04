@@ -35,6 +35,8 @@ export const SessionSchema = z.object({
   climb_m: z.number().default(0),
   /** DATA_HAVEN holds a copy of the walk (History's backed-up marker). */
   backed_up: z.boolean().default(false),
+  /** The device that recorded a walk DATA_HAVEN pulled (#554); "" while its name is unknown; null for a walk recorded here. */
+  from_device: z.string().nullable().default(null),
 });
 
 export const SampleSchema = z.object({

@@ -125,6 +125,15 @@ const chunk = (uid: string, index: number, samples: number, extra: Data = {}): D
   ...extra,
 });
 
+const device = (uid: string, extra: Data = {}): Data => ({
+  ownerUid: uid,
+  name: "Desk PC",
+  updatedAtMs: NOW,
+  ...extra,
+});
+
+const DEVICE_PATH = `users/${ALICE}/devices/0f6c2a9e-3b1d-4c55-9a7e-2d3f4b5c6d7e`;
+
 const SESSION_PATH = `users/${ALICE}/sessions/s1`;
 
 describe("the owner", () => {
@@ -213,6 +222,27 @@ describe("the owner", () => {
         }),
       ),
     );
+  });
+});
+
+describe("devices (#554)", () => {
+  it("lets the owner name a device, rename it and list them", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(me.doc(DEVICE_PATH).set(device(ALICE)));
+    await assertSucceeds(me.doc(DEVICE_PATH).update({ name: "Pixel 8", updatedAtMs: NOW + 1 }));
+    await assertSucceeds(me.collection(`users/${ALICE}/devices`).get());
+    await assertSucceeds(me.doc(DEVICE_PATH).set(device(ALICE, { name: "x".repeat(40) })));
+  });
+
+  it("refuses another user, a blank or long name, extra fields and a new owner", async () => {
+    await seed({ [DEVICE_PATH]: device(ALICE) });
+    const me = db(ALICE);
+    await assertFails(db(BOB).doc(DEVICE_PATH).get());
+    await assertFails(db(BOB).collection(`users/${ALICE}/devices`).get());
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { name: "" })));
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { name: "x".repeat(41) })));
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { email: "a@b.c" })));
+    await assertFails(me.doc(DEVICE_PATH).update({ ownerUid: BOB }));
   });
 });
 

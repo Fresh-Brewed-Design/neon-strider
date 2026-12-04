@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSnapshot, DataHavenAccount, DataHavenBackup } from "../../ipc";
+import type { AppSnapshot, DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
 import { WHAT_LEAVES } from "./dataHavenText";
 
 let current: AppSnapshot | null = null;
@@ -18,7 +18,7 @@ const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 
 const SIGN_IN = /Sign in with Google/i;
 
 function show(account: DataHavenAccount, enabled = true) {
-  current!.data_haven = { enabled, account, last_result: null, backup: null };
+  current!.data_haven = { enabled, account, last_result: null, backup: null, sync: null };
   return render(<DataHavenSection />);
 }
 
@@ -94,8 +94,8 @@ describe("DATA_HAVEN's walk backup", () => {
     history: null,
   };
 
-  function showBackup(backup: DataHavenBackup) {
-    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup };
+  function showBackup(backup: DataHavenBackup, sync: DataHavenSync | null = null) {
+    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup, sync };
     return render(<DataHavenSection />);
   }
 
@@ -119,6 +119,21 @@ describe("DATA_HAVEN's walk backup", () => {
     showBackup({ ...BACKUP, history: { done: 12, total: 340 } });
     expect(screen.getByText("12 of 340 older walks backed up.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Backing up history/i })).toHaveProperty("disabled", true);
+  });
+
+  it("shows the sync with other devices and the walks it brought (#554)", () => {
+    const sync: DataHavenSync = {
+      last_sync_ms: null,
+      syncing: true,
+      last_error: "Firestore asked for a fresh sign-in.",
+      walks_rev: 3,
+      pulled_walks: 4,
+      conflict: null,
+    };
+    showBackup(BACKUP, sync);
+    expect(screen.getByText("Syncing with your other devices now.")).toBeTruthy();
+    expect(screen.getByText("History shows 4 walks from your other devices.")).toBeTruthy();
+    expect(screen.getByText("Firestore asked for a fresh sign-in.")).toBeTruthy();
   });
 
   it("shows nothing of the backup while signed out", () => {

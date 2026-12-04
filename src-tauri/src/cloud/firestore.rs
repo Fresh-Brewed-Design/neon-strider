@@ -130,6 +130,11 @@ pub struct Tombstone {
     pub distance_m: f64,
     /// Sample chunks the cloud may hold, deleted with the tombstone.
     pub chunks: u32,
+    /// The device that recorded a walk pulled from another device (#554):
+    /// the rules never let a walk's device change. None for a walk recorded
+    /// here (this install's id goes up).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
 }
 
 /// The fields every session document needs, shared by a walk and its tombstone
@@ -175,6 +180,7 @@ pub fn session_fields(uid: &str, device_id: &str, w: &WalkTotals, now_ms: i64) -
         duration_s: w.duration_s,
         distance_m: w.distance_m,
         chunks: 0,
+        device_id: None,
     };
     let mut f = session_base(uid, device_id, &base, now_ms, false);
     f.insert(
@@ -354,6 +360,11 @@ pub enum Write {
         name: String,
         fields: Fields,
     },
+    /// The same as `Set`, for fields named at run time.
+    SetOwned {
+        name: String,
+        fields: BTreeMap<String, Value>,
+    },
     Delete {
         name: String,
     },
@@ -363,6 +374,9 @@ impl Write {
     fn to_json(&self) -> Value {
         match self {
             Write::Set { name, fields } => json!({ "update": { "name": name, "fields": fields } }),
+            Write::SetOwned { name, fields } => {
+                json!({ "update": { "name": name, "fields": fields } })
+            }
             Write::Delete { name } => json!({ "delete": name }),
         }
     }
@@ -515,6 +529,13 @@ pub trait Transport: Sync {
         bearer: &str,
         body: &Value,
     ) -> impl Future<Output = Result<(u16, String), ()>> + Send;
+
+    /// GET with the bearer token (none when empty); the status and body.
+    fn get(
+        &self,
+        url: &str,
+        bearer: &str,
+    ) -> impl Future<Output = Result<(u16, String), ()>> + Send;
 }
 
 impl Transport for reqwest::Client {
@@ -528,6 +549,19 @@ impl Transport for reqwest::Client {
                 // reqwest's error text names the URL, never the token.
                 log::info!("DATA_HAVEN: Firestore request failed: {}", e.without_url());
             })?;
+        let status = reply.status().as_u16();
+        let text = reply.text().await.map_err(|_| ())?;
+        Ok((status, text))
+    }
+
+    async fn get(&self, url: &str, bearer: &str) -> Result<(u16, String), ()> {
+        let mut request = reqwest::Client::get(self, url);
+        if !bearer.is_empty() {
+            request = request.bearer_auth(bearer);
+        }
+        let reply = request.send().await.map_err(|e| {
+            log::info!("DATA_HAVEN: Firestore request failed: {}", e.without_url());
+        })?;
         let status = reply.status().as_u16();
         let text = reply.text().await.map_err(|_| ())?;
         Ok((status, text))
@@ -553,6 +587,410 @@ pub async fn send(
         writes += commit.len() as u32;
     }
     Ok(writes)
+}
+
+// ---- Reading (#554, #553) ----
+
+/// Plain JSON as Firestore's typed JSON: integers stay integers, other
+/// numbers are doubles, objects are maps. Programs' steps, calibration points
+/// and DECK_PROFILE go up this way, the same shape the app stores them in.
+pub fn to_value(v: &Value) -> Value {
+    match v {
+        Value::Null => json!({ "nullValue": null }),
+        Value::Bool(b) => boolean(*b),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => int(i),
+            None => num(n.as_f64().unwrap_or(0.0)),
+        },
+        Value::String(s) => text(s),
+        Value::Array(items) => array(items.iter().map(to_value).collect()),
+        Value::Object(map) => {
+            let fields: serde_json::Map<String, Value> =
+                map.iter().map(|(k, v)| (k.clone(), to_value(v))).collect();
+            json!({ "mapValue": { "fields": fields } })
+        }
+    }
+}
+
+/// Firestore's typed JSON back to plain JSON; `None` for a type the app
+/// never writes (timestamps, references, bytes, geo points).
+pub fn from_value(v: &Value) -> Option<Value> {
+    let (kind, inner) = v.as_object()?.iter().next()?;
+    Some(match kind.as_str() {
+        "nullValue" => Value::Null,
+        "booleanValue" => Value::Bool(inner.as_bool()?),
+        "integerValue" => {
+            let i = match inner {
+                Value::String(s) => s.parse::<i64>().ok()?,
+                other => other.as_i64()?,
+            };
+            json!(i)
+        }
+        "doubleValue" => json!(inner.as_f64()?),
+        "stringValue" => Value::String(inner.as_str()?.to_string()),
+        "arrayValue" => Value::Array(
+            inner
+                .get("values")
+                .and_then(Value::as_array)
+                .map(|vs| vs.iter().filter_map(from_value).collect())
+                .unwrap_or_default(),
+        ),
+        "mapValue" => Value::Object(
+            inner
+                .get("fields")
+                .and_then(Value::as_object)
+                .map(|fs| {
+                    fs.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), from_value(v)?)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        ),
+        _ => return None,
+    })
+}
+
+/// Plain JSON fields as a document's typed fields.
+pub fn fields_of(map: &serde_json::Map<String, Value>) -> BTreeMap<String, Value> {
+    map.iter().map(|(k, v)| (k.clone(), to_value(v))).collect()
+}
+
+/// One document read back: its id (the last part of its name) and its
+/// fields as plain JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Doc {
+    pub id: String,
+    pub fields: serde_json::Map<String, Value>,
+}
+
+impl Doc {
+    pub fn int(&self, key: &str) -> Option<i64> {
+        self.fields.get(key).and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_f64().filter(|f| f.is_finite()).map(|f| f as i64))
+        })
+    }
+
+    pub fn number(&self, key: &str) -> Option<f64> {
+        self.fields
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|f| f.is_finite())
+    }
+
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.fields.get(key).and_then(Value::as_str)
+    }
+
+    pub fn flag(&self, key: &str) -> Option<bool> {
+        self.fields.get(key).and_then(Value::as_bool)
+    }
+
+    /// When the document was last written (`updatedAtMs`), 0 without one.
+    pub fn updated_ms(&self) -> i64 {
+        self.int("updatedAtMs").unwrap_or(0)
+    }
+}
+
+/// A document from its REST JSON (`{"name": ..., "fields": {...}}`).
+pub fn parse_doc(v: &Value) -> Option<Doc> {
+    let name = v.get("name")?.as_str()?;
+    let id = name.rsplit('/').next()?.to_string();
+    let fields = v
+        .get("fields")
+        .and_then(Value::as_object)
+        .map(|fs| {
+            fs.iter()
+                .filter_map(|(k, v)| Some((k.clone(), from_value(v)?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Doc { id, fields })
+}
+
+/// Why a read did not go through. Each has a sentence for the dashboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    Network,
+    Unauthenticated,
+    /// The free plan's daily reads are used up.
+    Quota,
+    Server { status: u16 },
+    Refused { code: String },
+}
+
+impl ReadError {
+    pub fn sentence(&self) -> String {
+        match self {
+            ReadError::Network => {
+                "Could not reach Firestore. Check your internet connection.".to_string()
+            }
+            ReadError::Unauthenticated => "Firestore asked for a fresh sign-in.".to_string(),
+            ReadError::Quota => "Firebase's free plan has no reads left today.".to_string(),
+            ReadError::Server { status } => {
+                format!("Firestore could not send your data (HTTP {status}).")
+            }
+            ReadError::Refused { code } => format!("Firestore refused a sync request ({code})."),
+        }
+    }
+}
+
+/// The error status Firestore names in a reply body, or the HTTP status.
+fn status_code(status: u16, body: &str) -> String {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| {
+            // runQuery answers errors as an array of one.
+            let e = v.get("error").or_else(|| v.get(0)?.get("error"))?.clone();
+            e["status"].as_str().map(error_code)
+        })
+        .filter(|c| c != "no code")
+        .unwrap_or_else(|| format!("HTTP {status}"))
+}
+
+fn read_error(status: u16, body: &str) -> ReadError {
+    let code = status_code(status, body);
+    match (status, code.as_str()) {
+        (401, _) | (_, "UNAUTHENTICATED") => ReadError::Unauthenticated,
+        (429, _) | (_, "RESOURCE_EXHAUSTED") => ReadError::Quota,
+        (408, _) | (500..=599, _) => ReadError::Server { status },
+        _ => ReadError::Refused { code },
+    }
+}
+
+/// Read a `runQuery` answer: an array of `{"document": ...}` entries (an
+/// entry without one only carries the read time).
+pub fn parse_query(status: u16, body: &str) -> Result<Vec<Doc>, ReadError> {
+    if !(200..300).contains(&status) {
+        return Err(read_error(status, body));
+    }
+    let v: Value = serde_json::from_str(body).map_err(|_| ReadError::Refused {
+        code: "bad reply".to_string(),
+    })?;
+    Ok(v.as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|e| e.get("document").and_then(parse_doc))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Read a list answer (`{"documents": [...]}`, none when empty).
+pub fn parse_list(status: u16, body: &str) -> Result<Vec<Doc>, ReadError> {
+    if !(200..300).contains(&status) {
+        return Err(read_error(status, body));
+    }
+    let v: Value = serde_json::from_str(body).map_err(|_| ReadError::Refused {
+        code: "bad reply".to_string(),
+    })?;
+    Ok(v.get("documents")
+        .and_then(Value::as_array)
+        .map(|ds| ds.iter().filter_map(parse_doc).collect())
+        .unwrap_or_default())
+}
+
+/// Read a single-document answer: `None` when it doesn't exist.
+pub fn parse_get(status: u16, body: &str) -> Result<Option<Doc>, ReadError> {
+    if status == 404 && status_code(status, body) == "NOT_FOUND" {
+        return Ok(None);
+    }
+    if !(200..300).contains(&status) {
+        return Err(read_error(status, body));
+    }
+    let v: Value = serde_json::from_str(body).map_err(|_| ReadError::Refused {
+        code: "bad reply".to_string(),
+    })?;
+    Ok(parse_doc(&v))
+}
+
+/// The `runQuery` body for the documents of `collection` (under the user)
+/// written after `after_ms`, oldest change first, at most `limit`. One field
+/// filter and its own order: Firestore indexes a single field by itself, so
+/// no composite index is needed (`cloud/firestore.indexes.json` stays empty).
+pub fn changed_since(collection: &str, after_ms: i64, limit: u32) -> Value {
+    json!({
+        "structuredQuery": {
+            "from": [{ "collectionId": collection }],
+            "where": { "fieldFilter": {
+                "field": { "fieldPath": "updatedAtMs" },
+                "op": "GREATER_THAN",
+                "value": int(after_ms)
+            }},
+            "orderBy": [{ "field": { "fieldPath": "updatedAtMs" }, "direction": "ASCENDING" }],
+            "limit": limit
+        }
+    })
+}
+
+impl Target {
+    /// `users/{uid}`, the profile document.
+    pub fn user_name(&self) -> String {
+        format!("{}/users/{}", self.documents(), self.uid)
+    }
+
+    /// A document under the user: `users/{uid}/{collection}/{id}`.
+    pub fn doc_name(&self, collection: &str, id: &str) -> String {
+        format!("{}/{}/{}", self.user_name(), collection, id)
+    }
+
+    /// Where a query over one of the user's collections goes.
+    pub fn query_url(&self) -> String {
+        format!("{BASE_URL}/{}:runQuery", self.user_name())
+    }
+
+    /// The URL of a document (its full name).
+    pub fn doc_url(name: &str) -> String {
+        format!("{BASE_URL}/{name}")
+    }
+
+    /// A walk's sample chunks, all in one page (a walk has at most 144).
+    pub fn chunks_url(&self, cloud_id: &str) -> String {
+        format!(
+            "{BASE_URL}/{}/sampleChunks?pageSize={MAX_CHUNKS}",
+            self.session_name(cloud_id)
+        )
+    }
+}
+
+/// A walk read back from `users/{uid}/sessions/{id}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloudWalk {
+    pub cloud_id: String,
+    pub updated_ms: i64,
+    pub deleted: bool,
+    pub device_id: String,
+    pub totals: WalkTotals,
+}
+
+/// A session document as a walk; `None` when it lacks what the rules require.
+pub fn walk_from_doc(doc: &Doc) -> Option<CloudWalk> {
+    let start_ms = doc.int("startTimeMs")?;
+    let end_ms = doc.int("endTimeMs")?;
+    let hr = |k: &str| {
+        doc.int(k)
+            .and_then(|v| u16::try_from(v).ok())
+            .filter(|h| HEART_RATE_BPM.contains(h))
+    };
+    let totals = WalkTotals {
+        start_ms,
+        end_ms,
+        duration_s: doc.int("durationS")?.clamp(0, MAX_DURATION_S),
+        distance_m: doc.number("distanceM")?.max(0.0),
+        raw_distance_m: doc.number("rawDistanceM").unwrap_or(0.0).max(0.0),
+        calories: doc.number("calories").unwrap_or(0.0).max(0.0),
+        steps: doc.number("steps").unwrap_or(0.0).max(0.0),
+        avg_speed_kmh: doc.number("avgSpeedKmh").unwrap_or(0.0),
+        avg_incline_pct: doc.number("avgInclinePct").unwrap_or(0.0),
+        climb_m: doc.number("climbM").unwrap_or(0.0).max(0.0),
+        avg_hr: hr("avgHr"),
+        max_hr: hr("maxHr"),
+        avg_cadence: doc
+            .int("avgCadence")
+            .and_then(|v| u16::try_from(v).ok())
+            .filter(|c| *c <= MAX_CADENCE_SPM),
+        program_name: doc
+            .text("programName")
+            .and_then(|n| cut(n, MAX_PROGRAM_NAME_CHARS)),
+        strava_id: doc
+            .text("stravaActivityId")
+            .and_then(|id| cut(id, MAX_STRAVA_ID_CHARS)),
+    };
+    Some(CloudWalk {
+        cloud_id: doc.id.clone(),
+        updated_ms: doc.updated_ms(),
+        deleted: doc.flag("deleted")?,
+        device_id: doc.text("sourceDeviceId")?.to_string(),
+        totals,
+    })
+}
+
+/// A walk's samples from its chunks, in chunk order. A chunk whose series
+/// don't line up is skipped (the rules make that impossible; this is
+/// belt and braces); a heart rate or cadence of 0 is "no reading".
+pub fn samples_from_chunks(chunks: &[Doc]) -> Vec<WalkSample> {
+    let mut sorted: Vec<&Doc> = chunks.iter().collect();
+    sorted.sort_by_key(|d| d.int("chunkIndex").unwrap_or(i64::MAX));
+    let list = |d: &Doc, k: &str| -> Vec<Value> {
+        d.fields
+            .get(k)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for d in sorted {
+        let times = list(d, "timestamps");
+        let (speeds, inclines, distances) =
+            (list(d, "speeds"), list(d, "inclines"), list(d, "distances"));
+        if speeds.len() != times.len()
+            || inclines.len() != times.len()
+            || distances.len() != times.len()
+        {
+            continue;
+        }
+        let (hrs, cads) = (list(d, "heartRates"), list(d, "cadences"));
+        let reading = |vs: &[Value], i: usize| {
+            vs.get(i)
+                .and_then(Value::as_u64)
+                .and_then(|v| u16::try_from(v).ok())
+                .filter(|v| *v > 0)
+        };
+        for i in 0..times.len() {
+            out.push(WalkSample {
+                at_ms: times[i].as_i64().unwrap_or(0),
+                speed_kmh: speeds[i].as_f64().unwrap_or(0.0),
+                incline_pct: inclines[i].as_f64().unwrap_or(0.0),
+                distance_m: distances[i].as_f64().unwrap_or(0.0),
+                heart_rate: reading(&hrs, i),
+                cadence: reading(&cads, i),
+            });
+        }
+    }
+    out
+}
+
+/// `users/{uid}/devices/{deviceId}`: a device's name, so another device's
+/// History can say where a walk was recorded.
+pub fn device_fields(uid: &str, name: &str, now_ms: i64) -> BTreeMap<String, Value> {
+    let mut f = BTreeMap::new();
+    f.insert("ownerUid".to_string(), text(uid));
+    f.insert("name".to_string(), text(&cut(name, 40).unwrap_or_default()));
+    f.insert("updatedAtMs".to_string(), int(now_ms.max(0)));
+    f
+}
+
+/// A write of a document whose field names are owned strings (the synced
+/// items build theirs from settings).
+pub fn set_owned(name: String, fields: BTreeMap<String, Value>) -> Write {
+    Write::SetOwned { name, fields }
+}
+
+/// GET a document or a list; `post` covers queries and commits.
+pub async fn get_doc(
+    transport: &impl Transport,
+    url: &str,
+    token: &str,
+) -> Result<(u16, String), ReadError> {
+    transport
+        .get(url, token)
+        .await
+        .map_err(|_| ReadError::Network)
+}
+
+/// Run a query; the documents it found.
+pub async fn query(
+    transport: &impl Transport,
+    target: &Target,
+    token: &str,
+    body: &Value,
+) -> Result<Vec<Doc>, ReadError> {
+    let (status, text) = transport
+        .post(&target.query_url(), token, body)
+        .await
+        .map_err(|_| ReadError::Network)?;
+    parse_query(status, &text)
 }
 
 #[cfg(test)]
@@ -587,7 +1025,7 @@ pub(crate) mod tests {
 
     /// The type a rule body checks for `data.<key>` (or `data.<key>[0]`).
     fn rule_type(body: &str, key: &str) -> Option<&'static str> {
-        ["int", "number", "string", "bool", "list"]
+        ["int", "number", "string", "bool", "list", "map"]
             .into_iter()
             .find(|t| body.contains(&format!("data.{key} is {t}")))
             .or_else(|| {
@@ -607,7 +1045,7 @@ pub(crate) mod tests {
     }
 
     fn element_type(body: &str, key: &str) -> Option<&'static str> {
-        ["int", "number"]
+        ["int", "number", "map"]
             .into_iter()
             .find(|t| body.contains(&format!("data.{key}[0] is {t}")))
     }
@@ -621,6 +1059,7 @@ pub(crate) mod tests {
             "stringValue" => "string",
             "booleanValue" => "bool",
             "arrayValue" => "list",
+            "mapValue" => "map",
             other => panic!("unexpected value type {other}"),
         }
     }
@@ -634,17 +1073,21 @@ pub(crate) mod tests {
     }
 
     /// Each key is allowed and has the rules' type; every required key is there.
-    fn check_against_rules(fields: &Fields, rule: &str) {
+    pub(crate) fn check_against_rules<K: AsRef<str> + Ord>(
+        fields: &BTreeMap<K, Value>,
+        rule: &str,
+    ) {
         let body = rule_body(rule);
         let required = listed(body, "hasAll");
         let allowed = listed(body, "hasOnly");
         for key in &required {
             assert!(
-                fields.contains_key(key.as_str()),
+                fields.keys().any(|k| k.as_ref() == key.as_str()),
                 "{rule}: {key} is required"
             );
         }
         for (key, value) in fields {
+            let key = key.as_ref();
             assert!(
                 allowed.iter().any(|a| a == key),
                 "{rule}: {key} is not allowed"
@@ -809,6 +1252,7 @@ pub(crate) mod tests {
             duration_s: 1,
             distance_m: 3.0,
             chunks: 2,
+            device_id: None,
         };
         let f = tombstone_fields("u", "d", &t, 9);
         check_against_rules(&f, "isValidSession");
@@ -1006,6 +1450,117 @@ pub(crate) mod tests {
                 .pop_front()
                 .unwrap_or(Ok((200, "{}".into())))
         }
+
+        async fn get(&self, url: &str, bearer: &str) -> Result<(u16, String), ()> {
+            self.requests
+                .lock()
+                .unwrap()
+                .push((url.to_string(), bearer.to_string(), Value::Null));
+            self.replies
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Ok((200, "{}".into())))
+        }
+    }
+
+    /// A document as the REST API sends it back.
+    pub(crate) fn rest_doc<K: AsRef<str> + Ord>(name: &str, fields: &BTreeMap<K, Value>) -> Value {
+        let fields: serde_json::Map<String, Value> = fields
+            .iter()
+            .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+            .collect();
+        json!({ "name": name, "fields": fields })
+    }
+
+    #[test]
+    fn plain_json_goes_to_firestore_and_back_unchanged() {
+        let plain = json!({
+            "speed": 3.5, "runs": 2, "name": "Brisk", "on": true, "zone": null,
+            "steps": [{ "speed_kmh": 4.0, "kind": "walk" }], "empty": [], "map": {}
+        });
+        let typed = to_value(&plain);
+        assert_eq!(typed["mapValue"]["fields"]["runs"], json!({ "integerValue": "2" }));
+        assert_eq!(typed["mapValue"]["fields"]["speed"], json!({ "doubleValue": 3.5 }));
+        assert_eq!(from_value(&typed), Some(plain));
+        assert_eq!(from_value(&json!({ "timestampValue": "2026-01-01T00:00:00Z" })), None);
+    }
+
+    #[test]
+    fn a_walk_read_back_matches_what_was_written() {
+        let fields = session_fields("uid1", "dev-a", &walk(), 7);
+        let doc = parse_doc(&rest_doc("projects/p/databases/(default)/documents/users/uid1/sessions/c1", &fields)).unwrap();
+        assert_eq!(doc.id, "c1");
+        let w = walk_from_doc(&doc).unwrap();
+        assert_eq!(w.cloud_id, "c1");
+        assert_eq!(w.updated_ms, 7);
+        assert!(!w.deleted);
+        assert_eq!(w.device_id, "dev-a");
+        let mut want = walk();
+        // Distance and steps go up as whole numbers.
+        want.distance_m = want.distance_m.round();
+        want.raw_distance_m = want.raw_distance_m.round();
+        want.steps = want.steps.round();
+        assert_eq!(w.totals, want);
+        let t = tombstone_fields("uid1", "dev-a", &Tombstone::default(), 9);
+        let doc = parse_doc(&rest_doc("x/sessions/c2", &t)).unwrap();
+        assert!(walk_from_doc(&doc).unwrap().deleted);
+    }
+
+    #[test]
+    fn samples_come_back_from_their_chunks_in_order() {
+        let mut all = samples(1300, 1_000_000);
+        all[5].heart_rate = None;
+        let chunks = sample_chunks("u", 1_000_000, &all);
+        // The list may come back in any order.
+        let docs: Vec<Doc> = chunks
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, f)| parse_doc(&rest_doc(&format!("x/sampleChunks/{i}"), f)).unwrap())
+            .collect();
+        let back = samples_from_chunks(&docs);
+        assert_eq!(back.len(), 1300);
+        assert_eq!(back[0].at_ms, all[0].at_ms);
+        assert_eq!(back[1299].at_ms, all[1299].at_ms);
+        assert_eq!(back[5].heart_rate, None, "0 is no reading");
+        assert_eq!(back[6].heart_rate, all[6].heart_rate);
+        assert_eq!(back[700].speed_kmh, all[700].speed_kmh);
+    }
+
+    #[test]
+    fn queries_ask_only_for_changes_and_read_their_answers() {
+        let q = changed_since("sessions", 1234, 50);
+        let sq = &q["structuredQuery"];
+        assert_eq!(sq["from"][0]["collectionId"], "sessions");
+        assert_eq!(sq["where"]["fieldFilter"]["op"], "GREATER_THAN");
+        assert_eq!(sq["where"]["fieldFilter"]["value"]["integerValue"], "1234");
+        assert_eq!(sq["limit"], 50);
+        let t = target();
+        assert!(t.query_url().ends_with("/documents/users/uid_abc:runQuery"));
+        assert!(t.chunks_url("c1").ends_with("/sessions/c1/sampleChunks?pageSize=144"));
+        let body = r#"[{"readTime":"x"},{"document":{"name":"a/b/sessions/s9","fields":{"updatedAtMs":{"integerValue":"5"}}}}]"#;
+        let docs = parse_query(200, body).unwrap();
+        assert_eq!(docs.len(), 1);
+        assert_eq!((docs[0].id.as_str(), docs[0].updated_ms()), ("s9", 5));
+        assert_eq!(parse_query(200, r#"[{"readTime":"x"}]"#).unwrap(), vec![]);
+        assert_eq!(
+            parse_query(403, r#"[{"error":{"status":"PERMISSION_DENIED"}}]"#),
+            Err(ReadError::Refused { code: "PERMISSION_DENIED".into() })
+        );
+        assert_eq!(parse_query(429, "").unwrap_err(), ReadError::Quota);
+        assert_eq!(
+            parse_get(404, r#"{"error":{"code":404,"status":"NOT_FOUND"}}"#),
+            Ok(None)
+        );
+        assert_eq!(parse_list(200, "{}").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_device_document_passes_its_rule() {
+        let f = device_fields("uid1", "  Desk PC  ", 5);
+        check_against_rules(&f, "isValidDevice");
+        assert_eq!(f["name"], json!({ "stringValue": "Desk PC" }));
     }
 
     #[test]

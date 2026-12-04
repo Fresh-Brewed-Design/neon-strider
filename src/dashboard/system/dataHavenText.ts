@@ -1,6 +1,6 @@
 // DATA_HAVEN's backup lines (#552), from `snapshot.data_haven.backup`. Rust owns the
 // numbers and the error sentence; these only put them in words.
-import type { DataHavenBackup } from "../../ipc";
+import type { DataHavenBackup, DataHavenSync } from "../../ipc";
 import { dayText, timeText } from "./dates";
 
 function walks(n: number): string {
@@ -32,3 +32,25 @@ export const WHAT_LEAVES = "Each saved walk uploads with its totals and its read
 export const WHAT_STAYS = (computer: string) => `Your settings and your Strava sign-in stay on your ${computer}.`;
 /** Why older walks go up slowly. */
 export const HISTORY_PACE = "Older walks upload slowly to stay inside Firebase's free plan.";
+
+/** When something happened, in one phrase: `at 14:05` today, else `on <day>, 14:05`. */
+function when(ms: number, nowMs: number): string {
+  return dayText(ms, nowMs) === dayText(nowMs, nowMs)
+    ? `at ${timeText(ms)}`
+    : `on ${dayText(ms, nowMs)}, ${timeText(ms)}`;
+}
+
+/** Where the sync with the other devices stands (#554), in one sentence. */
+export function syncLine(s: DataHavenSync, nowMs: number = Date.now()): string {
+  if (s.syncing) return "Syncing with your other devices now.";
+  if (s.last_sync_ms === null) return "No sync with your other devices yet.";
+  return `Last sync ${when(s.last_sync_ms, nowMs)}.`;
+}
+
+/** How many walks from other devices History shows; null with none. */
+export function pulledLine(s: DataHavenSync): string | null {
+  if (s.pulled_walks === 0) return null;
+  return s.pulled_walks === 1
+    ? "History shows 1 walk from your other devices."
+    : `History shows ${s.pulled_walks} walks from your other devices.`;
+}

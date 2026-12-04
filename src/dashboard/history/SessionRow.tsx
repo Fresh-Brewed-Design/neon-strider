@@ -31,6 +31,11 @@ import { SessionScope } from "./SessionScope";
 /** The backed-up marker's tooltip and accessible name. */
 export const BACKED_UP = "Backed up to DATA_HAVEN.";
 
+/** The line under a walk another device recorded (#554), from its device's name. */
+export function fromDeviceLine(device: string): string {
+  return device === "" ? "Recorded on another device." : `Recorded on ${device}.`;
+}
+
 /*
  * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
  * with the state's word leading its tooltip and accessible name, so the stats and ALTITUDE_GAIN
@@ -259,6 +264,11 @@ export function SessionRow({
                 <ProgramTag key={name} name={name} />
               ))}
             </span>
+          )}
+          {/* A walk DATA_HAVEN pulled from another device says where it was recorded, on a line of
+              its own under the tags. */}
+          {s.from_device !== null && (
+            <span className="sr-device block font-mono text-xs text-white/60">{fromDeviceLine(s.from_device)}</span>
           )}
         </span>
       </button>

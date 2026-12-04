@@ -20,6 +20,8 @@
 
 pub mod backup;
 pub mod outbox;
+pub mod pull;
+pub mod sync;
 
 use crate::cloud::firebase::{self, IdToken};
 use crate::cloud::firestore::Target;
@@ -125,6 +127,8 @@ pub struct DataHavenSnapshot {
     pub last_result: Option<DataHavenResult>,
     /// The walk backup, while the switch is on and the account signed in.
     pub backup: Option<backup::DataHavenBackup>,
+    /// Sync with the other devices (#554, #553), while signed in.
+    pub sync: Option<sync::DataHavenSync>,
 }
 
 /// Where the cloud sign-in stands.
@@ -194,12 +198,14 @@ pub fn snapshot() -> DataHavenSnapshot {
     let configured = project().is_some();
     // Before `live()`: the backup's lock is never taken inside it.
     let backup = backup_target().map(|_| backup::snapshot());
+    let sync = backup.as_ref().map(|_| sync::snapshot());
     let l = live();
     DataHavenSnapshot {
         enabled: ENABLED.load(Ordering::Relaxed),
         account: account(configured, &l),
         last_result: l.last_result.clone(),
         backup,
+        sync,
     }
 }
 
@@ -220,6 +226,11 @@ pub(crate) fn backup_target() -> Option<Target> {
         database_id: cfg.database_id,
         uid: login.uid.clone(),
     })
+}
+
+/// This device's name in DATA_HAVEN.
+pub(crate) fn device_name() -> String {
+    live().device_name.clone()
 }
 
 /// Drop the ID token in memory, after Firestore turned it down, so the next
@@ -268,6 +279,7 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
         load_login(app);
         spawn_check(app);
         backup::wake();
+        sync::wake();
     } else {
         cancel_sign_in();
     }
@@ -279,6 +291,7 @@ pub fn set_device_name(app: &AppHandle, name: &str) -> Result<(), String> {
     let name = cloud::device_name(name)?;
     persistence::write_setting(app, KEY_DEVICE_NAME, &name)?;
     live().device_name = name;
+    sync::wake();
     Ok(())
 }
 
@@ -527,6 +540,7 @@ pub async fn sign_in(app: &AppHandle) -> Result<(), String> {
                 l.error = None;
                 l.record(true, "Signed in to DATA_HAVEN.".to_string());
                 backup::wake();
+                sync::wake();
             }
             Err((message, not_allowed)) => {
                 log::info!("DATA_HAVEN: sign-in failed: {}", message);

@@ -4,7 +4,8 @@ DATA_HAVEN is the cloud account behind sync between the desktop app and the Andr
 It runs on Firebase: Authentication and Firestore, on the free Spark plan. This page covers the
 first step (#550): the Firestore rules, the data model, the build-time settings and what the
 owner of the official project sets up; the second (#551): signing in with Google on the
-desktop; and the third (#552): backing up every walk.
+desktop; the third (#552): backing up every walk; and the sync between devices: walks from
+other devices in History (#554).
 
 The rules for every DATA_HAVEN step:
 
@@ -88,6 +89,12 @@ speed and incline, climb, heart rate, cadence, the program it ran, the device th
 (`sourceDeviceId`) and its Strava state (`stravaUploadState`: `none`, `queued`, `uploaded`,
 `failed` or `skipped`, and `stravaActivityId`). The owner, start time and recording device are
 fixed once written, so another device can't upload the same walk to Strava twice.
+
+### `users/{uid}/devices/{deviceId}`
+
+One device the user syncs from, keyed by its random install id (the sessions'
+`sourceDeviceId`): `name` (1 to 40 characters, the device name set in DATA_HAVEN), `ownerUid`
+and `updatedAtMs`. Another device's History names where a walk was recorded from it.
 
 ### `users/{uid}/sessions/{id}/sampleChunks/{n}`
 
@@ -243,6 +250,48 @@ the marks over.
 at a pace: after an older walk of `n` writes the next waits `n` x 17.28 s. That is 5,000 writes a
 day, a quarter of the free plan's 20,000, leaving the rest for new walks, the Android app and
 later sync steps. A year of three half-hour walks a day is about 4,400 writes, under a day.
+
+## Walks from other devices (#554)
+
+The sync worker (`data_haven/sync.rs`) runs on its own task, beside the backup worker: at
+sign-in, 40 s after startup, every 5 minutes, and soon after a synced setting changes here. Each
+pass:
+
+1. Writes this device's name to `users/{uid}/devices/{deviceId}` when it changed.
+2. Reads the device names changed since the last pass into `cloud_devices` (migration 26).
+3. Reads the walks changed since the last pass: a `runQuery` on `users/{uid}/sessions` with
+   `updatedAtMs` greater than the newest one already read, 100 to a page. Never the whole
+   collection. The query looks 10 minutes further back than that, so a device whose clock runs
+   a little behind is still caught.
+
+What a walk does here (`data_haven/pull.rs`):
+
+- **A walk from another device** is read with its sample chunks into `sessions` and `samples`,
+  with its `cloud_id` and `source_device_id` (migration 26). History shows "Recorded on" and
+  the device's name under it. DAILY_TOTAL, the weekly card and WALL_CLOCK count it.
+- **DESK_SYNC** counts only days this PC was used. A walk from another device makes its day a
+  walked day only when the PC had input that day; on any other day it counts toward the totals
+  alone.
+- **The odometer and the belt reminder** stay per treadmill: they count only walks recorded
+  here, since another device may walk on another treadmill. A walk from another device is never
+  resumed as this one's either.
+- **Strava.** Its `stravaActivityId` comes with it. Auto-sync and UPLINK TODAY only ever upload
+  walks recorded here (`strava_plan`'s `candidates` and `plan_today`), so a phone walk is never
+  uploaded twice.
+- **A newer copy** of a walk already here takes its totals and Strava id (a walk recorded here
+  takes only the Strava id: its totals are its own). A copy that got longer brings its samples
+  again.
+- **A tombstone** from another device deletes the walk here with no tombstone of its own, unless
+  it is the walk being recorded.
+- **A change waiting in the outbox** here wins: the cloud copy waits until the upload brings the
+  two level. A Strava upload of a walk from another device goes up under that device's id, since
+  the rules never let a walk's device change.
+
+**Reads.** The free plan allows 50,000 document reads a day for the whole project. A query that
+finds nothing costs one read, so an idle pass costs 5 (devices, walks, programs, treadmills,
+the profile): 288 passes a day make 1,440 reads, under 3 % of the plan. A pulled walk costs one
+read and one more per 10 minutes of samples. Each device stops at 25,000 reads a day, half the
+plan, and carries on the next day.
 
 ## Owner setup
 

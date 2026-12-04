@@ -326,6 +326,7 @@ async fn start_backend(app: tauri::AppHandle) {
     typing_speed::init(&app);
     data_haven::init(&app);
     data_haven::backup::spawn(app.clone());
+    data_haven::sync::spawn(app.clone());
     heart_rate::spawn(app.clone());
 
     if persistence::has_pinned_elements(&app) {

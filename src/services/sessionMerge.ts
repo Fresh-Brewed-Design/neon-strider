@@ -31,7 +31,8 @@ function mergedAvg(a: Session, b: Session, key: "avg_heart_rate" | "avg_cadence"
  *
  * Counters are summed, averages are recomputed, and `strava_id` is kept if any
  * member has one, `backed_up` only if every member is; `program_name` lists
- * every member's programs, each once.
+ * every member's programs, each once. Walks from different devices never
+ * join (`from_device`), so each row says where it was recorded.
  * Input is not mutated. Output is oldest first.
  */
 export function mergeSessions(sessions: readonly Session[], thresholdMinutes: number): MergedSession[] {
@@ -43,7 +44,7 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
     const ids = curr.id === undefined ? [] : [curr.id];
     const last = merged[merged.length - 1];
 
-    if (last && curr.start_time - last.end_time < thresholdMs) {
+    if (last && curr.start_time - last.end_time < thresholdMs && last.from_device === curr.from_device) {
       last.avg_heart_rate = mergedAvg(last, curr, "avg_heart_rate");
       last.avg_cadence = mergedAvg(last, curr, "avg_cadence");
       last.max_heart_rate = maxOf(last.max_heart_rate, curr.max_heart_rate);

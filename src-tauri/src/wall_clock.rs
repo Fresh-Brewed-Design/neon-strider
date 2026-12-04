@@ -164,6 +164,7 @@ mod tests {
             distance_m: 800.0,
             duration_s: (end_ms - start_ms) / 1000,
             calories: 40.0,
+            pulled: false,
         }
     }
 
