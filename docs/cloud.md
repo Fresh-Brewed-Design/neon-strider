@@ -1,0 +1,180 @@
+# Cloud (DATA_HAVEN)
+
+DATA_HAVEN is the cloud account behind sync between the desktop app and the Android app (#148).
+It runs on Firebase: Authentication and Firestore, on the free Spark plan. This page covers the
+first step (#550): the Firestore rules, the data model, the build-time settings and what the
+owner of the official project sets up. Nothing in the app talks to the cloud yet.
+
+The rules for every DATA_HAVEN step:
+
+- **Offline first.** The desktop app and belt control never wait on the cloud.
+- **Labs.** Everything new sits behind a Labs switch, off by default.
+- **Free plan.** Nothing costs beyond Firebase's free plan.
+- **Tokens** live only in the OS credential store: never in the WebView, never logged.
+- **Rust owns cloud I/O and state.** The desktop's Content Security Policy stays closed.
+- **Public repo.** No Firebase config, keystore or token is committed (see `.gitignore`).
+
+## Files
+
+- `cloud/firebase.json`: points the Firebase CLI at the rules and indexes, and sets up the
+  Firestore emulator for the tests.
+- `cloud/firestore.rules`: who may read and write what, and the shape of every document.
+- `cloud/firestore.indexes.json`: no composite indexes yet; every query the sync needs is on
+  one field, which Firestore indexes by itself.
+- `cloud/test/rules.test.ts`: the rules tests (below).
+
+## Data model
+
+Everything a user has lives under their own `users/{uid}`, where `uid` is their Firebase Auth
+user ID. Only that signed-in user can read or write it; nothing outside `users/` can be read or
+written at all, and no one can list the users. Every document has an `updatedAtMs` (Unix epoch
+milliseconds) so two devices can tell which copy is newer. Programs and sessions also carry
+`deleted`, so a deletion reaches the other devices as an update before the document goes.
+
+Each document must have its required fields, may have only the listed fields, and every value
+has a type and a size or range. Where the app already limits a value (`src-tauri/src/limits.rs`,
+`programs.rs`, `strava_template.rs`) the rules use the same limit, and the tests read
+`SETTING_LIMITS` to check the edges, so a limit change in the app shows up as a failing rules
+test. Every limit's reason is written beside it in `cloud/firestore.rules`.
+
+### `users/{uid}`: profile and synced settings
+
+| Field | Type | App setting |
+| --- | --- | --- |
+| `uid` | string, the document's own uid | |
+| `displayName`, `email` | string, optional | from the sign-in |
+| `dailyQuotaKm` | number, 0.5 to 60, absent when off | DAILY_QUOTA |
+| `easyStart`, `easyStop` | bool | Easy start, Easy stop |
+| `footfallStop` | bool | DEADMAN_SWITCH |
+| `sessionMergeGapS` | int, 60 to 3600 | walks merged for Strava when this close |
+| `stravaAutoSync`, `stravaDailyRollup` | bool | Strava auto-sync, daily roll-up |
+| `stravaShiftEnd` | `HH:MM` | the roll-up's end of the work day |
+| `stravaGearId` | string | the Strava shoe |
+| `stravaMuteMode` | `none`, `short`, `all` | which uploads stay off the Strava feed |
+| `stravaMuteUnderMinutes` | int, 1 to 240 | what counts as short |
+| `stravaTitleTemplate`, `stravaRollupTitleTemplate` | string, up to 300 | Strava title templates |
+| `stravaDescriptionTemplate` | string, up to 2000 | Strava description template |
+| `updatedAtMs` | int | |
+
+These are the personal settings: the same on every device the user walks from. What stays on
+each device and never syncs: window and HUD layout, shortcuts, Labs switches, Bluetooth device
+choices, the heart rate sensor, and anything about one PC (launch at login, updates, typing and
+idle detection). The Strava client secret and tokens never go to the cloud; each device signs in
+to Strava itself.
+
+### `users/{uid}/programs/{id}`
+
+A saved program: `name` (up to 40 characters), `steps` (1 to 20 step maps, as the app stores
+them), optional `note`, `repeatEveryMinutes` and `localId` (the desktop's program id), plus
+`ownerUid`, `updatedAtMs` and `deleted`.
+
+### `users/{uid}/treadmills/{id}`
+
+One treadmill, keyed by its Bluetooth device id (`treadmillKey`, fixed once written) with a
+`label`. It carries what the app keeps per treadmill:
+
+- the belt loop (`beltLoopCm`) and GROUND_TRUTH's calibration points (`calibrationPoints`, up
+  to 32);
+- DECK_PROFILE's limits: `minSpeedKmh`, `maxSpeedKmh`, `maxInclineLevel`,
+  `inclinePctPerLevel` and `inclineOffsetPct`;
+- STRIDE_FIT (`strideFitKmh`);
+- the belt reminder's odometer (`odometerKm`, `odometerHours`, `maintenanceLastServiceMs`).
+
+### `users/{uid}/sessions/{id}`
+
+One walk's totals: start and end, duration (under a day), distance, steps, calories, average
+speed and incline, climb, heart rate, cadence, the program it ran, the device that recorded it
+(`sourceDeviceId`) and its Strava state (`stravaUploadState`: `none`, `queued`, `uploaded`,
+`failed` or `skipped`, and `stravaActivityId`). The owner, start time and recording device are
+fixed once written, so another device can't upload the same walk to Strava twice.
+
+### `users/{uid}/sessions/{id}/sampleChunks/{n}`
+
+The walk's one-a-second samples, 600 seconds to a chunk: `timestamps`, `speeds`, `inclines`
+and `distances` (one value per sample, the same length), and optional `heartRates` and
+`cadences`. The document id is the chunk's index, 0 to 143 (a day's walk), and a chunk can only
+be written once its session exists. 600 samples a chunk keeps an hour's walk to 6 writes, well
+inside the free plan's 20,000 writes a day.
+
+## Changes from the prototype
+
+The rules and model started from an AI Studio prototype. What changed:
+
+- **No `email_verified` requirement.** Owning the uid is the check that matters, and email and
+  password accounts on someone's own project (#568) aren't verified.
+- **Limits match the app.** The prototype's limits were guesses; some would have refused what
+  the app saves (300-character title templates against its 200, 2000-character descriptions
+  against its 500). Each limit now matches the app's or has its own reason beside it.
+- **No connection-test document.** The prototype read `test/connection`; nothing outside
+  `users/` is readable now.
+- **Chunk ids are their index**, so the same chunk can't be stored twice.
+- **Lists need only ownership of the path.** Every document under `users/{uid}` can only be
+  written by that user, so a list query needs no extra `ownerUid` filter.
+- **The owner can delete their own profile**, so deleting your cloud data can remove all of it.
+- **`inclineOffsetPct` added** to treadmills: DECK_PROFILE's incline at level 0.
+
+## Rules tests
+
+`cloud/test/rules.test.ts` runs the rules in the Firestore emulator with
+`@firebase/rules-unit-testing`. It checks the owner's own reads and writes and the prototype's
+twelve attack cases: reading and listing another user's data, writes that aren't the owner's,
+extra fields, another user's id in a document, changing the owner or fixed fields, a chunk with
+no session, bad document ids, oversized arrays and strings, bad enum values and ranges, and
+anything outside `users/`.
+
+```
+npm install -g firebase-tools   # once; or put npx firebase-tools in front of each command
+npm run test:rules              # needs Java 21
+```
+
+The tests use a `demo-` project ID, so they need no Firebase project or sign-in. The main
+`npx vitest run` leaves them out. The **Cloud rules** workflow
+(`.github/workflows/cloud-rules.yml`) runs them on Ubuntu when `cloud/` changes.
+
+## Build-time settings
+
+Official builds carry Fresh Brewed Design's Firebase project; anyone else can use their own
+project (#568). The app reads the official project from build-time variables, listed by name in
+`.env.example`:
+
+- `NEON_STRIDER_FIREBASE_PROJECT_ID`
+- `NEON_STRIDER_FIREBASE_API_KEY`
+- `NEON_STRIDER_FIRESTORE_DATABASE_ID` (empty for `(default)`)
+- `NEON_STRIDER_GOOGLE_CLIENT_ID` and `NEON_STRIDER_GOOGLE_CLIENT_SECRET` (the "Desktop app"
+  OAuth client)
+
+Rust does the cloud I/O, so the names have the `NEON_STRIDER_` prefix and the WebView gets none
+of them. Release builds set them from GitHub Actions *variables*, not secrets: every one ends up
+inside the installer anyway. Access is protected by the rules, the API key's restrictions and the
+OAuth consent screen. Without them the app builds and runs, and DATA_HAVEN offers only "use your
+own project". For a local build, copy `.env.example` to `.env.local` (ignored by git) and fill
+it in.
+
+Never commit `firebase-applet-config.json`, `android/app/google-services.json`, a keystore or
+`android/keystore.properties`; `.gitignore` covers them.
+
+## Owner setup
+
+For the official project (the one made for the prototype), once:
+
+1. **Deploy the rules.** From the repo root:
+
+   ```
+   firebase login
+   firebase deploy --only firestore:rules,firestore:indexes --config cloud/firebase.json --project <project-id>
+   ```
+
+   Deploy again after any change to `cloud/firestore.rules`. In the Firebase console, Firestore,
+   Rules, check the deployed rules match the file.
+2. **Restrict the web API key.** Google Cloud console, APIs & Services, Credentials, the
+   project's browser key: under API restrictions pick "Restrict key" and allow only the
+   Firebase APIs DATA_HAVEN uses: Identity Toolkit API, Token Service API and Cloud Firestore
+   API. Leave application restrictions off, since a desktop app sends no referrer.
+3. **Keep the OAuth consent screen in testing.** Google Cloud console, APIs & Services, OAuth
+   consent screen (Google Auth Platform, Audience): publishing status **Testing**, with only
+   the owner's Google account as a test user. Google sign-in to the official project then works
+   for that account and no other; everyone else uses their own project.
+4. **Add the Actions variables.** GitHub, the repository's Settings, Secrets and variables,
+   Actions, **Variables** tab: add each name from `.env.example` with its value from the
+   Firebase console (Project settings, General) and the Google Cloud console (Credentials, the
+   Desktop app OAuth client).
