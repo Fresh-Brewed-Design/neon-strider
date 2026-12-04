@@ -6,32 +6,81 @@ use super::Program;
 
 const NBSP: char = '\u{a0}';
 
+/// One decimal as JavaScript's `toFixed(1)` writes it: the number as the
+/// dashboard reads it (an f32's shortest form, parsed as an f64), rounded to
+/// the nearest tenth with an exact half going away from zero, where Rust's
+/// own formatting goes to even (0.25 is "0.3" on the desktop).
+fn fixed1(v: f32) -> String {
+    fixed1_js(js(v))
+}
+
+/// An f32 as the dashboard reads it from JSON: its shortest form as an f64.
+fn js(v: f32) -> f64 {
+    format!("{v}").parse().unwrap_or(f64::from(v))
+}
+
+/// `toFixed(1)` of a double.
+fn fixed1_js(x: f64) -> String {
+    if exact_half_tenth(x) {
+        let n = (x.abs() * 10.0).floor() + 1.0;
+        let sign = if x < 0.0 { "-" } else { "" };
+        return format!("{sign}{:.1}", n / 10.0);
+    }
+    format!("{x:.1}")
+}
+
+/// `x` lies exactly halfway between two tenths: x * 20 is an odd integer, worked out
+/// on the double's exact binary value.
+fn exact_half_tenth(x: f64) -> bool {
+    if !x.is_finite() || x == 0.0 {
+        return false;
+    }
+    let bits = x.abs().to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (mant, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1u64 << 52), exp - 1075)
+    };
+    let scaled = u128::from(mant) * 20;
+    if e >= 0 {
+        // A whole number times 20 is even.
+        return false;
+    }
+    let shift = (-e) as u32;
+    if shift >= 128 || scaled.trailing_zeros() < shift {
+        return false;
+    }
+    (scaled >> shift) % 2 == 1
+}
+
 /// A whole number as is, else one decimal, as the desktop's `num`.
 fn num(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{}", v as i64)
     } else {
-        format!("{v:.1}")
+        fixed1(v)
     }
 }
 
 /// Kilometres one pass (one cycle) walks at the saved speeds; none with no
 /// steps or any open-ended step.
-fn pass_km(p: &Program) -> Option<f32> {
+fn pass_km(p: &Program) -> Option<f64> {
     if p.steps.is_empty() || p.steps.iter().any(|s| s.duration_minutes.is_none()) {
         return None;
     }
     Some(
         p.steps
             .iter()
-            .map(|s| s.speed_kmh * s.duration_minutes.unwrap_or(0.0) / 60.0)
+            .map(|s| js(s.speed_kmh) * js(s.duration_minutes.unwrap_or(0.0)) / 60.0)
             .sum(),
     )
 }
 
 /// "≈0.7 km", or none when it rounds to 0.0.
 fn distance_label(p: &Program) -> Option<String> {
-    let text = format!("{:.1}", pass_km(p)?);
+    let text = fixed1_js(pass_km(p)?);
     (text != "0.0").then(|| format!("≈{text}{NBSP}km"))
 }
 
@@ -58,8 +107,8 @@ pub fn describe(p: &Program) -> String {
         .unwrap_or_default();
     parts.push(format!("{length}{repeat}"));
     if p.steps.len() == 1 {
-        parts.push(format!("{:.1}{NBSP}km/h", first.speed_kmh));
-        parts.push(format!("{:.1}%", first.incline_pct));
+        parts.push(format!("{}{NBSP}km/h", fixed1(first.speed_kmh)));
+        parts.push(format!("{}%", fixed1(first.incline_pct)));
     } else {
         parts.push(format!("{}{NBSP}steps", p.steps.len()));
     }
@@ -104,6 +153,15 @@ mod tests {
             repeat_every_minutes: repeat,
             note: None,
         }
+    }
+
+    #[test]
+    fn one_decimal_rounds_as_javascript() {
+        assert_eq!(fixed1(0.25), "0.3");
+        assert_eq!(fixed1(0.35), "0.3");
+        assert_eq!(fixed1(2.708), "2.7");
+        assert_eq!(fixed1(4.0), "4.0");
+        assert_eq!(fixed1(-0.25), "-0.3");
     }
 
     #[test]
