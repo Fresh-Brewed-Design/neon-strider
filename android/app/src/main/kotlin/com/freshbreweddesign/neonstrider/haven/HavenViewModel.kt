@@ -268,7 +268,7 @@ object HavenWords {
     fun sending(n: Int, of: Int) = "Sending walk $n of $of."
 
     fun sent(n: Int) = when (n) {
-        0 -> "No walks in those dates."
+        0 -> "No walks between the picked dates."
         1 -> "Sent 1 walk to Health Connect."
         else -> "Sent $n walks to Health Connect."
     }

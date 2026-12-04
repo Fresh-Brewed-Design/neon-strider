@@ -203,7 +203,7 @@ fun BioFeedPanel(ui: HavenUi, onHaven: (HavenAction) -> Unit) {
         }
         h.bioFeedLast?.let { PlainText(it) }
         if (h.bioFeedWaiting > 0) {
-            PlainText(if (h.bioFeedWaiting == 1) "1 walk waits to go." else "${h.bioFeedWaiting} walks wait to go.")
+            PlainText(if (h.bioFeedWaiting == 1) "1 walk waits to send." else "${h.bioFeedWaiting} walks wait to send.")
         }
         NeonButton("SEND HISTORY", "pick dates", NeonCyan, enabled = !ui.sending, onClick = { picking = true })
         ui.sendNote?.let { PlainText(it) }

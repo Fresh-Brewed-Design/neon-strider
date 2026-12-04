@@ -22,6 +22,6 @@ class HistoryWordsTest {
     fun sendHistoryCountsAsItGoes() {
         assertEquals("Sending walk 3 of 40.", HavenWords.sending(3, 40))
         assertEquals("Sent 1 walk to Health Connect.", HavenWords.sent(1))
-        assertEquals("No walks in those dates.", HavenWords.sent(0))
+        assertEquals("No walks between the picked dates.", HavenWords.sent(0))
     }
 }
