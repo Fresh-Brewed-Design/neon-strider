@@ -13,6 +13,7 @@ import { useAction } from "../../components/useAction";
 import { useAppSnapshot } from "../../state/useAppState";
 import { shortcutLabel } from "../../hud/shortcutLabel";
 import { MODULE_WIDGETS, STAT_WIDGETS, widgetName } from "../../widgets/registry";
+import { QuickProgramsPicker } from "../hud/QuickProgramsPicker";
 import { Codename, GhostButton, Hint, Label, OptionPicker, Page, Panel, Waiting } from "../ui";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, SUBGRID_ROW } from "../lineup";
 import { cx, post } from "../util";
@@ -365,6 +366,11 @@ export function HudPage() {
             </div>
             {/* Said once for the list: it holds for VEL and TILT wherever they sit. */}
             <Hint className="mt-2 px-1">Speed and tilt pop-ups stay hidden while VEL or TILT is on the HUD.</Hint>
+          </Panel>
+
+          {/* Under the pin order, where PROGRAMS sits: the picks fill its RUN PROGRAM rows. */}
+          <Panel className="p-3">
+            <QuickProgramsPicker snapshot={s} />
           </Panel>
 
           {available.length > 0 && (

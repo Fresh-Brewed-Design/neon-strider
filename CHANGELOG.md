@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.17.0 (2026-12-04)
+
+### Changed
+
+- The programs RUN PROGRAM and the sit-too-long card offer are picked on the HUD page now, under the HUD's pin order.
+- Each picked program shows its place on the HUD as a number.
+- System, Desk links to the HUD page's programs under the sit-too-long reminder.
+
+## 2.16.0 (2026-12-04)
+
+### New
+
+- History: a day picked in the Past year calendar shows its own strip of walking, PC time and time away, under the day's date.
+- A day picked in the calendar with no saved 5-minute slots says so in one line.
+
+## 2.15.1 (2026-12-04)
+
+### Fixed
+
+- The Past year calendar in History leaves out a month name that would be cut off at larger Windows text sizes.
+
 ## 2.15.0 (2026-12-01)
 
 ### Changed

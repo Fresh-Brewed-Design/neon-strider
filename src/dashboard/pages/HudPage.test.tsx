@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSnapshot } from "../../ipc";
@@ -99,6 +99,68 @@ describe("HUD page pickers with the keyboard", () => {
       { command: { type: "hud_set_idle_mode", mode: "strip" } },
       { command: { type: "hud_set_idle_mode", mode: "hidden" } },
     ]);
+  });
+});
+
+describe("HUD page quick programs", () => {
+  const seatedSent = () =>
+    dispatched().map((a) => (a as { command: { type: string } }).command).filter((c) => c.type === "seated_set_config");
+  const chips = () => within(screen.getByRole("list", { name: "Programs on the HUD" })).getAllByRole("button");
+
+  it("numbers the picks in the order picked and offers Use the first three", async () => {
+    current!.seated = { ...current!.seated, program_ids: [3, 1], custom_programs: true };
+    render(<HudPage />);
+    const picked = chips().filter((b) => b.getAttribute("aria-pressed") === "true");
+    expect(picked.map((b) => b.textContent)).toEqual(["2Post-meal", "1Focus"]);
+    expect(screen.getByText("The HUD lists your picks in the order of their numbers.")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use the first three" })));
+    expect(seatedSent()).toEqual([
+      { type: "seated_set_config", enabled: current!.seated.enabled, minutes: current!.seated.minutes, program_ids: null },
+    ]);
+  });
+
+  it("adds a pick at the end, and holds the rest back once three are picked", async () => {
+    current!.seated = { ...current!.seated, program_ids: [3, 1], custom_programs: true };
+    const { unmount } = render(<HudPage />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Brisk" })));
+    expect(seatedSent().slice(-1)[0]).toMatchObject({ program_ids: [3, 1, 5] });
+    unmount();
+
+    current!.seated = { ...current!.seated, program_ids: [1, 2, 3], custom_programs: false };
+    render(<HudPage />);
+    expect(screen.getByRole("button", { name: "Brisk" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Use the first three" })).toBeNull();
+    expect(screen.getByText("Up to 3. Until you pick some, the HUD shows your first three.")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Workday/ })));
+    expect(seatedSent().slice(-1)[0]).toMatchObject({ program_ids: [1, 3] });
+  });
+
+  it("works with the sit-too-long reminder off, which it keeps off", async () => {
+    current!.seated = { ...current!.seated, enabled: false };
+    render(<HudPage />);
+    expect(screen.queryByText(/waits until your treadmill connects/)).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Focus/ })));
+    expect(seatedSent()).toEqual([
+      { type: "seated_set_config", enabled: false, minutes: current!.seated.minutes, program_ids: [1, 2] },
+    ]);
+  });
+
+  it("says where programs come from with none saved", () => {
+    current!.programs = [];
+    current!.seated = { ...current!.seated, program_ids: [] };
+    render(<HudPage />);
+    expect(screen.queryByRole("list", { name: "Programs on the HUD" })).toBeNull();
+    expect(screen.getByText("Programs saved on the Programs page appear on the HUD.")).toBeInTheDocument();
+  });
+
+  it("shows a refused pick under the chips", async () => {
+    render(<HudPage />);
+    vi.mocked(invoke).mockRejectedValueOnce("Treadmill not connected");
+    const list = screen.getByRole("list", { name: "Programs on the HUD" });
+    await act(async () => fireEvent.click(within(list).getAllByRole("button")[0]));
+    const status = screen.getByRole("alert");
+    expect(status).toHaveTextContent("Treadmill not connected");
+    expect(list.nextElementSibling).toBe(status);
   });
 });
 
