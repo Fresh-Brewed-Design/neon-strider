@@ -313,6 +313,7 @@ pub fn build_snapshot(state: &OrchestratorState, parts: SnapshotParts) -> AppSna
         pc_walk_share: PcWalkShare::default(),
         today_timeline: None,
         platform: crate::platform::snapshot(),
+        data_haven: crate::data_haven::DataHavenSnapshot::default(),
     }
 }
 

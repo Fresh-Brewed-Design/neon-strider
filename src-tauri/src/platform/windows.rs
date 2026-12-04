@@ -33,6 +33,8 @@ pub const WORDS: super::Words = super::Words {
     settings: "Windows settings",
     bluetooth_blocked: "Windows blocked Bluetooth access. Check Settings, Privacy, Bluetooth.",
     login_not_saved: "The Strava login could not be saved securely in Windows Credential Manager.",
+    cloud_login_not_saved:
+        "The DATA_HAVEN sign-in could not be saved securely in Windows Credential Manager.",
     release_download: "Windows installer",
 };
 

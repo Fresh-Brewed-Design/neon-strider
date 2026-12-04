@@ -19,4 +19,5 @@ export const COLD_KEYS = [
   "today_timeline",
   "platform",
   "shortcuts",
+  "data_haven",
 ] as const satisfies readonly (keyof AppSnapshot)[];

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppState } from "../../state/useAppState";
 import { GuidedCalibration } from "../system/calibration/GuidedCalibration";
+import { DataHavenSection } from "../system/DataHavenSection";
 import { DeskSection } from "../system/DeskSection";
 import { DiagnosticsSection } from "../system/DiagnosticsSection";
 import { HeartRateSection } from "../system/HeartRateSection";
@@ -49,6 +50,8 @@ const SECTION_VIEWS: Record<string, () => ReactNode> = {
   "sys-drift": () => <SpeedDriftSection />,
   "sys-maintenance": () => <MaintenanceSection />,
   "sys-strava": () => <StravaSection />,
+  // Renders nothing while its Labs switch is off.
+  "sys-datahaven": () => <DataHavenSection />,
   "sys-heart": () => <HeartRateSection />,
   "sys-neural": () => <NeuralSection />,
   "sys-sessions": () => <SessionsSection />,
@@ -112,6 +115,8 @@ export function SectionLinks({ sections }: { sections: readonly string[] }) {
 export function SystemPage() {
   // Permissions has no section where the OS asks for none, so it gets no link.
   const hasPermissions = (useAppState((s) => s.platform.permissions.length) ?? 0) > 0;
+  // DATA_HAVEN has no section, so no link, while its Labs switch is off.
+  const hasDataHaven = useAppState((s) => s.data_haven.enabled) ?? false;
   const [tab, setTab] = useState<SystemTab>(readSystemTab);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => subscribeSystemTab(setTab), []);
@@ -124,7 +129,7 @@ export function SystemPage() {
   };
 
   const sections = (SYSTEM_TABS.find((t) => t.id === tab)?.sections ?? []).filter(
-    (id) => id !== "sys-permissions" || hasPermissions,
+    (id) => (id !== "sys-permissions" || hasPermissions) && (id !== "sys-datahaven" || hasDataHaven),
   );
   return (
     <Page codename="SYSTEM_CONFIG" title="System" actions={<SystemTabs tab={tab} onChange={choose} />}>

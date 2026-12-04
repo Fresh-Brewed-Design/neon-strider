@@ -84,6 +84,8 @@ pub struct Words {
     pub bluetooth_blocked: &'static str,
     /// The sentence for a Strava login the credential store refused.
     pub login_not_saved: &'static str,
+    /// The sentence for a DATA_HAVEN sign-in the credential store refused.
+    pub cloud_login_not_saved: &'static str,
     /// What a release carries for this OS: "Windows installer", "Mac download".
     pub release_download: &'static str,
 }

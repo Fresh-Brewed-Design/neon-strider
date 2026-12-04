@@ -20,8 +20,10 @@ pub mod bluetooth;
 #[path = "calibration_host.rs"]
 pub mod calibration;
 pub use neon_core::climb;
+pub mod cloud;
 pub mod daily_quota;
 mod dashboard;
+pub mod data_haven;
 pub use neon_core::deck_profile;
 pub mod defaults;
 mod display;
@@ -322,6 +324,7 @@ async fn start_backend(app: tauri::AppHandle) {
     heart_rate::init(&app);
     speed_drift::init(&app);
     typing_speed::init(&app);
+    data_haven::init(&app);
     heart_rate::spawn(app.clone());
 
     if persistence::has_pinned_elements(&app) {
