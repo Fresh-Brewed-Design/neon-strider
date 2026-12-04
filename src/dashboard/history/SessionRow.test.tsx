@@ -94,6 +94,32 @@ describe("SessionRow Strava state", () => {
     expect(up.querySelector("svg")).not.toBeNull();
     expect(up.textContent).toBe("");
   });
+
+  it("leaves a walk from another device to that device (#582)", () => {
+    const onUpload = vi.fn();
+    render(
+      <SessionRow
+        session={walk({ from_device: "PIXEL-8" })}
+        expanded={false}
+        stravaLinked
+        uploadState="idle"
+        live={false}
+        onToggle={vi.fn()}
+        onUpload={onUpload}
+        onSave={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onMarkUploaded={vi.fn()}
+        onInspect={vi.fn()}
+        onDelete={vi.fn()}
+        onEcho={vi.fn()}
+        onOpenProgram={vi.fn()}
+      />,
+    );
+    const up = screen.getByRole("button", { name: "The device that recorded the walk sends it to Strava." });
+    expect(up).toBeDisabled();
+    fireEvent.click(up);
+    expect(onUpload).not.toHaveBeenCalled();
+  });
 });
 
 describe("SessionRow heart rate", () => {
