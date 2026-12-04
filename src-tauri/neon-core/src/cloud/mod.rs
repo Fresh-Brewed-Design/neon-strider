@@ -3,8 +3,9 @@
 //! calls that turn a Google ID token or an email and password into a
 //! Firebase sign-in and keep its ID token fresh (`firebase`), the Firestore
 //! documents a walk becomes with the REST reads and commits (`firestore`,
-//! #552), and what a walk pulled from the cloud does to the database
-//! (`pull`, #554).
+//! #552), the outbox of walks waiting to reach the cloud (`outbox`, #552;
+//! the phone's walks too, #559), and what a walk pulled from the cloud does
+//! to the database (`pull`, #554).
 //!
 //! Nothing here touches Tauri, a window, an OS API or a credential store:
 //! the desktop's `data_haven.rs` opens the browser for Google's sign-in and
@@ -25,6 +26,7 @@
 pub mod config;
 pub mod firebase;
 pub mod firestore;
+pub mod outbox;
 pub mod pull;
 
 use std::time::Duration;
