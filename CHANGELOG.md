@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.21.0 (2026-12-04)
+
+### New
+
+- DATA_HAVEN backs up your walks while you're signed in (Labs, off by default). Each walk you save uploads to your cloud account with its totals and its readings for every second; walks you edit or delete in History are updated there too. Simulated walks never upload, and your settings and Strava sign-in stay on your PC.
+- BACK UP HISTORY in the DATA_HAVEN section uploads the walks you saved before, slowly enough to stay inside Firebase's free plan, with its progress under the button. History marks each walk DATA_HAVEN holds with a small cyan database icon.
+
 ## 2.20.1 (2026-12-04)
 
 ### Changed
