@@ -54,7 +54,7 @@ export function Calendar({
   const stop = Math.min(active ?? lastIndex, lastIndex);
 
   // At large text sizes a column is only a few px wide, so a month name that would run into
-  // the one before it is left out (the grid under it still shows the weeks).
+  // the one before it, or past the row's right edge, is left out (the grid under it still shows the weeks).
   const monthRow = useRef<HTMLDivElement>(null);
   const [colPx, setColPx] = useState(0);
   useLayoutEffect(() => {
@@ -67,7 +67,7 @@ export function Calendar({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const shownMonths = useMemo(() => fittingMonths(months, colPx), [months, colPx]);
+  const shownMonths = useMemo(() => fittingMonths(months, colPx, WEEKS), [months, colPx]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     // Columns are weeks and rows are days, so left and right move a week and up and down a day.
