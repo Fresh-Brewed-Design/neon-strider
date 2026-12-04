@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.0 (2026-12-04)
+
+### New
+
+- History: a day picked in the Past year calendar shows its own strip of walking, PC time and time away, under the day's date.
+- A day picked in the calendar with no saved 5-minute slots says so in one line.
+
 ## 2.15.1 (2026-12-04)
 
 ### Fixed
