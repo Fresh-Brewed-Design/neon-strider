@@ -60,7 +60,7 @@ describe("System -> DATA_HAVEN", () => {
   });
 
   it("points a refused account to its own project", () => {
-    const message = "Only the owner's Google account can use the built-in project, so use your own project instead.";
+    const message = "Only the owner's Google account can use the built-in project.";
     show({ state: "error", message, not_allowed: true });
     expect(screen.getByRole("alert").textContent).toContain(message);
   });
