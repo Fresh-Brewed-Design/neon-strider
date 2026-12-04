@@ -30,7 +30,9 @@ belt_treadmill: boolean,
 targets: Array<CalibrationTarget>, 
 /**
  * Counts each time Rust changes the saved points by itself (a run's
- * save, UNDO), so a window knows to reload them.
+ * save, UNDO, another treadmill, a DATA_HAVEN sync), so a window knows
+ * to reload them. The dashboard reloads the treadmill's limits and the
+ * body mass with them, which change the same ways (#578).
  */
 points_rev: number, run: CalibrationRunView | null, 
 /**

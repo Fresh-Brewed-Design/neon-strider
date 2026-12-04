@@ -22,6 +22,7 @@ import type { HudMonitor } from "./HudMonitor";
 import type { HudView } from "./HudView";
 import type { LightsOutSnapshot } from "./LightsOutSnapshot";
 import type { MaintenanceSnapshot } from "./MaintenanceSnapshot";
+import type { MarkStopSnapshot } from "./MarkStopSnapshot";
 import type { NeuralSnapshot } from "./NeuralSnapshot";
 import type { OdometerSnapshot } from "./OdometerSnapshot";
 import type { PcWalkShare } from "./PcWalkShare";
@@ -120,6 +121,11 @@ odometer: OdometerSnapshot,
  * for the bar under DAILY_TOTAL. Default (no target) while off.
  */
 daily_quota: DailyQuotaSnapshot, 
+/**
+ * MARK_STOP (#585): the current walk's optional distance mark and how
+ * far is left to it. Default (no mark) while none is set.
+ */
+mark_stop: MarkStopSnapshot, 
 /**
  * The idle nudge: its settings and whether the HUD card shows.
  */

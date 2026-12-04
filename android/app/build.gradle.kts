@@ -92,6 +92,21 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        // Robolectric renders the previews with the app's fonts and resources.
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Screenshots of the Compose previews (#563): `-Pscreenshots` renders them to
+// app/build/screenshots with Robolectric and Roborazzi. Without it the
+// screenshot tests skip, so a plain test run stays quick.
+tasks.withType<Test>().configureEach {
+    val record = providers.gradleProperty("screenshots").isPresent
+    systemProperty("roborazzi.test.record", record.toString())
+    systemProperty("neonstrider.screenshots", record.toString())
+    systemProperty("neonstrider.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.path)
 }
 
 // A real build without the native library compiles, but the app stops at
@@ -114,6 +129,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    // Window size classes: the navigation rail and two-pane Live on wide windows.
+    implementation(libs.androidx.compose.material3.adaptive)
+    // The Android 12 splash screen, on every supported version.
+    implementation(libs.androidx.core.splashscreen)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.kotlinx.coroutines.android)
@@ -132,4 +151,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Rendering the previews to PNG (mock flavor, tests only).
+    "testMockImplementation"(libs.robolectric)
+    "testMockImplementation"(libs.roborazzi)
+    "testMockImplementation"(libs.roborazzi.compose)
+    "testMockImplementation"(platform(libs.androidx.compose.bom))
+    "testMockImplementation"(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
