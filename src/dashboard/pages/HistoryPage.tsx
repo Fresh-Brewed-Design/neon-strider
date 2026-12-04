@@ -171,7 +171,8 @@ export function HistoryPage() {
         )}
         {weekly && !nothingYet && <WeeklyPanel weekly={weekly} />}
         {deskSync && (!nothingYet || deskSync.desk_days > 0) && <DeskSyncPanel sync={deskSync} />}
-        {todayTimeline && <TodayPanel timeline={todayTimeline} />}
+        {/* Today's strip from the snapshot, or the strip of the day picked in the calendar. */}
+        <TodayPanel timeline={todayTimeline} day={day} />
         {wallClock && (!nothingYet || wallClock.desk_days > 0) && <WallClockPanel clock={wallClock} />}
 
         {!nothingYet && (
