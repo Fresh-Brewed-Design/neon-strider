@@ -706,10 +706,9 @@ pub fn sign_out(app: &AppHandle) -> Result<(), String> {
 /// The QR code of a project's config, as rows of `0` and `1`. Medium error
 /// correction: a phone camera reads it off a screen at an angle.
 fn qr_rows(p: &config::OwnProject) -> Vec<String> {
-    let Ok(code) = qrcode::QrCode::with_error_correction_level(
-        p.qr_payload().as_bytes(),
-        qrcode::EcLevel::M,
-    ) else {
+    let Ok(code) =
+        qrcode::QrCode::with_error_correction_level(p.qr_payload().as_bytes(), qrcode::EcLevel::M)
+    else {
         return Vec::new();
     };
     let width = code.width();
@@ -786,7 +785,10 @@ pub async fn test_project(app: &AppHandle) -> Result<(), String> {
     .await;
     log::info!(
         "DATA_HAVEN: TEST found {} of {} checks passing",
-        checks.iter().filter(|c| c.state == check::ProjectCheckState::Ok).count(),
+        checks
+            .iter()
+            .filter(|c| c.state == check::ProjectCheckState::Ok)
+            .count(),
         checks.len()
     );
     if let Some(state) = own().as_mut().filter(|s| s.project == project) {

@@ -162,7 +162,8 @@ fn spend(n: u32) -> bool {
     true
 }
 
-const OVER_BUDGET: &str = "DATA_HAVEN used its share of today's free reads, so sync goes on tomorrow.";
+const OVER_BUDGET: &str =
+    "DATA_HAVEN used its share of today's free reads, so sync goes on tomorrow.";
 
 pub(crate) async fn db<T: Send + 'static>(
     app: &AppHandle,
@@ -254,7 +255,10 @@ async fn push_device(r: &Reader<'_>, device_id: &str) -> Result<(), String> {
 /// Pull the device names changed since the last pass.
 async fn pull_devices(r: &Reader<'_>) -> Result<(), String> {
     let uid = r.target.uid.clone();
-    let after = db(r.app, move |c| pull::cursor(c, pull::KEY_DEVICES_CURSOR, &uid)).await?;
+    let after = db(r.app, move |c| {
+        pull::cursor(c, pull::KEY_DEVICES_CURSOR, &uid)
+    })
+    .await?;
     let docs = r
         .changed("devices", (after - CLOCK_SLACK_MS).max(0))
         .await?;
@@ -277,7 +281,10 @@ async fn pull_walks(r: &Reader<'_>, device_id: &str) -> Result<bool, String> {
     let mut changed = false;
     for _ in 0..MAX_PAGES {
         let uid = r.target.uid.clone();
-        let cursor = db(r.app, move |c| pull::cursor(c, pull::KEY_WALKS_CURSOR, &uid)).await?;
+        let cursor = db(r.app, move |c| {
+            pull::cursor(c, pull::KEY_WALKS_CURSOR, &uid)
+        })
+        .await?;
         let slack = if state().page_full { 0 } else { CLOCK_SLACK_MS };
         let docs = r.changed("sessions", (cursor - slack).max(0)).await?;
         let full = docs.len() as u32 >= PAGE;
@@ -290,7 +297,10 @@ async fn pull_walks(r: &Reader<'_>, device_id: &str) -> Result<bool, String> {
             }
             newest = newest.max(doc.updated_ms());
             let (uid, at) = (r.target.uid.clone(), newest);
-            db(r.app, move |c| pull::set_cursor(c, pull::KEY_WALKS_CURSOR, &uid, at)).await?;
+            db(r.app, move |c| {
+                pull::set_cursor(c, pull::KEY_WALKS_CURSOR, &uid, at)
+            })
+            .await?;
         }
         if !full {
             break;

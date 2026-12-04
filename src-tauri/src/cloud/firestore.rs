@@ -544,13 +544,10 @@ impl Transport for reqwest::Client {
         if !bearer.is_empty() {
             request = request.bearer_auth(bearer);
         }
-        let reply = request
-            .send()
-            .await
-            .map_err(|e| {
-                // reqwest's error text names the URL, never the token.
-                log::info!("DATA_HAVEN: Firestore request failed: {}", e.without_url());
-            })?;
+        let reply = request.send().await.map_err(|e| {
+            // reqwest's error text names the URL, never the token.
+            log::info!("DATA_HAVEN: Firestore request failed: {}", e.without_url());
+        })?;
         let status = reply.status().as_u16();
         let text = reply.text().await.map_err(|_| ())?;
         Ok((status, text))
@@ -717,8 +714,12 @@ pub enum ReadError {
     Unauthenticated,
     /// The free plan's daily reads are used up.
     Quota,
-    Server { status: u16 },
-    Refused { code: String },
+    Server {
+        status: u16,
+    },
+    Refused {
+        code: String,
+    },
 }
 
 impl ReadError {
@@ -1482,16 +1483,29 @@ pub(crate) mod tests {
             "steps": [{ "speed_kmh": 4.0, "kind": "walk" }], "empty": [], "map": {}
         });
         let typed = to_value(&plain);
-        assert_eq!(typed["mapValue"]["fields"]["runs"], json!({ "integerValue": "2" }));
-        assert_eq!(typed["mapValue"]["fields"]["speed"], json!({ "doubleValue": 3.5 }));
+        assert_eq!(
+            typed["mapValue"]["fields"]["runs"],
+            json!({ "integerValue": "2" })
+        );
+        assert_eq!(
+            typed["mapValue"]["fields"]["speed"],
+            json!({ "doubleValue": 3.5 })
+        );
         assert_eq!(from_value(&typed), Some(plain));
-        assert_eq!(from_value(&json!({ "timestampValue": "2026-01-01T00:00:00Z" })), None);
+        assert_eq!(
+            from_value(&json!({ "timestampValue": "2026-01-01T00:00:00Z" })),
+            None
+        );
     }
 
     #[test]
     fn a_walk_read_back_matches_what_was_written() {
         let fields = session_fields("uid1", "dev-a", &walk(), 7);
-        let doc = parse_doc(&rest_doc("projects/p/databases/(default)/documents/users/uid1/sessions/c1", &fields)).unwrap();
+        let doc = parse_doc(&rest_doc(
+            "projects/p/databases/(default)/documents/users/uid1/sessions/c1",
+            &fields,
+        ))
+        .unwrap();
         assert_eq!(doc.id, "c1");
         let w = walk_from_doc(&doc).unwrap();
         assert_eq!(w.cloud_id, "c1");
@@ -1540,7 +1554,9 @@ pub(crate) mod tests {
         assert_eq!(sq["limit"], 50);
         let t = target();
         assert!(t.query_url().ends_with("/documents/users/uid_abc:runQuery"));
-        assert!(t.chunks_url("c1").ends_with("/sessions/c1/sampleChunks?pageSize=144"));
+        assert!(t
+            .chunks_url("c1")
+            .ends_with("/sessions/c1/sampleChunks?pageSize=144"));
         let body = r#"[{"readTime":"x"},{"document":{"name":"a/b/sessions/s9","fields":{"updatedAtMs":{"integerValue":"5"}}}}]"#;
         let docs = parse_query(200, body).unwrap();
         assert_eq!(docs.len(), 1);
@@ -1548,7 +1564,9 @@ pub(crate) mod tests {
         assert_eq!(parse_query(200, r#"[{"readTime":"x"}]"#).unwrap(), vec![]);
         assert_eq!(
             parse_query(403, r#"[{"error":{"status":"PERMISSION_DENIED"}}]"#),
-            Err(ReadError::Refused { code: "PERMISSION_DENIED".into() })
+            Err(ReadError::Refused {
+                code: "PERMISSION_DENIED".into()
+            })
         );
         assert_eq!(parse_query(429, "").unwrap_err(), ReadError::Quota);
         assert_eq!(

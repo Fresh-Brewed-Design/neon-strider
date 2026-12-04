@@ -620,7 +620,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::DataHavenSetProject { config } => {
             blocking(move || crate::data_haven::set_project(&app, &config).map(|_| ())).await
         }
-        Command::DataHavenUseBuiltIn => blocking(move || crate::data_haven::use_built_in(&app)).await,
+        Command::DataHavenUseBuiltIn => {
+            blocking(move || crate::data_haven::use_built_in(&app)).await
+        }
         Command::DataHavenTestProject => crate::data_haven::test_project(&app).await,
         Command::DataHavenSignInEmail { email, password } => {
             crate::data_haven::sign_in_email(&app, &email, password).await

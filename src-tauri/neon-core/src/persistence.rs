@@ -2206,8 +2206,8 @@ pub fn get_latest_session(app: &impl DbHost) -> Option<Session> {
         "WHERE source_device_id IS NULL ORDER BY start_time DESC LIMIT 1",
         [],
     )
-        .ok()
-        .and_then(|rows| rows.into_iter().next())
+    .ok()
+    .and_then(|rows| rows.into_iter().next())
 }
 
 /// The sessions with these ids, oldest first. Unknown ids are simply absent.

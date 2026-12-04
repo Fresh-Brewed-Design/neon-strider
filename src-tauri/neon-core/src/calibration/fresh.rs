@@ -281,8 +281,12 @@ mod tests {
         super::super::switch_belt(&store, "AAAA").expect("a new treadmill");
         // DATA_HAVEN writes another device's points and set aside (#553).
         store.put(&key, &json(&[pt(3.0), pt(5.0)])).unwrap();
-        store.put(&aside_key_for("AAAA"), &json(&[pt(2.0)])).unwrap();
-        store.put(&super::super::belt_key_for("AAAA"), "300").unwrap();
+        store
+            .put(&aside_key_for("AAAA"), &json(&[pt(2.0)]))
+            .unwrap();
+        store
+            .put(&super::super::belt_key_for("AAAA"), "300")
+            .unwrap();
         assert_eq!(
             super::super::switch_belt(&store, "AAAA"),
             None,

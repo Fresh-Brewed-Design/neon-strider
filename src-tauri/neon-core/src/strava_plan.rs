@@ -323,9 +323,7 @@ fn candidates(sessions: &[Session], active: Option<i64>, since_ms: i64) -> Vec<S
         .iter()
         .filter(|s| {
             (active.is_some() && s.id == active)
-                || (s.end_time > since_ms
-                    && !is_uploaded(&s.strava_id)
-                    && s.from_device.is_none())
+                || (s.end_time > since_ms && !is_uploaded(&s.strava_id) && s.from_device.is_none())
         })
         .cloned()
         .collect()

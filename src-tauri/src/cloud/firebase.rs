@@ -82,7 +82,11 @@ pub fn sign_in_request(cfg: &ProjectConfig, google_id_token: &str) -> (Url, serd
 
 /// The URL and JSON body of `signInWithPassword` (#568). The password is in
 /// the body only for this one request; it is never stored or logged.
-pub fn password_request(cfg: &ProjectConfig, email: &str, password: &str) -> (Url, serde_json::Value) {
+pub fn password_request(
+    cfg: &ProjectConfig,
+    email: &str,
+    password: &str,
+) -> (Url, serde_json::Value) {
     let body = serde_json::json!({
         "email": email.trim(),
         "password": password,
@@ -97,8 +101,12 @@ pub fn parse_password_sign_in(status: u16, body: &str, now_ms: i64) -> Result<Si
     if !(200..300).contains(&status) {
         let code = firebase_code(status, body);
         return Err(match code.as_str() {
-            "EMAIL_NOT_FOUND" | "INVALID_PASSWORD" | "INVALID_LOGIN_CREDENTIALS"
-            | "INVALID_EMAIL" | "MISSING_PASSWORD" | "MISSING_EMAIL" => AuthError::WrongPassword,
+            "EMAIL_NOT_FOUND"
+            | "INVALID_PASSWORD"
+            | "INVALID_LOGIN_CREDENTIALS"
+            | "INVALID_EMAIL"
+            | "MISSING_PASSWORD"
+            | "MISSING_EMAIL" => AuthError::WrongPassword,
             "PASSWORD_LOGIN_DISABLED" | "OPERATION_NOT_ALLOWED" => AuthError::PasswordSignInOff,
             "TOO_MANY_ATTEMPTS_TRY_LATER" => AuthError::TooManyAttempts,
             "USER_DISABLED" => AuthError::AccountDisabled,
@@ -424,7 +432,11 @@ mod tests {
             .err()
             .unwrap()
         };
-        for msg in ["EMAIL_NOT_FOUND", "INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS"] {
+        for msg in [
+            "EMAIL_NOT_FOUND",
+            "INVALID_PASSWORD",
+            "INVALID_LOGIN_CREDENTIALS",
+        ] {
             assert_eq!(err(msg), AuthError::WrongPassword);
         }
         assert_eq!(err("PASSWORD_LOGIN_DISABLED"), AuthError::PasswordSignInOff);

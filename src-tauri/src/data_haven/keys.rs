@@ -47,7 +47,10 @@ pub const SYNCED: &[Synced] = &[
     Synced {
         key: "daily_quota_km",
         field: "dailyQuotaKm",
-        conv: Conv::Number { min: 0.5, max: 60.0 },
+        conv: Conv::Number {
+            min: 0.5,
+            max: 60.0,
+        },
     },
     // HEART_LINK's maximum heart rate: heart_rate/worker.rs, 120 to 230 bpm.
     Synced {
@@ -163,11 +166,8 @@ pub const TREADMILL_SYNCED: &[(&str, &str)] = &[
 /// Per-treadmill keys that stay on this device: the first-connect offer's
 /// "Don't ask again", whether the step counter proved live, and DECK_GAIT's
 /// walks (a stride the walks teach lands in the synced points).
-pub const TREADMILL_LOCAL: &[&str] = &[
-    "calibrationOfferSkipped:",
-    "deckStepsLive:",
-    "strideTally:",
-];
+pub const TREADMILL_LOCAL: &[&str] =
+    &["calibrationOfferSkipped:", "deckStepsLive:", "strideTally:"];
 
 /// Settings that never leave this device: the Strava sign-in and its
 /// secrets, the device's own things (windows and the HUD, shortcuts, launch
@@ -393,7 +393,10 @@ mod tests {
                 let mut rest = t;
                 while let Some(at) = rest.find("format!(\"") {
                     rest = &rest[at + 9..];
-                    let word: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+                    let word: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphabetic())
+                        .collect();
                     if rest[word.len()..].starts_with(":{") && !word.is_empty() {
                         prefixes.insert(format!("{word}:"));
                     }
@@ -408,16 +411,16 @@ mod tests {
     }
 
     fn docs() -> String {
-        std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/cloud.md"),
-        )
-        .unwrap()
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/cloud.md"))
+            .unwrap()
     }
 
     /// The backquoted keys in docs/cloud.md between `heading` and the next heading.
     fn listed_in_docs(heading: &str) -> BTreeSet<String> {
         let docs = docs();
-        let start = docs.find(heading).unwrap_or_else(|| panic!("{heading} in docs/cloud.md"));
+        let start = docs
+            .find(heading)
+            .unwrap_or_else(|| panic!("{heading} in docs/cloud.md"));
         let body = &docs[start + heading.len()..];
         let body = &body[..body.find("\n#").unwrap_or(body.len())];
         body.split('`')
@@ -453,18 +456,35 @@ mod tests {
         let synced_docs = listed_in_docs("### Settings that sync");
         let local_docs = listed_in_docs("### Settings that stay on each device");
         for s in SYNCED {
-            assert!(synced_docs.contains(s.key), "{} missing from docs' synced list", s.key);
-            assert!(synced_docs.contains(s.field), "{} missing from docs' synced list", s.field);
+            assert!(
+                synced_docs.contains(s.key),
+                "{} missing from docs' synced list",
+                s.key
+            );
+            assert!(
+                synced_docs.contains(s.field),
+                "{} missing from docs' synced list",
+                s.field
+            );
         }
         for (prefix, field) in TREADMILL_SYNCED {
-            assert!(synced_docs.contains(&format!("{prefix}<id>")), "{prefix}<id> missing from docs");
+            assert!(
+                synced_docs.contains(&format!("{prefix}<id>")),
+                "{prefix}<id> missing from docs"
+            );
             assert!(synced_docs.contains(*field), "{field} missing from docs");
         }
         for key in LOCAL {
-            assert!(local_docs.contains(*key), "{key} missing from docs' local list");
+            assert!(
+                local_docs.contains(*key),
+                "{key} missing from docs' local list"
+            );
         }
         for prefix in TREADMILL_LOCAL {
-            assert!(local_docs.contains(&format!("{prefix}<id>")), "{prefix}<id> missing from docs");
+            assert!(
+                local_docs.contains(&format!("{prefix}<id>")),
+                "{prefix}<id> missing from docs"
+            );
         }
     }
 
@@ -483,18 +503,30 @@ mod tests {
     #[test]
     fn values_convert_both_ways_and_out_of_range_ones_stay_home() {
         let conv = |key: &str| synced(key).unwrap().conv;
-        assert_eq!(to_field(conv("easy_start"), Some("true")), Some(json!(true)));
+        assert_eq!(
+            to_field(conv("easy_start"), Some("true")),
+            Some(json!(true))
+        );
         assert_eq!(to_field(conv("easy_start"), Some("maybe")), None);
-        assert_eq!(to_field(conv("max_heart_rate"), Some("190")), Some(json!(190)));
+        assert_eq!(
+            to_field(conv("max_heart_rate"), Some("190")),
+            Some(json!(190))
+        );
         assert_eq!(to_field(conv("max_heart_rate"), Some("300")), None);
-        assert_eq!(to_field(conv("daily_quota_km"), Some("5.5")), Some(json!(5.5)));
+        assert_eq!(
+            to_field(conv("daily_quota_km"), Some("5.5")),
+            Some(json!(5.5))
+        );
         assert_eq!(to_field(conv("daily_quota_km"), None), None);
         let gap = conv("session_merge_threshold_minutes");
         assert_eq!(to_field(gap, Some("10")), Some(json!(600)));
         assert_eq!(from_field(gap, Some(&json!(600))).as_deref(), Some("10"));
         let shift = conv("shift_end_time");
         assert_eq!(to_field(shift, Some("\"17:30\"")), Some(json!("17:30")));
-        assert_eq!(from_field(shift, Some(&json!("17:30"))).as_deref(), Some("\"17:30\""));
+        assert_eq!(
+            from_field(shift, Some(&json!("17:30"))).as_deref(),
+            Some("\"17:30\"")
+        );
         let mute = conv("strava_mute_mode");
         assert_eq!(to_field(mute, Some("short")), Some(json!("short")));
         assert_eq!(to_field(mute, Some("loud")), None);

@@ -175,12 +175,7 @@ pub fn store_walk(
             tx.execute(
                 "INSERT INTO sessions (start_time, end_time, cloud_id, source_device_id)
                  VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    w.totals.start_ms,
-                    w.totals.end_ms,
-                    w.cloud_id,
-                    w.device_id
-                ],
+                params![w.totals.start_ms, w.totals.end_ms, w.cloud_id, w.device_id],
             )?;
             tx.last_insert_rowid()
         }
@@ -313,7 +308,11 @@ mod tests {
         let id = store_walk(&mut conn, &w, &samples(700, walk().start_ms), 2, None, 99).unwrap();
         let s = session(&conn, id);
         assert_eq!(s.from_device.as_deref(), Some("Pixel 8"));
-        assert_eq!(s.strava_id.as_deref(), Some("987654321"), "never uploaded again");
+        assert_eq!(
+            s.strava_id.as_deref(),
+            Some("987654321"),
+            "never uploaded again"
+        );
         assert!(s.backed_up, "the cloud has it");
         assert_eq!(s.duration_seconds, 1800);
         assert_eq!(sample_count(&conn, id), 700);
@@ -327,7 +326,10 @@ mod tests {
     #[test]
     fn our_own_walks_and_deletions_of_unknown_walks_are_skipped() {
         let conn = memory_db();
-        assert_eq!(plan_walk(&conn, &cloud("c1", ME, 1), ME, None).unwrap(), Plan::Skip);
+        assert_eq!(
+            plan_walk(&conn, &cloud("c1", ME, 1), ME, None).unwrap(),
+            Plan::Skip
+        );
         let mut gone = cloud("c2", PHONE, 1);
         gone.deleted = true;
         assert_eq!(plan_walk(&conn, &gone, ME, None).unwrap(), Plan::Skip);
@@ -345,7 +347,10 @@ mod tests {
         newer.updated_ms = 20;
         newer.totals.strava_id = Some("555".into());
         newer.totals.calories = 300.0;
-        assert_eq!(plan_walk(&conn, &newer, ME, None).unwrap(), Plan::Update(id));
+        assert_eq!(
+            plan_walk(&conn, &newer, ME, None).unwrap(),
+            Plan::Update(id)
+        );
         update_walk(&conn, id, &newer).unwrap();
         let s = session(&conn, id);
         assert_eq!(s.strava_id.as_deref(), Some("555"));
@@ -379,7 +384,11 @@ mod tests {
         update_walk(&conn, id, &w).unwrap();
         let s = session(&conn, id);
         assert_eq!(s.strava_id.as_deref(), Some("777"));
-        assert_eq!((s.distance_meters, s.calories), (500.0, 10.0), "totals stay ours");
+        assert_eq!(
+            (s.distance_meters, s.calories),
+            (500.0, 10.0),
+            "totals stay ours"
+        );
         assert_eq!(s.from_device, None);
     }
 
@@ -409,7 +418,8 @@ mod tests {
         {
             let tx = conn.transaction().unwrap();
             assert!(outbox::tombstone_before_delete(&tx, id, 5).unwrap());
-            tx.execute("DELETE FROM sessions WHERE id = ?1", params![id]).unwrap();
+            tx.execute("DELETE FROM sessions WHERE id = ?1", params![id])
+                .unwrap();
             tx.commit().unwrap();
         }
         let mut newer = w.clone();

@@ -195,9 +195,8 @@ impl OwnProject {
         if text.chars().count() > MAX_CONFIG_CHARS {
             return Err("The config is too long to be a Firebase web config.".to_string());
         }
-        let need = |name: &str| {
-            snippet_value(text, name).ok_or(format!("The config has no {name}."))
-        };
+        let need =
+            |name: &str| snippet_value(text, name).ok_or(format!("The config has no {name}."));
         let project_id = need("projectId")?;
         let api_key = need("apiKey")?;
         let app_id = need("appId")?;
@@ -348,7 +347,10 @@ const firebaseConfig = {
     #[test]
     fn a_bad_config_says_what_is_wrong_in_one_sentence() {
         let err = |t: &str| OwnProject::parse(t).unwrap_err();
-        assert_eq!(err("  "), "Paste the web config from the Firebase console first.");
+        assert_eq!(
+            err("  "),
+            "Paste the web config from the Firebase console first."
+        );
         assert_eq!(err("{ apiKey: 'x' }"), "The config has no projectId.");
         let with = |from: &str, to: &str| SNIPPET.replace(from, to);
         assert_eq!(
@@ -369,7 +371,10 @@ const firebaseConfig = {
         );
         assert!(err(&"x".repeat(MAX_CONFIG_CHARS + 1)).contains("too long"));
         // A name inside a longer one is not the field.
-        assert_eq!(err("{ myprojectId: 'abcdefg' }"), "The config has no projectId.");
+        assert_eq!(
+            err("{ myprojectId: 'abcdefg' }"),
+            "The config has no projectId."
+        );
     }
 
     #[test]

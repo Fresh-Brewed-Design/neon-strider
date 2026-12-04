@@ -1468,7 +1468,10 @@ mod tests {
                 password: crate::data_haven::Password::new("pw"),
             }
         );
-        assert!(!format!("{c:?}").contains("pw\""), "no password in a debug print");
+        assert!(
+            !format!("{c:?}").contains("pw\""),
+            "no password in a debug print"
+        );
         let c: Command =
             serde_json::from_str(r#"{"type":"data_haven_set_project","config":"{}"}"#).unwrap();
         assert_eq!(

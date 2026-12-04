@@ -167,7 +167,9 @@ pub fn database_and_others(answer: Result<(u16, String), ()>) -> (ProjectCheck, 
         200 | 404 => (exists, open),
         400 if has(&c, "API_KEY_INVALID") => (failed("Firebase refused the apiKey."), not_checked),
         s => (
-            failed(&format!("Firestore sent an answer Neon Strider does not know (HTTP {s}).")),
+            failed(&format!(
+                "Firestore sent an answer Neon Strider does not know (HTTP {s})."
+            )),
             not_checked,
         ),
     }
@@ -178,9 +180,13 @@ pub fn database_and_others(answer: Result<(u16, String), ()>) -> (ProjectCheck, 
 pub fn own_data(answer: Option<Result<(u16, String), ()>>) -> ProjectCheck {
     match answer {
         None => skipped("Sign in to check that your own data is readable."),
-        Some(Err(())) => failed("Firestore could not be reached, so check your internet connection."),
+        Some(Err(())) => {
+            failed("Firestore could not be reached, so check your internet connection.")
+        }
         Some(Ok((200 | 404, _))) => ok("Your own data is readable."),
-        Some(Ok((403, _))) => failed("The rules refuse your own data, so paste Neon Strider's rules."),
+        Some(Ok((403, _))) => {
+            failed("The rules refuse your own data, so paste Neon Strider's rules.")
+        }
         Some(Ok((s, _))) => failed(&format!(
             "Firestore sent an answer Neon Strider does not know (HTTP {s})."
         )),
@@ -236,7 +242,10 @@ mod tests {
     use crate::cloud::firestore::tests::FakeFirestore;
 
     fn err(message: &str) -> Result<(u16, String), ()> {
-        Ok((400, format!(r#"{{"error":{{"code":400,"message":"{message}"}}}}"#)))
+        Ok((
+            400,
+            format!(r#"{{"error":{{"code":400,"message":"{message}"}}}}"#),
+        ))
     }
 
     fn project() -> OwnProject {
@@ -251,7 +260,10 @@ mod tests {
     #[test]
     fn the_sign_in_probe_maps_to_reach_and_password() {
         let (r, p) = reach_and_password(err("EMAIL_NOT_FOUND"));
-        assert_eq!((r.state, p.state), (ProjectCheckState::Ok, ProjectCheckState::Ok));
+        assert_eq!(
+            (r.state, p.state),
+            (ProjectCheckState::Ok, ProjectCheckState::Ok)
+        );
         assert_eq!(p.sentence, "Email/Password sign-in is on.");
         let (_, p) = reach_and_password(err("INVALID_LOGIN_CREDENTIALS"));
         assert_eq!(p.state, ProjectCheckState::Ok);
@@ -259,7 +271,10 @@ mod tests {
         assert_eq!(r.state, ProjectCheckState::Ok);
         assert_eq!(p, failed("Email/Password sign-in is off."));
         let (_, p) = reach_and_password(err("CONFIGURATION_NOT_FOUND"));
-        assert_eq!(p, failed("Authentication is not set up in the project yet."));
+        assert_eq!(
+            p,
+            failed("Authentication is not set up in the project yet.")
+        );
         let bad_key = r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#;
         let (r, p) = reach_and_password(Ok((400, bad_key.into())));
         assert_eq!(r, failed("Firebase refused the apiKey."));
@@ -296,8 +311,14 @@ mod tests {
     #[test]
     fn the_own_data_check_needs_a_sign_in() {
         assert_eq!(own_data(None).state, ProjectCheckState::Skipped);
-        assert_eq!(own_data(Some(Ok((404, String::new())))), ok("Your own data is readable."));
-        assert_eq!(own_data(Some(Ok((403, String::new())))).state, ProjectCheckState::Failed);
+        assert_eq!(
+            own_data(Some(Ok((404, String::new())))),
+            ok("Your own data is readable.")
+        );
+        assert_eq!(
+            own_data(Some(Ok((403, String::new())))).state,
+            ProjectCheckState::Failed
+        );
     }
 
     #[test]
@@ -326,12 +347,17 @@ mod tests {
             Ok((404, String::new())),
         ]);
         let checks = futures::executor::block_on(run(&fake, &project(), Some(("uid9", "tok"))));
-        assert!(checks.iter().all(|c| c.state == ProjectCheckState::Ok), "{checks:?}");
+        assert!(
+            checks.iter().all(|c| c.state == ProjectCheckState::Ok),
+            "{checks:?}"
+        );
         let requests = fake.requests.lock().unwrap();
         assert_eq!(requests.len(), 3);
         assert_eq!(requests[0].1, "", "the probe carries no token");
         assert!(requests[0].0.contains("signInWithPassword?key=AIza"));
-        assert!(requests[1].0.ends_with("/users/neon-strider-test-other-user"));
+        assert!(requests[1]
+            .0
+            .ends_with("/users/neon-strider-test-other-user"));
         assert!(requests[2].0.ends_with("/users/uid9"));
         assert_eq!(requests[2].1, "tok");
         // Only reads after the probe: GETs carry no body.
@@ -344,6 +370,8 @@ mod tests {
         let checks = futures::executor::block_on(run(&fake, &project(), None));
         assert_eq!(checks.len(), 4);
         assert_eq!(checks[0].state, ProjectCheckState::Failed);
-        assert!(checks[1..].iter().all(|c| c.state == ProjectCheckState::Skipped));
+        assert!(checks[1..]
+            .iter()
+            .all(|c| c.state == ProjectCheckState::Skipped));
     }
 }

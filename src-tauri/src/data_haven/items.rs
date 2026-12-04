@@ -129,12 +129,21 @@ fn owned(fields: Map<String, Value>) -> BTreeMap<String, Value> {
 pub fn profile_content(read: impl Fn(&str) -> Option<String>) -> Map<String, Value> {
     keys::SYNCED
         .iter()
-        .filter_map(|s| Some((s.field.to_string(), keys::to_field(s.conv, read(s.key).as_deref())?)))
+        .filter_map(|s| {
+            Some((
+                s.field.to_string(),
+                keys::to_field(s.conv, read(s.key).as_deref())?,
+            ))
+        })
         .collect()
 }
 
 /// `users/{uid}`: the settings and the fields the rules require.
-pub fn profile_fields(uid: &str, content: &Map<String, Value>, now: i64) -> BTreeMap<String, Value> {
+pub fn profile_fields(
+    uid: &str,
+    content: &Map<String, Value>,
+    now: i64,
+) -> BTreeMap<String, Value> {
     let mut f = content.clone();
     f.insert("uid".into(), json!(uid));
     f.insert("updatedAtMs".into(), json!(now));
@@ -164,7 +173,9 @@ async fn reload_settings(app: &AppHandle, changed: &[&'static str]) {
     let on = |k: &str| changed.contains(&k);
     let app_b = app.clone();
     let auto_sync = on("stravaAutoSync");
-    let strava = changed.iter().any(|k| k.starts_with("strava") || *k == "shift_end_time");
+    let strava = changed
+        .iter()
+        .any(|k| k.starts_with("strava") || *k == "shift_end_time");
     let max_hr = on("max_heart_rate");
     let _ = crate::util::blocking(move || {
         crate::daily_quota::init(&app_b);
@@ -262,7 +273,10 @@ async fn sync_profile(r: &Reader<'_>) -> Result<(), String> {
                     );
                 }
                 if !changed.is_empty() {
-                    log::info!("DATA_HAVEN: {} settings taken from another device", changed.len());
+                    log::info!(
+                        "DATA_HAVEN: {} settings taken from another device",
+                        changed.len()
+                    );
                 }
                 reload_settings(r.app, &changed).await;
             }
@@ -396,7 +410,10 @@ async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
         })
         .collect();
     let uid = r.target.uid.clone();
-    let cursor = db(r.app, move |c| super::pull::cursor(c, KEY_TREADMILLS_CURSOR, &uid)).await?;
+    let cursor = db(r.app, move |c| {
+        super::pull::cursor(c, KEY_TREADMILLS_CURSOR, &uid)
+    })
+    .await?;
     let docs: Vec<Doc> = r
         .changed("treadmills", (cursor - CLOCK_SLACK_MS).max(0))
         .await?
@@ -482,7 +499,12 @@ async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
     }
     r.commit(writes).await?;
     let uid = r.target.uid.clone();
-    let newest = docs.iter().map(Doc::updated_ms).max().unwrap_or(cursor).max(cursor);
+    let newest = docs
+        .iter()
+        .map(Doc::updated_ms)
+        .max()
+        .unwrap_or(cursor)
+        .max(cursor);
     let at = waiting.map_or(newest, |w| w.min(newest));
     db(r.app, move |c| {
         for s in &pushed {
@@ -560,7 +582,11 @@ fn name_key(name: &str) -> String {
 
 /// Put a program from another device in the list: in place of `key`'s
 /// program, or added with a new id. Returns its id here.
-fn place_program(state: &mut crate::engine::OrchestratorState, key: Option<u32>, mut p: Program) -> u32 {
+fn place_program(
+    state: &mut crate::engine::OrchestratorState,
+    key: Option<u32>,
+    mut p: Program,
+) -> u32 {
     if let Some(slot) = key.and_then(|id| state.programs.iter_mut().find(|q| q.id == id)) {
         p.id = slot.id;
         *slot = p;
@@ -601,7 +627,10 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
         })
         .collect();
     let uid = r.target.uid.clone();
-    let cursor = db(r.app, move |c| super::pull::cursor(c, KEY_PROGRAMS_CURSOR, &uid)).await?;
+    let cursor = db(r.app, move |c| {
+        super::pull::cursor(c, KEY_PROGRAMS_CURSOR, &uid)
+    })
+    .await?;
     let docs: Vec<Doc> = r
         .changed("programs", (cursor - CLOCK_SLACK_MS).max(0))
         .await?
@@ -658,7 +687,11 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
                     dirty_ms: None,
                 });
             }
-            Step::Pull { cloud_id, key, lost } => {
+            Step::Pull {
+                cloud_id,
+                key,
+                lost,
+            } => {
                 let Some(doc) = docs.iter().find(|d| d.id == cloud_id) else {
                     continue;
                 };
@@ -670,7 +703,11 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
                 let id = {
                     let mut state = crate::bluetooth::ORCHESTRATOR.lock().await;
                     let id = place_program(&mut state, key.and_then(|k| k.parse().ok()), p);
-                    state.programs.iter().find(|q| q.id == id).map(|q| (id, program_content(q)))
+                    state
+                        .programs
+                        .iter()
+                        .find(|q| q.id == id)
+                        .map(|q| (id, program_content(q)))
                 };
                 let Some((id, content)) = id else { continue };
                 list_changed = true;
@@ -687,7 +724,11 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
                     ));
                 }
             }
-            Step::DeleteLocal { cloud_id, key, lost } => {
+            Step::DeleteLocal {
+                cloud_id,
+                key,
+                lost,
+            } => {
                 let Some(doc) = docs.iter().find(|d| d.id == cloud_id) else {
                     continue;
                 };
@@ -700,7 +741,11 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
                 }
                 let name = {
                     let mut state = crate::bluetooth::ORCHESTRATOR.lock().await;
-                    let name = state.programs.iter().find(|p| p.id == id).map(|p| p.name.clone());
+                    let name = state
+                        .programs
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map(|p| p.name.clone());
                     let at = state.now();
                     let _ = state.delete_program(id, at);
                     name
@@ -742,7 +787,12 @@ async fn sync_programs(r: &Reader<'_>) -> Result<(), String> {
         log::info!("DATA_HAVEN: programs taken from another device");
     }
     let uid = r.target.uid.clone();
-    let newest = docs.iter().map(Doc::updated_ms).max().unwrap_or(cursor).max(cursor);
+    let newest = docs
+        .iter()
+        .map(Doc::updated_ms)
+        .max()
+        .unwrap_or(cursor)
+        .max(cursor);
     let at = waiting.map_or(newest, |w| w.min(newest));
     db(r.app, move |c| {
         for s in &records {
@@ -805,10 +855,16 @@ mod tests {
         put(&other, "easy_stop", Some("true".into())).unwrap();
         let changed = apply_profile(&other, &doc_of(&fields)).unwrap();
         assert!(changed.contains(&"easy_start"));
-        assert!(changed.contains(&"easy_stop"), "absent there: back to the default");
+        assert!(
+            changed.contains(&"easy_stop"),
+            "absent there: back to the default"
+        );
         assert_eq!(raw(&other, "easy_stop"), None);
         assert_eq!(raw(&other, "shift_end_time").as_deref(), Some("\"17:30\""));
-        assert_eq!(raw(&other, "session_merge_threshold_minutes").as_deref(), Some("15"));
+        assert_eq!(
+            raw(&other, "session_merge_threshold_minutes").as_deref(),
+            Some("15")
+        );
         assert_eq!(raw(&other, "lights_out_enabled"), None, "never synced");
         assert_eq!(
             items::hash(&Value::Object(profile_content(|k| raw(&other, k)))),
@@ -825,10 +881,17 @@ mod tests {
         put(
             &conn,
             &format!("calibrationPoints:{id}"),
-            Some(r#"[{"speed":3.0,"stride_length_cm":70.0,"distance_scale":0.95,"runs":2}]"#.into()),
+            Some(
+                r#"[{"speed":3.0,"stride_length_cm":70.0,"distance_scale":0.95,"runs":2}]"#.into(),
+            ),
         )
         .unwrap();
-        put(&conn, &format!("calibrationPointsAside:{id}"), Some("[]".into())).unwrap();
+        put(
+            &conn,
+            &format!("calibrationPointsAside:{id}"),
+            Some("[]".into()),
+        )
+        .unwrap();
         put(
             &conn,
             &format!("deckProfile:{id}"),
@@ -851,7 +914,8 @@ mod tests {
             items::hash(&Value::Object(content))
         );
         let points: Vec<crate::protocol::CalibrationPoint> =
-            serde_json::from_str(&raw(&other, &format!("calibrationPoints:{id}")).unwrap()).unwrap();
+            serde_json::from_str(&raw(&other, &format!("calibrationPoints:{id}")).unwrap())
+                .unwrap();
         assert_eq!(points.len(), 1);
         let profile = crate::deck_profile::DeckProfile::from_stored(
             raw(&other, &format!("deckProfile:{id}")).as_deref(),
