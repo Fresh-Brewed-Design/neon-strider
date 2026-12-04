@@ -38,6 +38,7 @@ VIEWS = [
     ("programs-editor", "Programs", "", "New"),
     ("history", "History", "", None),
     ("history-walk", "History", "heart=on", "expand"),
+    ("history-walk-cadence", "History", "heart=on&cadence", "expand"),
     ("history-today", "History", "today", None),
     ("history-daystrip", "History", "today&daystrip", "pickday"),
     ("history-daynone", "History", "daystrip=none", "pickday"),
