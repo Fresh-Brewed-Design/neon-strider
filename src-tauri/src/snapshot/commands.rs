@@ -650,6 +650,7 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::DataHavenSetDeviceName { name } => {
             blocking(move || crate::data_haven::set_device_name(&app, &name)).await
         }
+        Command::DataHavenBackUpHistory => crate::data_haven::backup::back_up_history(&app).await,
     }
 }
 

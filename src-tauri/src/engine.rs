@@ -1478,6 +1478,7 @@ impl OrchestratorState {
             program_name: self.session.program_name.clone(),
             climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
+            backed_up: false,
         }
     }
 
@@ -1762,6 +1763,11 @@ impl OrchestratorState {
                         "isActionable": true,
                     }),
                 );
+            }
+            // DATA_HAVEN: the walk as saved (and cut) joins the backup's
+            // outbox; the upload runs on its own worker, never here.
+            if end {
+                crate::data_haven::backup::walk_saved(&app_c, session_id);
             }
         });
 
@@ -4380,6 +4386,7 @@ mod tests {
             program_name: None,
             climb_m: 0.0,
             avg_cadence: None,
+            backed_up: false,
         }
     }
 

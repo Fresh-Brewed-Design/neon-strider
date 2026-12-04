@@ -1157,6 +1157,9 @@ pub enum Command {
     DataHavenSetDeviceName {
         name: String,
     },
+    /// BACK UP HISTORY: queue every saved walk the cloud doesn't have yet,
+    /// paced to stay inside the free plan; progress in `data_haven.backup`.
+    DataHavenBackUpHistory,
 }
 
 #[cfg(test)]

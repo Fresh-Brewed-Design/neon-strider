@@ -137,6 +137,7 @@ mod tests {
             program_name: None,
             climb_m: 0.0,
             avg_cadence: None,
+            backed_up: false,
         }
     }
 
