@@ -22,9 +22,14 @@ pub enum Secret {
     ClientSecret,
     /// The Strava token set (JSON).
     Auth,
+    /// DATA_HAVEN's sign-in (JSON): the Firebase refresh token, with the
+    /// account it belongs to. Never in the database: no older build kept it
+    /// there, so it is not in `ALL`.
+    CloudLogin,
 }
 
 impl Secret {
+    /// The secrets an older build may have left in the settings table.
     pub const ALL: [Secret; 2] = [Secret::ClientSecret, Secret::Auth];
 
     /// The Credential Manager entry name, which is also the settings key of the
@@ -33,6 +38,7 @@ impl Secret {
         match self {
             Secret::ClientSecret => "stravaClientSecret",
             Secret::Auth => "stravaAuth",
+            Secret::CloudLogin => "dataHavenLogin",
         }
     }
 }
@@ -45,7 +51,7 @@ pub const NOT_SAVED_SECURELY: &str = crate::platform::WORDS.login_not_saved;
 /// Settings keys whose values must never sit in the database once the
 /// credential store works. The generic settings commands refuse them.
 pub fn is_protected_key(key: &str) -> bool {
-    Secret::ALL.iter().any(|s| s.key() == key)
+    Secret::ALL.iter().any(|s| s.key() == key) || key == Secret::CloudLogin.key()
 }
 
 /// Minimal secret store, so the logic can be tested without Credential Manager.
@@ -492,6 +498,7 @@ mod tests {
     fn protected_keys() {
         assert!(is_protected_key("stravaAuth"));
         assert!(is_protected_key("stravaClientSecret"));
+        assert!(is_protected_key("dataHavenLogin"));
         assert!(!is_protected_key("stravaClientId"));
     }
 
@@ -500,5 +507,6 @@ mod tests {
         // Existing installs have their secrets under these names.
         assert_eq!(Secret::ClientSecret.key(), "stravaClientSecret");
         assert_eq!(Secret::Auth.key(), "stravaAuth");
+        assert_eq!(Secret::CloudLogin.key(), "dataHavenLogin");
     }
 }

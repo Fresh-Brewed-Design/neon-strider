@@ -4,6 +4,7 @@ import type { CalibrationSnapshot } from "./CalibrationSnapshot";
 import type { CallsSnapshot } from "./CallsSnapshot";
 import type { ConnectionSnapshot } from "./ConnectionSnapshot";
 import type { DailyQuotaSnapshot } from "./DailyQuotaSnapshot";
+import type { DataHavenSnapshot } from "./DataHavenSnapshot";
 import type { DeckSnapshot } from "./DeckSnapshot";
 import type { DeskSync } from "./DeskSync";
 import type { EasyStartSnapshot } from "./EasyStartSnapshot";
@@ -202,4 +203,9 @@ shortcuts: ShortcutsSnapshot,
  * The OS, its OS-only features and how it writes the shortcuts, so the
  * windows word things the OS's way and hide what it lacks.
  */
-platform: PlatformSnapshot, };
+platform: PlatformSnapshot, 
+/**
+ * Labs: DATA_HAVEN, the cloud account (off by default): the switch and
+ * the Google sign-in to the built-in project. No token ever appears here.
+ */
+data_haven: DataHavenSnapshot, };

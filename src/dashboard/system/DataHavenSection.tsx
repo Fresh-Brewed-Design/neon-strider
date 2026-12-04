@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { ExternalLink, Loader2, ShieldCheck } from "lucide-react";
+import { ActionStatus } from "../../components/ActionStatus";
+import { Either, Swap } from "../../components/Swap";
+import { useAction, useBackendAction } from "../../components/useAction";
+import type { DataHavenAccount, DataHavenSnapshot } from "../../ipc";
+import { SETTING_LIMITS } from "../../ipc/bindings/SETTING_LIMITS";
+import { useAppState } from "../../state/useAppState";
+import { Hint, Label, NeonButton } from "../ui";
+import { cx, post } from "../util";
+import { INPUT_CLASS, OutlineButton, Section } from "./fields";
+
+/** The sign-in button: at rest, while the browser opens, then while Google waits. */
+const SIGN_IN_WORDS = ["Sign in with Google", "Opening browser…", "Waiting for Google…"];
+
+/** Said when the build carries no built-in project (Rust's `NOT_CONFIGURED`). */
+export const NOT_CONFIGURED = "Neon Strider was built without the built-in cloud project.";
+
+/**
+ * System -> DATA_HAVEN, the cloud account (#551), shown while its Labs switch
+ * is on. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
+ * browser sign-in, the Firebase exchange and the stored token. This shows the
+ * state and sends commands; no token ever reaches the window.
+ */
+export function DataHavenSection() {
+  const haven = useAppState((s) => s.data_haven);
+  if (!haven?.enabled) return null;
+  return (
+    <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Nothing syncs yet.">
+      <Account haven={haven} />
+    </Section>
+  );
+}
+
+function Account({ haven }: { haven: DataHavenSnapshot }) {
+  const account = haven.account;
+  if (account.state === "not_configured") return <Hint>{NOT_CONFIGURED}</Hint>;
+  if (account.state === "signed_in") return <SignedIn email={account.email} deviceName={account.device_name} />;
+  return <SignIn haven={haven} account={account} />;
+}
+
+function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHavenAccount }) {
+  const signingIn = account.state === "signing_in";
+  const signIn = useBackendAction(haven.last_result, signingIn);
+  const cancel = useAction();
+  const failed = account.state === "error" ? account.message : null;
+  const busy = signIn.pending || signingIn;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <NeonButton
+          disabled={busy}
+          onClick={() => void signIn.run(post({ type: "data_haven_sign_in" }))}
+          className="flex items-center gap-2 px-4 py-2"
+        >
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
+          <Swap shown={SIGN_IN_WORDS[signingIn ? 2 : signIn.pending ? 1 : 0]} all={SIGN_IN_WORDS} glitch />
+        </NeonButton>
+        {signingIn && (
+          <OutlineButton disabled={cancel.pending} onClick={() => void cancel.run(post({ type: "data_haven_cancel_sign_in" }))}>
+            Cancel
+          </OutlineButton>
+        )}
+        {!busy && <span className="font-mono text-xs text-white/60">Opens Google in your browser.</span>}
+      </div>
+      <ActionStatus
+        pending={busy && "Finish the sign-in in your browser."}
+        error={cancel.error ?? signIn.error ?? (busy ? null : failed)}
+        done={signIn.done}
+      />
+    </div>
+  );
+}
+
+function SignedIn({ email, deviceName }: { email: string; deviceName: string }) {
+  const computer = useAppState((s) => s.platform.computer) ?? "PC";
+  const signOut = useAction();
+  const save = useAction();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? deviceName;
+  const changed = draft !== null && draft.trim() !== "" && draft.trim() !== deviceName;
+
+  const saveName = async () => {
+    const ok = await save.run(
+      async () => {
+        await post({ type: "data_haven_set_device_name", name: value })();
+        return true;
+      },
+      { done: "Device name saved." },
+    );
+    if (ok) setDraft(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
+          <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-bold text-neon-cyan">
+            <ShieldCheck size={14} className="shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{email}</span>
+          </span>
+          <OutlineButton danger disabled={signOut.pending} onClick={() => void signOut.run(post({ type: "data_haven_sign_out" }))}>
+            <Either on={signOut.pending} yes="Signing out…" no="Sign out" glitch />
+          </OutlineButton>
+        </div>
+        <ActionStatus pending={signOut.pending} error={signOut.error} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="datahaven-device" className="block">
+          <Label>Device name</Label>
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            id="datahaven-device"
+            type="text"
+            autoComplete="off"
+            maxLength={SETTING_LIMITS.device_name_chars}
+            value={value}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && changed) void saveName();
+            }}
+            className={cx(INPUT_CLASS, "min-w-0 flex-1")}
+          />
+          <OutlineButton disabled={!changed || save.pending} onClick={() => void saveName()}>
+            <Either on={save.pending} yes="Saving…" no="Save" glitch />
+          </OutlineButton>
+        </div>
+        <ActionStatus pending={save.pending} error={save.error} done={save.done} />
+        <Hint>Names your {computer} in DATA_HAVEN.</Hint>
+      </div>
+    </div>
+  );
+}

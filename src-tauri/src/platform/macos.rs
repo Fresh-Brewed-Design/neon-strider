@@ -38,6 +38,7 @@ pub const WORDS: super::Words = super::Words {
     settings: "System Settings",
     bluetooth_blocked: "macOS blocked Bluetooth access. Allow it in Privacy & Security, Bluetooth.",
     login_not_saved: "The Strava login could not be saved securely in the Keychain.",
+    cloud_login_not_saved: "The DATA_HAVEN sign-in could not be saved securely in the Keychain.",
     release_download: "Mac download",
 };
 

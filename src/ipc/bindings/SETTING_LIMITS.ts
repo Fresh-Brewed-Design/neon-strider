@@ -103,5 +103,6 @@ export const SETTING_LIMITS: SettingLimits = {
     "max": 76.0
   },
   "default_cool_down_pulse_pct": 60.0,
-  "raw_body_bytes": 17
+  "raw_body_bytes": 17,
+  "device_name_chars": 40
 };
