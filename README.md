@@ -205,8 +205,10 @@ calibration, sessions, programs, Strava and the maintenance counter. It publishe
 The dashboard and HUD are views of that snapshot, so they never need to talk to each other
 and neither has to be open for anything to work.
 
-- `src-tauri/src/`: engine, Bluetooth, programs, Strava (`strava/`), persistence, and the snapshot
-  and commands (`snapshot/`)
+- `src-tauri/neon-core/`: the shared core: the FitShow protocol, engine, programs, calibration,
+  sessions and persistence, with no desktop or Bluetooth code (an Android app can build it too)
+- `src-tauri/src/`: the desktop app: Bluetooth, windows, Strava (`strava/`), and the snapshot and
+  commands (`snapshot/`)
 - `src-tauri/src/platform/`: the only place with OS-specific code (Windows today)
 - `src/dashboard/`: the dashboard window, its pages and their pieces
 - `src/hud/`: the HUD overlay (its own small bundle)
