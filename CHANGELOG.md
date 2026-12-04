@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.18.0 (2026-12-04)
+
+### New
+
+- History: your walk chart draws GAIT_TEMPO, your cadence, as a dashed white line with its range in spm. A second with no steps leaves a gap in the line.
+
 ## 2.17.0 (2026-12-04)
 
 ### Changed
