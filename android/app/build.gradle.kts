@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -7,6 +9,24 @@ plugins {
 // default out-dir). Pass -PneonCoreJniLibs=<dir> to use another build.
 val neonCoreJniLibs: String = providers.gradleProperty("neonCoreJniLibs")
     .getOrElse(rootDir.resolve("../src-tauri/target/android/jniLibs").path)
+
+// The built-in Firebase project for DATA_HAVEN (#556), from build-time config
+// like the desktop's NEON_STRIDER_* variables: a Gradle property (-P or
+// ~/.gradle/gradle.properties), else android/local.properties, else the
+// environment. Never committed; with none set the app builds and DATA_HAVEN
+// offers only a project of your own (docs/android.md).
+val localProps = Properties().apply {
+    rootDir.resolve("local.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+}
+
+fun buildValue(name: String): String =
+    providers.gradleProperty(name).orNull
+        ?: localProps.getProperty(name)
+        ?: providers.environmentVariable(name).orNull
+        ?: ""
+
+/** A Kotlin string literal for BuildConfig. */
+fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "com.freshbreweddesign.neonstrider"
@@ -23,6 +43,13 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(buildValue("NEON_STRIDER_FIREBASE_PROJECT_ID")))
+        buildConfigField("String", "FIREBASE_API_KEY", quoted(buildValue("NEON_STRIDER_FIREBASE_API_KEY")))
+        buildConfigField("String", "FIRESTORE_DATABASE_ID", quoted(buildValue("NEON_STRIDER_FIRESTORE_DATABASE_ID")))
+        // The built-in project's Web OAuth client: Credential Manager's
+        // serverClientId, the audience of the Google ID token Firebase takes.
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoted(buildValue("NEON_STRIDER_GOOGLE_WEB_CLIENT_ID")))
     }
 
     flavorDimensions += "engine"
@@ -90,6 +117,14 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.kotlinx.coroutines.android)
+
+    // DATA_HAVEN (#556): Google sign-in and the PC's QR code. BIO_FEED (#557):
+    // Health Connect. The mock flavor carries them too but fakes what they do.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+    implementation(libs.play.services.code.scanner)
+    implementation(libs.androidx.health.connect)
 
     // The UniFFI bindings load libneon_core.so through JNA (its Android AAR
     // carries JNA's own native part).

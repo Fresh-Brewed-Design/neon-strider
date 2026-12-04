@@ -1,0 +1,54 @@
+package com.freshbreweddesign.neonstrider.haven
+
+/** Fake DATA_HAVEN states and walks for the previews and the mock flavor. */
+object SampleHaven {
+    /** 3 Dec 2026, 09:00 UTC. */
+    private const val DAY_MS = 86_400_000L
+    private const val BASE_MS = 1_796_288_400_000L
+
+    val walks: List<WalkEntry> = listOf(
+        WalkEntry("w4", BASE_MS + 5 * 3_600_000, 1_930, 2_410.0, 3_120.0, 142.0, "Desk PC"),
+        WalkEntry("w3", BASE_MS, 2_700, 3_350.0, 4_380.0, 198.0, "Desk PC"),
+        WalkEntry("w2", BASE_MS - DAY_MS, 1_200, 1_480.0, 1_960.0, 88.0, ""),
+        WalkEntry("w1", BASE_MS - 3 * DAY_MS, 3_600, 4_600.0, 5_990.0, 270.0, "Desk PC"),
+    )
+
+    val totals = HavenTotals(todayM = 5_760.0, todayS = 4_630, weekM = 11_840.0, weekS = 9_430, weekWalks = 4)
+
+    val signedIn = HavenState.OFF.copy(
+        labsOn = true,
+        account = Account.SIGNED_IN,
+        project = ProjectKind.BUILT_IN,
+        builtIn = true,
+        email = "walker@example.com",
+        syncLine = "Synced at 14:05.",
+        pulledWalks = walks.size,
+        bioFeedOn = true,
+        bioFeedLast = "Last walk sent: NEON STRIDER // 2.41 KM UPLINK, 3 Dec.",
+    )
+
+    val signedOut = HavenState.OFF.copy(labsOn = true, account = Account.SIGNED_OUT, project = ProjectKind.BUILT_IN, builtIn = true)
+
+    val ownSignedOut = HavenState.OFF.copy(
+        labsOn = true,
+        account = Account.SIGNED_OUT,
+        project = ProjectKind.OWN,
+        builtIn = true,
+        ownProjectId = "my-walks-1234",
+    )
+
+    val notConfigured = HavenState.OFF.copy(labsOn = true, account = Account.NOT_CONFIGURED)
+
+    /** A walk as BIO_FEED sends it, with a minute of heart rate. */
+    fun healthWalk(cloudId: String = "w4", version: Long = 10) = HealthWalk(
+        cloudId = cloudId,
+        version = version,
+        startMs = BASE_MS,
+        endMs = BASE_MS + 1_930_000,
+        title = "NEON STRIDER // 2.41 KM UPLINK",
+        distanceM = 2_410.0,
+        steps = 3_120,
+        calories = 142.0,
+        heart = (0 until 60).map { HeartPoint(BASE_MS + it * 1_000L, 110L + it % 5) },
+    )
+}

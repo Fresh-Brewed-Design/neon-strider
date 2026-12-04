@@ -1,0 +1,144 @@
+package com.freshbreweddesign.neonstrider.haven
+
+/**
+ * The door between the UI and DATA_HAVEN (#556) and BIO_FEED (#557). The
+ * `real` flavor implements it over neon-core's `Haven` (UniFFI): the
+ * account, the pull of every device's walks into the phone's database,
+ * History's totals and the walks for Health Connect all live in Rust. The
+ * `mock` flavor fakes it in Kotlin, so the screens run with no native
+ * library. Each flavor's `createHavenGateway()` picks its own.
+ *
+ * Calls that wait on the network ([signInGoogle], [signInPassword], [sync])
+ * block: call them off the main thread.
+ */
+interface HavenGateway {
+    /** The flavor fakes the account, the walks and Google: no Credential Manager or scanner. */
+    val fake: Boolean
+
+    /** The built-in project's Web OAuth client for Credential Manager, or null without one. */
+    val googleClientId: String?
+
+    fun state(): HavenState
+
+    /** DATA_HAVEN's Labs switch. Null when saved, else why not in words. */
+    fun setLabs(on: Boolean): String?
+
+    /** A code scanned from the PC's SHOW QR. Null when taken, else why not in words. */
+    fun useScannedProject(payload: String): String?
+
+    /** USE BUILT-IN. Null when done, else why not in words. */
+    fun useBuiltIn(): String?
+
+    /** Firebase sign-in with Credential Manager's Google ID token. Null when signed in. */
+    fun signInGoogle(idToken: String): String?
+
+    /** Email and password sign-in to your own project. Null when signed in. */
+    fun signInPassword(email: String, password: String): String?
+
+    fun signOut()
+
+    /** One pull pass. Null when it went through, else why not in words. */
+    fun sync(): String?
+
+    /** History: the walks on the phone, newest first. */
+    fun walks(): List<WalkEntry>
+
+    fun totals(): HavenTotals
+
+    /** BIO_FEED's switch. Null when saved, else why not in words. */
+    fun setBioFeed(on: Boolean): String?
+
+    fun bioFeedWork(limit: Int): BioFeedWork
+
+    /** The walks that started in `[fromMs, toMs)`, oldest first. */
+    fun bioFeedRange(fromMs: Long, toMs: Long): List<String>
+
+    fun bioFeedWalk(cloudId: String): HealthWalk?
+
+    /** Health Connect took these sends and deletes. */
+    fun bioFeedDone(sent: List<String>, deleted: List<String>)
+}
+
+/** Where the account stands: neon-core's `HavenAccount`. */
+enum class Account { OFF, NOT_CONFIGURED, SIGNED_OUT, SIGNED_IN }
+
+/** Which project is in use: neon-core's `HavenProject`. */
+enum class ProjectKind { NONE, BUILT_IN, OWN }
+
+/** DATA_HAVEN and BIO_FEED as neon-core words them (`HavenView`). */
+data class HavenState(
+    val labsOn: Boolean,
+    val account: Account,
+    val project: ProjectKind,
+    /** The build carries the built-in project. */
+    val builtIn: Boolean,
+    val ownProjectId: String?,
+    val email: String?,
+    val syncing: Boolean,
+    val syncLine: String?,
+    val error: String?,
+    val pulledWalks: Int,
+    /** Changes whenever a pull changed the walks (History reloads). */
+    val walksRev: Int,
+    val bioFeedOn: Boolean,
+    val bioFeedWaiting: Int,
+    val bioFeedLast: String?,
+) {
+    companion object {
+        val OFF = HavenState(
+            labsOn = false,
+            account = Account.OFF,
+            project = ProjectKind.NONE,
+            builtIn = false,
+            ownProjectId = null,
+            email = null,
+            syncing = false,
+            syncLine = null,
+            error = null,
+            pulledWalks = 0,
+            walksRev = 0,
+            bioFeedOn = false,
+            bioFeedWaiting = 0,
+            bioFeedLast = null,
+        )
+    }
+}
+
+/** One walk in History. */
+data class WalkEntry(
+    val cloudId: String,
+    val startMs: Long,
+    val durationS: Long,
+    val distanceM: Double,
+    val steps: Double,
+    val calories: Double,
+    /** The device that recorded it; empty while its name is unknown. */
+    val fromDevice: String,
+)
+
+/** DAILY_TOTAL and this week, from neon-core. */
+data class HavenTotals(
+    val todayM: Double = 0.0,
+    val todayS: Long = 0,
+    val weekM: Double = 0.0,
+    val weekS: Long = 0,
+    val weekWalks: Int = 0,
+)
+
+data class HeartPoint(val atMs: Long, val bpm: Long)
+
+/** A walk as BIO_FEED sends it: neon-core's `WalkExport`. */
+data class HealthWalk(
+    val cloudId: String,
+    /** The walk's `updatedAtMs` in the cloud: the records' clientRecordVersion. */
+    val version: Long,
+    val startMs: Long,
+    val endMs: Long,
+    val title: String,
+    val distanceM: Double,
+    val steps: Long,
+    val calories: Double,
+    val heart: List<HeartPoint>,
+)
+
+data class BioFeedWork(val send: List<HealthWalk>, val delete: List<String>)

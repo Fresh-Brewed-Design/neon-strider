@@ -5,8 +5,11 @@ An early Android app lives in `android/`
 and Material 3, on the desktop's engine (`src-tauri/neon-core`) through UniFFI. It builds and
 opens with the Live, Programs, History and System tabs. It links to the treadmill over Bluetooth
 behind a Labs switch ([#558](https://github.com/Fresh-Brewed-Design/neon-strider/issues/558),
-see "Treadmill link" below) and has no cloud account yet. There is no store listing: debug builds
-are sideloaded.
+see "Treadmill link" below). Behind another Labs switch it signs in to DATA_HAVEN and shows every
+walk in History ([#556](https://github.com/Fresh-Brewed-Design/neon-strider/issues/556)), and
+BIO_FEED sends those walks to Health Connect
+([#557](https://github.com/Fresh-Brewed-Design/neon-strider/issues/557)). There is no store
+listing: debug builds are sideloaded.
 
 ## Layout
 
@@ -20,13 +23,19 @@ are sideloaded.
   in `core/neon_core.kt`, and the treadmill link in `link/` (`CoreRuntime`, `GattTransport`,
   `GattQueue`, `LinkService`) with its permissions and service in the flavor's manifest.
 - Each flavor has a `createDeckGateway()` in `deck/FlavorDeck.kt`; `DeckViewModel` calls it.
+- DATA_HAVEN and BIO_FEED: `haven/HavenGateway.kt` is their door (the app's own types),
+  `haven/HavenViewModel.kt` runs the sync timer and BIO_FEED's sends, and `bio/` holds the Health
+  Connect records (`HealthRecords`, a pure function), the store and port interfaces and the
+  permissions-rationale activity. The real flavor's `haven/CoreHavenGateway.kt` wraps neon-core's
+  `Haven` and `haven/KeystoreSecrets.kt` keeps the sign-in; the mock's `MockHavenGateway` and
+  `FakeHealthPort` fake the account, the walks and Health Connect.
 
 ## Flavors
 
 | Flavor | Engine | Needs |
 | --- | --- | --- |
-| `mock` | `MockDeckGateway`: fake snapshots, presses move them roughly as the engine would | nothing native |
-| `real` | neon-core's `Deck` through UniFFI, with the Bluetooth link | `libneon_core.so` per ABI |
+| `mock` | `MockDeckGateway`: fake snapshots, presses move them roughly as the engine would; `MockHavenGateway` and `FakeHealthPort`: a fake account, walks and Health Connect | nothing native |
+| `real` | neon-core's `Deck` and `Haven` through UniFFI, with the Bluetooth link, Firebase and Health Connect | `libneon_core.so` per ABI |
 
 The mock installs beside the real app (application id suffix `.mock`, launcher name "Neon
 Strider mock"). It is what Compose previews and tools that can't build Rust (AI Studio) use. Belt
@@ -76,6 +85,107 @@ background.
 - [ ] Lock the phone mid-walk: the link is held.
 - [ ] Kill the app with the belt moving: the walk is adopted on reopen.
 - [ ] The belt never starts by itself.
+
+## DATA_HAVEN on the phone (#556)
+
+DATA_HAVEN on the System tab signs the phone in to the same cloud account as the PC. It sits
+behind its LABS switch (System, LABS, `labs_data_haven` in the phone's database), off by default.
+
+- **One implementation.** The phone runs the desktop's cloud code, which lives in neon-core's
+  `cloud/`: the project config sources, Firebase Auth REST (`signInWithIdp` for a Google ID token,
+  `signInWithPassword`), the token refresh, the Firestore reads and the walks pull and merge
+  (`cloud/pull.rs`). `pocket_haven.rs` holds the phone's state and pass, and `ffi.rs` hands it to
+  Kotlin as `Haven`. Kotlin gets the Google ID token, keeps the stored sign-in and shows words.
+- **Built-in project.** SIGN IN opens Credential Manager (`androidx.credentials` with `googleid`)
+  for the built-in project's Web OAuth client, and neon-core trades the Google ID token for a
+  Firebase sign-in. The Google account must be allowed on the project, as on the PC.
+- **Your own project (#568).** SCAN QR reads the PC's SHOW QR with Google's code scanner
+  (`play-services-code-scanner`: Play services shows the camera, so the app has no camera
+  permission). The config is checked as a pasted one is, kept as `data_haven_project`, and then
+  email and password sign in. The password goes to Firebase once and is never kept or logged.
+- **Tokens.** Only the Firebase refresh token is kept, with the account's uid, email and project,
+  as the desktop keeps it (`dataHavenLogin`). `KeystoreSecrets` encrypts it with AES-256-GCM under
+  an Android Keystore key and keeps only the ciphertext in the app's private preferences; backups
+  are off. The ID token stays in memory. No token is logged or shown.
+- **History.** Each pass reads device names, then the walks changed since the last pass, 100 to a
+  page, into neon-core's database in the app's files, with the desktop's merge rules. History lists
+  them with the device that recorded each, under DAILY_TOTAL and this week's totals, all read from
+  that database. The phone only reads: it writes nothing to Firestore. A pass runs at sign-in, on
+  SYNC, and every 5 minutes while the app is on screen. The phone stops at 12,500 reads a day, a
+  quarter of the free plan (the PC takes half).
+- **TLS.** The Android library uses rustls with ring and Mozilla's root certificates
+  (`webpki-root-certs`), handed to reqwest as a finished configuration: no OpenSSL to cross-compile
+  with cargo-ndk, and no Java component to read Android's certificate store. The desktop keeps its
+  native TLS.
+
+### Setup for the built-in project
+
+The build reads these from a Gradle property (`-P` or `~/.gradle/gradle.properties`), then
+`android/local.properties`, then the environment. None is a secret; none is ever committed. With
+`NEON_STRIDER_FIREBASE_PROJECT_ID` or `NEON_STRIDER_FIREBASE_API_KEY` missing, DATA_HAVEN offers
+only your own project; with the Web client missing, SIGN IN is hidden.
+
+- `NEON_STRIDER_FIREBASE_PROJECT_ID`, `NEON_STRIDER_FIREBASE_API_KEY`,
+  `NEON_STRIDER_FIRESTORE_DATABASE_ID`: the desktop's values (docs/cloud.md).
+- `NEON_STRIDER_GOOGLE_WEB_CLIENT_ID`: the project's OAuth client of type "Web application" (Google
+  Cloud console, APIs & Services, Credentials; Firebase made one as "Web client (auto created by
+  Google Service)"). Credential Manager asks Google for an ID token with this audience.
+
+Owner steps, once:
+
+1. **Add an Android OAuth client.** Google Cloud console, APIs & Services, Credentials, Create
+   credentials, OAuth client ID, type Android: package name `com.freshbreweddesign.neonstrider`
+   and the SHA-1 of the key that signs the APK (`keytool -list -v -keystore <keystore>`; for a
+   debug build, `~/.android/debug.keystore` with password `android`). Google checks the app's
+   signature against it before Credential Manager hands out a token. Add one for each signing key.
+2. **Keep the consent screen in testing**, with only the owner's account, as for the desktop.
+3. **Put the four values in `android/local.properties`** (ignored by git) for a local build.
+
+CI builds without them, so its APKs offer only your own project.
+
+### Try on hardware: #556
+
+- [ ] SIGN IN with the owner's Google account on a phone with Google Play services.
+- [ ] A walk from the PC shows in History within 5 minutes, with "Recorded on" and the PC's name.
+- [ ] DAILY_TOTAL and this week match the PC's History.
+- [ ] SCAN QR reads the PC's SHOW QR, and email sign-in to that project works.
+- [ ] SIGN OUT, then open the app again: still signed out.
+
+## BIO_FEED: Health Connect (#557)
+
+BIO_FEED on the System tab (shown while DATA_HAVEN is on) writes each walk that reaches the phone
+to Health Connect, so Google Fit, Fitbit and other apps see it. Its switch is a setting in the
+phone's database (`bio_feed_enabled`), off by default.
+
+- **Availability.** `HealthConnectClient.getSdkStatus`: not installed or out of date offers
+  INSTALL (the Play Store, Android 13 and older); Android 14 and later carry Health Connect.
+- **Permissions.** Write only: exercise sessions, distance, steps, total calories and heart rate.
+  ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what BIO_FEED
+  writes; the real flavor's manifest offers it for `ACTION_SHOW_PERMISSIONS_RATIONALE` and, on
+  Android 14 and later, as `VIEW_PERMISSION_USAGE` (the privacy policy Health Connect links).
+- **Per walk** (`HealthRecords.build`): an `ExerciseSessionRecord` (walking, titled from the
+  Strava title template through neon-core's `strava_plan`, the template the PC syncs to the
+  profile), `DistanceRecord`, `StepsRecord`, `TotalCaloriesBurnedRecord` (METABOLIC_BURN) and
+  `HeartRateRecord`s from the samples with a reading, an hour to a record. No elevation: the deck's
+  grade is not metres climbed. A value the walk lacks makes no record.
+- **IDs.** Every record's clientRecordId is `neon-strider:<cloud_id>:<kind>` (the heart rate's
+  `:heart:<hour>`), and its clientRecordVersion the walk's `updatedAtMs` in the cloud. Sending a
+  walk again replaces it when it changed and adds nothing when it did not.
+- **When.** After each pass that brought new or changed walks (neon-core queues them while
+  BIO_FEED is on, `bio_feed_queue`), and SEND HISTORY for a date range, with its progress under the
+  button. A walk another device deleted is deleted from Health Connect too.
+- **Status.** The last walk sent, and any problem in one sentence under the switch.
+
+### Try on hardware: #557
+
+- [ ] A PC walk appears in Health Connect with its distance, steps and calories.
+- [ ] Editing the walk updates it.
+- [ ] Deleting it removes it.
+- [ ] SEND HISTORY twice leaves no duplicates.
+
+### Try on hardware: #573
+
+- [ ] At font size 2.0 every tab label reads whole, "Programs" over two lines.
 
 ## Building
 
@@ -128,4 +238,5 @@ for 7 days as the `neon-strider-android-debug` artifact.
 3. Debug builds are signed with a debug key, so an APK from another machine replaces an installed
    one only after uninstalling it first.
 
-Android 9 (API 28) or later; Health Connect, a later step, needs it.
+Android 9 (API 28) or later, which Health Connect needs. Google sign-in and SCAN QR need Google
+Play services.

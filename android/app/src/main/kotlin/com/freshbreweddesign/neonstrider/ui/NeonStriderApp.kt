@@ -44,6 +44,8 @@ import com.freshbreweddesign.neonstrider.deck.EngineKind
 import com.freshbreweddesign.neonstrider.deck.ProgramEntry
 import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
+import com.freshbreweddesign.neonstrider.haven.HavenUi
+import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
 import com.freshbreweddesign.neonstrider.ui.screens.HistoryScreen
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
@@ -72,6 +74,9 @@ fun NeonStriderApp(
     permissions: LinkPermissionsUi = LinkPermissionsUi.NONE_NEEDED,
     linkRefusal: String? = null,
     onLink: (LinkAction) -> Unit = {},
+    haven: HavenUi = HavenUi(),
+    googleReady: Boolean = false,
+    onHaven: (HavenAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIVE) }
 
@@ -83,8 +88,18 @@ fun NeonStriderApp(
         when (tab) {
             Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, inner)
             Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, inner)
-            Tab.HISTORY -> HistoryScreen(inner)
-            Tab.SYSTEM -> SystemScreen(engine, snapshot.link.phone, permissions, linkRefusal, onLink, inner)
+            Tab.HISTORY -> HistoryScreen(haven, inner)
+            Tab.SYSTEM -> SystemScreen(
+                engine,
+                snapshot.link.phone,
+                permissions,
+                linkRefusal,
+                onLink,
+                inner,
+                haven,
+                googleReady,
+                onHaven,
+            )
         }
     }
 }
