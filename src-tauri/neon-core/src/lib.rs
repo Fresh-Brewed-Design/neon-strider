@@ -24,6 +24,10 @@ pub mod heart_rate;
 pub mod link;
 pub mod neural;
 pub mod persistence;
+// The phone's deck and link plan: the Android library's (`uniffi`) and the
+// tests' (`sim.rs` drives it); the desktop app never uses it.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket;
 pub mod profile_sweep;
 pub mod programs;
 pub mod protocol;

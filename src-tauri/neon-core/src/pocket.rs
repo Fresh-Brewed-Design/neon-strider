@@ -1,0 +1,1313 @@
+//! The phone's deck (POCKET_DECK): the engine, the treadmill link's plan and
+//! its words, for the Android app's Bluetooth transport.
+//!
+//! The Android app owns the radio (`BluetoothGatt`): it scans, connects,
+//! writes and hears notifications. Everything that decides is here, so the
+//! phone has no copy of the protocol, the belt rules or the link rules:
+//!
+//! - [`PocketDeck::tick`] runs the engine on the transport's beat, gives the
+//!   packet to write, and says what the transport should do next
+//!   ([`LinkStep`]: scan, connect, drop the link) and when to call again.
+//! - The link plan follows the desktop's (`bluetooth.rs`, `link.rs`): up to
+//!   `link::CONNECT_TRIES` tries per attempt, then the watchdog's backoff
+//!   (`link::retry_delay`, the app on screen counting as the PC in use), a
+//!   link silent for `link::NO_DATA_AFTER` dropped and tried again at once.
+//! - Failures come back as [`LinkFailure`] and read in the desktop's words
+//!   (`link::describe_kind`) with the phone's names, one sentence a line.
+//!
+//! Belt safety is the engine's, unchanged: every new link calls
+//! `reset_connection`, which holds the automatic start until the belt is
+//! seen moving or the user presses a start. A fresh deck (the app's process
+//! killed and started again) is a new link too, so a moving belt is adopted
+//! and a still one stays still. Nothing in the link plan sends a packet.
+//!
+//! The phone link sits behind its Labs switch (HARDWARE_LINK,
+//! [`KEY_LABS_PHONE_LINK`], off by default): off, the plan asks for nothing
+//! and the deck stays unlinked, as the first Android build was.
+//!
+//! Built for the Android library (`uniffi`) and for tests (`test-support`,
+//! so the desktop's `sim.rs` drives it against the simulated deck); the
+//! desktop app never uses it.
+
+use crate::calibration;
+use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
+use crate::link::{self, LinkErrorKind, LinkWords};
+use crate::persistence::{AppConfig, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::programs;
+use crate::protocol;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// Settings key: the phone's Labs switch for its treadmill link
+/// (HARDWARE_LINK), "true" when on. Off by default.
+pub const KEY_LABS_PHONE_LINK: &str = "labs_phone_link";
+/// Settings key: the remembered treadmill's name, as its scan gave it, beside
+/// its id under `KEY_LAST_DEVICE_ID`.
+pub const KEY_LAST_DEVICE_NAME: &str = "lastDeviceName";
+
+/// The engine's once-a-second work (programs, heart rate) runs this often,
+/// as the desktop worker's `SECOND_TICK` does.
+const SECOND_TICK: Duration = Duration::from_secs(1);
+/// The transport's beat while the belt moves, and otherwise: the desktop
+/// worker's `WORKER_TICK` and `WORKER_TICK_STOPPED`. A third of the engine's
+/// 150 ms command gap, so a queued command goes out within 50 ms of being
+/// allowed; with the belt still nothing is time critical, and 200 ms also
+/// keeps a RELINK countdown current to the second.
+const TICK_MOVING: Duration = Duration::from_millis(50);
+const TICK_STILL: Duration = Duration::from_millis(200);
+/// How long a scan listens: the desktop's `SCAN_TIME`. BLE devices advertise
+/// every 0.1 to 1 s or so, so 5 s hears a slow advertiser several times
+/// without making SCAN feel stuck.
+const SCAN_TIME: Duration = Duration::from_secs(5);
+/// A scan the transport never reported back on is over after this long
+/// (three scans' worth), so a lost callback can't leave SCANNING up for good.
+const SCAN_LIMIT: Duration = Duration::from_secs(15);
+/// Between two connect tries of one attempt: the desktop's
+/// `DISCONNECT_SETTLE`. Android's stack, like Windows', needs a moment to
+/// release a closed GATT client before the same device connects again
+/// (status 133 otherwise); 1.5 s is a few connection intervals of headroom.
+const TRY_GAP: Duration = Duration::from_millis(1500);
+/// One connect try the transport never reported back on is given up after
+/// this long. Longer than a try with every step at the transport's own limit
+/// (connect 15 s, MTU 2 s, discovery 5 s, subscribe 3 s, plus settles), so it
+/// only ends a try whose callback was lost.
+const CONNECT_LIMIT: Duration = Duration::from_secs(40);
+
+/// The phone's words in the desktop's link sentences (`link::describe_kind`).
+const PHONE_WORDS: LinkWords = LinkWords {
+    computer: "phone",
+    settings: "Android settings",
+    bluetooth_blocked:
+        "Nearby devices is off for Neon Strider. Allow Nearby devices in Android settings.",
+};
+
+/// What went wrong on the radio, as the transport saw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum LinkFailure {
+    /// A scan heard no FitShow treadmill.
+    NotFound,
+    /// The treadmill never took the link (Android's connect timed out or
+    /// failed with GATT status 133 or 147). A FitShow deck takes one link at
+    /// a time, so one linked to a PC acts this way.
+    Busy,
+    /// A step after the connect (service discovery, subscribing, a write)
+    /// passed its time limit.
+    Timeout,
+    /// The device has no FitShow service with its status and control
+    /// characteristics.
+    NoService,
+    BluetoothOff,
+    NoAdapter,
+    NoPermission,
+    /// Anything else the stack reported.
+    Other,
+}
+
+/// Whether the phone's radio can be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum RadioState {
+    Ready,
+    /// Nearby devices (or location, Android 11 and older) not granted.
+    NoPermission,
+    BluetoothOff,
+    NoAdapter,
+}
+
+/// What the transport should do next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum LinkStep {
+    /// Nothing to do on the radio this beat.
+    Wait,
+    /// Scan for FitShow treadmills (the service filter) this long, report
+    /// each with [`PocketDeck::scan_found`], then [`PocketDeck::scan_finished`].
+    Scan { millis: u32 },
+    /// Connect, discover, subscribe to the status characteristic, then
+    /// [`PocketDeck::link_up`]; or [`PocketDeck::link_down`] with the reason.
+    Connect { id: String },
+    /// Close the link (or the try under way), then [`PocketDeck::link_down`].
+    Disconnect,
+}
+
+/// The transport's orders for this beat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct TickPlan {
+    pub step: LinkStep,
+    /// Call `tick` again after this long.
+    pub next_tick_ms: u32,
+    /// Something is linked, under way or waiting to reconnect: the phone
+    /// keeps its foreground service (and the link) going.
+    pub keep_alive: bool,
+}
+
+/// A treadmill a scan heard, or the remembered one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct FoundDeck {
+    pub id: String,
+    pub name: String,
+    /// Signal strength, dBm (the remembered one: its last scan's, or 0).
+    pub rssi: i32,
+}
+
+/// Where the phone link stands, for the screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum PhoneLinkPhase {
+    /// The Labs switch is off.
+    Off,
+    NoPermission,
+    BluetoothOff,
+    NoAdapter,
+    /// Nothing linked or under way.
+    Idle,
+    Scanning,
+    Linking,
+    /// Linked, but no status frame yet (or none for a while).
+    NoSignal,
+    Linked,
+    /// The link is down and the next try waits.
+    Relink,
+}
+
+/// The phone link as the screens show it: Rust's words throughout.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct PhoneLinkView {
+    pub labs_on: bool,
+    pub phase: PhoneLinkPhase,
+    /// The link's codename: LINKED, SCANNING, LINKING 2/3, RELINK 15S,
+    /// NO SIGNAL, BT OFF or NO_CARRIER (the desktop's link words).
+    pub word: String,
+    /// Its plain line, lower case, or none.
+    pub plain: Option<String>,
+    /// What went wrong last, one short sentence a line.
+    pub problem: Vec<String>,
+    pub remembered: Option<FoundDeck>,
+    /// The last scan's treadmills, strongest first.
+    pub found: Vec<FoundDeck>,
+    /// The id being linked or linked, if any.
+    pub active_id: Option<String>,
+    /// A scan or a connect try is under way: SCAN and CONNECT wait.
+    pub busy: bool,
+    /// The phone keeps its foreground service going (as [`TickPlan`] says):
+    /// the app starts the service when a press or the radio makes it true.
+    pub keep_alive: bool,
+}
+
+/// A press that drives the belt or a program: the desktop's belt and program
+/// `Command`s.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum DeckCommand {
+    Start,
+    Pause,
+    Stop,
+    /// The main start control: start, or pause a moving belt.
+    ToggleStart,
+    NudgeSpeed {
+        up: bool,
+    },
+    NudgeIncline {
+        up: bool,
+    },
+    SetSpeed {
+        kmh: f32,
+    },
+    SetInclineLevel {
+        level: u8,
+    },
+    /// Run a program, fitted to `minutes` when given.
+    ProgramRun {
+        id: u32,
+        minutes: Option<u32>,
+    },
+    ProgramPause,
+    /// GO: resume a paused or waiting program.
+    ProgramResume,
+    ProgramSkip,
+    ProgramEnd,
+}
+
+impl DeckCommand {
+    /// A press that drives the belt ends a safety stop the deck is ignoring
+    /// (`OrchestratorState::user_took_over`), as the desktop's
+    /// `takes_the_belt` lists them. Stop and END bring their own stop.
+    fn takes_the_belt(&self) -> bool {
+        !matches!(self, DeckCommand::Stop | DeckCommand::ProgramEnd)
+    }
+}
+
+/// Settings kept in memory: a phone build given no database folder, and
+/// tests (a clone stands for the database a restarted process reads).
+#[derive(Debug, Default)]
+pub struct MemoryStore(Mutex<HashMap<String, String>>);
+
+impl MemoryStore {
+    /// A store holding a copy of this one's settings.
+    pub fn copy(&self) -> Self {
+        Self(Mutex::new(self.map().clone()))
+    }
+
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl SettingsStore for MemoryStore {
+    fn get(&self, key: &str) -> Option<String> {
+        self.map().get(key).cloned()
+    }
+    fn put(&self, key: &str, value: &str) -> Result<(), String> {
+        self.map().insert(key.to_string(), value.to_string());
+        Ok(())
+    }
+    fn remove(&self, key: &str) -> Result<(), String> {
+        self.map().remove(key);
+        Ok(())
+    }
+}
+
+/// Where a scan stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scan {
+    Idle,
+    /// SCAN pressed; the next beat starts it.
+    Wanted,
+    Running {
+        since: Instant,
+    },
+}
+
+/// The link's plan: what is remembered, what is under way, when to try again.
+struct Plan {
+    labs_on: bool,
+    radio: RadioState,
+    /// The app is on screen: retries stay fast, as on a PC in use.
+    foreground: bool,
+    remembered: Option<FoundDeck>,
+    found: Vec<FoundDeck>,
+    scan: Scan,
+    /// The treadmill to link: the remembered one, or the one CONNECT picked.
+    target: Option<FoundDeck>,
+    /// The try under way (1 to `CONNECT_TRIES`), or the last one.
+    attempt: u32,
+    connecting_since: Option<Instant>,
+    /// The id linked now.
+    connected: Option<String>,
+    linked_at: Option<Instant>,
+    last_frame: Option<Instant>,
+    /// When the next connect try is due.
+    retry_at: Option<Instant>,
+    /// Attempts missed while the app was off screen (`link::retry_delay`).
+    misses: u32,
+    problem: Option<LinkFailure>,
+    /// A Disconnect is owed to the transport (Forget, the switch going off,
+    /// another treadmill picked, a silent link, a try past its limit).
+    disconnect_wanted: bool,
+    /// The try under way was given up by the plan: its link_down counts as a
+    /// timeout.
+    gave_up: bool,
+}
+
+/// One treadmill and the engine that drives it, on the phone.
+pub struct PocketDeck {
+    state: OrchestratorState,
+    engine: ProtocolEngine,
+    config: AppConfig,
+    last_second: Instant,
+    /// The next in-memory walk id; counts down from -1 (the phone keeps no
+    /// walks yet, as the desktop's simulated deck keeps them).
+    next_session: i64,
+    program_message: Option<String>,
+    plan: Plan,
+    store: Box<dyn SettingsStore + Send>,
+}
+
+impl PocketDeck {
+    /// A deck with the default settings and the seeded programs, the Labs
+    /// switch and the remembered treadmill read from `store`. With the switch
+    /// on and a treadmill remembered, the first beat tries it.
+    pub fn new(store: Box<dyn SettingsStore + Send>, now: Instant) -> Self {
+        let config = AppConfig::default();
+        let mut state = OrchestratorState::default();
+        state.sync_config(&config);
+        let loaded = programs::initial_programs(None, None);
+        state.programs = loaded.programs;
+        state.program_next_id = loaded.next_id;
+        let labs_on = store.get(KEY_LABS_PHONE_LINK).as_deref() == Some("true");
+        let remembered = store.get(KEY_LAST_DEVICE_ID).map(|id| FoundDeck {
+            name: store
+                .get(KEY_LAST_DEVICE_NAME)
+                .unwrap_or_else(|| id.clone()),
+            id,
+            rssi: 0,
+        });
+        let mut deck = Self {
+            state,
+            engine: ProtocolEngine::new(),
+            config,
+            last_second: now,
+            next_session: -1,
+            program_message: None,
+            plan: Plan {
+                labs_on,
+                // Until the app says otherwise: nothing is tried before it
+                // has checked its permissions.
+                radio: RadioState::NoPermission,
+                foreground: true,
+                remembered: remembered.clone(),
+                found: Vec::new(),
+                scan: Scan::Idle,
+                target: None,
+                attempt: 0,
+                connecting_since: None,
+                connected: None,
+                linked_at: None,
+                last_frame: None,
+                retry_at: None,
+                misses: 0,
+                problem: None,
+                disconnect_wanted: false,
+                gave_up: false,
+            },
+            store,
+        };
+        if labs_on {
+            deck.aim_at_remembered(now);
+        }
+        deck
+    }
+
+    /// The engine's state, for the snapshot.
+    pub fn state(&self) -> &OrchestratorState {
+        &self.state
+    }
+
+    /// The program's last message (a rest ending soon, a wait for GO).
+    pub fn program_message(&self) -> Option<&str> {
+        self.program_message.as_deref()
+    }
+
+    /// Linked to the treadmill now.
+    pub fn connected(&self) -> bool {
+        self.plan.connected.is_some()
+    }
+
+    fn set_now(&mut self, now: Instant) {
+        #[cfg(any(test, feature = "test-support"))]
+        self.state.set_test_now(now);
+        let _ = now;
+    }
+
+    // ---- The radio and the link ----
+
+    /// The Labs switch. Off drops the link (the belt carries on by itself,
+    /// as when the desktop app closes) and stops every try.
+    pub fn set_labs(&mut self, on: bool, now: Instant) -> Result<(), String> {
+        self.store
+            .put(KEY_LABS_PHONE_LINK, if on { "true" } else { "false" })?;
+        self.plan.labs_on = on;
+        if on {
+            self.aim_at_remembered(now);
+        } else {
+            self.stand_down();
+        }
+        Ok(())
+    }
+
+    /// Whether the radio can be used. Coming back (Bluetooth switched on,
+    /// Nearby devices allowed) tries the remembered treadmill at once.
+    pub fn set_radio(&mut self, radio: RadioState, now: Instant) {
+        let was = self.plan.radio;
+        self.plan.radio = radio;
+        if radio == RadioState::Ready {
+            if was != RadioState::Ready {
+                self.plan.problem = None;
+                self.aim_at_remembered(now);
+            }
+        } else if self.plan.scan != Scan::Idle {
+            self.plan.scan = Scan::Idle;
+        }
+    }
+
+    /// The app is on screen (true) or not: on screen, retries stay at the
+    /// fast interval.
+    pub fn set_foreground(&mut self, foreground: bool) {
+        self.plan.foreground = foreground;
+        if foreground {
+            self.plan.misses = 0;
+        }
+    }
+
+    /// SCAN pressed. Refused in words while the switch is off or the radio
+    /// can't be used.
+    pub fn scan(&mut self) -> Result<(), String> {
+        self.usable()?;
+        if self.plan.scan == Scan::Idle {
+            self.plan.scan = Scan::Wanted;
+            self.plan.found.clear();
+            self.plan.problem = None;
+        }
+        Ok(())
+    }
+
+    /// A treadmill the scan heard.
+    pub fn scan_found(&mut self, deck: FoundDeck) {
+        let deck = FoundDeck {
+            name: Some(deck.name.trim())
+                .filter(|n| !n.is_empty())
+                .map_or_else(|| "FitShow treadmill".to_string(), str::to_string),
+            ..deck
+        };
+        match self.plan.found.iter_mut().find(|d| d.id == deck.id) {
+            Some(known) => *known = deck,
+            None => self.plan.found.push(deck),
+        }
+        // Strongest signal first, as the desktop lists them.
+        self.plan.found.sort_by_key(|d| std::cmp::Reverse(d.rssi));
+    }
+
+    /// The scan ended, with what went wrong if it failed.
+    pub fn scan_finished(&mut self, failure: Option<LinkFailure>) {
+        self.plan.scan = Scan::Idle;
+        self.plan.problem = failure.or(self.plan.found.is_empty().then_some(LinkFailure::NotFound));
+    }
+
+    /// CONNECT pressed on a treadmill the scan found, or on the remembered
+    /// one. Another linked treadmill is let go first.
+    pub fn connect(&mut self, id: &str, now: Instant) -> Result<(), String> {
+        self.usable()?;
+        let deck = self
+            .plan
+            .found
+            .iter()
+            .chain(self.plan.remembered.as_ref())
+            .find(|d| d.id == id)
+            .cloned()
+            .ok_or_else(|| "Scan again to find that treadmill.".to_string())?;
+        if self.plan.connected.as_deref() == Some(id) {
+            return Ok(());
+        }
+        if self.plan.connected.is_some() || self.plan.connecting_since.is_some() {
+            self.plan.disconnect_wanted = true;
+        }
+        self.plan.target = Some(deck);
+        self.plan.attempt = 0;
+        self.plan.misses = 0;
+        self.plan.retry_at = Some(now);
+        self.plan.problem = None;
+        Ok(())
+    }
+
+    /// FORGET: let the treadmill go and stop trying it. The belt carries on
+    /// by itself if it moves.
+    pub fn forget(&mut self) -> Result<(), String> {
+        self.store.remove(KEY_LAST_DEVICE_ID)?;
+        self.store.remove(KEY_LAST_DEVICE_NAME)?;
+        self.plan.remembered = None;
+        self.stand_down();
+        Ok(())
+    }
+
+    /// The link came up (subscribed to the status notifications). As on the
+    /// desktop, a new link holds the automatic start, and the stored settings
+    /// apply again. The treadmill is remembered for next time.
+    pub fn link_up(&mut self, id: &str, now: Instant) {
+        self.set_now(now);
+        let config = self.config.clone();
+        self.state.reset_connection();
+        self.state.worker_id += 1;
+        self.state.sync_config(&config);
+        self.engine = ProtocolEngine::new();
+        let p = &mut self.plan;
+        p.connected = Some(id.to_string());
+        p.connecting_since = None;
+        p.gave_up = false;
+        p.attempt = 0;
+        p.misses = 0;
+        p.retry_at = None;
+        p.problem = None;
+        p.linked_at = Some(now);
+        p.last_frame = None;
+        let deck = p
+            .target
+            .clone()
+            .filter(|d| d.id == id)
+            .unwrap_or_else(|| FoundDeck {
+                id: id.to_string(),
+                name: id.to_string(),
+                rssi: 0,
+            });
+        if p.remembered.as_ref() != Some(&deck) {
+            let saved = self
+                .store
+                .put(KEY_LAST_DEVICE_ID, &deck.id)
+                .and_then(|_| self.store.put(KEY_LAST_DEVICE_NAME, &deck.name));
+            if let Err(e) = saved {
+                log::warn!("Could not remember the treadmill: {e}");
+            }
+            self.plan.remembered = Some(deck.clone());
+        }
+        self.plan.target = Some(deck);
+    }
+
+    /// The link went down, or a connect try failed (`failure` says why; none
+    /// for a link the transport closed when asked).
+    pub fn link_down(&mut self, failure: Option<LinkFailure>, now: Instant) {
+        let p = &mut self.plan;
+        let was_linked = p.connected.take().is_some();
+        let was_trying = p.connecting_since.take().is_some();
+        let gave_up = std::mem::take(&mut p.gave_up);
+        p.linked_at = None;
+        p.last_frame = None;
+        let usable = p.labs_on && p.radio == RadioState::Ready;
+        if let Some(f) = failure {
+            p.problem = Some(f);
+        }
+        if p.target.is_none() || !usable {
+            p.retry_at = None;
+            return;
+        }
+        if p.retry_at.is_some() {
+            // Asked for already (another treadmill picked while linked).
+            return;
+        }
+        if was_linked && !gave_up {
+            // A link lost: try again at once, as the desktop's worker wakes
+            // its watchdog (`retry_soon`).
+            p.attempt = 0;
+            p.retry_at = Some(now);
+            return;
+        }
+        if !was_trying && !gave_up {
+            return;
+        }
+        if gave_up && failure.is_none() {
+            p.problem = Some(LinkFailure::Timeout);
+        }
+        if p.attempt < link::CONNECT_TRIES {
+            p.retry_at = Some(now + TRY_GAP);
+            return;
+        }
+        // The attempt's tries are spent. A treadmill never linked before is
+        // let go with its reason; the remembered one waits for the next try.
+        p.attempt = 0;
+        if p.remembered.as_ref().map(|d| &d.id) != p.target.as_ref().map(|d| &d.id) {
+            p.target = None;
+            p.retry_at = None;
+            return;
+        }
+        p.misses = if p.foreground { 0 } else { p.misses + 1 };
+        p.retry_at = Some(now + link::retry_delay(p.misses, p.foreground));
+    }
+
+    /// One notification from the deck's status characteristic.
+    pub fn on_notification(&mut self, bytes: &[u8], now: Instant) {
+        self.set_now(now);
+        let Some(t) = protocol::parse_status(bytes) else {
+            if let Some(reply) = protocol::parse_reply(bytes) {
+                self.state.on_deck_reply(reply);
+            }
+            return;
+        };
+        self.plan.last_frame = Some(now);
+        engine::apply_telemetry(&mut self.state, &t);
+        self.state.update_physics();
+        if self.state.should_start_session() {
+            self.open_session();
+        } else if self.state.should_stop_session() {
+            self.state.stop_session();
+        }
+    }
+
+    /// The heart rate from the phone's sensor, or none. It only reads: heart
+    /// rate never starts or moves the belt.
+    pub fn set_heart_rate(&mut self, bpm: Option<u32>) {
+        self.state.heart_bpm = bpm;
+    }
+
+    /// The transport's beat: the once-a-second work, at most one packet to
+    /// write (then [`PocketDeck::note_written`] once it went), and the link's
+    /// next step.
+    pub fn tick(&mut self, now: Instant) -> (TickPlan, Option<Packet>) {
+        self.set_now(now);
+        let mut packet = None;
+        if self.plan.connected.is_some() {
+            if now.duration_since(self.last_second) >= SECOND_TICK {
+                self.last_second = now;
+                if let Some(toast) = self.state.tick_program(now) {
+                    self.program_message = Some(toast.message().to_string());
+                }
+            }
+            // The footfall stop stays disarmed while the user may stand on
+            // the rails to tap the belt mark.
+            self.state.set_belt_mark_run(calibration::belt_mark_run());
+            packet = self.engine.determine_next_packet(&mut self.state, now);
+            if self.state.take_footfall_stop_fired() {
+                // As a STOP press: a GROUND_TRUTH run still tapping closes.
+                calibration::on_stop();
+            }
+            if let Some(toast) = self.state.take_program_toast() {
+                self.program_message = Some(toast.message().to_string());
+            }
+            if self.state.should_start_session() {
+                self.open_session();
+            }
+        }
+        let step = self.next_step(now);
+        let beat = if self.plan.connected.is_some() && self.state.last_status.is_moving() {
+            TICK_MOVING
+        } else {
+            TICK_STILL
+        };
+        let plan = TickPlan {
+            step,
+            next_tick_ms: beat.as_millis() as u32,
+            keep_alive: self.keep_alive(),
+        };
+        (plan, packet)
+    }
+
+    /// The packet from the last beat went out.
+    pub fn note_written(&mut self, packet: &Packet, now: Instant) {
+        self.set_now(now);
+        self.state.note_written(packet.kind, now);
+    }
+
+    /// A press. Runs what the desktop's belt and program commands run.
+    pub fn dispatch(&mut self, command: &DeckCommand, now: Instant) -> Result<(), String> {
+        self.set_now(now);
+        let state = &mut self.state;
+        if command.takes_the_belt() {
+            state.user_took_over();
+        }
+        let action = |state: &mut OrchestratorState, a: DeckAction| state.trigger_action(a);
+        match *command {
+            DeckCommand::Start => action(state, DeckAction::Start),
+            DeckCommand::Pause => action(state, DeckAction::Pause),
+            DeckCommand::Stop => {
+                calibration::on_stop();
+                state.profile_sweep_stop();
+                action(state, DeckAction::Stop);
+            }
+            DeckCommand::ToggleStart => action(state, DeckAction::ToggleStart),
+            DeckCommand::NudgeSpeed { up } => action(
+                state,
+                if up {
+                    DeckAction::SpeedUp
+                } else {
+                    DeckAction::SpeedDown
+                },
+            ),
+            DeckCommand::NudgeIncline { up } => action(
+                state,
+                if up {
+                    DeckAction::InclineUp
+                } else {
+                    DeckAction::InclineDown
+                },
+            ),
+            DeckCommand::SetSpeed { kmh } => engine::set_speed(state, kmh)?,
+            DeckCommand::SetInclineLevel { level } => {
+                let level = engine::clamp_incline_level(state, level);
+                engine::apply_manual_intent(state, None, Some(level));
+            }
+            DeckCommand::ProgramRun { id, minutes } => {
+                state.run_program_fitted(id, minutes, now)?
+            }
+            DeckCommand::ProgramPause => state.pause_program(now)?,
+            DeckCommand::ProgramResume => state.go_program(now)?,
+            DeckCommand::ProgramSkip => state.skip_program(now)?,
+            DeckCommand::ProgramEnd => {
+                state.end_program(true, now);
+            }
+        }
+        Ok(())
+    }
+
+    /// The phone link for the screens.
+    pub fn link_view(&self, now: Instant) -> PhoneLinkView {
+        let p = &self.plan;
+        let phase = self.phase(now);
+        let (word, plain) = match phase {
+            PhoneLinkPhase::Linked => ("LINKED".to_string(), None),
+            PhoneLinkPhase::NoSignal => {
+                ("NO SIGNAL".to_string(), Some("no data from your treadmill"))
+            }
+            PhoneLinkPhase::Scanning => ("SCANNING".to_string(), Some("looking for treadmills")),
+            PhoneLinkPhase::Linking => (
+                format!("LINKING {}/{}", p.attempt.max(1), link::CONNECT_TRIES),
+                Some("linking your treadmill"),
+            ),
+            PhoneLinkPhase::Relink => {
+                let wait = p
+                    .retry_at
+                    .map_or(0, |at| at.saturating_duration_since(now).as_millis());
+                // Whole seconds, rounded up, so the count never shows 0 early.
+                let secs = wait.div_ceil(1000);
+                (format!("RELINK {secs}S"), Some("treadmill offline"))
+            }
+            PhoneLinkPhase::BluetoothOff => ("BT OFF".to_string(), Some("phone Bluetooth off")),
+            PhoneLinkPhase::NoPermission => {
+                ("NO_CARRIER".to_string(), Some("Nearby devices not allowed"))
+            }
+            PhoneLinkPhase::NoAdapter => ("NO_CARRIER".to_string(), Some("no Bluetooth on phone")),
+            PhoneLinkPhase::Off | PhoneLinkPhase::Idle => {
+                ("NO_CARRIER".to_string(), Some("treadmill offline"))
+            }
+        };
+        let problem = match phase {
+            PhoneLinkPhase::Off => None,
+            PhoneLinkPhase::NoPermission => Some(LinkFailure::NoPermission),
+            PhoneLinkPhase::BluetoothOff => Some(LinkFailure::BluetoothOff),
+            PhoneLinkPhase::NoAdapter => Some(LinkFailure::NoAdapter),
+            PhoneLinkPhase::Linked | PhoneLinkPhase::NoSignal | PhoneLinkPhase::Scanning => None,
+            _ => p.problem,
+        };
+        PhoneLinkView {
+            labs_on: p.labs_on,
+            phase,
+            word,
+            plain: plain.map(str::to_string),
+            problem: problem.map(failure_lines).unwrap_or_default(),
+            remembered: p.remembered.clone(),
+            found: p.found.clone(),
+            active_id: p.connected.clone().or_else(|| {
+                p.connecting_since
+                    .and(p.target.as_ref().map(|d| d.id.clone()))
+            }),
+            busy: p.scan != Scan::Idle || p.connecting_since.is_some(),
+            keep_alive: self.keep_alive(),
+        }
+    }
+
+    // ---- Inside ----
+
+    fn usable(&self) -> Result<(), String> {
+        if !self.plan.labs_on {
+            return Err("Turn on HARDWARE_LINK in LABS first.".to_string());
+        }
+        match self.plan.radio {
+            RadioState::Ready => Ok(()),
+            r => Err(failure_lines(match r {
+                RadioState::NoPermission => LinkFailure::NoPermission,
+                RadioState::BluetoothOff => LinkFailure::BluetoothOff,
+                _ => LinkFailure::NoAdapter,
+            })
+            .remove(0)),
+        }
+    }
+
+    /// Aim at the remembered treadmill, tried at once (the switch turned on,
+    /// the radio back, a new process).
+    fn aim_at_remembered(&mut self, now: Instant) {
+        let p = &mut self.plan;
+        if p.connected.is_some() || p.connecting_since.is_some() {
+            return;
+        }
+        if let Some(deck) = p.remembered.clone() {
+            p.target = Some(deck);
+            p.attempt = 0;
+            p.retry_at = Some(now);
+        }
+    }
+
+    /// Stop everything: no target, no scan, the link let go.
+    fn stand_down(&mut self) {
+        let p = &mut self.plan;
+        p.target = None;
+        p.retry_at = None;
+        p.scan = Scan::Idle;
+        p.found.clear();
+        p.problem = None;
+        p.attempt = 0;
+        if p.connected.is_some() || p.connecting_since.is_some() {
+            p.disconnect_wanted = true;
+        }
+    }
+
+    fn open_session(&mut self) {
+        let id = self.next_session;
+        self.next_session -= 1;
+        self.state.start_session(id);
+    }
+
+    fn keep_alive(&self) -> bool {
+        let p = &self.plan;
+        p.connected.is_some()
+            || p.connecting_since.is_some()
+            || p.disconnect_wanted
+            || (p.labs_on && (p.scan != Scan::Idle || p.target.is_some()))
+    }
+
+    fn phase(&self, now: Instant) -> PhoneLinkPhase {
+        let p = &self.plan;
+        if !p.labs_on {
+            return PhoneLinkPhase::Off;
+        }
+        match p.radio {
+            RadioState::NoPermission => return PhoneLinkPhase::NoPermission,
+            RadioState::BluetoothOff => return PhoneLinkPhase::BluetoothOff,
+            RadioState::NoAdapter => return PhoneLinkPhase::NoAdapter,
+            RadioState::Ready => {}
+        }
+        if p.connected.is_some() {
+            let since = p.linked_at.max(p.last_frame);
+            return if p.last_frame.is_none() || link::silent_for(since, now).is_some() {
+                PhoneLinkPhase::NoSignal
+            } else {
+                PhoneLinkPhase::Linked
+            };
+        }
+        if p.connecting_since.is_some() || p.retry_at.is_some_and(|at| at <= now) {
+            return PhoneLinkPhase::Linking;
+        }
+        if p.scan != Scan::Idle {
+            return PhoneLinkPhase::Scanning;
+        }
+        if p.retry_at.is_some() && p.target.is_some() {
+            return PhoneLinkPhase::Relink;
+        }
+        PhoneLinkPhase::Idle
+    }
+
+    fn next_step(&mut self, now: Instant) -> LinkStep {
+        let p = &mut self.plan;
+        let linked_or_trying = p.connected.is_some() || p.connecting_since.is_some();
+        if p.disconnect_wanted {
+            p.disconnect_wanted = false;
+            if linked_or_trying {
+                return LinkStep::Disconnect;
+            }
+        }
+        if p.connected.is_some() {
+            // A link that reads as up but stays silent (a stale subscription):
+            // dropped and tried again, as the desktop's worker does.
+            let since = p.linked_at.max(p.last_frame);
+            if link::silent_for(since, now).is_some() {
+                log::warn!("No status frames on the phone link; dropping it to reconnect.");
+                return LinkStep::Disconnect;
+            }
+            return LinkStep::Wait;
+        }
+        if let Some(since) = p.connecting_since {
+            if now.saturating_duration_since(since) > CONNECT_LIMIT && !p.gave_up {
+                p.gave_up = true;
+                return LinkStep::Disconnect;
+            }
+            return LinkStep::Wait;
+        }
+        if !p.labs_on || p.radio != RadioState::Ready {
+            return LinkStep::Wait;
+        }
+        match p.scan {
+            Scan::Wanted => {
+                p.scan = Scan::Running { since: now };
+                return LinkStep::Scan {
+                    millis: SCAN_TIME.as_millis() as u32,
+                };
+            }
+            Scan::Running { since } => {
+                if now.saturating_duration_since(since) > SCAN_LIMIT {
+                    p.scan = Scan::Idle;
+                }
+                return LinkStep::Wait;
+            }
+            Scan::Idle => {}
+        }
+        match (&p.target, p.retry_at) {
+            (Some(deck), Some(at)) if at <= now => {
+                let id = deck.id.clone();
+                p.retry_at = None;
+                p.attempt += 1;
+                p.connecting_since = Some(now);
+                LinkStep::Connect { id }
+            }
+            _ => LinkStep::Wait,
+        }
+    }
+}
+
+/// A failure in short sentences, one a line: the desktop's words with the
+/// phone's names, and the phone's own for what only the phone meets.
+pub fn failure_lines(failure: LinkFailure) -> Vec<String> {
+    let kind = match failure {
+        LinkFailure::NotFound => {
+            let mut lines = sentences(&link::describe_kind(LinkErrorKind::NotFound, &PHONE_WORDS));
+            lines.push("A treadmill linked to your PC stays hidden from your phone.".to_string());
+            return lines;
+        }
+        LinkFailure::Busy => {
+            return [
+                "Your treadmill did not take the link.",
+                "Your treadmill takes one link at a time.",
+                "Close Neon Strider on your PC and try again.",
+            ]
+            .map(str::to_string)
+            .to_vec()
+        }
+        LinkFailure::NoService => {
+            return [
+                "The picked device has no FitShow service.",
+                "Pick your treadmill from the list.",
+            ]
+            .map(str::to_string)
+            .to_vec()
+        }
+        LinkFailure::Timeout => LinkErrorKind::Timeout,
+        LinkFailure::BluetoothOff => LinkErrorKind::AdapterOff,
+        LinkFailure::NoAdapter => LinkErrorKind::AdapterMissing,
+        LinkFailure::NoPermission => LinkErrorKind::Permission,
+        LinkFailure::Other => LinkErrorKind::Generic,
+    };
+    sentences(&link::describe_kind(kind, &PHONE_WORDS))
+}
+
+/// A message split into its sentences (after ". " or "? ").
+fn sentences(message: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut rest = message.trim();
+    while let Some(end) = rest.find(". ").or_else(|| rest.find("? ")) {
+        lines.push(rest[..=end].to_string());
+        rest = rest[end + 1..].trim_start();
+    }
+    if !rest.is_empty() {
+        lines.push(rest.to_string());
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "AA:BB:CC:DD:EE:FF";
+
+    fn found(id: &str, rssi: i32) -> FoundDeck {
+        FoundDeck {
+            id: id.to_string(),
+            name: "FS-ARES".to_string(),
+            rssi,
+        }
+    }
+
+    /// A deck with the switch on and the radio ready.
+    fn ready(store: MemoryStore, now: Instant) -> PocketDeck {
+        let mut d = PocketDeck::new(Box::new(store), now);
+        d.set_labs(true, now).unwrap();
+        d.set_radio(RadioState::Ready, now);
+        d
+    }
+
+    fn step(d: &mut PocketDeck, now: Instant) -> LinkStep {
+        d.tick(now).0.step
+    }
+
+    /// SCAN, one treadmill heard, CONNECT, linked.
+    fn linked(now: Instant) -> PocketDeck {
+        let mut d = ready(MemoryStore::default(), now);
+        d.scan().unwrap();
+        assert_eq!(step(&mut d, now), LinkStep::Scan { millis: 5000 });
+        d.scan_found(found(ID, -60));
+        d.scan_finished(None);
+        d.connect(ID, now).unwrap();
+        assert_eq!(step(&mut d, now), LinkStep::Connect { id: ID.into() });
+        d.link_up(ID, now);
+        d
+    }
+
+    #[test]
+    fn off_by_default_and_asks_for_nothing() {
+        let now = Instant::now();
+        let mut d = PocketDeck::new(Box::new(MemoryStore::default()), now);
+        d.set_radio(RadioState::Ready, now);
+        let (plan, packet) = d.tick(now);
+        assert_eq!(plan.step, LinkStep::Wait);
+        assert!(!plan.keep_alive);
+        assert!(packet.is_none());
+        let v = d.link_view(now);
+        assert_eq!((v.labs_on, v.phase), (false, PhoneLinkPhase::Off));
+        assert_eq!(
+            d.scan().unwrap_err(),
+            "Turn on HARDWARE_LINK in LABS first."
+        );
+    }
+
+    #[test]
+    fn the_switch_and_the_treadmill_are_kept_in_the_store() {
+        let now = Instant::now();
+        let d = linked(now);
+        let v = d.link_view(now);
+        assert_eq!(v.remembered.as_ref().map(|r| r.id.as_str()), Some(ID));
+        assert_eq!(v.phase, PhoneLinkPhase::NoSignal, "no frame yet");
+        let store = d.store.get(KEY_LABS_PHONE_LINK);
+        assert_eq!(store.as_deref(), Some("true"));
+        assert_eq!(d.store.get(KEY_LAST_DEVICE_ID).as_deref(), Some(ID));
+        assert_eq!(
+            d.store.get(KEY_LAST_DEVICE_NAME).as_deref(),
+            Some("FS-ARES")
+        );
+    }
+
+    #[test]
+    fn a_new_process_tries_the_remembered_treadmill_once_the_radio_is_ready() {
+        let now = Instant::now();
+        let store = MemoryStore::default();
+        store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
+        store.put(KEY_LAST_DEVICE_ID, ID).unwrap();
+        let mut d = PocketDeck::new(Box::new(store), now);
+        assert_eq!(step(&mut d, now), LinkStep::Wait, "permissions unchecked");
+        assert!(d.tick(now).0.keep_alive);
+        d.set_radio(RadioState::Ready, now);
+        assert_eq!(step(&mut d, now), LinkStep::Connect { id: ID.into() });
+        assert_eq!(d.link_view(now).word, "LINKING 1/3");
+    }
+
+    #[test]
+    fn three_tries_then_the_backoff_of_the_desktop_watchdog() {
+        let t0 = Instant::now();
+        let store = MemoryStore::default();
+        store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
+        store.put(KEY_LAST_DEVICE_ID, ID).unwrap();
+        let mut d = PocketDeck::new(Box::new(store), t0);
+        d.set_radio(RadioState::Ready, t0);
+        d.set_foreground(false);
+        let mut t = t0;
+        let mut waits = vec![];
+        for _ in 0..4 {
+            // One attempt: three tries 1.5 s apart.
+            for n in 1..=3 {
+                assert_eq!(
+                    step(&mut d, t),
+                    LinkStep::Connect { id: ID.into() },
+                    "try {n}"
+                );
+                d.link_down(Some(LinkFailure::Busy), t);
+                if n < 3 {
+                    assert_eq!(step(&mut d, t), LinkStep::Wait);
+                    t += TRY_GAP;
+                }
+            }
+            let v = d.link_view(t);
+            assert_eq!(v.phase, PhoneLinkPhase::Relink);
+            assert_eq!(v.problem[1], "Your treadmill takes one link at a time.");
+            let at = d.plan.retry_at.unwrap();
+            waits.push(at.duration_since(t).as_secs());
+            assert_eq!(step(&mut d, at - Duration::from_millis(1)), LinkStep::Wait);
+            t = at;
+        }
+        assert_eq!(waits, [30, 60, 120, 120], "the idle PC's backoff");
+        // On screen: the fast interval again.
+        d.set_foreground(true);
+        for _ in 1..=3 {
+            assert!(matches!(step(&mut d, t), LinkStep::Connect { .. }));
+            d.link_down(Some(LinkFailure::Busy), t);
+            t += TRY_GAP;
+        }
+        let wait = d.plan.retry_at.unwrap().duration_since(t - TRY_GAP);
+        assert_eq!(wait.as_secs(), 15);
+    }
+
+    #[test]
+    fn a_treadmill_never_linked_is_let_go_after_its_tries() {
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        d.scan().unwrap();
+        step(&mut d, t);
+        d.scan_found(found(ID, -70));
+        d.scan_finished(None);
+        d.connect(ID, t).unwrap();
+        for _ in 1..=3 {
+            assert!(matches!(
+                step(&mut d, t + TRY_GAP * 3),
+                LinkStep::Connect { .. }
+            ));
+            d.link_down(Some(LinkFailure::NoService), t);
+        }
+        let v = d.link_view(t + TRY_GAP * 3);
+        assert_eq!(v.phase, PhoneLinkPhase::Idle);
+        assert_eq!(v.problem[0], "The picked device has no FitShow service.");
+        assert!(!d.tick(t + TRY_GAP * 3).0.keep_alive);
+    }
+
+    #[test]
+    fn a_lost_link_is_tried_again_at_once() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.link_down(None, t);
+        assert_eq!(step(&mut d, t), LinkStep::Connect { id: ID.into() });
+    }
+
+    #[test]
+    fn a_silent_link_is_dropped_and_tried_again() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        let later = t + Duration::from_secs(11);
+        assert_eq!(step(&mut d, later), LinkStep::Disconnect);
+        d.link_down(None, later);
+        assert_eq!(step(&mut d, later), LinkStep::Connect { id: ID.into() });
+    }
+
+    #[test]
+    fn a_try_with_no_answer_is_given_up_as_a_timeout() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.link_down(None, t);
+        step(&mut d, t);
+        let late = t + CONNECT_LIMIT + Duration::from_secs(1);
+        assert_eq!(step(&mut d, late), LinkStep::Disconnect);
+        d.link_down(None, late);
+        assert_eq!(
+            d.link_view(late).problem[0],
+            "Your treadmill did not answer."
+        );
+        assert_eq!(
+            step(&mut d, late + TRY_GAP),
+            LinkStep::Connect { id: ID.into() }
+        );
+    }
+
+    #[test]
+    fn forget_lets_the_treadmill_go() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.forget().unwrap();
+        assert_eq!(step(&mut d, t), LinkStep::Disconnect);
+        d.link_down(None, t);
+        assert_eq!(step(&mut d, t), LinkStep::Wait);
+        assert!(d.store.get(KEY_LAST_DEVICE_ID).is_none());
+        assert!(!d.tick(t).0.keep_alive);
+        assert_eq!(d.link_view(t).remembered, None);
+    }
+
+    #[test]
+    fn the_switch_off_drops_the_link_and_keeps_the_treadmill() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.set_labs(false, t).unwrap();
+        assert_eq!(step(&mut d, t), LinkStep::Disconnect);
+        d.link_down(None, t);
+        assert_eq!(step(&mut d, t), LinkStep::Wait);
+        assert!(!d.tick(t).0.keep_alive);
+        assert_eq!(d.link_view(t).phase, PhoneLinkPhase::Off);
+        d.set_labs(true, t).unwrap();
+        assert_eq!(step(&mut d, t), LinkStep::Connect { id: ID.into() });
+    }
+
+    #[test]
+    fn bluetooth_off_waits_and_on_tries_at_once() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.set_radio(RadioState::BluetoothOff, t);
+        d.link_down(Some(LinkFailure::BluetoothOff), t);
+        let v = d.link_view(t);
+        assert_eq!(
+            (v.phase, v.word.as_str()),
+            (PhoneLinkPhase::BluetoothOff, "BT OFF")
+        );
+        assert_eq!(
+            v.problem,
+            [
+                "Bluetooth is off.",
+                "Turn on Bluetooth in Android settings."
+            ]
+        );
+        assert_eq!(step(&mut d, t + Duration::from_secs(60)), LinkStep::Wait);
+        assert!(d.tick(t).0.keep_alive, "waits for Bluetooth");
+        d.set_radio(RadioState::Ready, t);
+        assert_eq!(step(&mut d, t), LinkStep::Connect { id: ID.into() });
+    }
+
+    #[test]
+    fn a_scan_that_hears_nothing_says_so() {
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        d.scan().unwrap();
+        step(&mut d, t);
+        assert_eq!(d.link_view(t).phase, PhoneLinkPhase::Scanning);
+        assert!(d.link_view(t).busy);
+        d.scan_finished(None);
+        assert_eq!(
+            d.link_view(t).problem,
+            [
+                "Treadmill not found.",
+                "Is your treadmill switched on?",
+                "A treadmill linked to your PC stays hidden from your phone."
+            ]
+        );
+    }
+
+    #[test]
+    fn found_treadmills_are_listed_strongest_first_with_a_name() {
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        d.scan_found(found("A", -80));
+        d.scan_found(FoundDeck {
+            id: "B".into(),
+            name: " ".into(),
+            rssi: -50,
+        });
+        d.scan_found(found("A", -40));
+        let names: Vec<_> = d
+            .link_view(t)
+            .found
+            .into_iter()
+            .map(|f| (f.id, f.name))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("A".to_string(), "FS-ARES".to_string()),
+                ("B".to_string(), "FitShow treadmill".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn the_radio_refusals_read_in_words() {
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        d.set_radio(RadioState::NoPermission, t);
+        assert_eq!(
+            d.scan().unwrap_err(),
+            "Nearby devices is off for Neon Strider."
+        );
+        assert_eq!(
+            d.link_view(t).problem,
+            [
+                "Nearby devices is off for Neon Strider.",
+                "Allow Nearby devices in Android settings."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_link_holds_the_automatic_start() {
+        let t = Instant::now();
+        let d = linked(t);
+        assert!(d.state().hold_auto_start);
+        assert!(d.connected());
+    }
+
+    #[test]
+    fn heart_rate_only_reads() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        d.set_heart_rate(Some(120));
+        assert_eq!(d.state().heart_bpm, Some(120));
+        assert!(d.state().hold_auto_start);
+    }
+
+    #[test]
+    fn sentences_split_after_each_stop() {
+        assert_eq!(sentences("One. Two? Three."), ["One.", "Two?", "Three."]);
+        assert_eq!(sentences("Just one."), ["Just one."]);
+    }
+}

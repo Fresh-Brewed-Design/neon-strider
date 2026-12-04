@@ -1,12 +1,18 @@
 //! The Kotlin-facing surface (UniFFI, `uniffi` feature): the Android app's
 //! deck link drives the same engine the desktop does.
 //!
-//! The Android app owns the Bluetooth link (`BluetoothGatt`). It hands the
+//! The Android app owns the Bluetooth radio (`BluetoothGatt`). It hands the
 //! core a [`DeckWriter`] for the bytes to write to the deck's control
-//! characteristic, and feeds back what the deck sends: [`Deck::link_up`] and
+//! characteristic, and feeds back what the radio does: [`Deck::link_up`] and
 //! [`Deck::link_down`] for the link, [`Deck::on_notification`] for each status
-//! notification, and [`Deck::tick`] on its worker's beat. The user's presses
-//! come in through [`Deck::dispatch`]; [`Deck::snapshot`] is what to show.
+//! notification, [`Deck::scan_found`] and [`Deck::scan_finished`] for a scan,
+//! and [`Deck::set_radio`] for permissions and Bluetooth switched on or off.
+//! It calls [`Deck::tick`] on its foreground service's beat; the answer says
+//! what to do next (scan, connect, drop the link) and when to call again.
+//! The engine and the link plan are `pocket.rs`, so the desktop's tests
+//! drive the same code. The user's presses come in through
+//! [`Deck::dispatch`] and the link's ([`Deck::scan`], [`Deck::connect`],
+//! [`Deck::forget`], the Labs switch); [`Deck::snapshot`] is what to show.
 //!
 //! The belt-safety rule holds here as on the desktop, because it is the same
 //! engine: a new link holds the automatic start (`reset_connection`), and
@@ -14,20 +20,22 @@
 //!
 //! Kept small on purpose; it grows with the Android steps. Walks stay in
 //! memory for now (negative ids, as the desktop's simulated deck keeps
-//! them) until the Android app has its database; the programs are the
-//! seeded ones.
+//! them) until the Android app keeps walks; the programs are the seeded
+//! ones. The phone's few settings (the Labs switch, the remembered
+//! treadmill) go in neon-core's database in the folder the app gives
+//! [`Deck::new`], the same schema as the desktop's.
 
-use crate::calibration;
-use crate::engine::{self, DeckAction, OrchestratorState, ProtocolEngine};
-use crate::persistence::AppConfig;
-use crate::programs::{self, ProgramPhase};
-use crate::protocol::{self, MachineStatus};
+use crate::persistence::{DbHost, SettingsStore};
+pub use crate::pocket::{
+    DeckCommand, FoundDeck, LinkFailure, LinkStep, PhoneLinkPhase, PhoneLinkView, RadioState,
+    TickPlan,
+};
+use crate::pocket::{MemoryStore, PocketDeck};
+use crate::programs::ProgramPhase;
+use crate::protocol::MachineStatus;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
-
-/// The engine's once-a-second work (programs, heart rate) runs this often,
-/// as the desktop worker's `SECOND_TICK` does.
-const SECOND_TICK: Duration = Duration::from_secs(1);
+use std::time::Instant;
 
 /// Writes bytes to the deck's control characteristic. The Android app
 /// implements it over its `BluetoothGatt`.
@@ -36,48 +44,6 @@ pub trait DeckWriter: Send + Sync {
     /// Write one packet. False when the write failed (the packet is then not
     /// counted as sent, and the engine sends it again).
     fn write(&self, bytes: Vec<u8>) -> bool;
-}
-
-/// A press that drives the belt or a program: the desktop's belt and program
-/// `Command`s.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum DeckCommand {
-    Start,
-    Pause,
-    Stop,
-    /// The main start control: start, or pause a moving belt.
-    ToggleStart,
-    NudgeSpeed {
-        up: bool,
-    },
-    NudgeIncline {
-        up: bool,
-    },
-    SetSpeed {
-        kmh: f32,
-    },
-    SetInclineLevel {
-        level: u8,
-    },
-    /// Run a program, fitted to `minutes` when given.
-    ProgramRun {
-        id: u32,
-        minutes: Option<u32>,
-    },
-    ProgramPause,
-    /// GO: resume a paused or waiting program.
-    ProgramResume,
-    ProgramSkip,
-    ProgramEnd,
-}
-
-impl DeckCommand {
-    /// A press that drives the belt ends a safety stop the deck is ignoring
-    /// (`OrchestratorState::user_took_over`), as the desktop's
-    /// `takes_the_belt` lists them. Stop and END bring their own stop.
-    fn takes_the_belt(&self) -> bool {
-        !matches!(self, DeckCommand::Stop | DeckCommand::ProgramEnd)
-    }
 }
 
 /// A command the engine refused, in plain words. The field is `reason`, not
@@ -132,6 +98,9 @@ pub struct LinkView {
     pub connected: bool,
     /// Linked, but no status frame yet.
     pub awaiting_first_frame: bool,
+    /// The phone link: its Labs switch, state, words, scan list and the
+    /// remembered treadmill.
+    pub phone: PhoneLinkView,
 }
 
 /// The deck: its status, the calibrated speed and the incline.
@@ -205,174 +174,128 @@ pub struct CoreSnapshot {
 #[derive(uniffi::Object)]
 pub struct Deck {
     writer: Box<dyn DeckWriter>,
-    inner: Mutex<Inner>,
+    inner: Mutex<PocketDeck>,
 }
 
-struct Inner {
-    state: OrchestratorState,
-    engine: ProtocolEngine,
-    config: AppConfig,
-    connected: bool,
-    last_second: Instant,
-    /// The next in-memory walk id; counts down from -1.
-    next_session: i64,
-    program_message: Option<String>,
+/// neon-core's database in the phone app's own folder, for its settings.
+struct PhoneDb {
+    dir: PathBuf,
+}
+
+impl DbHost for PhoneDb {
+    fn db_path(&self) -> Result<PathBuf, String> {
+        // The desktop's file name, so a copied database reads on either.
+        Ok(self.dir.join("treadmill.db"))
+    }
+    fn backup_file(&self, src: &Path, dest: &Path) -> Result<(), String> {
+        std::fs::copy(src, dest)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[uniffi::export]
 impl Deck {
-    /// A deck with the default settings and the seeded programs.
+    /// A deck with the default settings and the seeded programs. `data_dir`
+    /// is the app's folder for neon-core's database (the Labs switch and the
+    /// remembered treadmill); none keeps them in memory only.
     #[uniffi::constructor]
-    pub fn new(writer: Box<dyn DeckWriter>) -> Arc<Self> {
-        let config = AppConfig::default();
-        let mut state = OrchestratorState::default();
-        state.sync_config(&config);
-        let loaded = programs::initial_programs(None, None);
-        state.programs = loaded.programs;
-        state.program_next_id = loaded.next_id;
+    pub fn new(writer: Box<dyn DeckWriter>, data_dir: Option<String>) -> Arc<Self> {
+        let store: Box<dyn SettingsStore + Send> = match data_dir {
+            Some(dir) => Box::new(PhoneDb { dir: dir.into() }),
+            None => Box::new(MemoryStore::default()),
+        };
         Arc::new(Self {
             writer,
-            inner: Mutex::new(Inner {
-                state,
-                engine: ProtocolEngine::new(),
-                config,
-                connected: false,
-                last_second: Instant::now(),
-                next_session: -1,
-                program_message: None,
-            }),
+            inner: Mutex::new(PocketDeck::new(store, Instant::now())),
         })
     }
 
-    /// The link came up (subscribed to the status notifications). As on the
-    /// desktop, a new link holds the automatic start, and the stored settings
-    /// apply again.
-    pub fn link_up(&self) {
-        let mut inner = self.lock();
-        let config = inner.config.clone();
-        inner.state.reset_connection();
-        inner.state.worker_id += 1;
-        inner.state.sync_config(&config);
-        inner.engine = ProtocolEngine::new();
-        inner.connected = true;
+    /// The link came up (subscribed to the status notifications) to the
+    /// treadmill `id`. As on the desktop, a new link holds the automatic
+    /// start, and the stored settings apply again.
+    pub fn link_up(&self, id: String) {
+        self.lock().link_up(&id, Instant::now());
     }
 
-    /// The link went down.
-    pub fn link_down(&self) {
-        self.lock().connected = false;
+    /// The link went down, or a connect try failed (`failure` says why).
+    pub fn link_down(&self, failure: Option<LinkFailure>) {
+        self.lock().link_down(failure, Instant::now());
     }
 
     /// One notification from the deck's status characteristic.
     pub fn on_notification(&self, bytes: Vec<u8>) {
-        let mut inner = self.lock();
-        let Some(t) = protocol::parse_status(&bytes) else {
-            if let Some(reply) = protocol::parse_reply(&bytes) {
-                inner.state.on_deck_reply(reply);
-            }
-            return;
-        };
-        engine::apply_telemetry(&mut inner.state, &t);
-        inner.state.update_physics();
-        if inner.state.should_start_session() {
-            let id = inner.next_session;
-            inner.next_session -= 1;
-            inner.state.start_session(id);
-        } else if inner.state.should_stop_session() {
-            inner.state.stop_session();
-        }
+        self.lock().on_notification(&bytes, Instant::now());
     }
 
-    /// The worker's beat (every 50 to 200 ms, as the desktop's): the
-    /// once-a-second work, then at most one packet, written through the
-    /// [`DeckWriter`] outside the lock.
-    pub fn tick(&self) {
-        let packet = {
-            let mut inner = self.lock();
-            if !inner.connected {
-                return;
-            }
-            let now = Instant::now();
-            if now.duration_since(inner.last_second) >= SECOND_TICK {
-                inner.last_second = now;
-                if let Some(toast) = inner.state.tick_program(now) {
-                    inner.program_message = Some(toast.message().to_string());
-                }
-            }
-            let mark_run = calibration::belt_mark_run();
-            inner.state.set_belt_mark_run(mark_run);
-            let Inner { state, engine, .. } = &mut *inner;
-            let packet = engine.determine_next_packet(state, now);
-            if inner.state.take_footfall_stop_fired() {
-                calibration::on_stop();
-            }
-            if let Some(toast) = inner.state.take_program_toast() {
-                inner.program_message = Some(toast.message().to_string());
-            }
-            packet
-        };
+    /// The foreground service's beat: the once-a-second work, then at most
+    /// one packet, written through the [`DeckWriter`] outside the lock, and
+    /// the link's next step.
+    pub fn tick(&self) -> TickPlan {
+        let (plan, packet) = self.lock().tick(Instant::now());
         if let Some(packet) = packet {
             if self.writer.write(packet.bytes.clone()) {
-                self.lock().state.note_written(packet.kind, Instant::now());
+                self.lock().note_written(&packet, Instant::now());
             }
         }
+        plan
     }
 
     /// The heart rate from the Android app's sensor, or none. It only reads:
     /// heart rate never starts or moves the belt.
     pub fn set_heart_rate(&self, bpm: Option<u32>) {
-        self.lock().state.heart_bpm = bpm;
+        self.lock().set_heart_rate(bpm);
     }
 
     /// A press. Runs what the desktop's belt and program commands run.
     pub fn dispatch(&self, command: DeckCommand) -> Result<(), CoreError> {
-        let mut inner = self.lock();
-        let state = &mut inner.state;
-        if command.takes_the_belt() {
-            state.user_took_over();
-        }
-        let now = Instant::now();
-        let action = |state: &mut OrchestratorState, name: &str| {
-            if let Some(a) = DeckAction::parse(name) {
-                state.trigger_action(a);
-            }
-        };
-        match command {
-            DeckCommand::Start => action(state, "start"),
-            DeckCommand::Pause => action(state, "pause"),
-            DeckCommand::Stop => {
-                calibration::on_stop();
-                state.profile_sweep_stop();
-                action(state, "stop");
-            }
-            DeckCommand::ToggleStart => action(state, "toggle-start"),
-            DeckCommand::NudgeSpeed { up } => {
-                action(state, if up { "speed-up" } else { "speed-down" })
-            }
-            DeckCommand::NudgeIncline { up } => {
-                action(state, if up { "incline-up" } else { "incline-down" })
-            }
-            DeckCommand::SetSpeed { kmh } => engine::set_speed(state, kmh)?,
-            DeckCommand::SetInclineLevel { level } => {
-                let level = engine::clamp_incline_level(state, level);
-                engine::apply_manual_intent(state, None, Some(level));
-            }
-            DeckCommand::ProgramRun { id, minutes } => {
-                state.run_program_fitted(id, minutes, now)?
-            }
-            DeckCommand::ProgramPause => state.pause_program(now)?,
-            DeckCommand::ProgramResume => state.go_program(now)?,
-            DeckCommand::ProgramSkip => state.skip_program(now)?,
-            DeckCommand::ProgramEnd => {
-                state.end_program(true, now);
-            }
-        }
-        Ok(())
+        Ok(self.lock().dispatch(&command, Instant::now())?)
+    }
+
+    /// The HARDWARE_LINK Labs switch, saved in the app's database.
+    pub fn set_labs_phone_link(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_labs(on, Instant::now())?)
+    }
+
+    /// Whether the radio can be used (permissions, Bluetooth on).
+    pub fn set_radio(&self, radio: RadioState) {
+        self.lock().set_radio(radio, Instant::now());
+    }
+
+    /// The app is on screen or not (retries stay fast while it is).
+    pub fn set_foreground(&self, foreground: bool) {
+        self.lock().set_foreground(foreground);
+    }
+
+    /// SCAN pressed.
+    pub fn scan(&self) -> Result<(), CoreError> {
+        Ok(self.lock().scan()?)
+    }
+
+    /// A treadmill the scan heard.
+    pub fn scan_found(&self, deck: FoundDeck) {
+        self.lock().scan_found(deck);
+    }
+
+    /// The scan ended, with what went wrong if it failed.
+    pub fn scan_finished(&self, failure: Option<LinkFailure>) {
+        self.lock().scan_finished(failure);
+    }
+
+    /// CONNECT pressed on a listed treadmill.
+    pub fn connect(&self, id: String) -> Result<(), CoreError> {
+        Ok(self.lock().connect(&id, Instant::now())?)
+    }
+
+    /// FORGET pressed: let the remembered treadmill go.
+    pub fn forget(&self) -> Result<(), CoreError> {
+        Ok(self.lock().forget()?)
     }
 
     /// The programs the user can run.
     pub fn programs(&self) -> Vec<ProgramSummary> {
         self.lock()
-            .state
+            .state()
             .programs
             .iter()
             .map(|p| ProgramSummary {
@@ -384,8 +307,9 @@ impl Deck {
 
     /// What to show now.
     pub fn snapshot(&self) -> CoreSnapshot {
+        let now = Instant::now();
         let inner = self.lock();
-        let s = &inner.state;
+        let s = inner.state();
         let program = s.active_program().map(|p| ProgramView {
             id: p.program_id,
             name: p.name,
@@ -398,10 +322,12 @@ impl Deck {
             speed_kmh: p.speed_kmh,
             incline_pct: p.incline_pct,
         });
+        let connected = inner.connected();
         CoreSnapshot {
             link: LinkView {
-                connected: inner.connected,
-                awaiting_first_frame: inner.connected && s.awaiting_first_packet,
+                connected,
+                awaiting_first_frame: connected && s.awaiting_first_packet,
+                phone: inner.link_view(now),
             },
             deck: DeckView {
                 status: s.last_status.into(),
@@ -419,13 +345,13 @@ impl Deck {
             },
             program,
             heart_rate: HeartRateView { bpm: s.heart_bpm },
-            program_message: inner.program_message.clone(),
+            program_message: inner.program_message().map(str::to_string),
         }
     }
 }
 
 impl Deck {
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    fn lock(&self) -> MutexGuard<'_, PocketDeck> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -458,13 +384,13 @@ mod tests {
 
     fn deck() -> (Arc<Deck>, Written) {
         let written = Arc::new(StdMutex::new(Vec::new()));
-        (Deck::new(Box::new(Sink(written.clone()))), written)
+        (Deck::new(Box::new(Sink(written.clone())), None), written)
     }
 
     #[test]
     fn a_new_link_holds_the_automatic_start() {
         let (deck, _) = deck();
-        deck.link_up();
+        deck.link_up("AA:BB".to_string());
         let snap = deck.snapshot();
         assert!(snap.link.connected);
         assert!(snap.link.awaiting_first_frame);
@@ -493,6 +419,25 @@ mod tests {
             .dispatch(DeckCommand::SetSpeed { kmh: f32::NAN })
             .unwrap_err();
         assert!(matches!(err, CoreError::Refused { .. }));
+    }
+
+    #[test]
+    fn the_phone_link_is_off_until_its_labs_switch() {
+        let (deck, written) = deck();
+        deck.set_radio(RadioState::Ready);
+        let plan = deck.tick();
+        assert_eq!(plan.step, LinkStep::Wait);
+        assert!(!plan.keep_alive);
+        let phone = deck.snapshot().link.phone;
+        assert_eq!((phone.labs_on, phone.phase), (false, PhoneLinkPhase::Off));
+        assert!(deck.scan().is_err());
+        deck.set_labs_phone_link(true).unwrap();
+        deck.scan().unwrap();
+        assert!(matches!(deck.tick().step, LinkStep::Scan { .. }));
+        assert!(
+            written.lock().unwrap().is_empty(),
+            "the link plan writes nothing"
+        );
     }
 
     #[test]

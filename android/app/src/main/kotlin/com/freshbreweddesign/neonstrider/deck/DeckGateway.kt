@@ -24,7 +24,34 @@ interface DeckGateway : AutoCloseable {
 
     /** A user's press. Null when the engine took it, else its reason in words. */
     fun press(press: DeckPress): String?
+
+    /**
+     * Whether the phone link needs Android's Bluetooth permissions. The mock
+     * links nothing, so it needs none.
+     */
+    val needsRadioPermissions: Boolean
+
+    /** The HARDWARE_LINK Labs switch. Null when saved, else why not in words. */
+    fun setPhoneLinkLab(on: Boolean): String?
+
+    /** Whether the radio can be used: permissions and Bluetooth, from the activity and the service. */
+    fun setRadio(radio: Radio)
+
+    /** The app is on screen or not: retries stay fast while it is. */
+    fun setForeground(visible: Boolean)
+
+    /** SCAN. Null when a scan begins, else why not in words. */
+    fun scan(): String?
+
+    /** CONNECT on a listed treadmill. Null when the link begins, else why not in words. */
+    fun connect(id: String): String?
+
+    /** FORGET: let the remembered treadmill go. Null when done, else why not in words. */
+    fun forget(): String?
 }
+
+/** Whether the phone's radio can be used, as neon-core's `RadioState`. */
+enum class Radio { READY, NO_PERMISSION, BLUETOOTH_OFF, NO_ADAPTER }
 
 enum class EngineKind { MOCK, CORE }
 
@@ -45,7 +72,62 @@ data class LinkState(
     val connected: Boolean,
     /** Linked, but no status frame yet. */
     val awaitingFirstFrame: Boolean,
+    /** The phone's own Bluetooth link (HARDWARE_LINK, a Labs switch). */
+    val phone: PhoneLink = PhoneLink.OFF,
 )
+
+/** Where the phone link stands: neon-core's `PhoneLinkPhase`. */
+enum class PhoneLinkPhase {
+    OFF,
+    NO_PERMISSION,
+    BLUETOOTH_OFF,
+    NO_ADAPTER,
+    IDLE,
+    SCANNING,
+    LINKING,
+    NO_SIGNAL,
+    LINKED,
+    RELINK,
+}
+
+/** A treadmill a scan heard, or the remembered one. */
+data class FoundDeck(val id: String, val name: String, val rssi: Int)
+
+/**
+ * The phone link as neon-core words it (`PhoneLinkView`): the codename and
+ * its plain line, the last problem one sentence a line, the scan list and
+ * the remembered treadmill.
+ */
+data class PhoneLink(
+    val labsOn: Boolean,
+    val phase: PhoneLinkPhase,
+    val word: String,
+    val plain: String?,
+    val problem: List<String>,
+    val remembered: FoundDeck?,
+    val found: List<FoundDeck>,
+    /** The treadmill being linked or linked. */
+    val activeId: String?,
+    /** A scan or a connect try is under way. */
+    val busy: Boolean,
+    /** Something is linked, under way or waiting to reconnect: the foreground service runs. */
+    val keepAlive: Boolean = false,
+) {
+    companion object {
+        /** The Labs switch off: the phone links nothing. */
+        val OFF = PhoneLink(
+            labsOn = false,
+            phase = PhoneLinkPhase.OFF,
+            word = "NO_CARRIER",
+            plain = "treadmill offline",
+            problem = emptyList(),
+            remembered = null,
+            found = emptyList(),
+            activeId = null,
+            busy = false,
+        )
+    }
+}
 
 data class BeltState(
     val status: BeltStatus,

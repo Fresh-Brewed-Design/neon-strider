@@ -16,8 +16,12 @@ data class Label(val word: String, val plain: String?)
  * program card's lines so both apps use the same codenames for the same state.
  */
 object LiveWords {
-    /** The link chip: LINKED, NO SIGNAL or NO_CARRIER. */
+    /**
+     * The link chip: LINKED, NO SIGNAL or NO_CARRIER. With HARDWARE_LINK on,
+     * neon-core's phone link words (SCANNING, LINKING 1/3, RELINK 15S, BT OFF too).
+     */
     fun link(s: DeckSnapshot): Label = when {
+        s.link.phone.labsOn -> Label(s.link.phone.word, s.link.phone.plain)
         !s.link.connected -> Label("NO_CARRIER", "treadmill offline")
         s.link.awaitingFirstFrame -> Label("NO SIGNAL", "no data from your treadmill")
         else -> Label("LINKED", null)
@@ -61,6 +65,13 @@ object LiveWords {
 
     /** DUMP: stop the belt and end the walk. */
     val dump = PressWords("DUMP", "end walk", DeckPress.Stop)
+
+    /** The line under the link chip while no treadmill is linked. */
+    fun offline(s: DeckSnapshot): String? = when {
+        s.link.connected -> null
+        !s.link.phone.labsOn -> "Turn on HARDWARE_LINK under System, LABS."
+        else -> s.link.phone.problem.firstOrNull() ?: "Link a treadmill under System, HARDWARE_LINK."
+    }
 
     /** DUMP has something to stop. */
     fun canDump(s: DeckSnapshot): Boolean =

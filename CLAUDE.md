@@ -33,6 +33,10 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   and press types). Flavor `mock` implements it with `MockDeckGateway` (fake snapshots, no native
   library; Compose previews use `SampleSnapshots`); flavor `real` with `CoreDeckGateway` over
   neon-core's `Deck`, loading `libneon_core.so` from the script's `jniLibs` (never committed).
+  The treadmill link (#558, HARDWARE_LINK, Labs switch `labs_phone_link` off by default) is
+  neon-core's `pocket.rs` (engine beat, link plan, backoff, words; scenarios in `sim/phone.rs`)
+  driven by the real flavor's `link/` (`GattTransport`, `GattQueue`, the connectedDevice
+  `LinkService`); Kotlin moves bytes only.
   The UniFFI Kotlin bindings are committed in `app/src/real/kotlin/.../core/neon_core.kt`;
   regenerate them after an `ffi.rs` change (`android/README.md`), never hand-edit. The same
   workflow also checks the bindings match, builds both debug APKs with their unit tests and
