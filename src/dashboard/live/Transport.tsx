@@ -18,6 +18,7 @@ import { useAction, useBackendAction } from "../../components/useAction";
 import { dispatch, type AppSnapshot } from "../../ipc";
 import { isMoving, startOf } from "../../state/linkStatus";
 import { LinkLine } from "../link/LinkLine";
+import { MarkStopControl } from "./MarkStopControl";
 import { WRAP_ITEM, WrapRow } from "../lineup";
 import { NeonButton, Panel } from "../ui";
 import { cx } from "../util";
@@ -36,7 +37,7 @@ const DUMP_BUTTON = cx(
 
 
 /**
- * The main button and DUMP, or, while offline, the link state with Connect or Retry. The main
+ * The main button, DUMP and MARK_STOP, or, while offline, the link state with Connect or Retry. The main
  * button takes the HUD's words, lines and press (`engageLabel`, `engageSub`, `engageCommand`):
  * ENGAGE, STASIS or RE-JACK for the belt; HOLD while a program walks a moving belt, the one pause
  * on the page (the program card drops its own HOLD / GO on Live); GO on a paused program.
@@ -45,6 +46,7 @@ export function Transport({ s }: { s: AppSnapshot }) {
   const { deck, connection } = s;
   const moving = isMoving(deck);
   const control = useAction();
+  const mark = useAction();
   // Engage waits for the deck to answer (Rust gives up after 8 s and says why). A start a
   // program's GO made shows under that GO instead (`start_press`).
   const own = startOf(s, "engage");
@@ -116,13 +118,20 @@ export function Transport({ s }: { s: AppSnapshot }) {
               </span>{" "}
               <Swap className="font-mono text-2xs font-normal normal-case tracking-normal" shown={dumpSub(s)} all={DUMP_SUBS} glitch />
             </button>
+            {/* MARK_STOP: the walk's distance mark, the row's second group, so it sits beside DUMP
+                while all three fit and takes its own row under ENGAGE and DUMP once they don't. */}
+            <MarkStopControl
+              m={s.mark_stop}
+              pending={mark.pending}
+              onNudge={(up) => void mark.run(() => dispatch({ type: "mark_stop_nudge", up }))}
+            />
           </WrapRow>
         </Layer>
       </div>
       {online && (
         <ActionStatus
           pending={(waiting && !moving && "Waiting for your treadmill to start…") || s.easy_stop.message}
-          error={engage.error ?? failed ?? control.error}
+          error={engage.error ?? failed ?? control.error ?? mark.error}
         />
       )}
     </div>

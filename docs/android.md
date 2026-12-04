@@ -207,7 +207,8 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
   id, so the PC's next pass (5 minutes at most) shows it in History, recorded on the phone. While
   BIO_FEED is on it also waits for Health Connect. Offline, it waits; nothing waits on the network.
 - **Calibration and DECK_PROFILE.** Each pass reads the treadmill profiles the PC syncs (#553): the
-  belt loop, GROUND_TRUTH's points, STRIDE_FIT and DECK_PROFILE, kept by the treadmill's Bluetooth
+  belt loop, GROUND_TRUTH's points, STRIDE_FIT, DECK_PROFILE and the limits set in System ->
+  Treadmill (#578), kept by the treadmill's Bluetooth
   address (`deck_profile::device_key`, the same on both). Each link loads them; a copy that arrives
   during a walk waits until the belt is still. The phone only takes them: it sends none back.
 - **LIGHTS_ON.** On System with HARDWARE_LINK on, a setting in the phone's database
@@ -275,6 +276,44 @@ database), off by default.
 ### Try on hardware: #573
 
 - [ ] At font size 2.0 every tab label reads whole, "Programs" over two lines.
+
+## Look and feel (#563)
+
+- **THEME.** System, THEME picks NEON (the default) or MATERIAL_YOU. neon-core keeps it in the
+  phone's database (`phone_theme`, `pocket_theme.rs`, `phone_theme` and `set_phone_theme` in
+  `ffi.rs`); the mock keeps it in memory. NEON is always dark. MATERIAL_YOU takes Android's
+  wallpaper scheme (`dynamicLightColorScheme` and `dynamicDarkColorScheme`, Android 12 and later,
+  a cyan-led Material scheme before that) and follows the system's light or dark.
+- **Colour roles.** Cyan (on, selected, speed), magenta (incline, destructive) and yellow
+  (programs, warnings) keep their meaning in both themes. In MATERIAL_YOU they are fixed hues at a
+  fixed tone (about 35 in light, 80 in dark), never the wallpaper's. `ThemeContrastTest` checks
+  every role and the scheme's text colours at 4.5:1 on each surface text sits on, in NEON and in
+  MATERIAL_YOU light and dark over sample wallpaper schemes.
+- **Material 3 Expressive.** `MaterialExpressiveTheme` with the expressive motion scheme, a
+  rounder shape scale and Material's type scale in the phone's sans-serif. Orbitron stays for
+  codenames, headings and big stats. Buttons square their corners while pressed; tabs fade.
+- **Icon and splash.** An adaptive icon (two slashes, the `//` of NEON STRIDER //) with a
+  monochrome layer for themed icons, and the Android 12 splash screen through
+  `androidx.core:core-splashscreen`.
+- **Navigation.** Edge to edge, with the bars, cut-outs and rail clear of the system insets.
+  Predictive back (`enableOnBackInvokedCallback`): from another tab, back returns to Live.
+- **Haptics.** Only the user's own taps on ENGAGE, STASIS, GO and END (and GROUND_TRUTH's, should
+  the phone get it) are felt (`ui/PressHaptics.kt`).
+- **Large screens.** At Material's medium width (600 dp: a tablet, an unfolded foldable, a phone
+  on its side) a navigation rail replaces the bottom bar and Live shows its stats beside the
+  controls.
+- **Previews and screenshots.** `ui/ThemePreviews.kt` has the app in each theme, light and dark,
+  on a phone, a tablet and a foldable. `./gradlew testMockDebugUnitTest -Pscreenshots` renders
+  them to `app/build/screenshots` with Robolectric and Roborazzi (test-only); without
+  `-Pscreenshots` those tests skip. The PNGs are never committed.
+
+### Try on hardware: #563
+
+- [ ] MATERIAL_YOU takes the wallpaper's colours and switches with the system's dark mode.
+- [ ] The themed icon follows the launcher's colours (Android 13 and later).
+- [ ] Back from Programs, History or System shows the predictive animation and lands on Live.
+- [ ] ENGAGE, STASIS, GO and END tap the phone; other buttons don't.
+- [ ] A tablet or unfolded foldable shows the rail and Live in two panes.
 
 ## Building
 

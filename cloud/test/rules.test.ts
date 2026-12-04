@@ -276,6 +276,56 @@ describe("settings and treadmill profiles (#553)", () => {
     await assertFails(me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderBasis: "weeks" })));
   });
 
+  it("takes the body mass at the app's limits and refuses it outside them (#578)", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { bodyMassKg: SETTING_LIMITS.body_mass_kg.min })),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).update({ bodyMassKg: SETTING_LIMITS.body_mass_kg.max, updatedAtMs: NOW + 1 }),
+    );
+    await assertSucceeds(me.doc(`users/${ALICE}`).update({ bodyMassKg: 82.5, updatedAtMs: NOW + 2 }));
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { bodyMassKg: SETTING_LIMITS.body_mass_kg.min - 1 })),
+    );
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { bodyMassKg: SETTING_LIMITS.body_mass_kg.max + 1 })),
+    );
+    await assertFails(me.doc(`users/${ALICE}`).set(profile(ALICE, { bodyMassKg: "82" })));
+  });
+
+  it("takes a treadmill's limits at the app's edges and refuses them outside (#578)", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).set(
+        treadmill(ALICE, {
+          minSpeedKmh: SETTING_LIMITS.min_speed_kmh.max,
+          maxSpeedKmh: SETTING_LIMITS.max_speed_kmh.min,
+          maxInclineLevel: SETTING_LIMITS.max_incline_level.min,
+          inclinePctPerLevel: SETTING_LIMITS.tilt_multiplier.max,
+          inclineOffsetPct: SETTING_LIMITS.incline_offset_pct.max,
+        }),
+      ),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).update({
+        maxSpeedKmh: 4,
+        inclinePctPerLevel: SETTING_LIMITS.tilt_multiplier.min,
+        updatedAtMs: NOW + 1,
+      }),
+    );
+    for (const bad of [
+      { maxSpeedKmh: SETTING_LIMITS.max_speed_kmh.max + 1 },
+      { minSpeedKmh: SETTING_LIMITS.min_speed_kmh.min - 0.1 },
+      { maxInclineLevel: SETTING_LIMITS.max_incline_level.max + 1 },
+      { maxInclineLevel: 2.5 },
+      { inclinePctPerLevel: SETTING_LIMITS.tilt_multiplier.max + 1 },
+      { inclineOffsetPct: SETTING_LIMITS.incline_offset_pct.min - 1 },
+    ]) {
+      await assertFails(me.doc(`users/${ALICE}/treadmills/t1`).set(treadmill(ALICE, bad)));
+    }
+  });
+
   it("keeps the points set aside and DECK_PROFILE with a treadmill", async () => {
     const me = db(ALICE);
     const deckProfile = { bytes: { "6": { took: 6 }, "15": "refused" }, levels: { "0": { took: 0 } } };

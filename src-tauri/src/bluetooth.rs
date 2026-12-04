@@ -1333,23 +1333,38 @@ pub async fn switch_deck_profile(app: &tauri::AppHandle, raw_id: &str) {
 
 /// DATA_HAVEN wrote another device's copy of the treadmill in use (#553):
 /// take its belt loop, points (a running belt keeps its byte, `CurveHold`),
-/// STRIDE_FIT and DECK_PROFILE from the settings table. The sync only calls
-/// this with the belt still, so nothing it loads moves the belt.
+/// STRIDE_FIT, DECK_PROFILE and its limits (#578) from the settings table.
+/// The sync only calls this with the belt still, so nothing it loads moves
+/// the belt.
 pub async fn reload_treadmill(app: &tauri::AppHandle, device_id: &str) {
     let (app_b, id_b) = (app.clone(), device_id.to_string());
     let loaded = crate::util::blocking(move || {
         let store = crate::persistence::AppDb(&app_b);
         let points = crate::calibration::reload_belt(&store, &id_b);
         let profile = load_profile_for(&store, &crate::deck_profile::key_for(&id_b));
-        Ok::<_, String>((points, profile))
+        let limits = crate::persistence::load_config(&app_b);
+        Ok::<_, String>((points, profile, limits))
     })
     .await;
-    if let Ok((points, profile)) = loaded {
+    if let Ok((points, profile, limits)) = loaded {
         let mut state = ORCHESTRATOR.lock().await;
         state.set_calibration_points(points);
+        if limits.calibration_treadmill.as_deref() == Some(device_id) {
+            state.set_treadmill_limits(&limits);
+        }
         if state.deck_profile_key.as_deref() == Some(&crate::deck_profile::key_for(device_id)) {
             state.deck_profile = profile;
         }
+    }
+}
+
+/// DATA_HAVEN wrote another device's body mass (#578): the calorie estimate
+/// takes it. It never moves the belt.
+pub async fn reload_body_mass(app: &tauri::AppHandle) {
+    let app_b = app.clone();
+    let config = crate::util::blocking(move || Ok(crate::persistence::load_config(&app_b))).await;
+    if let Ok(config) = config {
+        ORCHESTRATOR.lock().await.body_mass_kg = config.body_mass_kg;
     }
 }
 
@@ -1384,9 +1399,12 @@ pub async fn save_deck_profile(app: &tauri::AppHandle) {
 /// GROUND_TRUTH is measuring. DATA_HAVEN leaves its profile alone meanwhile.
 pub async fn treadmill_busy() -> bool {
     let state = ORCHESTRATOR.lock().await;
-    state.session.active_session_id.is_some()
-        || state.last_status.is_moving()
-        || crate::calibration::run_open()
+    busy_with(&state, crate::calibration::run_open())
+}
+
+/// `treadmill_busy`'s rule, with whether GROUND_TRUTH is measuring.
+pub(crate) fn busy_with(state: &OrchestratorState, measuring: bool) -> bool {
+    state.session.active_session_id.is_some() || state.last_status.is_moving() || measuring
 }
 
 /// The saved treadmill after a window's settings sync: the one already saved,
@@ -1412,9 +1430,17 @@ pub async fn sync_orchestrator_config(
     // the connection switched) never land on this one: the treadmill in use
     // keeps its own, and the window reloads them.
     if config.calibration_treadmill != stored.calibration_treadmill {
-        log::info!("Settings sync carried another treadmill's calibration points; kept this one's");
+        log::info!(
+            "Settings sync carried another treadmill's calibration points and limits; kept this one's"
+        );
         config.calibration_points = stored.calibration_points.clone();
         config.calibration_treadmill = stored.calibration_treadmill.clone();
+        // The limits are kept per treadmill too (#578): the one in use keeps its own.
+        config.min_speed = stored.min_speed;
+        config.max_speed = stored.max_speed;
+        config.max_incline = stored.max_incline;
+        config.tilt_multiplier = stored.tilt_multiplier;
+        config.incline_offset = stored.incline_offset;
         crate::calibration::points_changed();
     }
     crate::calibration::check_point_scales(&config.calibration_points, &stored.calibration_points)?;

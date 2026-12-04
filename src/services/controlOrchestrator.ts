@@ -64,6 +64,26 @@ export function configFromSettings(s: Settings, treadmill: string | null = null)
   };
 }
 
+/** Rust's settings that Rust may change by itself, beside the points, and their store fields. */
+const RELOADED: [keyof RustConfig, keyof Settings][] = [
+  ["min_speed", "minSpeed"],
+  ["max_speed", "maxSpeed"],
+  ["max_incline", "maxIncline"],
+  ["tilt_multiplier", "tiltMultiplier"],
+  ["incline_offset", "inclineOffset"],
+  ["body_mass_kg", "bodyMassKg"],
+];
+
+/** The treadmill limits and body mass in `config` that differ from the store's. */
+export function changedFromRust(config: Partial<RustConfig>, current: Settings): Partial<Settings> {
+  const changed: Partial<Settings> = {};
+  for (const [from, to] of RELOADED) {
+    const value = config[from];
+    if (typeof value === "number" && value !== current[to]) Object.assign(changed, { [to]: value });
+  }
+  return changed;
+}
+
 let started = false;
 /** The treadmill the store's points were loaded for (points are kept per treadmill). */
 let pointsTreadmill: string | null = null;
@@ -106,9 +126,10 @@ export function startSettingsSync(): void {
   void loadSettings();
 
   // Rust changes the points by itself (a run's save, UNDO, START FRESH, another
-  // treadmill connecting): when it says so, load them, so the next push carries
-  // them. The first snapshot reloads too, in case the treadmill switched after the
-  // first load.
+  // treadmill connecting, a DATA_HAVEN sync): when it says so, load them, so the
+  // next push carries them. The treadmill's limits (kept per treadmill) and the
+  // body mass change the same ways and come with them. The first snapshot reloads
+  // too, in case the treadmill switched after the first load.
   let seenRev: number | null = null;
   subscribeAppSnapshot((snap) => {
     const rev = snap.calibration.points_rev;
@@ -123,7 +144,9 @@ export function startSettingsSync(): void {
         const same =
           owner === pointsTreadmill && JSON.stringify(config.calibration_points) === JSON.stringify(store.calibrationPoints);
         pointsTreadmill = owner;
-        if (!same) store.updateSettings({ calibrationPoints: config.calibration_points });
+        const changed = changedFromRust(config, store);
+        if (!same) changed.calibrationPoints = config.calibration_points;
+        if (Object.keys(changed).length > 0) store.updateSettings(changed);
       })
       .catch((e) => console.error("[settings] reload of calibration points failed", e));
   });

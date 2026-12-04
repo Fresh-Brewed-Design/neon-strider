@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,7 +56,9 @@ const val SOURCE_PROGRAM = "program"
  * with their values, then ENGAGE (STASIS, RE-JACK, HOLD or GO) and DUMP.
  * The upper part scrolls; the dock stays put, so the controls never move
  * while the stats change. A dock taller than a third of the screen (a large
- * font size) scrolls at the end of the stats instead ([DockOrInline]).
+ * font size) scrolls at the end of the stats instead ([DockOrInline]). On a
+ * tablet or an unfolded foldable ([twoPane]) the stats sit beside the rest,
+ * with the controls docked under the link and the program.
  */
 @Composable
 fun LiveScreen(
@@ -63,19 +66,18 @@ fun LiveScreen(
     refusal: Refusal?,
     onPress: (source: String, press: DeckPress) -> Unit,
     modifier: Modifier = Modifier,
+    twoPane: Boolean = false,
 ) {
-    DockOrInline(
-        modifier = modifier.fillMaxSize(),
-        dock = { inline ->
-            BeltControls(
-                s = snapshot,
-                refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
-                onPress = { onPress(SOURCE_BELT, it) },
-                // Inline, the scrolling column already gives the sides their margin.
-                modifier = if (inline) Modifier.padding(bottom = 16.dp) else Modifier.padding(16.dp),
-            )
-        },
-    ) {
+    val belt: @Composable (inline: Boolean) -> Unit = { inline ->
+        BeltControls(
+            s = snapshot,
+            refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
+            onPress = { onPress(SOURCE_BELT, it) },
+            // Inline, the scrolling column already gives the sides their margin.
+            modifier = if (inline) Modifier.padding(bottom = 16.dp) else Modifier.padding(16.dp),
+        )
+    }
+    val controls: @Composable ColumnScope.() -> Unit = {
         ScreenHeading("LIVE")
         LinkPanel(snapshot)
         snapshot.program?.let { program ->
@@ -87,7 +89,19 @@ fun LiveScreen(
                 onPress = { onPress(SOURCE_PROGRAM, it) },
             )
         }
-        Stats(snapshot)
+    }
+    if (twoPane) {
+        Row(modifier = modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DockOrInline(modifier = Modifier.weight(1f).fillMaxHeight(), dock = belt, content = controls)
+            LiveColumn(Modifier.weight(1f)) {
+                Stats(snapshot)
+            }
+        }
+    } else {
+        DockOrInline(modifier = modifier.fillMaxSize(), dock = belt) {
+            controls()
+            Stats(snapshot)
+        }
     }
 }
 
@@ -144,6 +158,20 @@ private fun DockOrInline(
                 all.forEach { it.place(0, 0) }
             }
         }
+    }
+}
+
+/** One scrolling column of the Live screen. */
+@Composable
+private fun LiveColumn(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        content()
     }
 }
 
@@ -228,14 +256,14 @@ private fun ProgramCard(
                 accent = NeonYellow,
                 enabled = linked,
                 onClick = { onPress(LiveWords.next.press) },
-                            )
+            )
             // END works with the link down: the engine ends the program either way.
             PressButton(
                 words = LiveWords.end,
                 accent = NeonMagenta,
                 enabled = true,
                 onClick = { onPress(LiveWords.end.press) },
-                            )
+            )
         }
         RefusalLine(refusal)
     }
@@ -301,13 +329,13 @@ private fun BeltControls(
                 accent = mainAccent,
                 enabled = linked,
                 onClick = { onPress(main.press) },
-                            )
+            )
             PressButton(
                 words = LiveWords.dump,
                 accent = NeonMagenta,
                 enabled = LiveWords.canDump(s),
                 onClick = { onPress(LiveWords.dump.press) },
-                            )
+            )
         }
         if (!s.belt.status.moving) s.belt.startRefusal?.let { RefusalLine(it) }
         RefusalLine(refusal)

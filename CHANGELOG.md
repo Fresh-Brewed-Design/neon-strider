@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.23.0 (2026-12-04)
+
+### New
+
+- **MARK_STOP** on the Live page stops your walk at a distance you set. Press + to set a mark in 0.5 km steps, and − to lower or clear it. At the mark your walk ends as DUMP ends it, and SESSION SAVED follows.
+- The HUD shows your walk's km against the mark, such as MARK 1.2 / 2.0 km. The mark belongs to one walk and clears when that walk ends.
+
+## 2.22.3 (2026-12-04)
+
+### Changed
+
+- The speed and incline limits in System -> Treadmill are now kept for each treadmill, and the ones you set before move to your saved treadmill. A new treadmill starts from the defaults.
+- DATA_HAVEN (Labs) syncs a treadmill's limits with the rest of its calibration, and your body mass with your other settings. A change from another device waits while the belt runs or a walk is open.
+- With your own Firebase project, paste the rules from cloud/firestore.rules again so the body mass can sync.
+
 ## 2.22.2 (2026-12-04)
 
 ### Changed

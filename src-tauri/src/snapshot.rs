@@ -11,7 +11,7 @@
 //! - `emitter`: collecting the snapshot and pushing it to the windows
 //!
 //! The feature modules that contribute a part of the snapshot or act on it
-//! (calls, card_queue, desk, desk_sync, eyebreak, hud_drag, lights_out, maintenance, odometer, pc_walk_share, presenting,
+//! (calls, card_queue, desk, desk_sync, eyebreak, hud_drag, lights_out, maintenance, mark_stop, odometer, pc_walk_share, presenting,
 //! program_tones, seated, speed_trace, tray, tray_menu,
 //! walkaway, wall_clock, weekly) are declared here rather than in `lib.rs`, so this module owns
 //! their wiring.
@@ -34,6 +34,8 @@ pub mod hud_drag;
 pub mod lights_out;
 #[path = "maintenance.rs"]
 pub mod maintenance;
+#[path = "mark_stop.rs"]
+pub mod mark_stop;
 #[path = "odometer.rs"]
 pub mod odometer;
 #[path = "pc_walk_share.rs"]
@@ -262,7 +264,7 @@ fn neural_snapshot(state: &OrchestratorState) -> NeuralSnapshot {
 }
 
 /// Build a snapshot from state. Pure (no Tauri, no locks, no I/O) so it can be
-/// unit-tested. `speed_drift`, `desk_sync`, `daily_quota`, `wall_clock`, `pc_walk_share`, `today_timeline`, `speed_trace`, `walkaway`, `update`, `traffic`, `lights_out`, `presenting`, `ghost_pod`,
+/// unit-tested. `speed_drift`, `desk_sync`, `daily_quota`, `wall_clock`, `pc_walk_share`, `today_timeline`, `speed_trace`, `walkaway`, `mark_stop`, `update`, `traffic`, `lights_out`, `presenting`, `ghost_pod`,
 /// `calibration`, `guided_task`, `program_tones`, `hud_view`, `hud_go_hold` and `hud_card` are left at their defaults: they depend on the clock or shared
 /// state, so the emitter fills them in.
 pub fn build_snapshot(state: &OrchestratorState, parts: SnapshotParts) -> AppSnapshot {
@@ -296,6 +298,7 @@ pub fn build_snapshot(state: &OrchestratorState, parts: SnapshotParts) -> AppSna
         calls: parts.calls,
         odometer: parts.odometer,
         daily_quota: crate::daily_quota::DailyQuotaSnapshot::default(),
+        mark_stop: mark_stop::MarkStopSnapshot::default(),
         walkaway: WalkAwaySnapshot::default(),
         update: crate::update::UpdateSnapshot::default(),
         traffic: crate::traffic::TrafficSnapshot::default(),
