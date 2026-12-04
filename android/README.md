@@ -1,8 +1,14 @@
 # Neon Strider for Android
 
 The phone app (POCKET_DECK): Kotlin, Jetpack Compose and Material 3 on the
-desktop's engine, `neon-core`, through UniFFI. Building, flavors and
-sideloading are in [docs/android.md](../docs/android.md).
+desktop's engine, `neon-core`, through UniFFI. Building, flavors,
+sideloading and the treadmill link (HARDWARE_LINK, a Labs switch) are in
+[docs/android.md](../docs/android.md).
+
+The Bluetooth transport (`app/src/real/.../link/`) only moves bytes and
+reports link events: what to scan, connect or drop, how often to retry and
+every word shown come from neon-core's `pocket.rs`. Add link rules there,
+with a scenario in `src-tauri/src/sim/phone.rs`, never in Kotlin.
 
 ## Regenerating the Kotlin bindings
 
