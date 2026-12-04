@@ -5,3 +5,10 @@
 
 # ts-rs output (cargo test in src-tauri). On a conflict, regenerate; never hand-merge.
 src/ipc/bindings/*.ts linguist-generated=true
+
+# UniFFI's Kotlin bindings for neon-core (docs/android.md). On a conflict, regenerate; never hand-merge.
+android/app/src/real/kotlin/com/freshbreweddesign/neonstrider/core/neon_core.kt linguist-generated=true
+# The Gradle wrapper scripts run on Windows and Unix as they come.
+android/gradlew.bat eol=crlf
+android/gradle/wrapper/gradle-wrapper.jar binary
+android/app/src/main/res/font/*.ttf binary

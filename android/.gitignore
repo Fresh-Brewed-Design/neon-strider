@@ -1,0 +1,18 @@
+# Gradle and Android Studio output
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+
+# Native libraries come from scripts/build-android-core.sh, never from the repo.
+*.so
+
+# Signing keys and cloud config stay out of the public repo.
+*.jks
+*.keystore
+keystore.properties
+google-services.json
