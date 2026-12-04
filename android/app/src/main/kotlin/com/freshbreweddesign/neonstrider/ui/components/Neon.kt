@@ -105,6 +105,17 @@ fun PressButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+) = NeonButton(words.word, words.plain, accent, enabled, onClick, modifier)
+
+/** A button with a codename over its plain line, for any action (the link's, Android's). */
+@Composable
+fun NeonButton(
+    word: String,
+    plain: String,
+    accent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     OutlinedButton(
@@ -119,10 +130,16 @@ fun PressButton(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = words.word, style = NeonType.codename, textAlign = TextAlign.Center)
-            Text(text = words.plain, style = NeonType.plain, textAlign = TextAlign.Center)
+            Text(text = word, style = NeonType.codename, textAlign = TextAlign.Center)
+            Text(text = plain, style = NeonType.plain, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Sentences one a line, in [color]: a problem or a refusal under its control. */
+@Composable
+fun LinesText(lines: List<String>, color: Color = NeonYellow) {
+    lines.forEach { Text(text = it, style = NeonType.body, color = color) }
 }
 
 /** A small square press for a stepper's minus or plus. */

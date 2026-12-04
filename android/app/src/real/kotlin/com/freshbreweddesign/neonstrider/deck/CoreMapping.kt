@@ -3,12 +3,20 @@ package com.freshbreweddesign.neonstrider.deck
 import com.freshbreweddesign.neonstrider.core.CoreSnapshot
 import com.freshbreweddesign.neonstrider.core.DeckCommand
 import com.freshbreweddesign.neonstrider.core.DeckStatus
+import com.freshbreweddesign.neonstrider.core.PhoneLinkView
 import com.freshbreweddesign.neonstrider.core.ProgramSummary
 import com.freshbreweddesign.neonstrider.core.ProgramView
+import com.freshbreweddesign.neonstrider.core.RadioState
+import com.freshbreweddesign.neonstrider.core.FoundDeck as CoreFoundDeck
+import com.freshbreweddesign.neonstrider.core.PhoneLinkPhase as CorePhase
 
 /** neon-core's snapshot in the app's own types (DeckGateway.kt). */
 fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
-    link = LinkState(connected = link.connected, awaitingFirstFrame = link.awaitingFirstFrame),
+    link = LinkState(
+        connected = link.connected,
+        awaitingFirstFrame = link.awaitingFirstFrame,
+        phone = link.phone.toApp(),
+    ),
     belt = BeltState(
         status = deck.status.toApp(),
         speedKmh = deck.speedKmh,
@@ -67,4 +75,41 @@ fun DeckPress.toCore(): DeckCommand = when (this) {
     DeckPress.ProgramResume -> DeckCommand.ProgramResume
     DeckPress.ProgramSkip -> DeckCommand.ProgramSkip
     DeckPress.ProgramEnd -> DeckCommand.ProgramEnd
+}
+
+/** The phone link in the app's own types. */
+fun PhoneLinkView.toApp(): PhoneLink = PhoneLink(
+    labsOn = labsOn,
+    phase = phase.toApp(),
+    word = word,
+    plain = plain,
+    problem = problem,
+    remembered = remembered?.toApp(),
+    found = found.map { it.toApp() },
+    activeId = activeId,
+    busy = busy,
+    keepAlive = keepAlive,
+)
+
+fun CoreFoundDeck.toApp(): FoundDeck = FoundDeck(id = id, name = name, rssi = rssi)
+
+fun CorePhase.toApp(): PhoneLinkPhase = when (this) {
+    CorePhase.OFF -> PhoneLinkPhase.OFF
+    CorePhase.NO_PERMISSION -> PhoneLinkPhase.NO_PERMISSION
+    CorePhase.BLUETOOTH_OFF -> PhoneLinkPhase.BLUETOOTH_OFF
+    CorePhase.NO_ADAPTER -> PhoneLinkPhase.NO_ADAPTER
+    CorePhase.IDLE -> PhoneLinkPhase.IDLE
+    CorePhase.SCANNING -> PhoneLinkPhase.SCANNING
+    CorePhase.LINKING -> PhoneLinkPhase.LINKING
+    CorePhase.NO_SIGNAL -> PhoneLinkPhase.NO_SIGNAL
+    CorePhase.LINKED -> PhoneLinkPhase.LINKED
+    CorePhase.RELINK -> PhoneLinkPhase.RELINK
+}
+
+/** The radio in neon-core's words. */
+fun Radio.toCore(): RadioState = when (this) {
+    Radio.READY -> RadioState.READY
+    Radio.NO_PERMISSION -> RadioState.NO_PERMISSION
+    Radio.BLUETOOTH_OFF -> RadioState.BLUETOOTH_OFF
+    Radio.NO_ADAPTER -> RadioState.NO_ADAPTER
 }

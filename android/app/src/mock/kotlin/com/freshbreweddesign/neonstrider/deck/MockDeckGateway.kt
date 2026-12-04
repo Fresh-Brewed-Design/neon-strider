@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * no native library and no treadmill (Compose previews, AI Studio, a phone
  * with no deck). Presses move the fake state the way the engine would, in
  * broad strokes; belt-safety and calibration live only in neon-core.
+ *
+ * The phone link is fake too: SCAN hears [SampleSnapshots.foundDecks] at
+ * once, CONNECT links, FORGET lets go, all in neon-core's words, so the
+ * connect screen runs in previews and tools with no Bluetooth.
  */
 class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGateway {
     private val state = MutableStateFlow(start)
@@ -55,6 +59,69 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
     }
 
     override fun close() = Unit
+
+    override val needsRadioPermissions = false
+
+    private val links = SampleSnapshots.Links
+
+    override fun setPhoneLinkLab(on: Boolean): String? {
+        val s = state.value
+        val remembered = s.link.phone.remembered
+        state.value = s.copy(
+            link = s.link.copy(
+                phone = when {
+                    !on -> PhoneLink.OFF.copy(remembered = remembered)
+                    remembered != null -> links.linked.copy(remembered = remembered, activeId = remembered.id)
+                    else -> links.idle
+                },
+            ),
+        )
+        return null
+    }
+
+    override fun setRadio(radio: Radio) {
+        val phone = state.value.link.phone
+        if (!phone.labsOn) return
+        val next = when (radio) {
+            Radio.READY -> return
+            Radio.BLUETOOTH_OFF -> links.bluetoothOff
+            Radio.NO_PERMISSION -> links.noPermission
+            Radio.NO_ADAPTER -> links.noPermission.copy(
+                phase = PhoneLinkPhase.NO_ADAPTER,
+                plain = "no Bluetooth on phone",
+                problem = listOf("No Bluetooth adapter found on your phone."),
+            )
+        }
+        setPhone(next.copy(remembered = phone.remembered))
+    }
+
+    override fun setForeground(visible: Boolean) = Unit
+
+    override fun scan(): String? {
+        val phone = state.value.link.phone
+        if (!phone.labsOn) return LABS_OFF
+        setPhone(phone.copy(found = SampleSnapshots.foundDecks, problem = emptyList()))
+        return null
+    }
+
+    override fun connect(id: String): String? {
+        val phone = state.value.link.phone
+        if (!phone.labsOn) return LABS_OFF
+        val deck = (phone.found + listOfNotNull(phone.remembered)).firstOrNull { it.id == id }
+            ?: return "Scan again to find that treadmill."
+        setPhone(links.linked.copy(remembered = deck, activeId = deck.id, found = phone.found))
+        return null
+    }
+
+    override fun forget(): String? {
+        setPhone(links.idle.copy(found = state.value.link.phone.found))
+        return null
+    }
+
+    private fun setPhone(phone: PhoneLink) {
+        val s = state.value
+        state.value = s.copy(link = s.link.copy(phone = phone))
+    }
 
     /** A start (the user's press): the belt moves, the walk runs, a paused program goes on. */
     private fun start(s: DeckSnapshot): DeckSnapshot {
@@ -117,6 +184,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking) : DeckGatew
         const val STEP_SECONDS = 300
 
         const val OFFLINE = "Treadmill offline."
+        const val LABS_OFF = "Turn on HARDWARE_LINK in LABS first."
         const val NO_PROGRAM = "No program is running."
         const val SPEED_REFUSED = "Speed out of range for the sample deck."
     }

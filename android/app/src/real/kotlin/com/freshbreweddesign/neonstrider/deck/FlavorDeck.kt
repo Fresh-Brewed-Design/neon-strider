@@ -1,4 +1,6 @@
 package com.freshbreweddesign.neonstrider.deck
 
-/** The real flavor's engine: neon-core, with no treadmill link yet. */
-fun createDeckGateway(): DeckGateway = CoreDeckGateway()
+import android.content.Context
+
+/** The real flavor's engine: neon-core, with the phone's Bluetooth link. */
+fun createDeckGateway(context: Context): DeckGateway = CoreDeckGateway(context)

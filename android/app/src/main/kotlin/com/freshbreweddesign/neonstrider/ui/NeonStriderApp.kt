@@ -31,6 +31,8 @@ import com.freshbreweddesign.neonstrider.deck.ProgramEntry
 import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.ui.screens.HistoryScreen
+import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
+import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.LiveScreen
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramsScreen
 import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
@@ -53,6 +55,9 @@ fun NeonStriderApp(
     engine: EngineKind,
     refusal: Refusal?,
     onPress: (source: String, press: DeckPress) -> Unit,
+    permissions: LinkPermissionsUi = LinkPermissionsUi.NONE_NEEDED,
+    linkRefusal: String? = null,
+    onLink: (LinkAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIVE) }
 
@@ -93,7 +98,7 @@ fun NeonStriderApp(
             Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, inner)
             Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, inner)
             Tab.HISTORY -> HistoryScreen(inner)
-            Tab.SYSTEM -> SystemScreen(engine, inner)
+            Tab.SYSTEM -> SystemScreen(engine, snapshot.link.phone, permissions, linkRefusal, onLink, inner)
         }
     }
 }
@@ -102,6 +107,6 @@ fun NeonStriderApp(
 @Composable
 private fun AppPreview() {
     NeonStriderTheme {
-        NeonStriderApp(SampleSnapshots.walking, SampleSnapshots.programs, EngineKind.MOCK, null) { _, _ -> }
+        NeonStriderApp(SampleSnapshots.walking, SampleSnapshots.programs, EngineKind.MOCK, null, onPress = { _, _ -> })
     }
 }

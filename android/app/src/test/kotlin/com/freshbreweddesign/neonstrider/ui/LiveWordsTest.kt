@@ -70,4 +70,15 @@ class LiveWordsTest {
         assertEquals("3:12 left", LiveWords.timeLeft(p))
         assertNull(LiveWords.timeLeft(p.copy(secondsRemaining = null)))
     }
+
+    @Test
+    fun withHardwareLinkOnTheLinkSpeaksNeonCoresWords() {
+        val busy = SampleSnapshots.offline.copy(
+            link = SampleSnapshots.offline.link.copy(phone = SampleSnapshots.Links.relinkBusy),
+        )
+        assertEquals(Label("RELINK 30S", "treadmill offline"), LiveWords.link(busy))
+        assertEquals("Your treadmill did not take the link.", LiveWords.offline(busy))
+        assertEquals("Turn on HARDWARE_LINK under System, LABS.", LiveWords.offline(SampleSnapshots.offline))
+        assertEquals(null, LiveWords.offline(SampleSnapshots.idle))
+    }
 }
