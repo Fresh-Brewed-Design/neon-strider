@@ -3,6 +3,7 @@ import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
 import type { StatusTone } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { StatusPill } from "../StatusPill";
 import { Hint } from "../ui";
 import { cx } from "../util";
@@ -31,14 +32,14 @@ const STATE: Record<PermissionState, { label: string; tone: StatusTone; title: s
 function OpenSettingsButton({ kind, className }: { kind: PermissionKind; className?: string }) {
   const open = useAction();
   return (
-    <div className={cx("flex flex-col items-end gap-1", className)}>
+    <div className={cx("flex flex-col gap-1", className)}>
       <OutlineButton
         disabled={open.pending}
         onClick={() => void open.run(() => dispatch({ type: "open_permission_settings", permission: kind }))}
       >
         Open settings
       </OutlineButton>
-      <ActionStatus pending={open.pending} error={open.error} />
+      <ActionStatus pending={open.pending} error={open.error} align="end" />
     </div>
   );
 }
@@ -47,17 +48,19 @@ function PermissionRow({ permission }: { permission: Permission }) {
   const text = PERMISSION_TEXT[permission.kind];
   const state = STATE[permission.state];
   return (
-    // A row of the list's grid: the name and its pill on the first line, why under them, and OPEN
-    // SETTINGS (with its status under it) on the name's baseline in the second column.
-    <div className="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5" data-testid="permission-row">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
-        <StatusPill tone={state.tone} label={state.label} title={state.title} />
+    // The name and its pill on the first line and why under them, with OPEN SETTINGS (its status
+    // under it) beside them on the name's baseline, or under them at the full width once they would
+    // get less than the side row's text minimum.
+    <SideRow align="baseline" gap="0.5rem 0.75rem" data-testid="permission-row">
+      <div className={cx(SIDE_TEXT, "flex flex-col gap-0.5")}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+          <span className="font-mono text-xs font-bold uppercase tracking-[0.15em] text-white">{text.name}</span>
+          <StatusPill tone={state.tone} label={state.label} title={state.title} />
+        </div>
+        <Hint>{text.why}</Hint>
       </div>
-      <Hint className="col-start-1">{text.why}</Hint>
-      {/* The button's padding overhangs the name's line (-mt-2) rather than growing it. */}
-      <OpenSettingsButton kind={permission.kind} className="col-start-2 row-span-2 row-start-1 -mt-2" />
-    </div>
+      <OpenSettingsButton kind={permission.kind} className={SIDE_CONTROLS} />
+    </SideRow>
   );
 }
 
@@ -75,8 +78,7 @@ export function PermissionsSection() {
       title="Permissions"
       description="macOS asks for each permission the first time Neon Strider needs it."
     >
-      {/* One grid for the list: name, pill and why | OPEN SETTINGS, each row a subgrid. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-4" data-testid="permission-list">
+      <div className="flex flex-col gap-4" data-testid="permission-list">
         {permissions.map((p) => (
           <PermissionRow key={p.kind} permission={p} />
         ))}
@@ -94,13 +96,14 @@ export function InputMonitoringNote() {
   const state = permissions.find((p) => p.kind === "input_monitoring")?.state;
   if (state === undefined || state === "allowed") return null;
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2 rounded border border-neon-yellow/30 bg-neon-yellow/5 px-3 py-2">
-      <Hint className="min-w-0 flex-1 text-neon-yellow/90">
+    // The note with OPEN SETTINGS beside it, or under it at the note's full width.
+    <SideRow align="start" gap="0.5rem" className="rounded border border-neon-yellow/30 bg-neon-yellow/5 px-3 py-2">
+      <Hint className={cx(SIDE_TEXT, "text-neon-yellow/90")}>
         {state === "denied"
           ? "macOS blocks key press counting until Neon Strider is allowed in Input Monitoring."
           : "Key presses are not counted until Input Monitoring is allowed in the macOS prompt."}
       </Hint>
-      <OpenSettingsButton kind="input_monitoring" />
-    </div>
+      <OpenSettingsButton kind="input_monitoring" className={SIDE_CONTROLS} />
+    </SideRow>
   );
 }

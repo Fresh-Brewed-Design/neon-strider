@@ -3,6 +3,7 @@ import { HudNote } from "./HudNote";
 import { Swap } from "../components/Swap";
 import { SegmentText } from "./SegmentText";
 import { SmallButton } from "./SmallButton";
+import { WrapRow } from "../dashboard/lineup";
 import { useHudSend } from "./useHudSend";
 import { deckAsleep, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
 import type { Toast } from "./useToasts";
@@ -45,7 +46,7 @@ export function ToastCard({ toast, snapshot, wakeLine = true }: { toast: Toast; 
   const wake = wakeLine && toast.type === "AUTOMATION" && snapshot !== null && deckAsleep(snapshot);
   const action = toast.type === "AUTOMATION" && toast.isActionable;
   return (
-    // A toast with a button lays out like a card: the words at full width, the button under them at the right.
+    // A toast with a button lays out like a card: the words at full width, the button under them across the card.
     <div className={`hud-toast${action ? " hud-card hud-toast-action" : ""} accent-${accent}`}>
       <div className="hud-toast-body">
         <span className="hud-label">SYS // {toast.type}</span>
@@ -59,9 +60,9 @@ export function ToastCard({ toast, snapshot, wakeLine = true }: { toast: Toast; 
         )}
       </div>
       {action && (
-        <div className="hud-card-actions">
+        <WrapRow className="hud-card-actions">
           <SmallButton onClick={() => send({ type: "program_skip" })}>SKIP REST</SmallButton>
-        </div>
+        </WrapRow>
       )}
       <HudNote error={error} />
     </div>

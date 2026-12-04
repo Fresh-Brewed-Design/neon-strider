@@ -10,25 +10,26 @@ function field(onCommit = vi.fn().mockResolvedValue(undefined), value = 80) {
 }
 
 describe("NumberField lines", () => {
-  it("keeps label, input, status and hint as four lines, the status line there while empty", async () => {
+  it("keeps label, input with its status, and hint as three lines", async () => {
     render(
-      <Lineup lines={4} gap="0px" lineGap="0px" className="grid-cols-2">
+      <Lineup lines={3} gap="0rem" lineGap="0rem" className="grid-cols-2">
         <NumberField label="Body weight" value={80} min={30} max={250} unit="kg" hint="Kept on your computer." onCommit={vi.fn().mockResolvedValue(undefined)} />
         <NumberField label="Top speed" value={6} min={1} max={12} unit="km/h" hint="Never above your top speed." onCommit={vi.fn()} />
       </Lineup>,
     );
     const items = [...document.querySelectorAll(".lineup > .lineup-item")];
     expect(items).toHaveLength(2);
-    for (const item of items) expect(item.children).toHaveLength(4);
+    for (const item of items) expect(item.children).toHaveLength(3);
     // The label still names its input.
     const input = screen.getByLabelText("Body weight") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "90" } });
     fireEvent.blur(input);
     await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
-    // "Saved." fills the first field's third line; its hint stays the fourth, level with the neighbour's.
-    expect(items[0].children[2]).toHaveTextContent("Saved.");
-    expect(items[0].children[3]).toHaveTextContent("Kept on your computer.");
-    expect(items[1].children[3]).toHaveTextContent("Never above your top speed.");
+    // "Saved." goes under the first field's input, on its second line; its hint stays the third,
+    // level with the neighbour's.
+    expect(items[0].children[1]).toHaveTextContent("Saved.");
+    expect(items[0].children[2]).toHaveTextContent("Kept on your computer.");
+    expect(items[1].children[2]).toHaveTextContent("Never above your top speed.");
   });
 });
 
@@ -156,9 +157,11 @@ describe("Toggle lines", () => {
     );
     const grid = screen.getByTestId("toggle");
     const sw = screen.getByRole("switch");
-    // The switch takes the grid's second column on its first line, the codename's.
-    expect(sw.style.gridRow).toBe("1");
-    expect(sw.style.gridColumn).toBe("2");
+    // The switch's box takes the grid's second column on its first line, the codename's.
+    const place = sw.parentElement!;
+    expect(place.parentElement).toBe(grid);
+    expect(place.style.gridRow).toBe("1");
+    expect(place.style.gridColumn).toBe("2");
     const code = screen.getByText("EASE_IN");
     // The codename is a row of the toggle's own grid, not inside a block centred beside the switch.
     expect(code.parentElement!.classList.contains("contents")).toBe(true);
@@ -166,7 +169,7 @@ describe("Toggle lines", () => {
     fireEvent.click(screen.getByRole("button", { name: /more/i }));
     expect(screen.getByText("More facts.")).toBeInTheDocument();
     // Opening More adds lines under the label; the switch keeps its place.
-    expect(sw.style.gridRow).toBe("1");
+    expect(place.style.gridRow).toBe("1");
     expect(code.compareDocumentPosition(screen.getByText("More facts.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

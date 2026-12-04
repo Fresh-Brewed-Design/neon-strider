@@ -124,7 +124,10 @@ describe("STRIDE_FIT mark on the speed slider", () => {
     const label = screen.getByTestId("slider-mark-label");
     expect(label).toHaveTextContent("FIT 3.5");
     expect(label).toHaveAttribute("title", "STRIDE_FIT 3.5 km/h");
-    expect(label.nextElementSibling).toContainElement(screen.getByRole("button", { name: /HUD/ }));
+    // In the title row between the name and the pin, the pin keeping the row's end.
+    const title = label.closest(".grid")!;
+    expect(title.lastElementChild).toContainElement(screen.getByRole("button", { name: /HUD/ }));
+    expect(title.firstElementChild).toHaveTextContent("Velocity");
     // The slider's row is the slider and its target alone.
     expect(screen.getByTestId("axis-target").parentElement!.children).toHaveLength(2);
     // The slider is its track row alone.

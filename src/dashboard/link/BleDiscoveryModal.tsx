@@ -5,6 +5,7 @@ import { PLAIN } from "../../names";
 import { useAppSnapshot } from "../../state/useAppState";
 import { DialogButtons, DialogConfirmButton, DialogFrame } from "../DialogFrame";
 import { useDialog } from "../useDialog";
+import { cx } from "../util";
 
 export interface BleDevice {
   id: string;
@@ -22,6 +23,31 @@ export interface ConnectFailure {
  */
 function withoutTryAgain(message: string): string {
   return message.replace(/(?:\.\s*| and )try again\.$/i, ".");
+}
+
+/** An empty state's headline, in its colour, and its lines. */
+const HEAD = "font-mono text-2xs font-bold uppercase tracking-widest";
+const HEAD_RED = cx(HEAD, "text-red-400");
+const BODY = "font-mono text-xs text-white/60 break-words";
+
+/**
+ * One of the empty state's wordings, all laid in one grid cell: the one in use as text, the
+ * others as ghosts (swap.css) that hold their room unseen and add no text to the page.
+ */
+function Wording({ shown, lines }: { shown: boolean; lines: { text: string; className: string }[] }) {
+  return (
+    <div className="col-start-1 row-start-1 flex flex-col gap-1" aria-hidden={shown ? undefined : true}>
+      {lines.map((l, i) =>
+        shown ? (
+          <p key={i} className={l.className}>
+            {l.text}
+          </p>
+        ) : (
+          <p key={i} className={cx(l.className, "ghost invisible")} data-text={l.text} />
+        ),
+      )}
+    </div>
+  );
 }
 
 interface BleDiscoveryModalProps {
@@ -61,6 +87,7 @@ export function BleDiscoveryModal({
   onConnect,
 }: BleDiscoveryModalProps) {
   const busy = isScanning || connectingId !== null;
+  const listed = devices.length > 0;
   const platform = useAppSnapshot()?.platform;
   const settings = platform?.settings ?? "Windows settings";
   const computer = platform?.computer ?? "PC";
@@ -77,8 +104,8 @@ export function BleDiscoveryModal({
           subline={PLAIN.HARDWARE_LINK}
           onClose={onClose}
           onBackdrop={onClose}
-          // The body keeps the empty state's height (15.25rem) with a short list too, so the dialog never jumps.
-          bodyClassName="max-h-[60vh] min-h-[15.25rem] flex flex-col gap-2 p-4"
+          bodyClassName="p-4"
+          scrollWhole
           footer={
             <DialogButtons>
               <DialogConfirmButton onClick={onScan} disabled={busy}>
@@ -88,8 +115,40 @@ export function BleDiscoveryModal({
             </DialogButtons>
           }
         >
-              {devices.length === 0 ? (
-                <div className="py-10 flex flex-col items-center justify-center gap-3 text-center" role="status">
+              {/* The empty state and the list of found treadmills share one grid cell, and the
+                  empty state's wordings share one inside it (each unseen but the one in use), so
+                  the body is the tallest of them in every state and the dialog never jumps as a
+                  scan starts, ends or finds a treadmill. */}
+              <div className="grid">
+              <div
+                // 3rem above and below: the empty state's breathing room in the dialog.
+                className={cx("col-start-1 row-start-1 flex flex-col items-center justify-center gap-3 py-12 text-center", listed && "invisible")}
+                role={listed ? undefined : "status"}
+                aria-hidden={listed || undefined}
+              >
+                  {/* The state's words first, so they show without scrolling in a short window;
+                      its icon under them. */}
+                  <div className="grid">
+                    <Wording shown={!listed && adapterOff} lines={[
+                      { text: "Bluetooth is off", className: HEAD_RED },
+                      { text: scanError ?? `Turn Bluetooth on in ${settings}. Then press SCAN AGAIN.`, className: BODY },
+                    ]} />
+                    <Wording shown={!listed && !adapterOff && isScanning} lines={[
+                      { text: "Scanning for treadmills…", className: cx(HEAD, "text-neon-cyan") },
+                      { text: "Scanning takes about 5 s.", className: BODY },
+                    ]} />
+                    {/* The reason asks nothing of you, so the action stands as its own sentence. */}
+                    <Wording shown={!listed && !adapterOff && !isScanning && scanError !== null} lines={[
+                      { text: "Scan failed", className: HEAD_RED },
+                      { text: scanError ? withoutTryAgain(scanError) : "", className: BODY },
+                      { text: "Press SCAN AGAIN.", className: BODY },
+                    ]} />
+                    <Wording shown={!listed && !adapterOff && !isScanning && scanError === null && scanned} lines={[
+                      { text: "No treadmills found", className: cx("font-mono text-xs font-bold uppercase tracking-widest text-white/60") },
+                      { text: `Switch your treadmill on and keep your ${computer} in Bluetooth range.`, className: BODY },
+                      { text: "Then press SCAN AGAIN.", className: BODY },
+                    ]} />
+                  </div>
                   <div className="w-12 h-12 rounded-full border border-dashed border-white/10 flex items-center justify-center">
                     {adapterOff ? (
                       <BluetoothOff className="text-red-400" size={24} />
@@ -101,38 +160,10 @@ export function BleDiscoveryModal({
                       <SearchX className="text-white/60" size={24} />
                     )}
                   </div>
-                  {/* One height for every state, so the dialog never jumps as the scan ends. */}
-                  <div className="flex min-h-[4.5rem] flex-col justify-start">
-                  {adapterOff ? (
-                    <div className="flex flex-col gap-1">
-                      <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Bluetooth is off</p>
-                      <p className="font-mono text-xs text-white/60 break-words">
-                        {scanError ?? `Turn Bluetooth on in ${settings}. Then press SCAN AGAIN.`}
-                      </p>
-                    </div>
-                  ) : isScanning ? (
-                    <div className="flex flex-col gap-1">
-                      <p className="font-mono text-[11px] font-bold text-neon-cyan uppercase tracking-widest">Scanning for treadmills…</p>
-                      <p className="font-mono text-xs text-white/60">Scanning takes about 5 s.</p>
-                    </div>
-                  ) : scanError ? (
-                    <div className="flex flex-col gap-1">
-                      <p className="font-mono text-[11px] font-bold text-red-400 uppercase tracking-widest">Scan failed</p>
-                      <p className="font-mono text-xs text-white/60 break-words">{withoutTryAgain(scanError)}</p>
-                      {/* The reason asks nothing of you, so the action stands as its own sentence. */}
-                      <p className="font-mono text-xs text-white/60">Press SCAN AGAIN.</p>
-                    </div>
-                  ) : scanned ? (
-                    <div className="flex flex-col gap-1">
-                      <p className="font-mono text-xs font-bold text-white/60 uppercase tracking-widest">No treadmills found</p>
-                      <p className="font-mono text-xs text-white/60">Switch your treadmill on and keep your {computer} in Bluetooth range.</p>
-                      <p className="font-mono text-xs text-white/60">Then press SCAN AGAIN.</p>
-                    </div>
-                  ) : null}
-                  </div>
-                </div>
-              ) : (
-                devices.map((device) => {
+              </div>
+              {listed && (
+              <div className="col-start-1 row-start-1 flex flex-col gap-2">
+              {devices.map((device) => {
                   const linking = connectingId === device.id;
                   const failure = connectError?.id === device.id ? connectError.message : null;
                   return (
@@ -142,12 +173,13 @@ export function BleDiscoveryModal({
                         disabled={connectingId !== null}
                         className="w-full p-4 bg-white/5 border border-white/5 rounded-xl hover:bg-neon-cyan/10 hover:border-neon-cyan/30 transition-all flex justify-between items-center group disabled:cursor-default disabled:hover:bg-white/5 disabled:hover:border-white/5"
                       >
-                        <div className="flex flex-col items-start gap-1 min-w-0">
+                        {/* The id wraps anywhere where the row is narrow: it has no spaces. */}
+                        <div className="flex flex-col items-start gap-1 min-w-0 text-left">
                           <span className="font-digital text-xs font-bold uppercase tracking-[0.12em]">{device.name || 'Unknown Device'}</span>
-                          <span className="text-xs font-mono text-white/60 truncate max-w-[200px]">{device.id}</span>
+                          <span className="text-xs font-mono text-white/60 [overflow-wrap:anywhere]">{device.id}</span>
                         </div>
                         {linking ? (
-                          <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-neon-cyan">
+                          <span className="flex shrink-0 items-center gap-1.5 font-mono text-2xs font-bold uppercase tracking-wider text-neon-cyan">
                             <Loader2 size={14} className="animate-spin" /> Linking…
                           </span>
                         ) : (
@@ -171,9 +203,11 @@ export function BleDiscoveryModal({
                       </ActionStatus>
                     </div>
                   );
-                })
+                })}
+              {scanError && <ActionStatus error={scanError} className="px-1" />}
+              </div>
               )}
-              {devices.length > 0 && scanError && <ActionStatus error={scanError} className="px-1" />}
+              </div>
         </DialogFrame>
       )}
     </AnimatePresence>

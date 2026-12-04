@@ -48,7 +48,8 @@ export function StylizedSlider({
         {markPct !== null && (
           <div
             data-testid="slider-mark"
-            className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-neon-yellow/80 pointer-events-none"
+            // A drawn tick, 0.125rem wide, the height of the thumb.
+            className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-neon-yellow/80 pointer-events-none"
             style={{ left: thumbCentre(markPct) }}
           />
         )}

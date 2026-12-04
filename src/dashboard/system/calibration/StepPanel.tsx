@@ -129,7 +129,7 @@ function StepTapping({ steps, limits }: { steps: StepRunView; limits: Calibratio
         {steps.kept} of {limits.min_steps} agreeing times between footsteps.
       </div>
       {dropped && <Hint>{dropped}</Hint>}
-      {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
+      {steps.note && <div className="font-mono text-2xs text-neon-yellow">{steps.note}</div>}
       <div className="flex items-center justify-end gap-2">
         <Hint>KEEP STRIDE ends GAIT_SYNC with your stride as it was.</Hint>
         <OutlineButton
@@ -188,7 +188,7 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
         </div>
       ))}
       {doubles && <Hint>{doubles}</Hint>}
-      {steps.note && <div className="font-mono text-[11px] text-neon-yellow">{steps.note}</div>}
+      {steps.note && <div className="font-mono text-2xs text-neon-yellow">{steps.note}</div>}
       <Hint>TAP INSTEAD or Space switches to tapping footsteps.</Hint>
       <div className="flex items-center justify-end gap-2">
         <OutlineButton
@@ -204,8 +204,8 @@ function StepCounting({ steps, limits }: { steps: StepRunView; limits: Calibrati
           KEEP STRIDE
         </OutlineButton>
       </div>
-      <ActionStatus pending={tap.pending} error={tap.error} className="justify-end text-right" />
-      <ActionStatus pending={skip.pending} error={skip.error} className="justify-end text-right" />
+      <ActionStatus pending={tap.pending} error={tap.error} align="end" />
+      <ActionStatus pending={skip.pending} error={skip.error} align="end" />
     </div>
   );
 }

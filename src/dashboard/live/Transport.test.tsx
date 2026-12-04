@@ -92,7 +92,8 @@ describe("Transport belt buttons", () => {
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null };
     });
     const hold = screen.getByRole("button", { name: "HOLD pause program" });
-    expect(hold.className).toContain("text-neon-yellow!");
+    expect(hold.className).toContain("text-neon-yellow");
+    expect(hold.className).not.toContain("text-neon-cyan");
     await act(async () => fireEvent.click(hold));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("dispatch", { command: { type: "program_pause" } });
   });
@@ -110,11 +111,22 @@ describe("Transport belt buttons", () => {
       s.deck = { ...s.deck, status: "Stopped", speed_kmh: 0 };
       s.active_program = { ...structuredClone(mock.active_program!), phase: "walking", paused: true, wait: "rest_complete" };
     });
-    expect(screen.getByRole("button", { name: "GO start belt" }).className).toContain("bg-neon-yellow!");
+    const go = screen.getByRole("button", { name: "GO start belt" });
+    expect(go.className).toContain("bg-neon-yellow ");
+    expect(go.className).not.toContain("text-neon-cyan");
   });
 
-  it("gives the offline line at least the belt buttons' height, so nothing under it jumps", () => {
-    show((s) => (s.connection = { ...s.connection, connected: false }));
-    expect(screen.getByText("Connect").closest(".hacker-panel")).toHaveClass("min-h-11");
+  it("stacks the offline line and the belt buttons in one cell, so nothing under it jumps", () => {
+    const offline = show((s) => (s.connection = { ...s.connection, connected: false }));
+    const connect = screen.getByRole("button", { name: "Connect" });
+    // The belt buttons hold their room unseen, hidden from screen readers and the tab order.
+    expect(screen.queryByRole("button", { name: /^Dump/ })).toBeNull();
+    const dump = screen.getByText("Dump").closest("[aria-hidden]");
+    expect(dump).toHaveClass("invisible");
+    expect(dump?.parentElement).toBe(connect.closest(".hacker-panel")?.parentElement?.parentElement);
+    offline.unmount();
+    show((s) => (s.deck = { ...s.deck, status: "Running", speed_kmh: 3 }));
+    expect(screen.getByRole("button", { name: "Dump end walk" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 });

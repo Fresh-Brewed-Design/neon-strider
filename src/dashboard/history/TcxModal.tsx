@@ -41,7 +41,11 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
       titleId="tcx-title"
       icon={FileText}
       title="TCX preview"
-      subline={`${formatDate(start.getTime())} ${formatTimeOfDay(start.getTime())}`}
+      subline={
+        <>
+          {formatDate(start.getTime())} <span className="whitespace-nowrap">{formatTimeOfDay(start.getTime())}</span>
+        </>
+      }
       size="xl"
       tall
       z="z-[200]"
@@ -56,13 +60,15 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
             {copyAction.done ? <Check size={14} /> : <Clipboard size={14} />}
             <Either on={Boolean(copyAction.done)} yes="Copied" no="Copy" glitch />
           </GhostButton>
-          <ActionStatus error={copyAction.error} done={copyAction.done} className="max-w-[16rem] justify-end text-right" />
+          <ActionStatus error={copyAction.error} done={copyAction.done} align="end" className="max-w-[16rem]" />
         </div>
       }
       bodyClassName="flex flex-col"
     >
-      {/* The four stats share two lines (name, value), so a wrapped name keeps every value level. */}
-      <dl className="lineup shrink-0 grid-cols-4 gap-x-3 border-b border-white/10 px-4 py-3 [--line-gap:0px]">
+      {/* The four stats share two lines (name, value), so a wrapped name keeps every value level;
+          one row while each gets 6rem (its label and a value like 12h 30m, as History's totals),
+          else two by two or one a row. */}
+      <dl className="lineup shrink-0 grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-x-3 border-b border-white/10 px-4 py-3 [--line-gap:0]">
         {stats.map(([k, v]) => (
           <div key={k} className="lineup-item">
             <dt><Label>{k}</Label></dt>
@@ -70,7 +76,8 @@ export function TcxModal({ session, tcx, onClose }: { session: MergedSession; tc
           </div>
         ))}
       </dl>
-      <pre className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-relaxed text-white/60">
+      {/* At least 10rem (a dozen lines of the file) at any text size: past that the whole body scrolls. */}
+      <pre className="min-h-40 flex-1 select-text overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-relaxed text-white/60">
         {tcx}
       </pre>
     </DialogFrame>

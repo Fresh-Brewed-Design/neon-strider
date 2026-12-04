@@ -46,12 +46,16 @@ describe("FIT_TO_DECK", () => {
     expect(screen.getByText(OFFER.summary)).toBeInTheDocument();
   });
 
-  it("sits with the card's other actions, its plain line under the codename", () => {
+  it("sits in the card's controls on a row of its own above Edit, its plain line under the codename", () => {
     show([OFFER]);
     const button = screen.getByRole("button", { name: /FIT_TO_DECK/ });
     expect(button).toHaveTextContent(/^FIT_TO_DECK\s*fit your stride$/);
-    // The same row as Edit, Copy and Delete, not alone under the text.
-    expect(button.parentElement).toContainElement(screen.getByRole("button", { name: "Edit Interval walk" }));
+    // A row of its own in the block that holds Run and the actions: Edit is in that block, in another row.
+    const edit = screen.getByRole("button", { name: "Edit Interval walk" });
+    const row = button.closest(".wrap-row");
+    expect(row).not.toContainElement(edit);
+    expect(row?.parentElement).toContainElement(edit);
+    expect(button.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("is hidden while Rust offers none", () => {
