@@ -477,8 +477,8 @@ fn dump_stops_the_belt_and_forget_leaves_the_deck_alone() {
 }
 
 /// A whole walk on the phone (#559): ENGAGE, ten minutes, a pause, END. The
-/// walk saves to the phone's database with its samples, and with DATA_HAVEN
-/// on it waits in the outbox for the next sync, signed in or not.
+/// walk saves to the phone's database with its samples, with DATA_HAVEN on
+/// it waits in the outbox, signed in or not, and the next sync sends it.
 #[test]
 fn a_phone_walk_saves_and_waits_in_the_outbox() {
     let book = Book::default();
@@ -510,6 +510,36 @@ fn a_phone_walk_saves_and_waits_in_the_outbox() {
         1
     );
     assert!(p.db.get(neon_core::pocket::KEY_OPEN_WALK).is_none());
+
+    // The next sync pass sends it, as the PC's backup worker would, and the
+    // walk counts as backed up.
+    let fake = crate::cloud::firestore::test_support::FakeFirestore::default();
+    let target = crate::cloud::firestore::Target {
+        project_id: "demo-p".into(),
+        database_id: "(default)".into(),
+        uid: "u1".into(),
+    };
+    let sent = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(neon_core::pocket_haven::push_pass(
+            &fake,
+            &book,
+            &target,
+            "tok",
+            neon_core::util::now_ms(),
+        ))
+        .unwrap();
+    assert_eq!(sent, 1);
+    assert!(
+        fake.bodies().len() >= 2,
+        "the session, then its sample chunks"
+    );
+    assert_eq!(book.count("SELECT COUNT(*) FROM cloud_outbox"), 0);
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM sessions WHERE cloud_synced_ms IS NOT NULL"),
+        1
+    );
 }
 
 /// With DATA_HAVEN off the walk is kept on the phone only.

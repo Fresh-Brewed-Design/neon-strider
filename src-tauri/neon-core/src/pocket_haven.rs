@@ -16,8 +16,11 @@
 //! desktop's key, in the phone's own database), off by default. BIO_FEED is
 //! a setting of its own ([`KEY_BIO_FEED`]), off by default.
 //!
-//! The phone keeps no walks of its own yet, so it only reads: its device id
-//! is never on a walk, and nothing here writes to Firestore.
+//! The phone's own walks (#559, `pocket_walks.rs`) wait in the desktop's
+//! outbox (`cloud::outbox`) and each pass sends them first
+//! ([`push_pass`]), with the desktop's documents, rows and backoff, so a
+//! phone walk reaches the PC's History as a PC walk reaches the phone's. The
+//! phone writes nothing else to Firestore.
 //!
 //! **Reads on the free plan.** An idle pass costs 3 reads (device names,
 //! walks, the profile); at one pass every 5 minutes while the app is on
@@ -30,8 +33,8 @@
 
 use crate::cloud::config::{OwnProject, ProjectConfig};
 use crate::cloud::firebase::{IdToken, Refreshed, SignIn};
-use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport};
-use crate::cloud::{pull, AuthError, Login};
+use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport, WriteError};
+use crate::cloud::{outbox, pull, AuthError, Login};
 use crate::persistence::{self, Sample, Session, SESSION_COLS};
 use crate::strava_plan::{self, Naming};
 use crate::strava_template::Templates;
@@ -73,6 +76,9 @@ const CLOCK_SLACK_MS: i64 = 10 * 60 * 1000;
 /// The most document reads the phone spends in a day: a quarter of the free
 /// plan's 50,000 (the module comment has the sum).
 pub const READS_PER_DAY: u32 = 12_500;
+/// Outbox rows one pass sends at most, as the desktop's backup worker: a
+/// sign-out between passes is seen soon, and the next pass carries on.
+const MAX_PUSH: usize = 20;
 /// Walks History lists at most. Two years of three walks a day; an older
 /// walk stays in the database and in the totals.
 pub const HISTORY_LIMIT: u32 = 2_000;
@@ -140,6 +146,8 @@ pub struct HavenView {
     pub error: Option<String>,
     /// Walks from other devices kept here.
     pub pulled_walks: u32,
+    /// The phone's walks, edits and deletes waiting to upload.
+    pub upload_waiting: u32,
     /// Changes whenever a pull changed the walks here (History reloads).
     pub walks_rev: u32,
     pub bio_feed_on: bool,
@@ -253,6 +261,7 @@ impl ReadBudget {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PassError {
     Read(ReadError),
+    Write(WriteError),
     OverBudget,
     Db(String),
 }
@@ -261,6 +270,7 @@ impl PassError {
     pub fn sentence(&self) -> String {
         match self {
             PassError::Read(e) => e.sentence(),
+            PassError::Write(e) => e.sentence(),
             PassError::OverBudget => OVER_BUDGET.to_string(),
             PassError::Db(e) => format!("The phone's database refused the sync ({e})."),
         }
@@ -416,15 +426,16 @@ impl PocketHaven {
             (None, Some(_)) => HavenProject::BuiltIn,
             (None, None) => HavenProject::None,
         };
-        let (pulled, waiting, last) = store
+        let (pulled, waiting, last, uploads) = store
             .db(|c| {
                 Ok((
                     pull::pulled_count(c)?,
                     queue(c)?.send.len() as u32,
                     last_sent_line(c)?,
+                    outbox::counts(c, None)?.waiting,
                 ))
             })
-            .unwrap_or((0, 0, None));
+            .unwrap_or((0, 0, None, 0));
         HavenView {
             labs_on: self.labs_on,
             account,
@@ -439,6 +450,7 @@ impl PocketHaven {
             sync_line: self.last_sync_ms.map(|ms| sync_line(ms, now)),
             error: self.error.clone(),
             pulled_walks: pulled,
+            upload_waiting: uploads,
             walks_rev: self.walks_rev,
             bio_feed_on: self.bio_feed_on,
             bio_feed_waiting: waiting,
@@ -682,6 +694,69 @@ pub fn device_id(c: &Connection) -> rusqlite::Result<String> {
     )?;
     put_setting(c, KEY_DEVICE_ID, &id)?;
     Ok(id)
+}
+
+// ---- The push ----
+
+/// Send the phone's outbox, oldest first, as the desktop's backup worker
+/// does (`cloud::outbox`): a walk that reached the cloud is marked backed up,
+/// a refused one waits its backoff while the rest go on, and a failure every
+/// row would hit (no network, a token Firestore refused, no quota) stops the
+/// pass. Returns how many rows went.
+pub async fn push_pass<T: Transport, S: Store>(
+    t: &T,
+    store: &S,
+    target: &Target,
+    token: &str,
+    now_ms: i64,
+) -> Result<u32, PassError> {
+    let uid = target.uid.clone();
+    let device = store
+        .db(|c| {
+            if outbox::switch_account(c, &uid)? {
+                log::info!("DATA_HAVEN: another account, so the phone's walks go up again");
+            }
+            outbox::device_id(c)
+        })
+        .map_err(PassError::Db)?;
+    let mut sent = 0;
+    for _ in 0..MAX_PUSH {
+        let next = store
+            .db(|c| {
+                let Some(row) = outbox::next_due(c, now_ms, true)? else {
+                    return Ok(None);
+                };
+                let prepared = outbox::prepare(c, &row, target, &device, now_ms)?;
+                Ok(Some((row, prepared)))
+            })
+            .map_err(PassError::Db)?;
+        let (row, prepared) = match next {
+            Some((row, Some(p))) => (row, p),
+            // The walk is gone; its row went.
+            Some((_, None)) => continue,
+            None => break,
+        };
+        match firestore::send(t, target, token, &prepared.commits).await {
+            Ok(writes) => {
+                store
+                    .db(|c| outbox::uploaded(c, &row, prepared.chunks_after, now_ms))
+                    .map_err(PassError::Db)?;
+                sent += 1;
+                log::info!("DATA_HAVEN: a phone walk backed up ({} writes)", writes);
+            }
+            Err(e) => {
+                let sentence = e.sentence();
+                log::info!("DATA_HAVEN: the phone's upload failed: {}", sentence);
+                store
+                    .db(|c| outbox::failed(c, &row, &sentence, now_ms))
+                    .map_err(PassError::Db)?;
+                if e.holds_queue() {
+                    return Err(PassError::Write(e));
+                }
+            }
+        }
+    }
+    Ok(sent)
 }
 
 // ---- The pull ----
@@ -1565,5 +1640,151 @@ mod tests {
         );
         s.duration_seconds = 0;
         assert!(export_of("c9", 3, s, vec![], None).is_none());
+    }
+
+    /// A phone walk of `samples` seconds, saved and queued as `pocket_walks`
+    /// queues it with DATA_HAVEN on.
+    fn phone_walk(store: &Mem, samples: usize) -> i64 {
+        store
+            .db(|c| {
+                put_setting(c, KEY_LABS, "true")?;
+                let id = persistence::create_session(c, 1_000_000)?;
+                for i in 0..samples {
+                    persistence::insert_sample(
+                        c,
+                        id,
+                        &Sample {
+                            speed: 3.5,
+                            distance: i as f32,
+                            ..Sample::default()
+                        },
+                        1_000_000 + i as i64 * 1000,
+                    )?;
+                }
+                c.execute(
+                    "UPDATE sessions SET end_time = ?2, duration_seconds = ?3, distance_meters = ?3
+                     WHERE id = ?1",
+                    params![id, 1_000_000 + samples as i64 * 1000, samples as i64],
+                )?;
+                crate::pocket_walks::walk_ended(c, id, 2_000_000)?;
+                Ok(id)
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn a_pass_sends_the_phone_walk_first_and_marks_it_backed_up() {
+        let store = Mem::new();
+        let id = phone_walk(&store, 30);
+        let fake = FakeFirestore::default();
+        let sent = run(push_pass(&fake, &store, &target(), "tok", 3_000_000)).unwrap();
+        assert_eq!(sent, 1);
+        let bodies = fake.bodies();
+        let session = &bodies[0]["writes"][0]["update"];
+        assert!(
+            session["name"]
+                .as_str()
+                .unwrap()
+                .contains("/users/u1/sessions/"),
+            "{session}"
+        );
+        let device = store.db(|c| device_id(c)).unwrap();
+        assert_eq!(
+            session["fields"]["sourceDeviceId"]["stringValue"].as_str(),
+            Some(device.as_str()),
+            "the phone's own device id"
+        );
+        let (waiting, synced): (i64, Option<i64>) = store
+            .db(|c| {
+                Ok((
+                    c.query_row("SELECT COUNT(*) FROM cloud_outbox", [], |r| r.get(0))?,
+                    c.query_row(
+                        "SELECT cloud_synced_ms FROM sessions WHERE id = ?1",
+                        params![id],
+                        |r| r.get(0),
+                    )?,
+                ))
+            })
+            .unwrap();
+        assert_eq!((waiting, synced), (0, Some(3_000_000)));
+        assert_eq!(
+            PocketHaven::load(None, &store, &Vault::default())
+                .view(&store, Local::now())
+                .upload_waiting,
+            0
+        );
+    }
+
+    #[test]
+    fn offline_the_walk_waits_and_the_pass_says_why() {
+        let store = Mem::new();
+        phone_walk(&store, 5);
+        let fake = FakeFirestore::answering(vec![Err(())]);
+        let err = run(push_pass(&fake, &store, &target(), "tok", 3_000_000)).unwrap_err();
+        assert_eq!(err, PassError::Write(WriteError::Network));
+        let h = PocketHaven::load(None, &store, &Vault::default());
+        assert_eq!(h.view(&store, Local::now()).upload_waiting, 1);
+        // Within its backoff nothing goes; after it, the walk does.
+        let fake = FakeFirestore::default();
+        assert_eq!(
+            run(push_pass(&fake, &store, &target(), "tok", 3_000_001)).unwrap(),
+            0
+        );
+        assert_eq!(
+            run(push_pass(
+                &fake,
+                &store,
+                &target(),
+                "tok",
+                3_000_000 + 31_000
+            ))
+            .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_pulled_copy_of_the_phone_walk_changes_nothing() {
+        let store = Mem::new();
+        let id = phone_walk(&store, 5);
+        run(push_pass(
+            &FakeFirestore::default(),
+            &store,
+            &target(),
+            "tok",
+            3_000_000,
+        ))
+        .unwrap();
+        let me = store.db(|c| device_id(c)).unwrap();
+        let cloud_id: String = store
+            .db(|c| {
+                c.query_row(
+                    "SELECT cloud_id FROM sessions WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap();
+        let mut w = firestore::walk_from_doc(
+            &firestore::parse_get(
+                200,
+                &rest_doc(
+                    &format!(
+                        "projects/p/databases/(default)/documents/users/u1/sessions/{cloud_id}"
+                    ),
+                    &session_fields("u1", &me, &walk(), 3_000_000),
+                )
+                .to_string(),
+            )
+            .unwrap()
+            .unwrap(),
+        )
+        .unwrap();
+        w.cloud_id = cloud_id;
+        let plan = store.db(|c| pull::plan_walk(c, &w, &me, None)).unwrap();
+        assert!(
+            matches!(plan, pull::Plan::Skip | pull::Plan::Update(_)),
+            "never fetched again"
+        );
     }
 }

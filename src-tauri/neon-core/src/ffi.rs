@@ -32,7 +32,7 @@
 
 use crate::cloud::config::{self, ConfigSource, OwnProject, ProjectConfig};
 use crate::cloud::firebase::{self, SignIn};
-use crate::cloud::firestore::ReadError;
+use crate::cloud::firestore::{ReadError, WriteError};
 use crate::cloud::{self, AuthError};
 use crate::persistence::{self, DbHost, SettingsStore};
 pub use crate::pocket::{
@@ -441,6 +441,8 @@ pub struct SyncReport {
     pub changed: bool,
     /// BIO_FEED has walks waiting.
     pub bio_feed_waiting: bool,
+    /// The phone's walks, edits and deletes that reached the cloud.
+    pub uploaded: u32,
 }
 
 /// The phone's HTTP client: rustls with ring and Mozilla's root
@@ -612,17 +614,40 @@ impl Haven {
         self.lock().sign_out(&secrets);
     }
 
-    /// One pull pass. Waits for Firestore; one at a time.
+    /// One pass: the phone's walks waiting in the outbox go up, then the
+    /// pull. Waits for Firestore; one at a time.
     pub fn sync(&self) -> Result<SyncReport, CoreError> {
         let _one = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(target) = self.lock().target() else {
             return Ok(SyncReport {
                 changed: false,
                 bio_feed_waiting: false,
+                uploaded: 0,
             });
         };
         self.lock().start_pass();
+        let failed = |e: PassError| {
+            if matches!(
+                e,
+                PassError::Read(ReadError::Unauthenticated)
+                    | PassError::Write(WriteError::Unauthenticated)
+            ) {
+                self.lock().forget_id_token();
+            }
+            e.sentence()
+        };
+        let mut uploaded = 0;
         let result = self.id_token().and_then(|token| {
+            uploaded = self
+                .runtime
+                .block_on(pocket_haven::push_pass(
+                    &self.http,
+                    &self.db,
+                    &target,
+                    &token,
+                    now_ms(),
+                ))
+                .map_err(failed)?;
             self.runtime
                 .block_on(pocket_haven::pull_pass(
                     &self.http,
@@ -632,12 +657,7 @@ impl Haven {
                     &self.budget,
                     now_ms(),
                 ))
-                .map_err(|e| {
-                    if e == PassError::Read(ReadError::Unauthenticated) {
-                        self.lock().forget_id_token();
-                    }
-                    e.sentence()
-                })
+                .map_err(failed)
         });
         let mut state = self.lock();
         state.finish_pass(&result, now_ms());
@@ -645,8 +665,9 @@ impl Haven {
         let waiting =
             state.bio_feed_on() && state.view(&self.db, chrono::Local::now()).bio_feed_waiting > 0;
         Ok(SyncReport {
-            changed: report.changed(),
+            changed: report.changed() || uploaded > 0,
             bio_feed_waiting: waiting,
+            uploaded,
         })
     }
 
