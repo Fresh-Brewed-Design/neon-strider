@@ -9,7 +9,8 @@ import { Sparkline } from "../widgets/Sparkline";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
-import { EngageButton, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
+import { EngageButton, MarkKm, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
+import { MARK_LABEL } from "./markStop";
 import { DumpName } from "./DumpName";
 import { Codename } from "./Codename";
 import { beltPauseOnly, DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
@@ -301,6 +302,14 @@ export function RunStripRow({
       <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
     </div>
   ) : null;
+  // MARK_STOP's line beside the program's, on the same side of the buttons: MARK and the km.
+  const markLine =
+    snapshot.mark_stop.mark_km !== null ? (
+      <div className="hud-run-program hud-run-mark accent-cyan" data-testid="hud-run-mark" title={snapshot.mark_stop.message}>
+        <span className="hud-label">{MARK_LABEL}</span>
+        <MarkKm snapshot={snapshot} />
+      </div>
+    ) : null;
   return (
     <div className="hud-strip hud-run-strip">
       {stats.length > 0 && (
@@ -323,6 +332,7 @@ export function RunStripRow({
       )}
       {snapshot.hud.widgets.includes("HEART_RATE") && <PulseRow snapshot={snapshot} />}
       {growsUp && programLine}
+      {growsUp && markLine}
       {/* A wrap row (lineup.css): the main button takes the row's spare width beside DUMP, or
           the row's width over DUMP once the two don't fit side by side. */}
       <div className="hud-strip-row wrap-row">
@@ -343,6 +353,7 @@ export function RunStripRow({
           </button>
         </div>
       </div>
+      {!growsUp && markLine}
       {!growsUp && programLine}
     </div>
   );

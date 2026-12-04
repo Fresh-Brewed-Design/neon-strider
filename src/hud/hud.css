@@ -519,6 +519,7 @@ body,
 .hud-drift,
 .hud-easystop,
 .hud-quiet,
+.hud-mark,
 .hud-seated-line,
 .hud-stasis-line,
 .hud-presenting {
@@ -536,6 +537,7 @@ body,
 .hud-drift .hud-label,
 .hud-easystop .hud-label,
 .hud-quiet .hud-label,
+.hud-mark .hud-label,
 .hud-seated-line .hud-label,
 .hud-stasis-line .hud-label,
 .hud-presenting .hud-label {
@@ -548,6 +550,7 @@ body,
 .hud-stride-speed,
 .hud-drift-speed,
 .hud-easystop-speed,
+.hud-mark-km,
 .hud-seated-mins {
   display: flex;
   /* A reading wider than the whole line (225 % text size) wraps its unit under its number. */
@@ -589,6 +592,8 @@ body,
   color: var(--accent);
 }
 .hud-run-program .hud-stasis-clock { margin-left: 0; }
+/* MARK_STOP on the running strip: the km at the line's end, as on the status row. */
+.hud-run-program .hud-mark-km { margin-left: auto; }
 /* A paused program's label on the running strip, then the clock. */
 .hud-run-clock {
   margin-left: 0.3em;

@@ -376,6 +376,9 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
         walkaway_pause(state, reason);
     }
 
+    // MARK_STOP: the walk's distance mark. It only ever stops, through DUMP's path.
+    super::mark_stop::with(|mark| super::mark_stop::tick_on(state, mark));
+
     // Lights out. Last: it only ever stops.
     let input = lights_out::Input {
         connected: treadmill_ready(connected, state),

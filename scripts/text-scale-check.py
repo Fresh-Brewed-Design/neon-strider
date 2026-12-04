@@ -28,6 +28,7 @@ VIEWS = [
     ("live", "Live", "stepmap=open", None),
     ("live-map", "Live", "program=interval", None),
     ("live-offline", "Live", "offline", None),
+    ("live-mark", "Live", "mark=2&noprogram", None),
     ("live-guided", "Live", "guided&noprogram", None),
     ("live-caloffer", "Live", "caloffer&noprogram", None),
     ("live-map-caloffer", "Live", "caloffer&program=interval", None),

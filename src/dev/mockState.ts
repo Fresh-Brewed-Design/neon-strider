@@ -247,6 +247,7 @@ export const snapshot: AppSnapshot = {
   calls: { enabled: true, quiet_kmh: 2, mic_in_use: false, quiet_active: false, quiet_now: false, quiet_now_back_kmh: null, call_back_kmh: null },
   odometer: { distance_km: 412.6, belt_hours: 138.2, since_ms: Date.UTC(2026, 2, 12) },
   daily_quota: { target_km: null, fraction: 0, left_km: 0, message: "" },
+  mark_stop: { mark_km: null, walked_km: 1.72, left_km: 0, reached: false, can_raise: true, can_lower: false, message: "" },
   walkaway: {
     lock_enabled: true,
     idle_enabled: true,

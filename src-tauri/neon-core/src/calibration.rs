@@ -89,7 +89,8 @@ static RUN: Mutex<Option<Run>> = Mutex::new(None);
 /// A run is open and still taking taps: the input hook reads this to know
 /// whether Alt+Space is a tap, without taking a lock.
 static TAP_LISTENING: AtomicBool = AtomicBool::new(false);
-/// Bumped when Rust changes the saved points itself; see `points_rev`.
+/// Bumped when Rust changes the saved points, or the treadmill's limits or
+/// the body mass, itself; see `points_rev`.
 static POINTS_REV: AtomicU32 = AtomicU32::new(0);
 static SWEEP: Mutex<Option<Sweep>> = Mutex::new(None);
 /// The guided walk from the slowest speed to the user's top speed, if open.
@@ -827,7 +828,9 @@ pub struct CalibrationSnapshot {
     /// The target speeds the user keeps, slowest first.
     pub targets: Vec<CalibrationTarget>,
     /// Counts each time Rust changes the saved points by itself (a run's
-    /// save, UNDO), so a window knows to reload them.
+    /// save, UNDO, another treadmill, a DATA_HAVEN sync), so a window knows
+    /// to reload them. The dashboard reloads the treadmill's limits and the
+    /// body mass with them, which change the same ways (#578).
     pub points_rev: u32,
     pub run: Option<CalibrationRunView>,
     /// RUN ALL: the list being walked, if any.
@@ -1234,6 +1237,8 @@ pub fn switch_belt(
 ) -> Option<Vec<CalibrationPoint>> {
     let (key, cm) = belt_for(store, device_id);
     let skipped = offer_skipped_for(store, device_id);
+    // Limits set before any treadmill was known go to the first one (#578).
+    crate::persistence::adopt_app_wide_limits(store, device_id);
     let changed = with_belt(|b| b.device_id.as_deref() != Some(device_id));
     let points = changed.then(|| fresh::points_for(store, device_id));
     let aside = fresh::aside_for(store, device_id);

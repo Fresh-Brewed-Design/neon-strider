@@ -912,11 +912,7 @@ impl OrchestratorState {
     pub fn sync_config(&mut self, config: &persistence::AppConfig) {
         self.hold_deck_speed_for(&config.calibration_points);
         self.calibration_points = config.calibration_points.clone();
-        self.min_speed = config.min_speed;
-        self.max_speed = config.max_speed;
-        self.max_incline = config.max_incline;
-        self.tilt_multiplier = config.tilt_multiplier;
-        self.incline_offset = config.incline_offset;
+        self.set_treadmill_limits(config);
         self.body_mass_kg = config
             .body_mass_kg
             .clamp(persistence::MIN_BODY_MASS_KG, persistence::MAX_BODY_MASS_KG);
@@ -927,6 +923,16 @@ impl OrchestratorState {
         self.sorted_points = sorted_by_hw_speed(&self.calibration_points);
         self.stride_points = stride_curve(&self.calibration_points, &self.sorted_points);
         self.rebuild_lookup_table();
+    }
+
+    /// Take the treadmill limits of `config` (System -> Treadmill, kept per
+    /// treadmill, #578): its speed range, top incline level and incline scale.
+    pub fn set_treadmill_limits(&mut self, config: &persistence::AppConfig) {
+        self.min_speed = config.min_speed;
+        self.max_speed = config.max_speed;
+        self.max_incline = config.max_incline;
+        self.tilt_multiplier = config.tilt_multiplier;
+        self.incline_offset = config.incline_offset;
     }
 
     /// Use `points` for every speed and distance from here on, as a settings

@@ -150,18 +150,77 @@ pub const SYNCED: &[Synced] = &[
         field: "stravaDescriptionTemplate",
         conv: Conv::Text { max: 2000 },
     },
+    // METABOLIC_BURN's body mass (#578): persistence.rs MIN_BODY_MASS_KG to
+    // MAX_BODY_MASS_KG, 30 to 250 kg, the range the dashboard offers.
+    Synced {
+        key: "bodyMassKg",
+        field: "bodyMassKg",
+        conv: Conv::Number {
+            min: 30.0,
+            max: 250.0,
+        },
+    },
 ];
 
 /// Per-treadmill keys that sync (`<prefix><treadmill id>`), and their
 /// fields in `users/{uid}/treadmills/{id}`: the belt loop, GROUND_TRUTH's
-/// points and the set START FRESH put aside, DECK_PROFILE and STRIDE_FIT.
+/// points and the set START FRESH put aside, DECK_PROFILE, STRIDE_FIT and
+/// the limits set in System -> Treadmill (#578, `TREADMILL_LIMITS`).
 pub const TREADMILL_SYNCED: &[(&str, &str)] = &[
     ("beltLoop:", "beltLoopCm"),
     ("calibrationPoints:", "calibrationPoints"),
     ("calibrationPointsAside:", "calibrationPointsAside"),
     ("deckProfile:", "deckProfile"),
     ("strideFit:", "strideFitKmh"),
+    ("minSpeed:", "minSpeedKmh"),
+    ("maxSpeed:", "maxSpeedKmh"),
+    ("maxIncline:", "maxInclineLevel"),
+    ("tiltMultiplier:", "inclinePctPerLevel"),
+    ("inclineOffset:", "inclineOffsetPct"),
 ];
+
+/// The treadmill limits' fields in the treadmill's document and how they
+/// convert (#578). The ranges are the app's own (persistence.rs
+/// `clamp_treadmill_ranges`) and the rules' (`cloud/firestore.rules`), so a
+/// stored value outside them is left out instead of refusing the document.
+pub const TREADMILL_LIMITS: &[(&str, Conv)] = &[
+    // MIN_SPEED_SETTING_KMH to MAX_SPEED_SETTING_KMH, 0.1 to 25 km/h.
+    (
+        "minSpeedKmh",
+        Conv::Number {
+            min: 0.1,
+            max: 25.0,
+        },
+    ),
+    // MIN_TOP_SPEED_KMH to MAX_SPEED_SETTING_KMH, 1 to 25 km/h.
+    (
+        "maxSpeedKmh",
+        Conv::Number {
+            min: 1.0,
+            max: 25.0,
+        },
+    ),
+    // engine.rs INCLINE_LEVEL_LIMIT, levels 0 to 20.
+    ("maxInclineLevel", Conv::Int { min: 0, max: 20 }),
+    // MIN_TILT_MULTIPLIER to MAX_TILT_MULTIPLIER, 0.1 to 5 % a level.
+    ("inclinePctPerLevel", Conv::Number { min: 0.1, max: 5.0 }),
+    // MIN_INCLINE_OFFSET_PCT to MAX_INCLINE_OFFSET_PCT, -5 to 10 % at level 0.
+    (
+        "inclineOffsetPct",
+        Conv::Number {
+            min: -5.0,
+            max: 10.0,
+        },
+    ),
+];
+
+/// How a treadmill limit's field converts, if `field` is one.
+pub fn treadmill_limit(field: &str) -> Option<Conv> {
+    TREADMILL_LIMITS
+        .iter()
+        .find(|(f, _)| *f == field)
+        .map(|(_, conv)| *conv)
+}
 
 /// Per-treadmill keys that stay on this device: the first-connect offer's
 /// "Don't ask again", whether the step counter proved live, and DECK_GAIT's
@@ -173,8 +232,7 @@ pub const TREADMILL_LOCAL: &[&str] =
 /// secrets, the device's own things (windows and the HUD, shortcuts, launch
 /// at login and updates, Neural flow, LIGHTS_OUT and the desk features,
 /// the saved treadmill and the heart rate sensor), Labs switches, DATA_HAVEN's
-/// own bookkeeping, the safety stop, the treadmill limits set in System, and
-/// state the app keeps for itself. The programs list syncs as programs, not
+/// own bookkeeping, the safety stop, and state the app keeps for itself. The programs list syncs as programs, not
 /// as this key.
 pub const LOCAL: &[&str] = &[
     // Strava's sign-in and this device's own Strava state.
@@ -230,18 +288,12 @@ pub const LOCAL: &[&str] = &[
     "speed_drift_every_minutes",
     "speed_drift_high_kmh",
     "speed_drift_low_kmh",
-    // The saved treadmill, its limits in System -> Treadmill, the safety stop
-    // (DEADMAN_SWITCH stays a choice made at each treadmill) and the heart rate sensor.
+    // The saved treadmill, the safety stop (DEADMAN_SWITCH stays a choice
+    // made at each treadmill) and the heart rate sensor.
     "lastDeviceId",
     // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
     "lastDeviceName",
     "labs_phone_link",
-    "maxSpeed",
-    "minSpeed",
-    "maxIncline",
-    "tiltMultiplier",
-    "inclineOffset",
-    "bodyMassKg",
     "footfall_stop",
     "maintenance_last_service_ms",
     "heart_rate_sensor_id",
@@ -414,8 +466,12 @@ mod tests {
         }
         // The tray menu's item ids, not settings.
         prefixes.remove("program:");
-        // DECK_PROFILE's per-treadmill key is built from its old app-wide one.
+        // DECK_PROFILE's per-treadmill key is built from its old app-wide one,
+        // and so are the treadmill limits' (`persistence::limit_key`, #578).
         prefixes.insert("deckProfile:".to_string());
+        for name in crate::persistence::LIMIT_KEYS {
+            prefixes.insert(format!("{name}:"));
+        }
         (keys, prefixes)
     }
 
@@ -507,6 +563,58 @@ mod tests {
                 s.field
             );
         }
+        for (_, field) in TREADMILL_SYNCED {
+            assert!(
+                rules.contains(&format!("'{field}'")),
+                "{field} is not in the treadmill rule"
+            );
+        }
+        for (field, _) in TREADMILL_LIMITS {
+            assert!(
+                TREADMILL_SYNCED.iter().any(|(_, f)| f == field),
+                "{field} has no per-treadmill key"
+            );
+        }
+    }
+
+    #[test]
+    fn the_old_app_wide_limits_are_in_no_list() {
+        // They are kept per treadmill now (#578), and `save_config` deletes them.
+        for name in crate::persistence::LIMIT_KEYS {
+            assert!(!LOCAL.contains(&name), "{name} is still listed as local");
+            assert!(synced(name).is_none(), "{name} is listed as synced");
+            assert!(treadmill_synced(&format!("{name}:AABB")));
+        }
+        assert!(synced("bodyMassKg").is_some());
+    }
+
+    #[test]
+    fn limits_and_body_mass_convert_both_ways_and_out_of_range_ones_stay_home() {
+        let limit = |f: &str| treadmill_limit(f).unwrap();
+        assert_eq!(to_field(limit("maxSpeedKmh"), Some("4")), Some(json!(4.0)));
+        assert_eq!(to_field(limit("maxSpeedKmh"), Some("40")), None);
+        assert_eq!(
+            to_field(limit("maxInclineLevel"), Some("\"12\"")),
+            Some(json!(12))
+        );
+        assert_eq!(to_field(limit("maxInclineLevel"), Some("21")), None);
+        assert_eq!(
+            to_field(limit("inclineOffsetPct"), Some("-0.5")),
+            Some(json!(-0.5))
+        );
+        assert_eq!(to_field(limit("inclinePctPerLevel"), Some("0")), None);
+        assert_eq!(
+            from_field(limit("maxInclineLevel"), Some(&json!(12))).as_deref(),
+            Some("12")
+        );
+        assert!(treadmill_limit("beltLoopCm").is_none());
+        let mass = synced("bodyMassKg").unwrap().conv;
+        assert_eq!(to_field(mass, Some("82.5")), Some(json!(82.5)));
+        assert_eq!(to_field(mass, Some("900")), None);
+        assert_eq!(
+            from_field(mass, Some(&json!(82.5))).as_deref(),
+            Some("82.5")
+        );
     }
 
     #[test]
