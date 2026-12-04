@@ -72,7 +72,7 @@ impl AuthError {
     pub fn sentence(&self) -> String {
         match self {
             AuthError::NotAllowed => {
-                "Only the owner's Google account can use the built-in project.".to_string()
+                "Google refused the account. The built-in cloud project is private.".to_string()
             }
             AuthError::Cancelled => "Google sign-in was cancelled.".to_string(),
             AuthError::TimedOut => "Google sent no answer within 5 minutes.".to_string(),
