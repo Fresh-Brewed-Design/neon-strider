@@ -1,6 +1,6 @@
 # FitShow Protocol Specification (Reverse Engineered)
 
-This protocol was derived from hardware testing. The implementation is in `src-tauri/src/protocol.rs` (packet encoding and decoding) and `src-tauri/src/link.rs` (the treadmill link state).
+This protocol was derived from hardware testing. The implementation is in `src-tauri/neon-core/src/protocol.rs` (packet encoding and decoding) and `src-tauri/neon-core/src/link.rs` (the treadmill link state).
 
 ## Packet Structure
 - **Header**: `0x02`
@@ -24,7 +24,7 @@ This protocol was derived from hardware testing. The implementation is in `src-t
 
 ### The step counter (bytes 11 and 12)
 From traffic recordings of the Jogwell Ares 11 Elite (2026-11-15 to
-2026-11-28). The app reads it in `src-tauri/src/footfall.rs`.
+2026-11-28). The app reads it in `src-tauri/neon-core/src/footfall.rs`.
 
 - **A footfall sensor.** The counter counts feet landing on the deck, not
   belt travel: it stops dead with nobody on the belt (flat for 26 to 88 s
@@ -85,7 +85,7 @@ many as fit 0.3 s apart. What settled 0.3 s:
 
 ### Cadence over steady walking (DECK_GAIT)
 
-DECK_GAIT (`src-tauri/src/calibration/learned.rs`, #470) compares the
+DECK_GAIT (`src-tauri/neon-core/src/calibration/learned.rs`, #470) compares the
 deck's cadence, doubles dropped, with the calibration's over steady walking
 at one deck speed. From the same recordings:
 

@@ -20,6 +20,12 @@ import { Page, Waiting } from "../ui";
 
 const SPEED_PRESETS = [1.5, 2.5, 3, 4, 5, 6];
 
+/** The units the VELOCITY and TILT cards show, so each card's unit keeps the room of the longer. */
+const AXIS_UNITS = ["km/h", "%"];
+
+/** Keeps a number with its unit where a line wraps. */
+const NBSP = "\u00a0";
+
 /**
  * Tilt presets from this treadmill's own range: its lowest step, a third,
  * two thirds and the top, so none falls outside what it can do.
@@ -58,7 +64,8 @@ function headerNotice(s: AppSnapshot): ReactNode {
     return null;
   }
   return (
-    <div role="status" className="flex max-w-80 items-center gap-2 font-mono text-[11px] leading-snug text-neon-yellow">
+    // At most 48ch wide (a readable line of the warning, two or three lines beside the title).
+    <div role="status" className="flex max-w-[48ch] items-center gap-2 font-mono text-2xs leading-snug text-neon-yellow">
       <StatusPill bare tone="working" label={notice.label} title={notice.title} className="shrink-0" />
       <span className="min-w-0">{notice.text}</span>
     </div>
@@ -78,14 +85,15 @@ function quietNotice(s: AppSnapshot): ReactNode {
   const { quiet_now, quiet_now_back_kmh: back } = s.calls;
   if (!quiet_now || back === null) return null;
   return (
-    // One line down to 150 % Windows text, so the program card's buttons stay above the fold.
+    // The headline, then the sentence beside it or under it; each wraps at its spaces where it
+    // must, a speed never apart from its unit.
     <div
       role="status"
       title="QUIET is on the HUD and in the tray menu."
-      className="flex flex-wrap items-baseline justify-end gap-x-2 font-mono text-[11px] leading-snug text-neon-yellow"
+      className="flex flex-wrap items-baseline justify-end gap-x-2 font-mono text-2xs leading-snug text-neon-yellow"
     >
-      <span className="whitespace-nowrap font-bold tracking-[0.08em]">QUIET // DAMPED {quietKmh(s).toFixed(1)} km/h</span>
-      <span>QUIET again puts {back.toFixed(1)} km/h back.</span>
+      <span className="font-bold tracking-[0.08em]">QUIET // DAMPED {quietKmh(s).toFixed(1)}{NBSP}km/h</span>
+      <span>QUIET again puts {back.toFixed(1)}{NBSP}km/h back.</span>
     </div>
   );
 }
@@ -108,7 +116,7 @@ function headerActions(s: AppSnapshot): ReactNode {
  * The STASIS clock while the belt is paused: how long the pause has lasted (Rust's
  * `deck.paused_for_s`, the HUD's STASIS line). It sits in Velocity's title row beside the pin, a
  * row the pin already makes tall enough, so nothing moves and Re-jack keeps its plain line. Where
- * the row is short of room (150 % Windows text) STASIS wraps onto a hidden line and the time stays.
+ * the row is short of room the title row wraps it under the name, and the time stays.
  */
 function stasisClockStatus(s: AppSnapshot): ReactNode {
   const p = s.deck.paused_for_s;
@@ -119,10 +127,10 @@ function stasisClockStatus(s: AppSnapshot): ReactNode {
       data-testid="live-stasis-clock"
       title="Time since your belt paused."
       aria-label={`STASIS ${stasisClock(p)}`}
-      className="flex h-4 min-w-0 flex-row-reverse flex-wrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap font-mono text-[11px] font-bold leading-4 text-neon-cyan"
+      className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap font-mono text-2xs font-bold text-neon-cyan"
     >
-      <span className="tabular-nums tracking-[0.04em]">{stasisClock(p)}</span>
       <span className="tracking-[0.15em]">STASIS</span>
+      <span className="tabular-nums tracking-[0.04em]">{stasisClock(p)}</span>
     </span>
   );
 }
@@ -193,6 +201,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             wheelHint="Scroll to change speed."
             tone="cyan"
             unit="km/h"
+            units={AXIS_UNITS}
             actual={deck.speed_kmh}
             target={deck.target_speed_kmh}
             // The lowest setting is the belt's floor: only Pause or Stop take it to 0.
@@ -222,6 +231,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
             wheelHint="Scroll to change incline."
             tone="magenta"
             unit="%"
+            units={AXIS_UNITS}
             actual={deck.incline_pct}
             target={deck.target_incline_pct}
             min={deck.incline_offset_pct}

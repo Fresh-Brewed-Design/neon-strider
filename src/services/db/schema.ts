@@ -55,5 +55,19 @@ export const SampleSchema = z.object({
   cadence: z.number().nullable().default(null),
 });
 
+/** A desk day's strip (Rust's `TodayTimeline`), as `desk_day_timeline` returns it. */
+export const DayTimelineSchema = z.object({
+  start_min: z.number(),
+  now_min: z.number(),
+  slot_min: z.number(),
+  runs: z.array(
+    z.object({
+      start_min: z.number(),
+      end_min: z.number(),
+      mark: z.enum(["away", "desk", "walked"]),
+    }),
+  ),
+});
+
 export type Session = z.infer<typeof SessionSchema>;
 export type Sample = z.infer<typeof SampleSchema>;

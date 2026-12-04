@@ -1,0 +1,1 @@
+- The code that drives the belt now lives in its own library inside the app, ready for an Android app to share. Nothing changes in how the app works.

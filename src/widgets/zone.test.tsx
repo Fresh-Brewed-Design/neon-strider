@@ -41,8 +41,9 @@ describe("PULSE_RATE heart rate zone", () => {
     [161, "ZONE // OVER", "accent-yellow"],
   ])("colours the HUD word for %i bpm", (bpm, label, accent) => {
     render(<StatCell id="HEART_RATE" snapshot={withZone(mockZone(133, 152, bpm), bpm)} />);
-    const word = screen.getByText(label);
-    expect(word).toHaveClass("hud-zone-label", "is-placed", accent);
+    // The word sits in a cell that holds the widest words it takes; the cell carries its colour.
+    const word = screen.getByText(label).closest(".hud-zone-label");
+    expect(word).toHaveClass("is-placed", accent);
     // The HUD cell's short range, one line in a half-width cell.
     expect(screen.getByText("133–152")).toBeInTheDocument();
     // Rust's sentence is the tooltip.
@@ -51,14 +52,14 @@ describe("PULSE_RATE heart rate zone", () => {
 
   it("shows the zone dimmed while there is no reading", () => {
     render(<StatCell id="HEART_RATE" snapshot={withZone(mockZone(133, 152, null), null)} />);
-    expect(screen.getByText("ZONE // WAIT")).not.toHaveClass("is-placed");
+    expect(screen.getByText("ZONE // WAIT").closest(".hud-zone-label")).not.toHaveClass("is-placed");
     expect(screen.getByText("--")).toBeInTheDocument();
   });
 
   it("says SETTLING while the step waits for the pulse, coloured by its position", () => {
     const zone = mockZone(133, 152, 124, 75);
     render(<StatCell id="HEART_RATE" snapshot={withZone(zone, 124)} />);
-    expect(screen.getByText("ZONE // SETTLING")).toHaveClass("is-placed", "accent-cyan");
+    expect(screen.getByText("ZONE // SETTLING").closest(".hud-zone-label")).toHaveClass("is-placed", "accent-cyan");
     expect(screen.getByTestId("hud-zone")).toHaveAttribute("title", "Heart rate is settling before the zone trims.");
     expect(zone.message.split(". ")).toHaveLength(1);
   });

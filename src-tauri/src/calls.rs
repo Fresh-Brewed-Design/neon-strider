@@ -19,7 +19,6 @@
 
 use crate::persistence;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::AppHandle;
 
@@ -442,9 +441,6 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
     quiet_kmh: DEFAULT_QUIET_KMH,
     start_hold_ms: CALL_START_HOLD_MS,
 });
-/// Published from the machine for the engine: the belt is held quiet, for a
-/// call or by Quiet now.
-static QUIET_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The one machine: the desk loop ticks it, a Quiet now press acts on it.
 /// Always taken after the orchestrator lock, never held across an await.
 static MACHINE: Mutex<CallMachine> = Mutex::new(CallMachine {
@@ -461,14 +457,15 @@ pub fn config() -> Config {
 pub fn with_machine<R>(f: impl FnOnce(&mut CallMachine) -> R) -> R {
     let mut m = MACHINE.lock().unwrap_or_else(|e| e.into_inner());
     let out = f(&mut m);
-    QUIET_ACTIVE.store(m.holds_quiet(), Ordering::Relaxed);
+    // Published for the engine (neon-core's `quiet`).
+    neon_core::quiet::set_active(m.holds_quiet());
     out
 }
 
 /// The belt is held at the quiet speed, for a call or by Quiet now (Neural
 /// flow and speed drift defer to it).
 pub fn quiet_active() -> bool {
-    QUIET_ACTIVE.load(Ordering::Relaxed)
+    neon_core::quiet::active()
 }
 
 /// Build the config from raw stored values. Bad values fall back to the defaults

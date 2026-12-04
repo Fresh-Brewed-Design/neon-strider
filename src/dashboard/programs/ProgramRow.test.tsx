@@ -123,14 +123,18 @@ describe("row actions", () => {
 });
 
 describe("program actions", () => {
-  it("are one lineup, each action an item whose words sit on the row's first line", () => {
+  it("are one wrap row, Edit and Copy a pair over Delete, each words centred in its button", () => {
     show([]);
     const edit = screen.getByLabelText("Edit Interval walk");
-    const row = edit.parentElement!;
-    expect(row).toHaveClass("lineup", "grid-flow-col");
-    for (const b of Array.from(row.children)) expect(b).toHaveClass("lineup-item");
-    // One line with no FIT_TO_DECK beside them: the words are the item's one child.
-    expect(row.style.getPropertyValue("--lines")).toBe("1");
+    const pair = edit.parentElement!;
+    expect(pair).toHaveClass("wrap-group");
+    expect(pair.parentElement).toHaveClass("wrap-row");
+    expect([...pair.parentElement!.children].map((g) => [...g.children].map((b) => b.getAttribute("aria-label")))).toEqual([
+      ["Edit Interval walk", "Clone Interval walk"],
+      ["Delete Interval walk"],
+    ]);
+    for (const b of pair.parentElement!.querySelectorAll("button")) expect(b).toHaveClass("wrap-item");
+    // One line each: the words are the button's one child.
     expect(edit.children).toHaveLength(1);
   });
 });

@@ -738,52 +738,6 @@ mod tests {
     }
 
     #[test]
-    fn every_walk_gets_a_uuid_and_old_walks_got_one_in_the_migration() {
-        let conn = memory_db();
-        let a = walk(&conn, 1000, 0);
-        let b = walk(&conn, 2000, 0);
-        let ids: Vec<String> = conn
-            .prepare("SELECT cloud_id FROM sessions WHERE id IN (?1, ?2)")
-            .unwrap()
-            .query_map(params![a, b], |r| r.get(0))
-            .unwrap()
-            .map(|r| r.unwrap())
-            .collect();
-        assert_eq!(ids.len(), 2);
-        assert_ne!(ids[0], ids[1]);
-        for id in &ids {
-            let parsed = uuid::Uuid::parse_str(id).expect("a UUID");
-            assert_eq!(parsed.get_version_num(), 4);
-        }
-    }
-
-    #[test]
-    fn migration_25_backfills_cloud_ids_for_walks_saved_before() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        // Up to migration 24, a walk, then the rest.
-        crate::persistence::tests_migrate_to(&mut conn, 24);
-        conn.execute_batch(
-            "INSERT INTO sessions (id, start_time, end_time) VALUES (1, 0, 0), (2, 5, 5);",
-        )
-        .unwrap();
-        crate::persistence::tests_migrate_to(&mut conn, 25);
-        let n: i64 = conn
-            .query_row(
-                "SELECT COUNT(DISTINCT cloud_id) FROM sessions WHERE length(cloud_id) = 36",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(n, 2);
-        let synced: Option<i64> = conn
-            .query_row("SELECT MAX(cloud_synced_ms) FROM sessions", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        assert_eq!(synced, None, "nothing is backed up yet");
-    }
-
-    #[test]
     fn a_walk_saved_while_signed_in_is_queued_and_a_simulated_one_never() {
         let conn = memory_db();
         let id = walk(&conn, 1000, 5);

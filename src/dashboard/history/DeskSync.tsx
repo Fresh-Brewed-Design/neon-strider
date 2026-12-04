@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { dispatch, type DeskSync } from "../../ipc";
 import { PLAIN } from "../../names";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 import { Label, Panel, PlainLine } from "../ui";
 import { cx } from "../util";
 import { deskSyncText } from "./deskSyncText";
@@ -45,23 +46,24 @@ export function DeskSyncPanel({ sync }: { sync: DeskSync }) {
   const [pulse, endPulse] = useTodayLight(sync.today_lit);
   const lastIndex = sync.days.length - 1;
   return (
-    // A wide gap keeps the grey plain line under DESK_SYNC apart from the line beside it.
-    // The title and the line beside it share a baseline, as on WALL_CLOCK and Today.
-    <Panel className="flex flex-wrap items-baseline gap-x-6 gap-y-2 p-3">
+    <Panel className="p-3">
+      {/* A wide gap keeps the grey plain line under DESK_SYNC apart from the line beside it. The
+          title and the line beside it share a baseline, as on WALL_CLOCK and Today. The line keeps
+          the side row's 12rem beside the title and the day marks; with less room the marks go
+          under it, then the line under the title. */}
+      <SideRow align="baseline" gap="0.5rem 1.5rem">
       <div className="shrink-0">
         <Label>DESK_SYNC</Label>
         <PlainLine text={PLAIN.DESK_SYNC} />
       </div>
-      {/* The line keeps 10rem beside the title; with less room (a large Windows text size)
-          the day marks wrap under it. */}
       <p
-        className="min-w-0 flex-1 basis-40 text-pretty font-mono text-xs leading-snug text-white/85"
+        className={cx(SIDE_TEXT, "text-pretty font-mono text-xs leading-snug text-white/85")}
         title="A desk day is a day you used the PC. Days away from the PC don't count."
       >
         {deskSyncText(sync)}
       </p>
       {(sync.days.length > 0 || sync.today_open) && (
-        <ul aria-label="Recent desk days" className="flex shrink-0 items-center gap-0.5">
+        <ul aria-label="Recent desk days" className={cx(SIDE_CONTROLS, "flex items-center gap-0.5")}>
           {sync.days.map((d, i) => {
             // Today is the last day once it counts.
             const lighting = pulse && i === lastIndex && d.walked;
@@ -89,6 +91,7 @@ export function DeskSyncPanel({ sync }: { sync: DeskSync }) {
           )}
         </ul>
       )}
+      </SideRow>
     </Panel>
   );
 }

@@ -202,7 +202,7 @@ one-a-second speed, incline, distance, heart rate and cadence, and this install'
 id. Nothing else: no settings, no Strava tokens, no email, no keys pressed. Walks on the dev
 builds' simulated treadmill never upload (they never reach the database).
 
-**Walk IDs.** Migration 25 adds `sessions.cloud_id`, a UUID: every older walk got one in the
+**Walk IDs.** Migration 25 (neon-core's `persistence`, shared with Android) adds `sessions.cloud_id`, a UUID: every older walk got one in the
 migration and a trigger gives each new row one as it is written. `cloud_synced_ms` (when the walk
 last reached the cloud; History's marker) and `cloud_chunks` (how many chunks the cloud holds)
 sit beside it. `sourceDeviceId` is a UUID made once per install (setting `data_haven_device_id`).
@@ -225,7 +225,9 @@ longer has in its last commit. An hour's walk is 7 writes in 2 requests.
 is lost to a closed app or a dropped network. A row sends the walk's totals only (its Strava
 state changed), the whole walk, or a tombstone; a change while it waits folds into the same row.
 New walks, edits and deletes go first, then BACK UP HISTORY's walks, oldest queued first. The
-worker (`data_haven/backup.rs`) runs on its own task: a save only adds a row, so the belt, the
+desktop halves of the shared core queue them: the walk's save in `engine_host.rs`, and in
+`persistence_host.rs` a delete (its tombstone in the same transaction as the delete) and a Strava
+upload's mark. The worker (`data_haven/backup.rs`) runs on its own task: a save only adds a row, so the belt, the
 save and Strava never wait on the cloud. A failed row waits 30 s, then twice as long after each
 further failure, up to an hour. A failure every row would hit (no network, an expired sign-in,
 the day's quota used up, Firestore down) holds the whole outbox until that time; a refusal of

@@ -6,7 +6,8 @@
 use super::history::History;
 use super::{
     describe_failure, parse_measurement, status_label, status_message, HeartRateSensor,
-    HeartRateSnapshot, HeartStatus, Step, HR_MEASUREMENT, HR_SERVICE, NOT_FOUND, NO_MEASUREMENT,
+    HeartRateSnapshot, HeartStatus, Step, DEFAULT_MAX_BPM, HR_MEASUREMENT, HR_SERVICE, NOT_FOUND,
+    NO_MEASUREMENT,
 };
 use crate::bluetooth::{find_central, ids_match, normalize_id};
 use crate::persistence;
@@ -21,9 +22,6 @@ use tauri::AppHandle;
 const KEY_ID: &str = "heart_rate_sensor_id";
 const KEY_NAME: &str = "heart_rate_sensor_name";
 const KEY_MAX: &str = "max_heart_rate";
-/// Used for zones until the user sets their own: 220 minus age for a
-/// 30-year-old, the common estimate, so zones are near right before it is set.
-pub const DEFAULT_MAX_BPM: u16 = 190;
 static MAX_BPM: AtomicU16 = AtomicU16::new(DEFAULT_MAX_BPM);
 /// The user saved a maximum heart rate (else `MAX_BPM` is the default).
 static MAX_SET: AtomicBool = AtomicBool::new(false);

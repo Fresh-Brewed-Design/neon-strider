@@ -97,6 +97,7 @@ const APP_COMMANDS: &[&str] = &[
     "open_log_folder",
     "export_sessions_csv",
     "program_from_session",
+    "desk_day_timeline",
 ];
 
 /// DATA_HAVEN's build-time settings (`.env.example`, docs/cloud.md), which

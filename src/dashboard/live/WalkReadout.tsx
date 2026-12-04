@@ -19,7 +19,7 @@ export function WalkReadout({ s }: { s: AppSnapshot }) {
     <span
       role="group"
       aria-label="Walk stats"
-      className={cx("flex flex-wrap items-baseline gap-x-3 font-mono text-[11px]", !s.connection.connected && "opacity-45")}
+      className={cx("flex flex-wrap items-baseline gap-x-3 font-mono text-2xs", !s.connection.connected && "opacity-45")}
     >
       {READOUT.map((w) => {
         const { of, unit } = w.read(s);
