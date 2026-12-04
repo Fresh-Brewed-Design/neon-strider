@@ -34,6 +34,7 @@ import { hudMotion } from "./hudmotion";
 import { lightsOut } from "./lightsout";
 import { link } from "./link";
 import { maintenance } from "./maintenance";
+import { markStop } from "./mark";
 import { neural } from "./neural";
 import { pcWalkShare } from "./pcwalk";
 import { platform } from "./platform";
@@ -110,6 +111,8 @@ export const SCENARIOS: Scenario[] = [
   stravaToday,
   // After belt: it reads today's km that ?daily sets.
   quota,
+  // After belt: it reads this walk's km that ?distance sets.
+  markStop,
   // After the scenarios that set the belt's speed: VELOCITY reads the trace's last point.
   speedSpark,
   // After every scenario that pauses the belt at load.
