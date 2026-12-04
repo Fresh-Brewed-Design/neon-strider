@@ -279,6 +279,8 @@ pub const LOCAL: &[&str] = &[
     "bio_feed_enabled",
     "bio_feed_last",
     "bio_feed_queue",
+    // The phone's THEME (#563): how each phone looks is its own.
+    "phone_theme",
     // One-time markers.
     "session_averages_backfill_v1",
 ];
