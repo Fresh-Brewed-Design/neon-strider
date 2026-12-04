@@ -4,5 +4,14 @@
     <style name="Theme.NeonStrider" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/void_black</item>
     </style>
+
+    <!-- The Android 12 splash screen (androidx core-splashscreen on older
+         versions): the launcher mark on near-black, then Theme.NeonStrider. -->
+    <style name="Theme.NeonStrider.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/void_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.NeonStrider</item>
+    </style>
+
     <color name="void_black">#FF050505</color>
 </resources>
