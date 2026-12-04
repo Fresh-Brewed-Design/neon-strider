@@ -1,2 +1,0 @@
-- Walks from your other devices show in History while DATA_HAVEN is on and signed in (Labs, off by default). Each one says which device recorded it, and DAILY_TOTAL, the weekly card and WALL_CLOCK count it. DESK_SYNC counts it only on a day you used your PC.
-- A walk recorded on another device never goes to Strava from your PC, and the odometer and belt reminder count only the walks your PC recorded. Deleting a walk on one device deletes it on the others.

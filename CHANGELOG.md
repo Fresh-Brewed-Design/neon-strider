@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.22.0 (2026-12-04)
+
+### New
+
+- DATA_HAVEN works with a Firebase project of your own (Labs, off by default). In the DATA_HAVEN section, USE YOUR OWN PROJECT takes the web config from the Firebase console, pasted or from a file, and you sign in with the email and password of an account in that project. Neon Strider never stores the password.
+- TEST checks the project under the button, one sentence per check: the project answers, Email/Password sign-in is on, the database exists, and the rules keep each account's data to itself. SHOW QR shows the config as a QR code for your phone, and USE BUILT-IN switches back.
+- When Google refuses your account on the built-in project, a second line takes you to USE YOUR OWN PROJECT. The setup guide, docs/cloud-setup.md, walks through the free Firebase setup in about 10 minutes.
+- DATA_HAVEN syncs your programs, your treadmill calibration and your personal settings between your devices (Labs, off by default). Calibration covers the belt loop, GROUND_TRUTH's points, the points START FRESH set aside, DECK_PROFILE and STRIDE_FIT, kept per treadmill. Personal settings are the daily goal, the max heart rate, the belt reminder's intervals, Easy start and Easy stop, the session merge gap, and Strava's templates and auto-sync choices.
+- When two devices change the same thing, the newer change wins, and the DATA_HAVEN section says when another device's copy replaced yours. A sync never moves a running belt: a new calibration for the treadmill in use waits until the belt is still.
+- Your Strava sign-in and per-device settings stay on each device: the HUD, shortcuts, launch at login, Neural flow, LIGHTS_OUT, updates, the saved treadmill, the heart rate sensor and DEADMAN_SWITCH.
+- Walks from your other devices show in History while DATA_HAVEN is on and signed in (Labs, off by default). Each one says which device recorded it, and DAILY_TOTAL, the weekly card and WALL_CLOCK count it. DESK_SYNC counts it only on a day you used your PC.
+- A walk recorded on another device never goes to Strava from your PC, and the odometer and belt reminder count only the walks your PC recorded. Deleting a walk on one device deletes it on the others.
+
 ## 2.21.0 (2026-12-04)
 
 ### New
