@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.1 (2026-12-04)
+
+### Fixed
+
+- The Past year calendar in History leaves out a month name that would be cut off at larger Windows text sizes.
+
 ## 2.15.0 (2026-12-01)
 
 ### Changed
