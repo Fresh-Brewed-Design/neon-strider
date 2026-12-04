@@ -12,7 +12,7 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.freshbreweddesign.neonstrider.ui.components.deckSwitchColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +63,7 @@ fun StravaPanel(ui: StravaUi, onStrava: (StravaAction) -> Unit) {
     val s = ui.state
     val syncing = StravaWords.syncs(s)
     Panel(accent = if (syncing && s.error == null) NeonCyan else NeonYellow) {
-        Text(text = "STRAVA: Walks to Strava", style = NeonType.codename, color = NeonCyan)
+        Text(text = "STRAVA: Walks to Strava", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         PlainText("The phone sends walks recorded on the phone.")
         PlainText("The PC sends its own walks.")
         if (!s.hasApp || !s.connected) AppFields(s, ui.working, onStrava)
@@ -86,7 +86,7 @@ fun StravaPanel(ui: StravaUi, onStrava: (StravaAction) -> Unit) {
                     checked = s.autoSync,
                     onCheckedChange = { onStrava(StravaAction.AutoSync(it)) },
                     modifier = Modifier.semantics { contentDescription = "Strava auto-sync" },
-                    colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                    colors = deckSwitchColors(),
                 )
             }
             if (s.autoSync) {
@@ -148,7 +148,7 @@ fun StravaLab(on: Boolean, onStrava: (StravaAction) -> Unit) {
             checked = on,
             onCheckedChange = { onStrava(StravaAction.Labs(it)) },
             modifier = Modifier.semantics { contentDescription = "STRAVA" },
-            colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+            colors = deckSwitchColors(),
         )
     }
     PlainText("Sends walks from the phone to Strava.")

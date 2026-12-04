@@ -49,7 +49,16 @@ class CoreMappingTest {
             keepAwake = true,
             keepScreenOn = true,
         ),
-        session = SessionView(active = true, durationS = 1421, distanceM = 1384.0, steps = 2412.0, savedWalks = 2u),
+        session = SessionView(
+            active = true,
+            durationS = 1421,
+            distanceM = 1384.0,
+            steps = 2412.0,
+            climbM = 18.4,
+            calories = 96.0,
+            cadenceSpm = 102u,
+            savedWalks = 2u,
+        ),
         program = ProgramView(
             id = 5u,
             name = "Brisk",
@@ -91,6 +100,9 @@ class CoreMappingTest {
         assertEquals(3, app.belt.inclineLevel)
         assertEquals(1421L, app.walk.durationS)
         assertEquals(2, app.walk.savedWalks)
+        assertEquals(18.4, app.walk.climbM, 0.0)
+        assertEquals(96.0, app.walk.calories, 0.0)
+        assertEquals(102, app.walk.cadenceSpm)
         assertEquals(true, app.belt.keepScreenOn)
         assertEquals(ProgramState(5, "Brisk", 1, 3, 192, false, false, false, 5.0f, 0f), app.program)
         assertEquals(121, app.heartBpm)

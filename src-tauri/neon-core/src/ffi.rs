@@ -162,6 +162,12 @@ pub struct SessionView {
     pub duration_s: i64,
     pub distance_m: f64,
     pub steps: f64,
+    /// ALTITUDE_GAIN: metres climbed this walk.
+    pub climb_m: f64,
+    /// METABOLIC_BURN: kcal this walk.
+    pub calories: f64,
+    /// GAIT_TEMPO: the deck's steps per minute, none while it gives none.
+    pub cadence_spm: Option<u32>,
     /// Walks saved at their end since the app started: History reloads and
     /// DATA_HAVEN syncs when it changes.
     pub saved_walks: u32,
@@ -189,6 +195,12 @@ pub struct ProgramView {
 pub struct ProgramSummary {
     pub id: u32,
     pub name: String,
+    /// The desktop's line under the name: "10 min · 4.0 km/h · 5.0% · ≈0.7 km".
+    pub detail: String,
+    /// Why the program is built this way, for the seeded programs.
+    pub note: Option<String>,
+    /// The program run last (the desktop's LAST_RUN tag).
+    pub last_run: bool,
 }
 
 /// What to show: a subset of the desktop's `AppSnapshot`.
@@ -381,13 +393,16 @@ impl Deck {
 
     /// The programs the user can run.
     pub fn programs(&self) -> Vec<ProgramSummary> {
-        self.lock()
-            .state()
-            .programs
+        let inner = self.lock();
+        let s = inner.state();
+        s.programs
             .iter()
             .map(|p| ProgramSummary {
                 id: p.id,
                 name: p.name.clone(),
+                detail: crate::programs::describe::describe(p),
+                note: p.note.clone(),
+                last_run: s.program_last_run_id == Some(p.id),
             })
             .collect()
     }
@@ -431,6 +446,9 @@ impl Deck {
                 duration_s: s.session.duration_seconds,
                 distance_m: s.session.distance_meters,
                 steps: s.session.steps,
+                climb_m: s.session.climb_m,
+                calories: f64::from(s.session.calories),
+                cadence_spm: s.deck_cadence_spm().map(u32::from),
                 saved_walks: inner.saved_walks(),
             },
             program,

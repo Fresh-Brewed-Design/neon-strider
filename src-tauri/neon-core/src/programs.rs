@@ -14,6 +14,7 @@ use crate::protocol::{ControlIntent, MachineStatus};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
+pub mod describe;
 pub mod fit_to_deck;
 pub mod fit_to_time;
 

@@ -347,7 +347,7 @@ redirect error, set the callback domain to `localhost`.
   MATERIAL_YOU light and dark over sample wallpaper schemes.
 - **Material 3 Expressive.** `MaterialExpressiveTheme` with the expressive motion scheme, a
   rounder shape scale and Material's type scale in the phone's sans-serif. Orbitron stays for
-  codenames, headings and big stats. Buttons square their corners while pressed; tabs fade.
+  codenames, headings and big stats. NEON's plain text is the bundled Cascadia Mono (SIL OFL 1.1). Buttons square their corners while pressed; tabs fade.
 - **Icon and splash.** An adaptive icon (two slashes, the `//` of NEON STRIDER //) with a
   monochrome layer for themed icons, and the Android 12 splash screen through
   `androidx.core:core-splashscreen`.

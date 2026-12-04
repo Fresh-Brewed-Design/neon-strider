@@ -43,7 +43,15 @@ object SampleSnapshots {
             holdAutoStart = false,
             keepScreenOn = true,
         ),
-        walk = WalkState(active = true, durationS = 23 * 60 + 41L, distanceM = 1384.0, steps = 2412.0),
+        walk = WalkState(
+            active = true,
+            durationS = 23 * 60 + 41L,
+            distanceM = 1384.0,
+            steps = 2412.0,
+            climbM = 18.4,
+            calories = 96.0,
+            cadenceSpm = 102,
+        ),
         heart = Hearts.reading(104),
     )
 
@@ -166,10 +174,31 @@ object SampleSnapshots {
 
     /** The desktop's seeded programs, by name. */
     val programs = listOf(
-        ProgramEntry(1, "Workday"),
-        ProgramEntry(3, "Focus"),
-        ProgramEntry(5, "Brisk"),
-        ProgramEntry(6, "VO2 max"),
-        ProgramEntry(7, "Interval walk"),
+        ProgramEntry(
+            1,
+            "Workday",
+            "5\u00a0min every 20\u00a0min · 3.0\u00a0km/h · 5.0% · ≈0.3\u00a0km a cycle",
+            "Five easy minutes every 20 keep your body online.",
+            lastRun = true,
+        ),
+        ProgramEntry(3, "Focus", "Continuous · 2.0\u00a0km/h · 0.0%", "A slow, flat walk keeps typing and thinking steady."),
+        ProgramEntry(
+            5,
+            "Brisk",
+            "30\u00a0min · 5.0\u00a0km/h · 0.0% · ≈2.5\u00a0km",
+            "Thirty brisk minutes count toward a weekly 150 of moderate activity.",
+        ),
+        ProgramEntry(
+            6,
+            "VO2 max",
+            "36\u00a0min · 10\u00a0steps · ≈2.9\u00a0km · heart zone · pulse end",
+            "Four hard climbs train VO2 max and heart rate ends the walk.",
+        ),
+        ProgramEntry(
+            7,
+            "Interval walk",
+            "35\u00a0min · 11\u00a0steps · ≈2.7\u00a0km",
+            "Five rounds alternate three brisk minutes with three easy ones.",
+        ),
     )
 }

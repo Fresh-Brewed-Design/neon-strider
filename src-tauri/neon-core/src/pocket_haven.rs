@@ -196,6 +196,10 @@ pub struct WalkRow {
     pub distance_m: f64,
     pub steps: f64,
     pub calories: f64,
+    /// Average speed, km/h; 0 when unknown.
+    pub avg_speed_kmh: f64,
+    /// ALTITUDE_GAIN: metres climbed.
+    pub climb_m: f64,
     /// The device that recorded it; empty while its name is unknown.
     pub from_device: String,
     /// Recorded on the phone itself (#559).
@@ -214,6 +218,8 @@ pub struct HavenTotals {
     pub week_m: f64,
     pub week_s: i64,
     pub week_walks: u32,
+    /// LIFETIME_ODOMETER: every walk here, metres.
+    pub lifetime_m: f64,
 }
 
 /// One heart rate reading of a walk.
@@ -1056,6 +1062,8 @@ pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
             distance_m: s.distance_meters,
             steps: s.steps,
             calories: s.calories as f64,
+            avg_speed_kmh: f64::from(s.avg_speed),
+            climb_m: s.climb_m,
             strava: rule.state(&s),
             recorded_here: s.from_device.is_none(),
             from_device: s.from_device.unwrap_or_default(),
@@ -1091,12 +1099,14 @@ pub fn totals(c: &Connection, now: DateTime<Local>) -> rusqlite::Result<HavenTot
     };
     let (today_m, today_s, _) = sum(persistence::local_midnight_ms(now))?;
     let (week_m, week_s, week_walks) = sum(week_start_ms(now))?;
+    let (lifetime_m, _, _) = sum(i64::MIN)?;
     Ok(HavenTotals {
         today_m,
         today_s,
         week_m,
         week_s,
         week_walks,
+        lifetime_m,
     })
 }
 
@@ -1732,6 +1742,8 @@ mod tests {
         let t = store.db(|c| totals(c, now)).unwrap();
         assert_eq!((t.today_m, t.today_s), (1500.0, 900));
         assert_eq!((t.week_m, t.week_walks), (1500.0, 1));
+        // LIFETIME_ODOMETER counts every walk, last week's too.
+        assert_eq!(t.lifetime_m, 2500.0);
         assert!(week <= midnight);
     }
 

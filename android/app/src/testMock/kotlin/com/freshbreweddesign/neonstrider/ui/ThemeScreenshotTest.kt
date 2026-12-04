@@ -1,5 +1,7 @@
 package com.freshbreweddesign.neonstrider.ui
 
+import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assume.assumeTrue
@@ -27,8 +29,14 @@ class ThemeScreenshotTest {
         assumeTrue(System.getProperty("neonstrider.screenshots") == "true")
     }
 
-    private fun shoot(name: String, choice: ThemeChoice, dark: Boolean, tab: Tab = Tab.LIVE) {
-        captureRoboImage(File(dir, "$name.png").path) { ThemedAppSample(choice, dark, tab) }
+    private fun shoot(
+        name: String,
+        choice: ThemeChoice,
+        dark: Boolean,
+        tab: Tab = Tab.LIVE,
+        snapshot: DeckSnapshot = SampleSnapshots.programRunning,
+    ) {
+        captureRoboImage(File(dir, "$name.png").path) { ThemedAppSample(choice, dark, tab, snapshot) }
     }
 
     @Test
@@ -51,6 +59,18 @@ class ThemeScreenshotTest {
     @Config(qualifiers = PHONE_TALL)
     fun phoneSystemMaterialYouLight() =
         shoot("phone-system-material-you-light", ThemeChoice.MATERIAL_YOU, dark = false, tab = Tab.SYSTEM)
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phoneWalkingNeon() = shoot("phone-walking-neon", ThemeChoice.NEON, dark = true, snapshot = SampleSnapshots.walking)
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phoneProgramsNeon() = shoot("phone-programs-neon", ThemeChoice.NEON, dark = true, tab = Tab.PROGRAMS)
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phoneHistoryNeon() = shoot("phone-history-neon", ThemeChoice.NEON, dark = true, tab = Tab.HISTORY)
 
     @Test
     @Config(qualifiers = TABLET)

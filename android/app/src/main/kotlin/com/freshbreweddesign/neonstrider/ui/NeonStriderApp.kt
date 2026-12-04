@@ -58,7 +58,14 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.freshbreweddesign.neonstrider.ui.components.isNeon
+import com.freshbreweddesign.neonstrider.ui.theme.NeonHairline
+import com.freshbreweddesign.neonstrider.ui.theme.NeonType
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.EngineKind
@@ -147,7 +154,7 @@ fun NeonStriderApp(
             label = "tab",
         ) { shown ->
             when (shown) {
-                Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide)
+                Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide, totals = haven.totals)
                 Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress)
                 Tab.HISTORY -> HistoryScreen(haven)
                 Tab.SYSTEM -> SystemScreen(
@@ -200,10 +207,12 @@ fun NeonStriderApp(
  */
 @Composable
 private fun NeonNavRail(selected: Tab, onPick: (Tab) -> Unit) {
+    val neon = isNeon
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
+                .drawBehind { if (neon) drawLine(NeonHairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f) }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
                 .widthIn(min = 80.dp)
                 .padding(vertical = 12.dp)
@@ -228,10 +237,12 @@ private fun NeonNavRail(selected: Tab, onPick: (Tab) -> Unit) {
  */
 @Composable
 private fun NeonNavBar(selected: Tab, onPick: (Tab) -> Unit) {
+    val neon = isNeon
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawBehind { if (neon) drawLine(NeonHairline, Offset(0f, 0f), Offset(size.width, 0f), 1f) }
                 .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -265,20 +276,21 @@ private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Material's indicator pill: 64 by 32 dp.
+        // Material's indicator pill: 64 by 32 dp; NEON squares it to the desktop's 4 dp corners.
         Box(
             modifier = Modifier
                 .size(width = 64.dp, height = 32.dp)
-                .background(pill, CircleShape),
+                .background(pill, if (isNeon) MaterialTheme.shapes.small else CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(tab.icon, contentDescription = null, tint = colour)
         }
+        // NEON writes the tab's name as the desktop rail does: capitals, letter-spaced, in the deck's monospace.
         Text(
-            text = tab.label,
+            text = NeonType.caps(tab.label),
             color = colour,
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = (if (isNeon) NeonType.label.copy(fontSize = 11.sp, letterSpacing = 0.04.em) else MaterialTheme.typography.labelMedium).copy(
                 hyphens = Hyphens.None,
                 lineBreak = LineBreak.Heading,
             ),

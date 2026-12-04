@@ -15,7 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.freshbreweddesign.neonstrider.ui.components.deckSwitchColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -115,9 +115,9 @@ fun SystemScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ScreenHeading("SYSTEM")
+        ScreenHeading("SYSTEM_CONFIG", "System")
         HardwareLink(link, permissions, linkRefusal, onLink)
         if (link.labsOn) LightsOn(keepAwake, onLink)
         if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
@@ -127,7 +127,7 @@ fun SystemScreen(
         ThemePanel(theme, themeRefusal, onTheme)
         Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava)
         Panel {
-            Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
+            Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
             PlainText(
                 when (engine) {
@@ -136,6 +136,7 @@ fun SystemScreen(
                 },
             )
             PlainText("Orbitron font under the SIL Open Font License 1.1.")
+            PlainText("Cascadia Mono font under the SIL Open Font License 1.1.")
         }
     }
 }
@@ -151,7 +152,7 @@ private fun HardwareLink(
 ) {
     val linked = link.phase == PhoneLinkPhase.LINKED
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
-        Text(text = "HARDWARE_LINK: Connect treadmill", style = NeonType.codename, color = NeonCyan)
+        Text(text = "HARDWARE_LINK: Connect treadmill", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         if (!link.labsOn) {
             PlainText("Turn on HARDWARE_LINK in LABS to link a treadmill.")
             return@Panel
@@ -197,7 +198,7 @@ private fun HeartLinkPanel(
 ) {
     val linked = heart.phase == HeartPhase.CONNECTED
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
-        Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = NeonCyan)
+        Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         CodenameLabel(heart.word, heart.bpm?.let { "$it bpm" }, if (linked) NeonCyan else NeonYellow)
         // One sentence a line; a fault in the warning colour.
         if (heart.phase == HeartPhase.ERROR) LinesText(heart.message) else heart.message.forEach { PlainText(it) }
@@ -336,7 +337,7 @@ private fun LightsOn(on: Boolean, onLink: (LinkAction) -> Unit) {
                 checked = on,
                 onCheckedChange = { onLink(LinkAction.KeepAwake(it)) },
                 modifier = Modifier.semantics { contentDescription = "LIGHTS_ON" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Keeps the phone's screen on while the belt runs.")
@@ -387,7 +388,7 @@ private fun Labs(
     onStrava: (StravaAction) -> Unit,
 ) {
     Panel {
-        Text(text = "LABS", style = NeonType.codename, color = NeonCyan)
+        Text(text = "LABS", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -398,7 +399,7 @@ private fun Labs(
                 checked = phoneLinkOn,
                 onCheckedChange = { onLink(LinkAction.Labs(it)) },
                 modifier = Modifier.semantics { contentDescription = "HARDWARE_LINK" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Links your treadmill to your phone over Bluetooth.")
@@ -412,7 +413,7 @@ private fun Labs(
                 checked = heartOn,
                 onCheckedChange = { onLink(LinkAction.HeartLabs(it)) },
                 modifier = Modifier.semantics { contentDescription = "HEART_LINK" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Reads heart rate from your watch over Bluetooth.")

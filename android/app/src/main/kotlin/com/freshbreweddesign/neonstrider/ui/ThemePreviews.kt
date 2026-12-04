@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.Wallpapers
+import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.EngineKind
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.haven.HavenUi
@@ -14,14 +15,19 @@ import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 
 /**
  * The whole app in [choice], light or [dark], on [tab]: a walk with a
- * program running and DATA_HAVEN signed in. The theme previews below and the
+ * program running (or [snapshot]) and DATA_HAVEN signed in. The theme previews below and the
  * screenshot test render it.
  */
 @Composable
-fun ThemedAppSample(choice: ThemeChoice, dark: Boolean, tab: Tab = Tab.LIVE) {
+fun ThemedAppSample(
+    choice: ThemeChoice,
+    dark: Boolean,
+    tab: Tab = Tab.LIVE,
+    snapshot: DeckSnapshot = SampleSnapshots.programRunning,
+) {
     NeonStriderTheme(choice = choice, dark = dark) {
         NeonStriderApp(
-            snapshot = SampleSnapshots.programRunning,
+            snapshot = snapshot,
             programs = SampleSnapshots.programs,
             engine = EngineKind.MOCK,
             refusal = null,
