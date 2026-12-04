@@ -14,11 +14,11 @@
 //! and a band shows its minutes and the median count once it has enough of
 //! them. It only reads; nothing here moves the belt.
 
+use crate::persistence::DbHost;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::AppHandle;
 
 /// The settings key of the Labs switch.
 const KEY_ENABLED: &str = "labs_typing_speed";
@@ -220,7 +220,7 @@ pub fn enabled() -> bool {
 
 /// Load the switch and, when on, the table. Blocking; call once after the DB
 /// is initialised.
-pub fn init(app: &AppHandle) {
+pub fn init(app: &impl DbHost) {
     let on = crate::persistence::parse_setting(
         crate::persistence::read_setting(app, KEY_ENABLED).as_deref(),
     )
@@ -232,7 +232,7 @@ pub fn init(app: &AppHandle) {
 }
 
 /// The Labs switch, saved. On reads the table at once.
-pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
+pub fn set_enabled(app: &impl DbHost, on: bool) -> Result<(), String> {
     crate::persistence::write_setting(app, KEY_ENABLED, if on { "true" } else { "false" })?;
     ENABLED.store(on, Ordering::Relaxed);
     log::info!("Typing by speed {}", if on { "on" } else { "off" });
@@ -244,7 +244,7 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
 
 /// Re-read the table from the database (a walk started or ended, one was
 /// deleted, the switch came on). Blocking. Nothing while the switch is off.
-pub fn refresh(app: &AppHandle) {
+pub fn refresh(app: &impl DbHost) {
     if !enabled() {
         return;
     }

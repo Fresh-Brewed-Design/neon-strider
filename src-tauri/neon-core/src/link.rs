@@ -51,12 +51,6 @@ pub fn pc_active_from(idle: Option<Duration>) -> bool {
     idle.is_none_or(|d| d < PC_ACTIVE_WITHIN)
 }
 
-fn pc_active() -> bool {
-    let idle = crate::platform::input_idle_for()
-        .or_else(|| crate::hooks::input_idle_ms(now_ms().max(0) as u64).map(Duration::from_millis));
-    pc_active_from(idle)
-}
-
 fn describe_interval(d: Duration) -> String {
     let s = d.as_secs();
     if s >= 120 && s.is_multiple_of(60) {
@@ -215,11 +209,22 @@ pub fn timed_out(step: &str, limit: Duration) -> String {
     format!("{step} timed out after {} s", limit.as_secs_f32())
 }
 
+/// The OS's words in the link's sentences. The desktop gives its
+/// `platform::WORDS` (its `link::describe`).
+#[derive(Debug, Clone, Copy)]
+pub struct LinkWords {
+    /// The computer: "PC", "Mac".
+    pub computer: &'static str,
+    /// Where Bluetooth is switched on: "Windows settings", "System Settings".
+    pub settings: &'static str,
+    /// The sentence for an OS that refused the app Bluetooth, saying where to allow it.
+    pub bluetooth_blocked: &'static str,
+}
+
 /// The short human message for a raw error. Pure.
-/// Each in the OS's own words (`platform::WORDS`: "Windows settings", "this Mac").
-pub fn describe(raw: &str) -> LinkError {
+/// Each in the OS's own words (`words`: "Windows settings", "this Mac").
+pub fn describe_in(raw: &str, words: &LinkWords) -> LinkError {
     let kind = classify(raw);
-    let words = crate::platform::WORDS;
     let message = match kind {
         LinkErrorKind::NotFound => "Treadmill not found. Is your treadmill switched on?".to_string(),
         LinkErrorKind::NoDevices => format!(
@@ -566,7 +571,7 @@ pub fn note_status_byte(code: u8, known: Option<crate::protocol::MachineStatus>)
 /// How long a link has gone without a status frame, when that is past
 /// `NO_DATA_AFTER`. `since` is the later of the link coming up and its last
 /// frame. Pure.
-pub(crate) fn silent_for(since: Option<Instant>, now: Instant) -> Option<Duration> {
+pub fn silent_for(since: Option<Instant>, now: Instant) -> Option<Duration> {
     let quiet = now.saturating_duration_since(since?);
     (quiet > NO_DATA_AFTER).then_some(quiet)
 }
@@ -577,7 +582,7 @@ pub(crate) fn silent_for(since: Option<Instant>, now: Instant) -> Option<Duratio
 /// while it can still read as connected, so the worker drops it at once and
 /// reconnects instead of writing into it until the silent-link rule fires.
 /// Pure.
-pub(crate) fn write_lost_link(raw: &str) -> bool {
+pub fn write_lost_link(raw: &str) -> bool {
     raw.contains("0x80000013") || raw.to_ascii_lowercase().contains("object has been closed")
 }
 
@@ -707,8 +712,8 @@ pub fn count_retry(device: &str) {
 
 /// The watchdog's try ended: how long to wait before the next one. Logs the
 /// first miss and each change of interval (`mark_linked` logs the reconnect).
-pub fn retry_finished(linked: bool) -> Duration {
-    let active = pc_active();
+/// `active`: the PC has had input lately (`pc_active_from`).
+pub fn retry_finished(linked: bool, active: bool) -> Duration {
     let mut l = live();
     if linked {
         l.backoff.reset();
@@ -734,8 +739,9 @@ pub fn set_wake(after: Duration) {
 /// The watchdog waits here after a try; `connect_now` wakes it. It waits in
 /// short slices and re-checks the PC each time, so input after a long idle
 /// brings the next try back to the fast interval at once. The windows'
-/// countdown (`set_wake`) follows each slice.
-pub async fn wait_for_retry(delay: Duration) {
+/// countdown (`set_wake`) follows each slice. `pc_active` says whether the PC
+/// has had input lately (`pc_active_from`).
+pub async fn wait_for_retry(delay: Duration, pc_active: impl Fn() -> bool) {
     let started = Instant::now();
     loop {
         let target = if pc_active() {
@@ -755,19 +761,6 @@ pub async fn wait_for_retry(delay: Duration) {
     }
 }
 
-/// "Retry now": wake the watchdog so it tries immediately.
-pub fn connect_now(app: &tauri::AppHandle) -> Result<(), String> {
-    if crate::persistence::load_config(app)
-        .last_device_id
-        .is_none()
-    {
-        return Err("No treadmill is saved yet. Use Connect to pick one.".to_string());
-    }
-    reset_backoff();
-    RETRY_NOW.notify_one();
-    Ok(())
-}
-
 /// Wake the watchdog for a try now: the protocol worker dropped a link that
 /// went silent.
 pub fn retry_soon() {
@@ -780,17 +773,15 @@ fn next_request_ms(prev: Option<i64>, now_ms: i64) -> i64 {
     prev.map_or(now_ms, |p| now_ms.max(p + 1))
 }
 
-/// The HUD's link label with no treadmill saved: show the dashboard and have
-/// it open the connect dialog (it follows `connection.connect_dialog_at_ms`).
-pub fn open_connect_dialog(app: &tauri::AppHandle) {
-    {
-        let mut live = live();
-        live.connect_dialog_at_ms = Some(next_request_ms(
-            live.connect_dialog_at_ms,
-            crate::util::now_ms(),
-        ));
-    }
-    crate::dashboard::show_dashboard(app, crate::dashboard::OpenFrom::HudConnect);
+/// Ask the dashboard to open its connect dialog (it follows
+/// `connection.connect_dialog_at_ms`); the desktop's `open_connect_dialog`
+/// also shows the dashboard.
+pub fn request_connect_dialog() {
+    let mut live = live();
+    live.connect_dialog_at_ms = Some(next_request_ms(
+        live.connect_dialog_at_ms,
+        crate::util::now_ms(),
+    ));
 }
 
 /// When the dashboard was last asked to open its connect dialog.
@@ -801,6 +792,17 @@ pub fn connect_dialog_at_ms() -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows' words, as the desktop gives them.
+    const WORDS: LinkWords = LinkWords {
+        computer: "PC",
+        settings: "Windows settings",
+        bluetooth_blocked: "Bluetooth is blocked.",
+    };
+
+    fn describe(raw: &str) -> LinkError {
+        describe_in(raw, &WORDS)
+    }
 
     #[test]
     fn a_start_result_keeps_the_press_it_belongs_to() {
@@ -819,20 +821,6 @@ mod tests {
         // The sit-too-long card's ENGAGE keeps its own.
         l.note_start_refused(START_STANDBY, StartPress::SeatedEngage, 7);
         assert_eq!(l.start_press, StartPress::SeatedEngage);
-    }
-
-    #[test]
-    fn only_a_closed_object_write_means_the_link_is_lost() {
-        assert!(write_lost_link(crate::sim::CLOSED_WRITE));
-        assert!(write_lost_link("The object has been closed."));
-        assert!(!write_lost_link(
-            r#"Error { code: HRESULT(0x800704C7), message: "The operation was canceled by the user." }"#
-        ));
-        assert!(!write_lost_link(&timed_out(
-            "Write",
-            std::time::Duration::from_secs(2)
-        )));
-        assert!(!write_lost_link("Simulated deck not linked"));
     }
 
     #[test]

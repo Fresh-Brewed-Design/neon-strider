@@ -25,11 +25,11 @@
 
 use crate::engine::{OrchestratorState, TargetSource, STILL_KMH};
 use crate::persistence;
+use crate::persistence::DbHost;
 use crate::protocol::MachineStatus;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
 
 // Settings keys (raw values in the `settings` table).
 const KEY_ENABLED: &str = "speed_drift_enabled";
@@ -40,14 +40,14 @@ const KEY_EVERY_MINUTES: &str = "speed_drift_every_minutes";
 /// The band's ends, calibrated km/h. 0.5 is below the slowest floor a FitShow
 /// deck has shown and 12 is the Ares 11 Elite's top: the deck's own floor and
 /// top (and STRIDE_FIT) narrow the band further on each treadmill.
-pub(crate) const MIN_BAND_KMH: f32 = 0.5;
-pub(crate) const MAX_BAND_KMH: f32 = 12.0;
+pub const MIN_BAND_KMH: f32 = 0.5;
+pub const MAX_BAND_KMH: f32 = 12.0;
 /// The narrowest band: two deck steps (0.1 km/h each), so there are at least
 /// three speeds to move between.
-pub(crate) const MIN_BAND_WIDTH_KMH: f32 = 0.2;
+pub const MIN_BAND_WIDTH_KMH: f32 = 0.2;
 /// The widest band: past 1.5 km/h the change alters how hard the walk is,
 /// which is a program's job, while drift only varies the stride.
-pub(crate) const MAX_BAND_WIDTH_KMH: f32 = 1.5;
+pub const MAX_BAND_WIDTH_KMH: f32 = 1.5;
 /// A typical easy desk walk (3.5 km/h) give or take 0.3: the example in #251.
 const DEFAULT_LOW_KMH: f32 = 3.2;
 const DEFAULT_HIGH_KMH: f32 = 3.8;
@@ -55,15 +55,15 @@ const DEFAULT_HIGH_KMH: f32 = 3.8;
 /// Minutes between changes. Under 2 the belt would barely settle before the
 /// next change and the walk feels restless; past 30 a working day sees only a
 /// handful of changes, which is close to off.
-pub(crate) const MIN_EVERY_MINUTES: u32 = 2;
-pub(crate) const MAX_EVERY_MINUTES: u32 = 30;
+pub const MIN_EVERY_MINUTES: u32 = 2;
+pub const MAX_EVERY_MINUTES: u32 = 30;
 /// Five minutes: long enough to settle into each speed, short enough that an
 /// hour's walk sees a dozen.
 const DEFAULT_EVERY_MINUTES: u32 = 5;
 
 /// The furthest one change moves from the speed before it: three deck steps,
 /// a small change in stride the walker notices without breaking step.
-pub(crate) const MAX_CHANGE_KMH: f32 = 0.3;
+pub const MAX_CHANGE_KMH: f32 = 0.3;
 /// The belt moves one deck speed per step, and a step waits at least this long
 /// after the one before (and for the belt to reach it), so a 0.3 km/h change
 /// takes about 30 s and never feels like a jolt.
@@ -168,7 +168,7 @@ pub fn config() -> Config {
 }
 
 /// Load the settings. Blocking; call once after the DB is initialised.
-pub fn init(app: &AppHandle) {
+pub fn init(app: &impl DbHost) {
     let read = |k: &str| persistence::read_setting(app, k);
     let cfg = config_from_raw(
         read(KEY_ENABLED).as_deref(),
@@ -181,7 +181,7 @@ pub fn init(app: &AppHandle) {
 
 /// Save the settings. The engine picks them up on its next second.
 pub fn set_config(
-    app: &AppHandle,
+    app: &impl DbHost,
     enabled: bool,
     low_kmh: f32,
     high_kmh: f32,
@@ -620,7 +620,7 @@ impl OrchestratorState {
     /// The speeds drift may ask under `cfg`, slowest first: one per byte the
     /// deck runs (DECK_PROFILE's skips left out) from the belt's floor to the
     /// top speed, inside the band, none above STRIDE_FIT when set.
-    pub(crate) fn drift_speeds(&self, cfg: &Config) -> Vec<f32> {
+    pub fn drift_speeds(&self, cfg: &Config) -> Vec<f32> {
         let floor = self.min_physical_speed();
         let mut high = cfg.high_kmh;
         if let Some(fit) = self.stride_fit_kmh {
@@ -700,11 +700,11 @@ impl OrchestratorState {
     /// place of a manual one while drift has the belt. A program's target, a
     /// still target and a call's quiet speed pass through unchanged, and a
     /// speed set by hand since drift's last tick wins at once.
-    pub(crate) fn drift_speed(&self, base: f32, source: TargetSource) -> f32 {
+    pub fn drift_speed(&self, base: f32, source: TargetSource) -> f32 {
         if base < STILL_KMH
             || !matches!(source, TargetSource::Manual | TargetSource::ManualIdle)
             || self.program.is_some()
-            || crate::snapshot::calls::quiet_active()
+            || crate::quiet::active()
         {
             return base;
         }

@@ -43,18 +43,18 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// The settings key of the switch.
-const KEY_ENABLED: &str = "easy_start";
+pub const KEY_ENABLED: &str = "easy_start";
 
 /// The whole ease from the slowest speed to the target. About 30 s, as asked
 /// (#259): the deck alone climbs about 0.5 km/h a second (`sim.rs`, from the
 /// recorded wind-down), so 0.6 to 5 km/h takes it under 10 s; 30 s is a third
 /// of that pace, the first dozen steps at a slow walk, and short against any
 /// program step (whole minutes) and the 2 minute zone settling.
-pub(crate) const RAMP: Duration = Duration::from_secs(30);
+pub const RAMP: Duration = Duration::from_secs(30);
 /// One new speed at most this often: the deck takes a second or two to reach
 /// a target (`engine::DECK_SETTLED`'s note), so each step lands before the
 /// next, and 15 targets over the ramp keep the link free for polls.
-pub(crate) const STEP: Duration = Duration::from_secs(2);
+pub const STEP: Duration = Duration::from_secs(2);
 /// Speed toasts stay quiet this long after the ramp ends, while the deck
 /// reaches the last step (one `STEP` and a second for the frames to show it).
 const QUIET_AFTER: Duration = Duration::from_secs(3);
@@ -95,7 +95,7 @@ struct Ramp {
 
 /// The ramp's byte `elapsed` into it, from `from` toward `to`, in `STEP`s;
 /// None once the ramp is over. Pure.
-pub(crate) fn ramp_byte(from: u8, to: u8, elapsed: Duration) -> Option<u8> {
+pub fn ramp_byte(from: u8, to: u8, elapsed: Duration) -> Option<u8> {
     if elapsed >= RAMP {
         return None;
     }
@@ -108,14 +108,14 @@ pub(crate) fn ramp_byte(from: u8, to: u8, elapsed: Duration) -> Option<u8> {
 /// How far through `ramp` the ramp is `elapsed` into it, 0 to 1, counted in
 /// whole `STEP`s; `ahead` more steps count as done already (a ramp down
 /// takes its first step on the press). Pure; shared with easy stop.
-pub(crate) fn step_fraction(elapsed: Duration, ramp: Duration, ahead: u64) -> f64 {
+pub fn step_fraction(elapsed: Duration, ramp: Duration, ahead: u64) -> f64 {
     let steps = (elapsed.as_millis() / STEP.as_millis()) as u64 + ahead;
     ((steps * STEP.as_millis() as u64) as f64 / ramp.as_millis() as f64).min(1.0)
 }
 
 /// The byte `frac` (0 to 1) of the way from `from` to `to`, either way,
 /// rounded and kept between the two. Pure; shared with easy stop.
-pub(crate) fn stepped_byte(from: u8, to: u8, frac: f64) -> u8 {
+pub fn stepped_byte(from: u8, to: u8, frac: f64) -> u8 {
     let byte = from as f64 + (to as f64 - from as f64) * frac.clamp(0.0, 1.0);
     (byte.round() as u8).clamp(from.min(to), from.max(to))
 }
@@ -128,44 +128,10 @@ pub struct EasyStartSnapshot {
     pub enabled: bool,
 }
 
-/// Load the saved switch at startup (on when never set).
-pub async fn init(app: &tauri::AppHandle) {
-    let app_c = app.clone();
-    let on = crate::util::blocking(move || {
-        Ok::<_, String>(crate::persistence::parse_setting::<bool>(
-            crate::persistence::read_setting(&app_c, KEY_ENABLED).as_deref(),
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(true);
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .easy_start_enabled = on;
-}
-
-/// The switch (System -> Treadmill), saved. Off ends a ramp under way: the
-/// belt goes on up to its target as the deck does.
-pub async fn set_enabled(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
-    let app_c = app.clone();
-    crate::util::blocking(move || {
-        crate::persistence::write_setting(&app_c, KEY_ENABLED, if on { "true" } else { "false" })
-    })
-    .await?;
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .easy_start_enabled = on;
-    log::info!("Easy start {}", if on { "on" } else { "off" });
-    Ok(())
-}
-
 impl OrchestratorState {
     /// Once per engine tick, before the program's own start watch: notice a
     /// start, begin the ramp when the belt runs, end it when it is over.
-    pub(crate) fn track_easy_start(&mut self, now: Instant) {
+    pub fn track_easy_start(&mut self, now: Instant) {
         if !self.easy_start_enabled || self.awaiting_first_packet {
             // A new connection starts over: a belt found moving is carried on.
             self.end_easy_start(now, None);
@@ -232,7 +198,7 @@ impl OrchestratorState {
     /// A calibration run sets the belt's speed (`calibration::begin_run`,
     /// after its speed is set): end any ramp, and start no new one while the
     /// run's speed stands, so the belt runs at the measured speed at once.
-    pub(crate) fn measure_at_set_speed(&mut self) {
+    pub fn measure_at_set_speed(&mut self) {
         let now = self.now();
         self.end_easy_start(now, Some("a calibration run"));
         self.easy_start.measuring = Some(self.speed_hand_epoch);
@@ -263,7 +229,7 @@ impl OrchestratorState {
         );
     }
 
-    pub(crate) fn end_easy_start(&mut self, now: Instant, why: Option<&str>) {
+    pub fn end_easy_start(&mut self, now: Instant, why: Option<&str>) {
         if self.easy_start.ramp.take().is_some() {
             self.easy_start.ended_at = Some(now);
             if let Some(why) = why {
@@ -275,7 +241,7 @@ impl OrchestratorState {
     /// The speed byte to send for the target's `byte` while the belt eases
     /// up: the ramp's, at a speed the deck runs, never above `byte`. `byte`
     /// itself with no ramp under way.
-    pub(crate) fn easy_start_byte(&self, byte: u8, now: Instant) -> u8 {
+    pub fn easy_start_byte(&self, byte: u8, now: Instant) -> u8 {
         let Some(ramp) = self.easy_start.ramp else {
             return byte;
         };
@@ -297,7 +263,7 @@ impl OrchestratorState {
 
     /// The belt is easing up, or just finished: its speed changes are the
     /// ramp's own, not worth a toast each.
-    pub(crate) fn easy_start_quiet(&self, now: Instant) -> bool {
+    pub fn easy_start_quiet(&self, now: Instant) -> bool {
         self.easy_start.ramp.is_some()
             || self
                 .easy_start
@@ -306,12 +272,12 @@ impl OrchestratorState {
     }
 
     /// The belt is easing up right now (tests and the log).
-    #[cfg(test)]
-    pub(crate) fn easing_up(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn easing_up(&self) -> bool {
         self.easy_start.ramp.is_some()
     }
 
-    pub(crate) fn easy_start_snapshot(&self) -> EasyStartSnapshot {
+    pub fn easy_start_snapshot(&self) -> EasyStartSnapshot {
         EasyStartSnapshot {
             enabled: self.easy_start_enabled,
         }

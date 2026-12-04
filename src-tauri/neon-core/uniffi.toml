@@ -1,0 +1,4 @@
+# The Kotlin bindings (scripts/build-android-core.sh).
+[bindings.kotlin]
+package_name = "com.freshbreweddesign.neonstrider.core"
+cdylib_name = "neon_core"

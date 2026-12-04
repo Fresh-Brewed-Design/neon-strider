@@ -4,10 +4,31 @@
 //! `strava.rs` owns the HTTP, the database and the background worker.
 
 use crate::persistence::{Sample, Session};
-use crate::snapshot::{MuteMode, StravaGear};
 use crate::strava_template::{self as template, Stats, Templates};
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, SecondsFormat, TimeZone, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Which uploads are hidden from the Strava home feed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub enum MuteMode {
+    All,
+    Short,
+    None,
+}
+
+/// One pair of shoes from the Strava profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct StravaGear {
+    pub id: String,
+    pub name: String,
+    pub distance_km: f64,
+    pub primary: bool,
+    pub retired: bool,
+}
 
 /// Walks shorter than this are junk (a belt start/stop) and never auto-uploaded.
 /// 50 m is under a minute at the slowest walk, so any real walk passes, while a

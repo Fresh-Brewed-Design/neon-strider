@@ -45,12 +45,15 @@ function walk(rel, re) {
 const entry = (path, line, name, detail = "") => ({ path, line, name, detail });
 const lines = (text) => text.split(/\r?\n/);
 const notTest = (p) => !/\.test\./.test(p);
+/** The Rust sources: the desktop crate and the shared core (neon-core). */
+const rustFiles = () => [...walk("src-tauri/src", /\.rs$/), ...walk("src-tauri/neon-core/src", /\.rs$/)];
 
 /** `crate::hud::toast(` calls in Rust: type and message as written, plus types the frontend declares. */
 export function hudToasts() {
   const out = [];
   const emitted = new Set();
-  for (const path of walk("src-tauri/src", /\.rs$/)) {
+  const sources = rustFiles();
+  for (const path of sources) {
     const ls = lines(read(path));
     ls.forEach((l, i) => {
       if (!l.includes("crate::hud::toast(")) return;
@@ -58,13 +61,21 @@ export function hudToasts() {
       const type = block.map((b) => /"type":\s*"(\w+)"/.exec(b)).find(Boolean)?.[1] ?? "?";
       const raw = block.map((b) => /"message":\s*(.*?),?\s*$/.exec(b)).find(Boolean)?.[1] ?? "";
       let msg = raw.replace(/,\s*"\w+":.*$/, "").replace(/\s*\}\)\s*,?$/, "");
-      // A message built by a helper in the same file (`session_saved_message(`):
+      // A message built by a helper (`session_saved_message(`), in the same
+      // file or another (the core's engine.rs for the desktop's engine_host.rs):
       // show the helper's string literals too, so the toast's text is searchable.
       const helper = /^(\w+)\($/.exec(msg.trim()) ?? /^(\w+)\(/.exec(msg.trim());
       if (helper) {
-        const at = ls.findIndex((x) => x.includes(`fn ${helper[1]}(`));
+        const defines = (xs) => xs.findIndex((x) => x.includes(`fn ${helper[1]}(`));
+        let hs = ls;
+        let at = defines(hs);
+        for (const other of sources) {
+          if (at >= 0) break;
+          hs = lines(read(other));
+          at = defines(hs);
+        }
         if (at >= 0) {
-          const text = ls
+          const text = hs
             .slice(at, at + 20)
             .flatMap((x) => x.match(/"(?:[^"\\]|\\.)*"/g) ?? [])
             .join(" ");
@@ -83,7 +94,7 @@ export function hudToasts() {
     // Some toasts go out through helpers (Strava's worker, desk.rs, a const
     // kind), so a type only counts as unused when its string appears nowhere
     // in the Rust sources.
-    const rust = walk("src-tauri/src", /\.rs$/).map(read).join("\n");
+    const rust = sources.map(read).join("\n");
     for (const t of m[1].match(/"(\w+)"/g) ?? []) {
       const name = t.replace(/"/g, "");
       if (!emitted.has(name) && !rust.includes(`"${name}"`))
@@ -173,7 +184,7 @@ export function commands() {
 /** Persisted setting keys: `const KEY_*: &str = "..."` in Rust, with a default when `unwrap_or(x)` sits on a line using the const. */
 export function settings() {
   const out = [];
-  for (const path of walk("src-tauri/src", /\.rs$/)) {
+  for (const path of rustFiles()) {
     const ls = lines(read(path));
     ls.forEach((l, i) => {
       const m = /^\s*(?:pub(?:\([a-z]+\))?\s+)?const (\w*KEY\w*):\s*&str\s*=\s*"([^"]+)"/.exec(l);

@@ -12,19 +12,29 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
 
 /// The one connection every persistence function uses. Opened (and migrated)
 /// by `init_db`, or lazily by the first caller if something runs before it.
 static DB: Mutex<Option<Connection>> = Mutex::new(None);
+
+/// Where the database lives and how to copy it, for the app that owns it. The
+/// desktop's is its app data folder (`persistence::AppDb` there). Every
+/// function here that takes `app` opens the shared connection through it the
+/// first time.
+pub trait DbHost {
+    /// The database file. Asked only when the connection isn't open yet.
+    fn db_path(&self) -> Result<PathBuf, String>;
+    /// Copy the database file `src` to `dest`: the backup kept before a
+    /// migration upgrades an existing database.
+    fn backup_file(&self, src: &Path, dest: &Path) -> Result<(), String>;
+}
 
 /// How long SQLite waits on a locked database before giving up.
 /// Every write is milliseconds long, so 5 s only runs out on a stuck connection.
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 
 /// Explicit column list, so row mapping never depends on physical column order.
-pub(crate) const SESSION_COLS: &str =
-    "id, start_time, end_time, duration_seconds, distance_meters, \
+pub const SESSION_COLS: &str = "id, start_time, end_time, duration_seconds, distance_meters, \
      raw_distance_meters, calories, steps, raw_steps, avg_speed, raw_avg_speed, avg_incline, \
      strava_id, neural_heat, neural_ticks, last_hardware_time, hardware_time_offset, \
      avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m";
@@ -1331,7 +1341,7 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<u32> {
 }
 
 /// Open the file, apply the pragmas and bring the schema up to date.
-fn open_database(path: &Path) -> Result<Connection, String> {
+fn open_database(path: &Path, host: &impl DbHost) -> Result<Connection, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("could not create {:?}: {}", dir, e))?;
     }
@@ -1339,7 +1349,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
     let mut conn = Connection::open(path).map_err(|e| format!("could not open database: {}", e))?;
     configure(&conn).map_err(|e| format!("could not configure database: {}", e))?;
     if existed {
-        backup_before_migrating(&conn, path);
+        backup_before_migrating(&conn, path, host);
     }
     migrate(&mut conn).map_err(|e| format!("database migration failed: {}", e))?;
     Ok(conn)
@@ -1349,7 +1359,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
 /// `backups/treadmill-pre-v<N>-<timestamp>.db`. The daily-backup pruning only
 /// matches dated names, so these are kept. A failed copy is logged and the
 /// (transactional, additive) migration still runs.
-fn backup_before_migrating(conn: &Connection, path: &Path) {
+fn backup_before_migrating(conn: &Connection, path: &Path, host: &impl DbHost) {
     let version = schema_version(conn).unwrap_or(0);
     if version as usize >= MIGRATIONS.len() {
         return;
@@ -1361,7 +1371,7 @@ fn backup_before_migrating(conn: &Connection, path: &Path) {
     let dest = dir.join(format!("treadmill-pre-v{}-{}.db", version, stamp));
     let result = std::fs::create_dir_all(&dir)
         .map_err(|e| e.to_string())
-        .and_then(|_| crate::backup::backup_database_file(path, &dest));
+        .and_then(|_| host.backup_file(path, &dest));
     match result {
         Ok(()) => log::info!("pre-migration backup written to {:?}", dest),
         Err(e) => log::error!("pre-migration backup failed (migrating anyway): {}", e),
@@ -1371,32 +1381,26 @@ fn backup_before_migrating(conn: &Connection, path: &Path) {
 /// Run `f` on the shared connection, opening it first if needed. The lock is
 /// held for the call, so never call back into persistence (or anything that
 /// does) from inside `f`.
-pub(crate) fn with_conn<T>(
-    app: &AppHandle,
+pub fn with_conn<T>(
+    app: &impl DbHost,
     f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
 ) -> Result<T, String> {
     // A panic elsewhere while holding the lock must not take the database down.
     let mut guard = DB.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let conn = match guard.take() {
         Some(conn) => conn,
-        None => open_database(&get_db_path(app)?)?,
+        None => open_database(&app.db_path()?, app)?,
     };
     f(guard.insert(conn)).map_err(|e| e.to_string())
 }
 
-/// `treadmill.db` in the app data folder.
-pub fn get_db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| dir.join("treadmill.db"))
-        .map_err(|e| format!("could not find the app data folder: {}", e))
-}
-
 /// Open and migrate the database at startup. A failure is logged; later calls
 /// retry the open and report their own errors.
-pub fn init_db(app: &AppHandle) {
+pub fn init_db(app: &impl DbHost) {
     let mut guard = DB.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let opened = get_db_path(app).and_then(|path| Ok((open_database(&path)?, path)));
+    let opened = app
+        .db_path()
+        .and_then(|path| Ok((open_database(&path, app)?, path)));
     match opened {
         Ok((conn, path)) => {
             *guard = Some(conn);
@@ -1579,7 +1583,7 @@ pub fn points_key(treadmill: Option<&str>) -> String {
 
 /// `AppConfig` from stored settings; `read` returns the raw value of a key.
 /// The calibration points are `treadmill`'s (none: the old app-wide key).
-pub(crate) fn config_from_settings(
+pub fn config_from_settings(
     read: impl Fn(&str) -> Option<String>,
     treadmill: Option<&str>,
 ) -> AppConfig {
@@ -1698,7 +1702,7 @@ fn config_to_settings(config: &AppConfig) -> Result<Vec<(String, String)>, Strin
 /// The saved config, with defaults for anything missing or unreadable. The
 /// calibration points are those of the treadmill in use
 /// (`calibration::treadmill_id`).
-pub fn load_config(app: &AppHandle) -> AppConfig {
+pub fn load_config(app: &impl DbHost) -> AppConfig {
     let treadmill = crate::calibration::treadmill_id();
     let result = with_conn(app, |conn| {
         Ok(config_from_settings(
@@ -1725,7 +1729,7 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
 }
 
 /// Write the whole config in one transaction.
-pub fn save_config(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
+pub fn save_config(app: &impl DbHost, config: &AppConfig) -> Result<(), String> {
     let rows = config_to_settings(config)?;
     with_conn(app, |conn| {
         let tx = conn.transaction()?;
@@ -1742,11 +1746,6 @@ pub fn save_config(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
         }
         tx.commit()
     })
-}
-
-#[tauri::command]
-pub async fn get_rust_config(app: tauri::AppHandle) -> Result<AppConfig, String> {
-    Ok(load_config(&app))
 }
 
 /// One walk on the treadmill, as stored in `sessions`.
@@ -1835,7 +1834,7 @@ pub struct Sample {
 }
 
 /// Insert an empty session starting now and return its id.
-pub fn db_create_session(app: &tauri::AppHandle) -> Result<i64, String> {
+pub fn db_create_session(app: &impl DbHost) -> Result<i64, String> {
     let now = crate::util::now_ms();
     with_conn(app, |conn| {
         conn.execute(
@@ -1849,7 +1848,7 @@ pub fn db_create_session(app: &tauri::AppHandle) -> Result<i64, String> {
 /// Delete a session row created for a walk that never used it (the belt
 /// stopped, or the link changed, while the row was written). A row with
 /// samples is kept: it is a walk.
-pub fn db_discard_empty_session(app: &tauri::AppHandle, id: i64) -> Result<(), String> {
+pub fn db_discard_empty_session(app: &impl DbHost, id: i64) -> Result<(), String> {
     with_conn(app, |conn| discard_empty_session(conn, id).map(|_| ()))
 }
 
@@ -1864,7 +1863,7 @@ fn discard_empty_session(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
 }
 
 /// Write a session's running totals; `end_time` becomes now.
-pub fn db_update_session(app: &tauri::AppHandle, id: i64, data: Session) -> Result<(), String> {
+pub fn db_update_session(app: &impl DbHost, id: i64, data: Session) -> Result<(), String> {
     let now = crate::util::now_ms();
     with_conn(app, |conn| update_session(conn, id, &data, now))
 }
@@ -1953,10 +1952,7 @@ impl HeartRateTotals {
 
 /// The heart rate totals of a session's saved samples, read once when a walk
 /// is resumed so the running values carry on from them.
-pub fn db_heart_rate_totals(
-    app: &tauri::AppHandle,
-    session_id: i64,
-) -> Result<HeartRateTotals, String> {
+pub fn db_heart_rate_totals(app: &impl DbHost, session_id: i64) -> Result<HeartRateTotals, String> {
     with_conn(app, |conn| heart_rate_totals(conn, session_id))
 }
 
@@ -1972,7 +1968,7 @@ pub type CadenceTotals = HeartRateTotals;
 
 /// The cadence totals of a session's saved samples, read once when a walk is
 /// resumed so the average carries on from them.
-pub fn db_cadence_totals(app: &tauri::AppHandle, session_id: i64) -> Result<CadenceTotals, String> {
+pub fn db_cadence_totals(app: &impl DbHost, session_id: i64) -> Result<CadenceTotals, String> {
     with_conn(app, |conn| sample_totals(conn, session_id, "cadence"))
 }
 
@@ -2000,11 +1996,7 @@ fn sample_totals(
 }
 
 /// Append a sample to a session, stamped now.
-pub fn db_add_sample(
-    app: &tauri::AppHandle,
-    session_id: i64,
-    sample: Sample,
-) -> Result<(), String> {
+pub fn db_add_sample(app: &impl DbHost, session_id: i64, sample: Sample) -> Result<(), String> {
     let now = crate::util::now_ms();
     with_conn(app, |conn| insert_sample(conn, session_id, &sample, now))
 }
@@ -2038,7 +2030,7 @@ fn insert_sample(
     .map(|_| ())
 }
 
-pub(crate) fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session> {
+pub fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session> {
     Ok(Session {
         id: Some(row.get(0)?),
         start_time: row.get(1)?,
@@ -2068,7 +2060,7 @@ pub(crate) fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session>
 
 /// Sessions matching `filter` (an SQL tail such as `WHERE ... ORDER BY ...`).
 fn query_sessions(
-    app: &AppHandle,
+    app: &impl DbHost,
     filter: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<Session>, String> {
@@ -2081,15 +2073,12 @@ fn query_sessions(
 }
 
 /// Every saved session, oldest first (for the CSV export).
-pub fn db_all_sessions(app: &tauri::AppHandle) -> Result<Vec<Session>, String> {
+pub fn db_all_sessions(app: &impl DbHost) -> Result<Vec<Session>, String> {
     query_sessions(app, "ORDER BY start_time ASC, id ASC", [])
 }
 
 /// Sessions whose end_time is after `since_ms` (epoch ms), oldest first.
-pub fn db_sessions_ended_after(
-    app: &tauri::AppHandle,
-    since_ms: i64,
-) -> Result<Vec<Session>, String> {
+pub fn db_sessions_ended_after(app: &impl DbHost, since_ms: i64) -> Result<Vec<Session>, String> {
     query_sessions(
         app,
         "WHERE end_time > ?1 ORDER BY start_time ASC",
@@ -2098,14 +2087,14 @@ pub fn db_sessions_ended_after(
 }
 
 /// Most recent session; the caller decides whether it is recent enough.
-pub fn get_latest_session(app: &tauri::AppHandle) -> Option<Session> {
+pub fn get_latest_session(app: &impl DbHost) -> Option<Session> {
     query_sessions(app, "ORDER BY start_time DESC LIMIT 1", [])
         .ok()
         .and_then(|rows| rows.into_iter().next())
 }
 
 /// The sessions with these ids, oldest first. Unknown ids are simply absent.
-pub fn db_sessions_by_ids(app: &tauri::AppHandle, ids: &[i64]) -> Result<Vec<Session>, String> {
+pub fn db_sessions_by_ids(app: &impl DbHost, ids: &[i64]) -> Result<Vec<Session>, String> {
     with_conn(app, |conn| {
         let mut stmt = conn.prepare(&format!(
             "SELECT {} FROM sessions WHERE id = ?1",
@@ -2122,13 +2111,8 @@ pub fn db_sessions_by_ids(app: &tauri::AppHandle, ids: &[i64]) -> Result<Vec<Ses
     })
 }
 
-#[tauri::command]
-pub async fn get_samples(app: tauri::AppHandle, session_id: i64) -> Result<Vec<Sample>, String> {
-    crate::util::blocking(move || db_get_samples(&app, session_id)).await
-}
-
 /// A session's samples, oldest first.
-pub fn db_get_samples(app: &tauri::AppHandle, session_id: i64) -> Result<Vec<Sample>, String> {
+pub fn db_get_samples(app: &impl DbHost, session_id: i64) -> Result<Vec<Sample>, String> {
     with_conn(app, |conn| samples_of(conn, session_id))
 }
 
@@ -2161,7 +2145,7 @@ fn samples_of(conn: &Connection, session_id: i64) -> rusqlite::Result<Vec<Sample
 /// counts, newest first, each with its samples' (timestamp ms, speed km/h,
 /// key presses) oldest first.
 pub fn typing_walks(
-    app: &tauri::AppHandle,
+    app: &impl DbHost,
     walks: u32,
 ) -> Result<Vec<Vec<crate::typing_speed::WalkSample>>, String> {
     with_conn(app, |conn| typing_walks_of(conn, walks))
@@ -2198,23 +2182,6 @@ fn typing_walks_of(
     Ok(out)
 }
 
-#[tauri::command]
-pub async fn delete_session(app: tauri::AppHandle, id: i64) -> Result<(), String> {
-    with_conn(&app, |conn| {
-        // One transaction: never leave samples without their session (or the reverse).
-        let tx = conn.transaction()?;
-        tx.execute("DELETE FROM samples WHERE session_id = ?1", params![id])?;
-        tx.execute("DELETE FROM sessions WHERE id = ?1", params![id])?;
-        tx.commit()
-    })?;
-    // The weekly totals and the odometer are cached; a deleted session changes them.
-    crate::snapshot::weekly::refresh(&app, None);
-    crate::snapshot::desk_sync::refresh(&app, None);
-    crate::typing_speed::refresh(&app);
-    crate::snapshot::odometer::refresh_current(&app);
-    Ok(())
-}
-
 /// What a walk adds up to after `db_cut_session`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CutTotals {
@@ -2233,7 +2200,7 @@ pub struct CutTotals {
 /// the odometer and the belt-service count add. `None` when `at_ms` is not
 /// inside the walk (nothing to cut).
 pub fn db_cut_session(
-    app: &tauri::AppHandle,
+    app: &impl DbHost,
     id: i64,
     at_ms: i64,
     empty_s: i64,
@@ -2373,7 +2340,7 @@ fn cut_session(
 }
 
 /// Record the Strava activity id on a session (the "uploaded" marker).
-pub fn db_mark_uploaded(app: &tauri::AppHandle, id: i64, strava_id: &str) -> Result<(), String> {
+pub fn db_mark_uploaded(app: &impl DbHost, id: i64, strava_id: &str) -> Result<(), String> {
     with_conn(app, |conn| {
         conn.execute(
             "UPDATE sessions SET strava_id = ?1 WHERE id = ?2",
@@ -2383,78 +2350,8 @@ pub fn db_mark_uploaded(app: &tauri::AppHandle, id: i64, strava_id: &str) -> Res
     })
 }
 
-/// The key/value tables the generic settings commands may touch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum KvTable {
-    Settings,
-    AutomationState,
-}
-
-impl KvTable {
-    fn parse(table: &str) -> Result<Self, String> {
-        match table {
-            "settings" => Ok(Self::Settings),
-            "automation_state" => Ok(Self::AutomationState),
-            _ => Err("Invalid table".to_string()),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Settings => "settings",
-            Self::AutomationState => "automation_state",
-        }
-    }
-}
-
-/// The table a window asked for, refusing the secrets kept in `settings`
-/// (they live in Credential Manager and never reach JS).
-fn kv_table_for(table: &str, key: &str) -> Result<KvTable, String> {
-    if table == KvTable::Settings.name() && crate::secrets::is_protected_key(key) {
-        return Err("Protected setting".to_string());
-    }
-    KvTable::parse(table)
-}
-
-#[tauri::command]
-pub async fn get_db_setting(
-    app: tauri::AppHandle,
-    table: String,
-    key: String,
-) -> Result<Option<String>, String> {
-    let table = kv_table_for(&table, &key)?;
-    let query = format!("SELECT value FROM {} WHERE key = ?1", table.name());
-    with_conn(&app, |conn| {
-        Ok(conn
-            .query_row(&query, params![key], |row| row.get::<_, String>(0))
-            .ok())
-    })
-}
-
-#[tauri::command]
-pub async fn set_db_setting(
-    app: tauri::AppHandle,
-    table: String,
-    key: String,
-    value: String,
-) -> Result<(), String> {
-    let table = kv_table_for(&table, &key)?;
-    let query = format!(
-        "INSERT OR REPLACE INTO {} (key, value) VALUES (?1, ?2)",
-        table.name()
-    );
-    with_conn(&app, |conn| {
-        conn.execute(&query, params![key, value]).map(|_| ())
-    })?;
-    // The connection lock is released: the hook below reads settings back.
-    if table == KvTable::Settings {
-        crate::snapshot::on_setting_written(&app, &key);
-    }
-    Ok(())
-}
-
 /// Some widget is pinned to the HUD.
-pub fn has_pinned_elements(app: &tauri::AppHandle) -> bool {
+pub fn has_pinned_elements(app: &impl DbHost) -> bool {
     match read_setting(app, KEY_PINNED_ELEMENTS) {
         Some(val) => {
             log::debug!("pinned elements raw value: {}", val);
@@ -2469,19 +2366,19 @@ pub fn has_pinned_elements(app: &tauri::AppHandle) -> bool {
 }
 
 /// The dashboard is pinned open. The frontend stores the bare string `true`.
-pub fn is_window_pinned(app: &tauri::AppHandle) -> bool {
+pub fn is_window_pinned(app: &impl DbHost) -> bool {
     read_setting(app, KEY_IS_PINNED).is_some_and(|val| val == "true")
 }
 
 /// Read one raw value from the `settings` table. None when the DB or key is missing.
-pub fn read_setting(app: &tauri::AppHandle, key: &str) -> Option<String> {
+pub fn read_setting(app: &impl DbHost, key: &str) -> Option<String> {
     with_conn(app, |conn| Ok(get_setting_str(conn, key)))
         .ok()
         .flatten()
 }
 
 /// Remove one key from the `settings` table.
-pub fn delete_setting(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
+pub fn delete_setting(app: &impl DbHost, key: &str) -> Result<(), String> {
     with_conn(app, |conn| {
         conn.execute("DELETE FROM settings WHERE key = ?1", params![key])
             .map(|_| ())
@@ -2490,7 +2387,7 @@ pub fn delete_setting(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
 
 /// Read one raw value from the `automation_state` table (runtime state kept
 /// across a restart, not a setting). None when the DB or key is missing.
-pub fn read_state(app: &tauri::AppHandle, key: &str) -> Option<String> {
+pub fn read_state(app: &impl DbHost, key: &str) -> Option<String> {
     with_conn(app, |conn| {
         Ok(conn
             .query_row(
@@ -2505,7 +2402,7 @@ pub fn read_state(app: &tauri::AppHandle, key: &str) -> Option<String> {
 }
 
 /// Upsert one raw value in the `automation_state` table.
-pub fn write_state(app: &tauri::AppHandle, key: &str, value: &str) -> Result<(), String> {
+pub fn write_state(app: &impl DbHost, key: &str, value: &str) -> Result<(), String> {
     with_conn(app, |conn| {
         conn.execute(
             "INSERT OR REPLACE INTO automation_state (key, value) VALUES (?1, ?2)",
@@ -2516,7 +2413,7 @@ pub fn write_state(app: &tauri::AppHandle, key: &str, value: &str) -> Result<(),
 }
 
 /// Upsert one raw value in the `settings` table (same shape set_db_setting writes).
-pub fn write_setting(app: &tauri::AppHandle, key: &str, value: &str) -> Result<(), String> {
+pub fn write_setting(app: &impl DbHost, key: &str, value: &str) -> Result<(), String> {
     with_conn(app, |conn| {
         conn.execute(
             "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
@@ -2534,7 +2431,8 @@ pub trait SettingsStore {
     fn remove(&self, key: &str) -> Result<(), String>;
 }
 
-impl SettingsStore for tauri::AppHandle {
+/// An app's database is a settings store.
+impl<H: DbHost> SettingsStore for H {
     fn get(&self, key: &str) -> Option<String> {
         read_setting(self, key)
     }
@@ -2547,14 +2445,14 @@ impl SettingsStore for tauri::AppHandle {
 }
 
 /// Tests: an in-memory database with every migration applied.
-#[cfg(test)]
-pub(crate) fn memory_db() -> Connection {
+#[cfg(any(test, feature = "test-support"))]
+pub fn memory_db() -> Connection {
     let mut conn = Connection::open_in_memory().unwrap();
     migrate(&mut conn).unwrap();
     conn
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl SettingsStore for Connection {
     fn get(&self, key: &str) -> Option<String> {
         get_setting_str(self, key)
@@ -2607,7 +2505,7 @@ pub fn local_midnight_ms(now: chrono::DateTime<chrono::Local>) -> i64 {
 /// live one, which the snapshot adds itself). Only what each walk counts: the
 /// belt's share a cut walk dropped (`belt_extra_*`) stays out, as it always
 /// has for DAILY_TOTAL.
-pub fn daily_totals(app: &tauri::AppHandle, since_ms: i64, exclude_id: Option<i64>) -> (f64, i64) {
+pub fn daily_totals(app: &impl DbHost, since_ms: i64, exclude_id: Option<i64>) -> (f64, i64) {
     with_conn(app, |conn| daily_totals_on(conn, since_ms, exclude_id)).unwrap_or_else(|e| {
         log::warn!("daily totals query failed: {}", e);
         (0.0, 0)
@@ -2617,7 +2515,7 @@ pub fn daily_totals(app: &tauri::AppHandle, since_ms: i64, exclude_id: Option<i6
 /// (metres, seconds) summed over sessions started at or after `since_ms` (epoch
 /// ms), optionally skipping one session (the live one). The seconds are the
 /// deck's own timer, which runs while the belt does. For the maintenance reminder.
-pub fn usage_since(app: &tauri::AppHandle, since_ms: i64, exclude_id: Option<i64>) -> (f64, i64) {
+pub fn usage_since(app: &impl DbHost, since_ms: i64, exclude_id: Option<i64>) -> (f64, i64) {
     with_conn(app, |conn| usage_since_on(conn, since_ms, exclude_id)).unwrap_or_else(|e| {
         log::warn!("usage-since query failed: {}", e);
         (0.0, 0)
@@ -2644,7 +2542,7 @@ fn daily_totals_on(
 /// Everything ever saved: (metres, seconds, start of the earliest session in
 /// epoch ms), optionally skipping one session (the live one). For the odometer.
 pub fn lifetime_totals(
-    app: &tauri::AppHandle,
+    app: &impl DbHost,
     exclude_id: Option<i64>,
 ) -> Result<(f64, i64, Option<i64>), String> {
     with_conn(app, |conn| lifetime_totals_on(conn, exclude_id))
@@ -2690,37 +2588,9 @@ fn lifetime_totals_on(
     )
 }
 
-/// (start_time ms, distance_meters, duration_seconds, calories) of every session
-/// started at or after `since_ms`, optionally skipping one (the live session,
-/// whose row is still partial). For the weekly summary.
-pub fn session_rows_since(
-    app: &tauri::AppHandle,
-    since_ms: i64,
-    exclude_id: Option<i64>,
-) -> Result<Vec<crate::snapshot::weekly::SessionRow>, String> {
-    with_conn(app, |conn| {
-        let mut stmt = conn.prepare(
-            "SELECT start_time, COALESCE(distance_meters, 0), COALESCE(duration_seconds, 0),
-                    COALESCE(calories, 0), end_time
-             FROM sessions
-             WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2)",
-        )?;
-        let rows = stmt.query_map(params![since_ms, exclude_id], |row| {
-            Ok(crate::snapshot::weekly::SessionRow {
-                start_ms: row.get(0)?,
-                distance_m: row.get(1)?,
-                duration_s: row.get(2)?,
-                calories: row.get(3)?,
-                end_ms: row.get(4)?,
-            })
-        })?;
-        rows.collect::<rusqlite::Result<Vec<_>>>()
-    })
-}
-
 /// Record `day` (local `YYYY-MM-DD`) as a desk day. A day already recorded
 /// keeps its first input time.
-pub fn record_desk_day(app: &tauri::AppHandle, day: &str, input_ms: i64) -> Result<(), String> {
+pub fn record_desk_day(app: &impl DbHost, day: &str, input_ms: i64) -> Result<(), String> {
     with_conn(app, |conn| {
         conn.execute(
             "INSERT OR IGNORE INTO desk_days (day, first_input_ms) VALUES (?1, ?2)",
@@ -2731,7 +2601,7 @@ pub fn record_desk_day(app: &tauri::AppHandle, day: &str, input_ms: i64) -> Resu
 }
 
 /// Desk days (local `YYYY-MM-DD`) on or after `since_day`.
-pub fn desk_days_since(app: &tauri::AppHandle, since_day: &str) -> Result<Vec<String>, String> {
+pub fn desk_days_since(app: &impl DbHost, since_day: &str) -> Result<Vec<String>, String> {
     with_conn(app, |conn| {
         let mut stmt = conn.prepare("SELECT day FROM desk_days WHERE day >= ?1 ORDER BY day")?;
         let rows = stmt.query_map(params![since_day], |row| row.get::<_, String>(0))?;
@@ -2746,7 +2616,7 @@ pub fn desk_days_since(app: &tauri::AppHandle, since_day: &str) -> Result<Vec<St
 /// write with at least as many active seconds, so a late or repeated write
 /// can't undo a newer one.
 pub fn save_pc_walk_share(
-    app: &tauri::AppHandle,
+    app: &impl DbHost,
     day: &str,
     input_ms: i64,
     active_s: u32,
@@ -2782,7 +2652,7 @@ fn upsert_pc_walk_share(
 /// The PC walk share's saved counts for `day` as (active, walked) seconds and
 /// the slots text; None when the day has no row.
 pub fn pc_walk_share_on(
-    app: &tauri::AppHandle,
+    app: &impl DbHost,
     day: &str,
 ) -> Result<Option<(u32, u32, String)>, String> {
     with_conn(app, |conn| pc_walk_share_row(conn, day))
@@ -2802,7 +2672,7 @@ fn pc_walk_share_row(conn: &Connection, day: &str) -> rusqlite::Result<Option<(u
 }
 
 /// `start_time` (epoch ms) of one session, if it exists.
-pub fn session_start_ms(app: &tauri::AppHandle, id: i64) -> Option<i64> {
+pub fn session_start_ms(app: &impl DbHost, id: i64) -> Option<i64> {
     with_conn(app, |conn| {
         conn.query_row(
             "SELECT start_time FROM sessions WHERE id = ?1",
@@ -2823,7 +2693,7 @@ const INCLINE_PCT_SINCE_MS: i64 = 1_794_614_700_000;
 /// A stored sample's incline as a calibrated percent: samples recorded before
 /// `INCLINE_PCT_SINCE_MS` hold a hardware level, converted with the current
 /// calibration.
-pub(crate) fn sample_incline_pct(
+pub fn sample_incline_pct(
     value: f32,
     timestamp_ms: i64,
     tilt_multiplier: f32,
@@ -2874,7 +2744,7 @@ fn backfill_averages(
 
 /// Rewrite avg_speed / raw_avg_speed / avg_incline for every saved session,
 /// once: earlier builds saved 0 or a single instantaneous reading there.
-pub fn backfill_session_averages(app: &AppHandle, tilt_multiplier: f32, incline_offset: f32) {
+pub fn backfill_session_averages(app: &impl DbHost, tilt_multiplier: f32, incline_offset: f32) {
     if read_setting(app, AVERAGES_BACKFILL_KEY).is_some() {
         return;
     }
@@ -2928,6 +2798,23 @@ pub fn backfill_session_averages(app: &AppHandle, tilt_multiplier: f32, incline_
         }
         // Left unmarked so the next start tries again.
         Err(e) => log::error!("averages repair failed: {}", e),
+    }
+}
+
+/// Tests open their database by path; the pre-migration backup is a plain
+/// file copy (the desktop's strips its secrets too).
+#[cfg(test)]
+struct CopyHost;
+
+#[cfg(test)]
+impl DbHost for CopyHost {
+    fn db_path(&self) -> Result<PathBuf, String> {
+        Err("tests open their database by path".to_string())
+    }
+    fn backup_file(&self, src: &Path, dest: &Path) -> Result<(), String> {
+        std::fs::copy(src, dest)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -3133,18 +3020,18 @@ mod db_tests {
                 .unwrap_or(0)
         };
 
-        drop(open_database(&path).unwrap());
+        drop(open_database(&path, &CopyHost).unwrap());
         assert_eq!(count(), 1, "old database copied before migrating");
 
         // Already migrated: opening again makes no further copy.
-        drop(open_database(&path).unwrap());
+        drop(open_database(&path, &CopyHost).unwrap());
         assert_eq!(count(), 1);
     }
 
     #[test]
     fn fresh_database_needs_no_pre_migration_backup() {
         let path = temp_db("fresh-nobackup");
-        drop(open_database(&path).unwrap());
+        drop(open_database(&path, &CopyHost).unwrap());
         assert!(!path.parent().unwrap().join("backups").exists());
     }
 
@@ -4997,7 +4884,7 @@ mod db_tests {
     fn opening_a_file_applies_pragmas_and_migrations() {
         let path = temp_db("open");
         {
-            let conn = open_database(&path).unwrap();
+            let conn = open_database(&path, &CopyHost).unwrap();
             let mode: String = conn
                 .query_row("PRAGMA journal_mode", [], |r| r.get(0))
                 .unwrap();
@@ -5022,7 +4909,7 @@ mod db_tests {
             .unwrap();
         }
         // Reopening keeps the data and does not migrate again.
-        let conn = open_database(&path).unwrap();
+        let conn = open_database(&path, &CopyHost).unwrap();
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
             .unwrap();
@@ -5049,7 +4936,7 @@ mod db_tests {
             assert_eq!(version(&conn), 0);
         }
 
-        let conn = open_database(&path).unwrap();
+        let conn = open_database(&path, &CopyHost).unwrap();
         let mode: String = conn
             .query_row("PRAGMA journal_mode", [], |r| r.get(0))
             .unwrap();
@@ -5078,7 +4965,7 @@ mod db_tests {
         assert_eq!(n, 1);
         drop(old);
 
-        let conn = open_database(&path).unwrap();
+        let conn = open_database(&path, &CopyHost).unwrap();
         assert_latest_schema(&conn);
         assert_rows_intact(&conn);
         drop(conn);
@@ -5088,7 +4975,7 @@ mod db_tests {
     #[test]
     fn foreign_keys_reject_samples_for_missing_sessions() {
         let path = temp_db("fk");
-        let conn = open_database(&path).unwrap();
+        let conn = open_database(&path, &CopyHost).unwrap();
         let err = conn.execute(
             "INSERT INTO samples (session_id, timestamp) VALUES (42, 1)",
             [],
@@ -5438,31 +5325,6 @@ mod settings_tests {
             "neuralFloorPct".to_string(),
             neural::MAX_FLOOR_PCT.to_string()
         )));
-    }
-
-    #[test]
-    fn kv_tables_are_whitelisted_and_secrets_refused() {
-        assert_eq!(kv_table_for("settings", "maxSpeed"), Ok(KvTable::Settings));
-        assert_eq!(
-            kv_table_for("automation_state", "x"),
-            Ok(KvTable::AutomationState)
-        );
-        assert_eq!(
-            kv_table_for("sessions", "x"),
-            Err("Invalid table".to_string())
-        );
-        assert_eq!(
-            kv_table_for("settings", "stravaAuth"),
-            Err("Protected setting".to_string())
-        );
-        // Only the settings table holds secrets.
-        assert_eq!(
-            kv_table_for("automation_state", "stravaAuth"),
-            Ok(KvTable::AutomationState)
-        );
-        for t in [KvTable::Settings, KvTable::AutomationState] {
-            assert_eq!(KvTable::parse(t.name()), Ok(t));
-        }
     }
 
     #[test]

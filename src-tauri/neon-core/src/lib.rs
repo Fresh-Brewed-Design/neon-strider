@@ -1,0 +1,39 @@
+//! Neon Strider's core: what drives the belt, with no desktop or Bluetooth
+//! code, so the desktop app and the Android app share one implementation.
+//!
+//! It holds the FitShow protocol, the engine and its state, programs,
+//! calibration, heart rate decoding, the session lifecycle and the database.
+//! The desktop crate (`src-tauri`) adds its windows, tray, HUD, input hooks,
+//! `platform/` and the Bluetooth transport, and re-exports these modules
+//! under their old paths. The deck is reached only through bytes: the
+//! desktop's `bluetooth::DeckLink` writes the engine's packets and feeds its
+//! notifications back; the Android app does the same through [`ffi`]
+//! (`uniffi` feature).
+
+pub mod calibration;
+pub mod climb;
+pub mod deck_profile;
+pub mod easy_start;
+pub mod easy_stop;
+pub mod engine;
+#[cfg(feature = "uniffi")]
+pub mod ffi;
+pub mod footfall;
+pub mod footfall_stop;
+pub mod heart_rate;
+pub mod link;
+pub mod neural;
+pub mod persistence;
+pub mod profile_sweep;
+pub mod programs;
+pub mod protocol;
+pub mod quiet;
+pub mod speed_drift;
+pub mod strava_plan;
+pub mod strava_template;
+pub mod typing_speed;
+pub mod util;
+
+// The Kotlin bindings' scaffolding, for `ffi` (Android only).
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();

@@ -12,40 +12,54 @@ use tauri::{
     Manager,
 };
 
+// The modules from neon-core (the shared engine) keep their old paths: those
+// with a desktop half are `*_host.rs` files that re-export the core's module
+// and add what needs the app (its database handle, windows, the OS).
 pub mod backup;
 pub mod bluetooth;
+#[path = "calibration_host.rs"]
 pub mod calibration;
-pub mod climb;
+pub use neon_core::climb;
 pub mod daily_quota;
 mod dashboard;
-pub mod deck_profile;
+pub use neon_core::deck_profile;
 pub mod defaults;
 mod display;
+#[path = "easy_start_host.rs"]
 pub mod easy_start;
+#[path = "easy_stop_host.rs"]
 pub mod easy_stop;
 pub mod echo;
+#[path = "engine_host.rs"]
 pub mod engine;
 pub mod export;
-pub mod footfall;
+pub use neon_core::footfall;
+#[path = "footfall_stop_host.rs"]
 pub mod footfall_stop;
 pub mod ghost_pod;
 pub mod guided_task;
+#[path = "heart_rate_host.rs"]
 pub mod heart_rate;
 pub mod history;
 mod hooks;
 mod hud;
 pub mod limits;
+#[path = "link_host.rs"]
 pub mod link;
 pub mod logging;
-pub mod neural;
+pub use neon_core::neural;
+#[path = "persistence_host.rs"]
 pub mod persistence;
 pub mod placement;
 mod platform;
+#[path = "profile_sweep_host.rs"]
 pub mod profile_sweep;
+#[path = "programs_host.rs"]
 pub mod programs;
-pub mod protocol;
+pub use neon_core::protocol;
 pub mod secrets;
 pub mod shortcuts;
+#[path = "speed_drift_host.rs"]
 pub mod speed_drift;
 // The simulated deck: tests, and the dev builds' "simulated treadmill"
 // choice (`sim_link`). Never in release builds.
@@ -55,11 +69,12 @@ mod sim;
 mod sim_link;
 pub mod snapshot;
 pub mod strava;
-pub mod strava_plan;
+pub use neon_core::strava_plan;
 pub mod strava_save;
 pub mod strava_status;
-pub mod strava_template;
+pub use neon_core::strava_template;
 pub mod traffic;
+#[path = "typing_speed_host.rs"]
 pub mod typing_speed;
 pub mod update;
 mod util;

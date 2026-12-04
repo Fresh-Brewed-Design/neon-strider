@@ -1,0 +1,80 @@
+name: Android core
+
+# neon-core (src-tauri/neon-core) as the Android app's library: its tests and
+# clippy with the Kotlin surface on, then the arm64-v8a and x86_64 builds and
+# the Kotlin bindings (scripts/build-android-core.sh). Runs only when the core
+# or the workspace's manifests change; the desktop checks stay in ci.yml.
+on:
+  pull_request:
+    paths:
+      - "src-tauri/neon-core/**"
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - "scripts/build-android-core.sh"
+      - ".github/workflows/android-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/neon-core/**"
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - "scripts/build-android-core.sh"
+      - ".github/workflows/android-core.yml"
+  workflow_dispatch:
+
+env:
+  # No debug info in CI builds: faster to compile and link, and a smaller cache.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+          components: clippy
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: android-core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Core tests (with the Kotlin surface)
+        working-directory: src-tauri
+        run: cargo test -p neon-core --features uniffi
+
+      - name: Clippy on the core with the Kotlin surface (warnings are errors)
+        working-directory: src-tauri
+        run: cargo clippy -p neon-core --all-targets --features uniffi -- -D warnings
+
+      # The runner image ships the Android NDK; cargo-ndk reads ANDROID_NDK_HOME.
+      - name: Point cargo-ndk at the runner's NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build the Android library and its Kotlin bindings
+        run: bash scripts/build-android-core.sh "$RUNNER_TEMP/android-core"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neon-core-android
+          path: ${{ runner.temp }}/android-core
+          retention-days: 7

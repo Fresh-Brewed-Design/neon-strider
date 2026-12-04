@@ -52,7 +52,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// The settings key of the switch.
-const KEY_ENABLED: &str = "footfall_stop";
+pub const KEY_ENABLED: &str = "footfall_stop";
 
 /// No new step for this long on an armed, running belt stops it. From the
 /// traffic recordings of the Jogwell Ares 11 Elite (2026-11-15 to 2026-11-28,
@@ -62,7 +62,7 @@ const KEY_ENABLED: &str = "footfall_stop";
 /// seconds after a start at 0.7 km/h) and none was over 3 s. An empty belt
 /// kept the counter flat for 26 to 88 s while frames kept arriving. 3 s is
 /// the shortest whole second above every walking gap.
-pub(crate) const STEP_SILENCE: Duration = Duration::from_secs(3);
+pub const STEP_SILENCE: Duration = Duration::from_secs(3);
 
 /// Why the stop fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -136,39 +136,6 @@ pub struct FootfallStop {
     just_fired: bool,
 }
 
-/// Load the saved switch at startup (on when never set).
-pub async fn init(app: &tauri::AppHandle) {
-    let app_c = app.clone();
-    let on = crate::util::blocking(move || {
-        Ok::<_, String>(crate::persistence::parse_setting::<bool>(
-            crate::persistence::read_setting(&app_c, KEY_ENABLED).as_deref(),
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(true);
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .footfall_stop_enabled = on;
-}
-
-/// The switch (System -> Treadmill), saved. Off disarms at the next tick.
-pub async fn set_enabled(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
-    let app_c = app.clone();
-    crate::util::blocking(move || {
-        crate::persistence::write_setting(&app_c, KEY_ENABLED, if on { "true" } else { "false" })
-    })
-    .await?;
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .footfall_stop_enabled = on;
-    log::info!("Footfall stop {}", if on { "on" } else { "off" });
-    Ok(())
-}
-
 impl OrchestratorState {
     /// The stop may not arm or fire now: switched off, a GROUND_TRUTH
     /// belt-mark run, or a DECK_SWEEP.
@@ -180,14 +147,14 @@ impl OrchestratorState {
 
     /// A GROUND_TRUTH belt-mark run is open (or not): the worker says so
     /// before each engine tick.
-    pub(crate) fn set_belt_mark_run(&mut self, open: bool) {
+    pub fn set_belt_mark_run(&mut self, open: bool) {
         self.footfall_stop.belt_mark_run = open;
     }
 
     /// One status frame, after the tracker took it (`take_footfalls`): the
     /// reconnect check, disarming on a belt that is not running, and arming
     /// on a new real step.
-    pub(crate) fn footfall_stop_frame(&mut self, t: &Telemetry, found: &Footfalls) {
+    pub fn footfall_stop_frame(&mut self, t: &Telemetry, found: &Footfalls) {
         if !t.status_known {
             // An unknown status byte says nothing about the belt.
             return;
@@ -261,7 +228,7 @@ impl OrchestratorState {
 
     /// Once per engine tick: fire when the armed, running belt has shown no
     /// new step for [`STEP_SILENCE`].
-    pub(crate) fn track_footfall_stop(&mut self, now: Instant) {
+    pub fn track_footfall_stop(&mut self, now: Instant) {
         if !self.footfall_stop.armed {
             return;
         }
@@ -324,7 +291,7 @@ impl OrchestratorState {
 
     /// The link is going (`reset_connection`): remember an armed stop, or one
     /// the deck never confirmed, for the next connection's first frame.
-    pub(crate) fn footfall_stop_link_lost(&mut self) {
+    pub fn footfall_stop_link_lost(&mut self) {
         let stop = &mut self.footfall_stop;
         let pending = stop.armed || stop.unconfirmed;
         stop.link_lost = match (pending, self.footfall.count()) {
@@ -342,7 +309,7 @@ impl OrchestratorState {
     /// The safety stop in flight passed `engine::STOP_TIMEOUT` with the deck
     /// still reporting the belt running (`drive_stop`): the card says so. The
     /// Stop itself keeps going out; nothing else changes.
-    pub(crate) fn footfall_stop_ignored(&mut self) {
+    pub fn footfall_stop_ignored(&mut self) {
         if let Some(card) = self.footfall_stop.card.as_mut() {
             if !card.stopped {
                 card.ignored = true;
@@ -354,7 +321,7 @@ impl OrchestratorState {
     /// flight (`OrchestratorState::user_took_over`): the walk carries on, so
     /// the card goes and a link drop doesn't fire the stop again. The next
     /// step arms DEADMAN_SWITCH as after any start.
-    pub(crate) fn footfall_stop_taken_over(&mut self) {
+    pub fn footfall_stop_taken_over(&mut self) {
         let stop = &mut self.footfall_stop;
         if stop.card.is_some_and(|c| !c.stopped) {
             stop.card = None;
@@ -364,21 +331,21 @@ impl OrchestratorState {
 
     /// The stop fired since the last call: the worker closes what a STOP
     /// press closes outside the engine (a GROUND_TRUTH run still tapping).
-    pub(crate) fn take_footfall_stop_fired(&mut self) -> bool {
+    pub fn take_footfall_stop_fired(&mut self) -> bool {
         std::mem::take(&mut self.footfall_stop.just_fired)
     }
 
     /// OK on the card.
-    pub(crate) fn footfall_stop_ok(&mut self) {
+    pub fn footfall_stop_ok(&mut self) {
         self.footfall_stop.card = None;
     }
 
-    #[cfg(test)]
-    pub(crate) fn footfall_stop_armed(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn footfall_stop_armed(&self) -> bool {
         self.footfall_stop.armed
     }
 
-    pub(crate) fn footfall_stop_snapshot(&self, connected: bool) -> FootfallStopSnapshot {
+    pub fn footfall_stop_snapshot(&self, connected: bool) -> FootfallStopSnapshot {
         FootfallStopSnapshot {
             enabled: self.footfall_stop_enabled,
             live: connected && self.footfall.live(),
@@ -392,7 +359,7 @@ impl OrchestratorState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bluetooth::apply_telemetry;
+    use crate::engine::apply_telemetry;
     use crate::engine::{PacketKind, ProtocolEngine};
     use crate::protocol::{self, Control};
 

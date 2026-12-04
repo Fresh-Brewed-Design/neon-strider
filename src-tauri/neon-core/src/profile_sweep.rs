@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// The settings key of the Labs switch.
-const KEY_ENABLED: &str = "labs_deck_sweep";
+pub const KEY_ENABLED: &str = "labs_deck_sweep";
 
 /// Each speed is held at least this long: the engine files a reply that comes
 /// within 2 s of the target (`TARGET_REPLY_WINDOW`), and 2 s also lets the
@@ -94,41 +94,6 @@ pub struct ProfileSweepView {
     /// The incline level being asked, on an incline sweep; None on a speed
     /// sweep.
     pub level: Option<u8>,
-}
-
-/// Read the Labs switch into the engine. Call once after the database is
-/// initialised.
-pub async fn init(app: &tauri::AppHandle) {
-    let app_c = app.clone();
-    let on = crate::util::blocking(move || {
-        Ok::<_, String>(crate::persistence::parse_setting::<bool>(
-            crate::persistence::read_setting(&app_c, KEY_ENABLED).as_deref(),
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(false);
-    crate::bluetooth::ORCHESTRATOR
-        .lock()
-        .await
-        .profile_sweep_enabled = on;
-}
-
-/// The Labs switch (System -> Diagnostics), saved. Off also ends a sweep.
-pub async fn set_enabled(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
-    let app_c = app.clone();
-    crate::util::blocking(move || {
-        crate::persistence::write_setting(&app_c, KEY_ENABLED, if on { "true" } else { "false" })
-    })
-    .await?;
-    let mut state = crate::bluetooth::ORCHESTRATOR.lock().await;
-    state.profile_sweep_enabled = on;
-    if !on {
-        state.profile_sweep_stop();
-    }
-    log::info!("Deck sweep {}", if on { "on" } else { "off" });
-    Ok(())
 }
 
 impl OrchestratorState {
@@ -273,10 +238,10 @@ impl OrchestratorState {
         match sweep.kind {
             SweepKind::Speed => {
                 let kmh = self.physical_for_byte(sweep.asked, 0);
-                crate::bluetooth::apply_manual_intent(self, Some(kmh), None);
+                crate::engine::apply_manual_intent(self, Some(kmh), None);
             }
             SweepKind::Incline => {
-                crate::bluetooth::apply_manual_intent(self, None, Some(sweep.asked));
+                crate::engine::apply_manual_intent(self, None, Some(sweep.asked));
             }
         }
         // Sent even when its bytes match the last ones: after the deck took
@@ -294,11 +259,11 @@ impl OrchestratorState {
         match sweep.kind {
             SweepKind::Speed => {
                 let kmh = self.snap_speed(sweep.start_kmh);
-                crate::bluetooth::apply_manual_intent(self, Some(kmh), None);
+                crate::engine::apply_manual_intent(self, Some(kmh), None);
             }
             SweepKind::Incline => {
                 let level = self.snap_incline_level(sweep.start_incline);
-                crate::bluetooth::apply_manual_intent(self, None, Some(level));
+                crate::engine::apply_manual_intent(self, None, Some(level));
             }
         }
     }
@@ -375,16 +340,16 @@ impl OrchestratorState {
 
     /// Tests: the current byte or level has been held past `GIVE_UP`, so the
     /// next tick steps on.
-    #[cfg(test)]
-    pub(crate) fn profile_sweep_step_due_for_test(&mut self) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn profile_sweep_step_due_for_test(&mut self) {
         if let Some(s) = self.profile_sweep.as_mut() {
             s.asked_at = s.asked_at.checked_sub(GIVE_UP).unwrap_or(s.asked_at);
         }
     }
 
     /// Tests: which kind of sweep runs, if one does.
-    #[cfg(test)]
-    pub(crate) fn profile_sweep_kind(&self) -> Option<SweepKind> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn profile_sweep_kind(&self) -> Option<SweepKind> {
         self.profile_sweep.as_ref().map(|s| s.kind)
     }
 
