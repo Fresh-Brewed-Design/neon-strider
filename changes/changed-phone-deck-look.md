@@ -1,5 +1,0 @@
-- POCKET_DECK: the phone's NEON look now matches the desktop deck, with tight hairline panels, the deck's Cascadia Mono, glowing segment digits for speed and incline, and Live's stats in rows under THIS WALK, TODAY AND ALL TIME and NOW.
-- POCKET_DECK: Live on the phone shows ALTITUDE_GAIN, GAIT_TEMPO, METABOLIC_BURN, DAILY_TOTAL and LIFETIME_ODOMETER as the desktop does.
-- POCKET_DECK: Programs shows each program's minutes, speed and distance line, its note and LAST_RUN, as on the desktop.
-- POCKET_DECK: History shows each walk's distance, time, calories, average speed and climb, with DAILY_TOTAL and THIS WEEK at the top.
-- POCKET_DECK: Live on a phone has no empty gap above the belt controls, and on a tablet the controls sit right under the program card.
