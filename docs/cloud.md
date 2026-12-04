@@ -335,8 +335,8 @@ own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_i
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
 `data_haven_items_uid`, `data_haven_project`, `data_haven_pull_devices`,
 `data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. The phone's
-BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's walk being recorded:
-`pocket_open_walk`. One-time markers:
+BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's walk being recorded and its
+screen-awake setting: `pocket_open_walk`, `phone_keep_awake`. One-time markers:
 `session_averages_backfill_v1`.
 
 Per treadmill: `calibrationOfferSkipped:<id>` (the first-connect offer's "Don't ask again"),

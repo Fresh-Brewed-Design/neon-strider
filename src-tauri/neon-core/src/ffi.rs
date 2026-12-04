@@ -134,6 +134,10 @@ pub struct DeckView {
     pub hold_auto_start: bool,
     /// Why a start can't go out now (the deck is asleep or still winding down).
     pub start_refusal: Option<String>,
+    /// The screen-awake setting (on by default).
+    pub keep_awake: bool,
+    /// Keep the screen on now: the setting is on and the belt runs.
+    pub keep_screen_on: bool,
 }
 
 /// The walk under way.
@@ -285,6 +289,11 @@ impl Deck {
         Ok(self.lock().set_labs(on, Instant::now())?)
     }
 
+    /// Keep the screen on while the belt runs, saved in the app's database.
+    pub fn set_keep_awake(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_keep_awake(on)?)
+    }
+
     /// Whether the radio can be used (permissions, Bluetooth on).
     pub fn set_radio(&self, radio: RadioState) {
         self.lock().set_radio(radio, Instant::now());
@@ -364,6 +373,8 @@ impl Deck {
                 incline_pct: s.incline_pct(s.hardware_incline),
                 hold_auto_start: s.hold_auto_start,
                 start_refusal: s.start_refusal().map(str::to_string),
+                keep_awake: inner.keep_awake(),
+                keep_screen_on: inner.keep_screen_on(),
             },
             session: SessionView {
                 active: s.session.active_session_id.is_some(),

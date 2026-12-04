@@ -815,6 +815,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_heart_rate(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_keep_awake(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_link(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_radio(
@@ -917,6 +919,8 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_deck_set_foreground(`ptr`: Long,`foreground`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_heart_rate(`ptr`: Long,`bpm`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_keep_awake(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_labs_phone_link(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1126,6 +1130,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_set_heart_rate() and 0xFFFF) != 16665) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_keep_awake() and 0xFFFF) != 15586) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_link() and 0xFFFF) != 36600) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1165,7 +1172,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_haven_sign_out() and 0xFFFF) != 617) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_haven_sync() and 0xFFFF) != 30506) {
+    if ((lib.uniffi_neon_core_checksum_method_haven_sync() and 0xFFFF) != 13916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_totals() and 0xFFFF) != 56482) {
@@ -1822,6 +1829,11 @@ public interface DeckInterface {
     fun `setHeartRate`(`bpm`: kotlin.UInt?)
     
     /**
+     * Keep the screen on while the belt runs, saved in the app's database.
+     */
+    fun `setKeepAwake`(`on`: kotlin.Boolean)
+    
+    /**
      * The HARDWARE_LINK Labs switch, saved in the app's database.
      */
     fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
@@ -2169,6 +2181,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * Keep the screen on while the belt runs, saved in the app's database.
+     */
+    @Throws(CoreException::class)override fun `setKeepAwake`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_keep_awake(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * The HARDWARE_LINK Labs switch, saved in the app's database.
      */
     @Throws(CoreException::class)override fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
@@ -2421,7 +2450,8 @@ public interface HavenInterface {
     fun `signOut`()
     
     /**
-     * One pull pass. Waits for Firestore; one at a time.
+     * One pass: the phone's walks waiting in the outbox go up, then the
+     * pull. Waits for Firestore; one at a time.
      */
     fun `sync`(): SyncReport
     
@@ -2735,7 +2765,8 @@ open class Haven: Disposable, AutoCloseable, HavenInterface
 
     
     /**
-     * One pull pass. Waits for Firestore; one at a time.
+     * One pass: the phone's walks waiting in the outbox go up, then the
+     * pull. Waits for Firestore; one at a time.
      */
     @Throws(CoreException::class)override fun `sync`(): SyncReport {
             return FfiConverterTypeSyncReport.lift(
@@ -3057,6 +3088,16 @@ data class DeckView (
      * Why a start can't go out now (the deck is asleep or still winding down).
      */
     var `startRefusal`: kotlin.String?
+    , 
+    /**
+     * The screen-awake setting (on by default).
+     */
+    var `keepAwake`: kotlin.Boolean
+    , 
+    /**
+     * Keep the screen on now: the setting is on and the belt runs.
+     */
+    var `keepScreenOn`: kotlin.Boolean
     
 ){
     
@@ -3079,6 +3120,8 @@ public object FfiConverterTypeDeckView: FfiConverterRustBuffer<DeckView> {
             FfiConverterFloat.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -3088,7 +3131,9 @@ public object FfiConverterTypeDeckView: FfiConverterRustBuffer<DeckView> {
             FfiConverterUByte.allocationSize(value.`inclineLevel`) +
             FfiConverterFloat.allocationSize(value.`inclinePct`) +
             FfiConverterBoolean.allocationSize(value.`holdAutoStart`) +
-            FfiConverterOptionalString.allocationSize(value.`startRefusal`)
+            FfiConverterOptionalString.allocationSize(value.`startRefusal`) +
+            FfiConverterBoolean.allocationSize(value.`keepAwake`) +
+            FfiConverterBoolean.allocationSize(value.`keepScreenOn`)
     )
 
     override fun write(value: DeckView, buf: ByteBuffer) {
@@ -3098,6 +3143,8 @@ public object FfiConverterTypeDeckView: FfiConverterRustBuffer<DeckView> {
             FfiConverterFloat.write(value.`inclinePct`, buf)
             FfiConverterBoolean.write(value.`holdAutoStart`, buf)
             FfiConverterOptionalString.write(value.`startRefusal`, buf)
+            FfiConverterBoolean.write(value.`keepAwake`, buf)
+            FfiConverterBoolean.write(value.`keepScreenOn`, buf)
     }
 }
 
@@ -3254,6 +3301,11 @@ data class HavenView (
     var `pulledWalks`: kotlin.UInt
     , 
     /**
+     * The phone's walks, edits and deletes waiting to upload.
+     */
+    var `uploadWaiting`: kotlin.UInt
+    , 
+    /**
      * Changes whenever a pull changed the walks here (History reloads).
      */
     var `walksRev`: kotlin.UInt
@@ -3296,6 +3348,7 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -3313,6 +3366,7 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
             FfiConverterOptionalString.allocationSize(value.`syncLine`) +
             FfiConverterOptionalString.allocationSize(value.`error`) +
             FfiConverterUInt.allocationSize(value.`pulledWalks`) +
+            FfiConverterUInt.allocationSize(value.`uploadWaiting`) +
             FfiConverterUInt.allocationSize(value.`walksRev`) +
             FfiConverterBoolean.allocationSize(value.`bioFeedOn`) +
             FfiConverterUInt.allocationSize(value.`bioFeedWaiting`) +
@@ -3330,6 +3384,7 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
             FfiConverterOptionalString.write(value.`syncLine`, buf)
             FfiConverterOptionalString.write(value.`error`, buf)
             FfiConverterUInt.write(value.`pulledWalks`, buf)
+            FfiConverterUInt.write(value.`uploadWaiting`, buf)
             FfiConverterUInt.write(value.`walksRev`, buf)
             FfiConverterBoolean.write(value.`bioFeedOn`, buf)
             FfiConverterUInt.write(value.`bioFeedWaiting`, buf)
@@ -3712,6 +3767,12 @@ data class SessionView (
     var `distanceM`: kotlin.Double
     , 
     var `steps`: kotlin.Double
+    , 
+    /**
+     * Walks saved at their end since the app started: History reloads and
+     * DATA_HAVEN syncs when it changes.
+     */
+    var `savedWalks`: kotlin.UInt
     
 ){
     
@@ -3732,6 +3793,7 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -3739,7 +3801,8 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterBoolean.allocationSize(value.`active`) +
             FfiConverterLong.allocationSize(value.`durationS`) +
             FfiConverterDouble.allocationSize(value.`distanceM`) +
-            FfiConverterDouble.allocationSize(value.`steps`)
+            FfiConverterDouble.allocationSize(value.`steps`) +
+            FfiConverterUInt.allocationSize(value.`savedWalks`)
     )
 
     override fun write(value: SessionView, buf: ByteBuffer) {
@@ -3747,6 +3810,7 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.write(value.`durationS`, buf)
             FfiConverterDouble.write(value.`distanceM`, buf)
             FfiConverterDouble.write(value.`steps`, buf)
+            FfiConverterUInt.write(value.`savedWalks`, buf)
     }
 }
 
@@ -3765,6 +3829,11 @@ data class SyncReport (
      * BIO_FEED has walks waiting.
      */
     var `bioFeedWaiting`: kotlin.Boolean
+    , 
+    /**
+     * The phone's walks, edits and deletes that reached the cloud.
+     */
+    var `uploaded`: kotlin.UInt
     
 ){
     
@@ -3783,17 +3852,20 @@ public object FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
         return SyncReport(
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
     override fun allocationSize(value: SyncReport) = (
             FfiConverterBoolean.allocationSize(value.`changed`) +
-            FfiConverterBoolean.allocationSize(value.`bioFeedWaiting`)
+            FfiConverterBoolean.allocationSize(value.`bioFeedWaiting`) +
+            FfiConverterUInt.allocationSize(value.`uploaded`)
     )
 
     override fun write(value: SyncReport, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`changed`, buf)
             FfiConverterBoolean.write(value.`bioFeedWaiting`, buf)
+            FfiConverterUInt.write(value.`uploaded`, buf)
     }
 }
 

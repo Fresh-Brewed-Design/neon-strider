@@ -62,6 +62,9 @@ pub const KEY_LAST_DEVICE_NAME: &str = "lastDeviceName";
 /// still named here when the app starts (its process was killed mid-walk)
 /// is ended as last saved.
 pub const KEY_OPEN_WALK: &str = "pocket_open_walk";
+/// Settings key: keep the phone's screen on while the belt runs, "false"
+/// when switched off. On by default: Live is the phone's treadmill console.
+pub const KEY_KEEP_AWAKE: &str = "phone_keep_awake";
 
 /// The engine's once-a-second work (programs, heart rate) runs this often,
 /// as the desktop worker's `SECOND_TICK` does.
@@ -359,6 +362,8 @@ pub struct PocketDeck {
     /// Walks saved at their end since the deck was made: the app reloads
     /// History and syncs when it changes.
     saved_walks: u32,
+    /// Keep the screen on while the belt runs ([`KEY_KEEP_AWAKE`]).
+    keep_awake: bool,
     /// The treadmill profiles' revision the engine last loaded
     /// (`pocket_haven::treadmills_rev`).
     treadmills_seen: u32,
@@ -416,6 +421,7 @@ impl PocketDeck {
             walks,
             saved_walks: 0,
             treadmills_seen: crate::pocket_haven::treadmills_rev(),
+            keep_awake: store.get(KEY_KEEP_AWAKE).as_deref() != Some("false"),
             program_message: None,
             plan: Plan {
                 labs_on,
@@ -454,6 +460,25 @@ impl PocketDeck {
     /// The program's last message (a rest ending soon, a wait for GO).
     pub fn program_message(&self) -> Option<&str> {
         self.program_message.as_deref()
+    }
+
+    /// The screen-awake setting.
+    pub fn keep_awake(&self) -> bool {
+        self.keep_awake
+    }
+
+    /// Switch the screen-awake setting, saved in the phone's database.
+    pub fn set_keep_awake(&mut self, on: bool) -> Result<(), String> {
+        self.store
+            .put(KEY_KEEP_AWAKE, if on { "true" } else { "false" })?;
+        self.keep_awake = on;
+        Ok(())
+    }
+
+    /// The app keeps the screen on now: the setting is on and a linked belt
+    /// is moving.
+    pub fn keep_screen_on(&self) -> bool {
+        self.keep_awake && self.connected() && self.state.last_status.is_moving()
     }
 
     /// Walks saved at their end since the deck was made.
@@ -1545,6 +1570,19 @@ mod tests {
             s.deck_profile_key.as_deref(),
             Some(deck_profile::key_for("AABBCCDDEEFF").as_str())
         );
+    }
+
+    #[test]
+    fn the_screen_stays_on_while_the_belt_runs_unless_switched_off() {
+        let t = Instant::now();
+        let mut d = linked(t);
+        assert!(d.keep_awake(), "on by default");
+        assert!(!d.keep_screen_on(), "a still belt lets the screen sleep");
+        d.state.last_status = MachineStatus::Running;
+        assert!(d.keep_screen_on());
+        d.set_keep_awake(false).unwrap();
+        assert!(!d.keep_screen_on());
+        assert_eq!(d.store.get(KEY_KEEP_AWAKE).as_deref(), Some("false"));
     }
 
     #[test]
