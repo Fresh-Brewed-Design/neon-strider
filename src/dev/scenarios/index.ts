@@ -10,6 +10,7 @@ import { cadence } from "./cadence";
 import { calibration } from "./calibration";
 import { calls } from "./calls";
 import { climb } from "./climb";
+import { dayStrip } from "./daystrip";
 import { deadman } from "./deadman";
 import { deckProfile } from "./deckprofile";
 import { deskSync } from "./desksync";
@@ -117,6 +118,7 @@ export const SCENARIOS: Scenario[] = [
   // After platform: the keys follow ?mac.
   shortcuts,
   stepMap,
+  dayStrip,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];
