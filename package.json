@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "lint": "eslint .",
+    "test:rules": "tsc -p cloud && firebase emulators:exec --config cloud/firebase.json --only firestore --project demo-neon-strider \"vitest run --config cloud/vitest.config.ts\"",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@tauri-apps/cli": "^2.12.4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
@@ -36,6 +38,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.4.26",
+    "firebase": "^13.4.0",
     "globals": "^17.14.0",
     "jsdom": "^27.4.0",
     "tailwindcss": "^4.3.5",
