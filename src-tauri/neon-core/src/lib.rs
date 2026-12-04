@@ -33,6 +33,8 @@ pub mod pocket;
 // The phone's DATA_HAVEN (#556) and BIO_FEED (#557), on the same terms.
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_haven;
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_walks;
 pub mod profile_sweep;
 pub mod programs;
 pub mod protocol;

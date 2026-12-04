@@ -25,6 +25,11 @@
 //! [`KEY_LABS_PHONE_LINK`], off by default): off, the plan asks for nothing
 //! and the deck stays unlinked, as the first Android build was.
 //!
+//! The walks save to the phone's database through [`WalkBook`]
+//! (`pocket_walks.rs`): a row when the belt starts a walk, a sample a second,
+//! the totals every few seconds and on a long pause, as the desktop's
+//! `engine_host` writes them, and at the end the outbox for DATA_HAVEN.
+//!
 //! Built for the Android library (`uniffi`) and for tests (`test-support`,
 //! so the desktop's `sim.rs` drives it against the simulated deck); the
 //! desktop app never uses it.
@@ -32,9 +37,10 @@
 use crate::calibration;
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
-use crate::persistence::{AppConfig, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::persistence::{AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::pocket_walks::{MemoryWalks, WalkBook};
 use crate::programs;
-use crate::protocol;
+use crate::protocol::{self, MachineStatus};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -45,6 +51,10 @@ pub const KEY_LABS_PHONE_LINK: &str = "labs_phone_link";
 /// Settings key: the remembered treadmill's name, as its scan gave it, beside
 /// its id under `KEY_LAST_DEVICE_ID`.
 pub const KEY_LAST_DEVICE_NAME: &str = "lastDeviceName";
+/// Settings key: the id of the walk being recorded, until it ends. A walk
+/// still named here when the app starts (its process was killed mid-walk)
+/// is ended as last saved.
+pub const KEY_OPEN_WALK: &str = "pocket_open_walk";
 
 /// The engine's once-a-second work (programs, heart rate) runs this often,
 /// as the desktop worker's `SECOND_TICK` does.
@@ -322,9 +332,11 @@ pub struct PocketDeck {
     engine: ProtocolEngine,
     config: AppConfig,
     last_second: Instant,
-    /// The next in-memory walk id; counts down from -1 (the phone keeps no
-    /// walks yet, as the desktop's simulated deck keeps them).
-    next_session: i64,
+    /// Where the walks are saved.
+    walks: Box<dyn WalkBook>,
+    /// Walks saved at their end since the deck was made: the app reloads
+    /// History and syncs when it changes.
+    saved_walks: u32,
     program_message: Option<String>,
     plan: Plan,
     store: Box<dyn SettingsStore + Send>,
@@ -335,6 +347,28 @@ impl PocketDeck {
     /// switch and the remembered treadmill read from `store`. With the switch
     /// on and a treadmill remembered, the first beat tries it.
     pub fn new(store: Box<dyn SettingsStore + Send>, now: Instant) -> Self {
+        Self::with_walks(store, Box::new(MemoryWalks::default()), now)
+    }
+
+    /// [`PocketDeck::new`] with the walks saved to `walks`. A walk the last
+    /// process left open is ended as it was last saved.
+    pub fn with_walks(
+        store: Box<dyn SettingsStore + Send>,
+        walks: Box<dyn WalkBook>,
+        now: Instant,
+    ) -> Self {
+        if let Some(id) = store
+            .get(KEY_OPEN_WALK)
+            .and_then(|v| v.trim().parse::<i64>().ok())
+        {
+            log::info!("Walk {id} was left open by the last run; it ends as last saved.");
+            if let Err(e) = walks.ended(id) {
+                log::warn!("Walk {id} not queued: {e}");
+            }
+            if let Err(e) = store.remove(KEY_OPEN_WALK) {
+                log::warn!("Could not clear the open walk: {e}");
+            }
+        }
         let config = AppConfig::default();
         let mut state = OrchestratorState::default();
         state.sync_config(&config);
@@ -354,7 +388,8 @@ impl PocketDeck {
             engine: ProtocolEngine::new(),
             config,
             last_second: now,
-            next_session: -1,
+            walks,
+            saved_walks: 0,
             program_message: None,
             plan: Plan {
                 labs_on,
@@ -393,6 +428,11 @@ impl PocketDeck {
     /// The program's last message (a rest ending soon, a wait for GO).
     pub fn program_message(&self) -> Option<&str> {
         self.program_message.as_deref()
+    }
+
+    /// Walks saved at their end since the deck was made.
+    pub fn saved_walks(&self) -> u32 {
+        self.saved_walks
     }
 
     /// Linked to the treadmill now.
@@ -622,9 +662,8 @@ impl PocketDeck {
         self.state.update_physics();
         if self.state.should_start_session() {
             self.open_session();
-        } else if self.state.should_stop_session() {
-            self.state.stop_session();
         }
+        self.walk_lifecycle(now);
     }
 
     /// The heart rate from the phone's sensor, or none. It only reads: heart
@@ -833,10 +872,125 @@ impl PocketDeck {
         }
     }
 
+    /// A walk for the moving belt: its row in the phone's database (or an
+    /// in-memory id when the database refuses, so the walk still counts).
     fn open_session(&mut self) {
-        let id = self.next_session;
-        self.next_session -= 1;
+        let id = match self.walks.open() {
+            Ok(id) => id,
+            Err(e) => {
+                log::warn!("Walk not saved on the phone: {e}");
+                MemoryWalks::default().open().unwrap_or(-1)
+            }
+        };
+        if id > 0 {
+            if let Err(e) = self.store.put(KEY_OPEN_WALK, &id.to_string()) {
+                log::warn!("Could not note the open walk: {e}");
+            }
+        }
         self.state.start_session(id);
+    }
+
+    /// After each status frame, as the desktop's `manage_session_lifecycle`:
+    /// a sample a second, the totals on a long pause, and the save at a stop.
+    fn walk_lifecycle(&mut self, now: Instant) {
+        if self.state.should_record_sample() {
+            self.record_sample(now);
+        }
+        // A long pause saves the walk but keeps it open: the deck holds its
+        // clock across a pause, and only a stop ends the walk.
+        if self.state.last_status == MachineStatus::Paused {
+            if self.state.session.active_session_id.is_some() {
+                let started = *self.state.paused_since.get_or_insert(now);
+                if !self.state.pause_saved
+                    && now.duration_since(started) >= engine::PAUSE_SAVE_AFTER
+                {
+                    self.save_walk(false);
+                    self.state.pause_saved = true;
+                }
+            }
+        } else {
+            self.state.paused_since = None;
+            self.state.pause_saved = false;
+        }
+        if self.state.should_stop_session() {
+            self.save_walk(true);
+        }
+    }
+
+    /// One sample, and the walk's totals when a flush is due.
+    fn record_sample(&mut self, now: Instant) {
+        let Some(id) = self.state.session.active_session_id else {
+            return;
+        };
+        let s = &mut self.state;
+        if let Some(run) = &s.program {
+            s.session.program_name =
+                programs::with_program_name(s.session.program_name.as_deref(), &run.program.name);
+        }
+        let sample = Sample {
+            timestamp: None,
+            speed: s.to_physical_speed(s.hardware_speed),
+            // A calibrated grade, as the desktop saves it.
+            incline: s.incline_pct(s.hardware_incline),
+            distance: s.session.distance_meters as f32,
+            raw_distance: s.session.distance_meters as f32,
+            steps: s.session.steps as f32,
+            raw_steps: s.session.raw_steps as f32,
+            estimated_steps: s.session.estimated_steps as f32,
+            raw_speed: s.hardware_speed,
+            // Read only: heart rate never feeds back into the belt.
+            heart_rate: s.heart_bpm.and_then(|b| u16::try_from(b).ok()),
+            key_presses: None,
+            cadence: s.deck_cadence_spm(),
+        };
+        s.session.heart_rate.add(sample.heart_rate);
+        s.session.cadence.add(sample.cadence);
+        let flush = s
+            .session
+            .last_db_flush
+            .is_none_or(|last| now.duration_since(last) >= engine::SESSION_FLUSH_EVERY);
+        if let Err(e) = self.walks.sample(id, &sample) {
+            log::debug!("Sample not saved: {e}");
+        }
+        if flush {
+            self.state.session.last_db_flush = Some(now);
+            let record = self.state.session_record(id);
+            if let Err(e) = self.walks.update(id, &record) {
+                log::debug!("Walk {id} not updated: {e}");
+            }
+        }
+    }
+
+    /// Save the walk's totals; with `end` (a stop) it also ends, joins the
+    /// outbox and BIO_FEED's queue, and the next walk is a new one.
+    fn save_walk(&mut self, end: bool) {
+        let Some(id) = self.state.session.active_session_id else {
+            return;
+        };
+        log::info!(
+            "Walk {id} saved ({}): {:.2} km",
+            if end { "stopped" } else { "long pause" },
+            self.state.session.distance_meters / 1000.0
+        );
+        let record = self.state.session_record(id);
+        if let Err(e) = self.walks.update(id, &record) {
+            log::warn!("Walk {id} not saved: {e}");
+        }
+        if !end {
+            return;
+        }
+        match self.walks.ended(id) {
+            Ok(true) => log::info!("Walk {id} waits for DATA_HAVEN"),
+            Ok(false) => {}
+            Err(e) => log::warn!("Walk {id} not queued: {e}"),
+        }
+        if id > 0 {
+            if let Err(e) = self.store.remove(KEY_OPEN_WALK) {
+                log::warn!("Could not clear the open walk: {e}");
+            }
+        }
+        self.saved_walks = self.saved_walks.wrapping_add(1);
+        self.state.stop_session();
     }
 
     fn keep_alive(&self) -> bool {

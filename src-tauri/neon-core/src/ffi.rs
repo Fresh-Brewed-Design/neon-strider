@@ -18,12 +18,11 @@
 //! engine: a new link holds the automatic start (`reset_connection`), and
 //! only a [`DeckCommand`] (a press) asks for a start.
 //!
-//! Kept small on purpose; it grows with the Android steps. Walks stay in
-//! memory for now (negative ids, as the desktop's simulated deck keeps
-//! them) until the Android app keeps walks; the programs are the seeded
-//! ones. The phone's few settings (the Labs switch, the remembered
-//! treadmill) go in neon-core's database in the folder the app gives
-//! [`Deck::new`], the same schema as the desktop's.
+//! Kept small on purpose; it grows with the Android steps. The programs are
+//! the seeded ones. The phone's settings (the Labs switch, the remembered
+//! treadmill) and its walks (#559, `pocket_walks.rs`) go in neon-core's
+//! database in the folder the app gives [`Deck::new`], the same schema as
+//! the desktop's; with no folder the walks stay in memory.
 //!
 //! DATA_HAVEN and BIO_FEED on the phone (#556, #557) are [`Haven`]: the
 //! account, the pull of every device's walks into that database, History's
@@ -46,6 +45,7 @@ pub use crate::pocket_haven::{
     BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, WalkExport,
     WalkRow,
 };
+use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
 use crate::util::now_ms;
@@ -143,6 +143,9 @@ pub struct SessionView {
     pub duration_s: i64,
     pub distance_m: f64,
     pub steps: f64,
+    /// Walks saved at their end since the app started: History reloads and
+    /// DATA_HAVEN syncs when it changes.
+    pub saved_walks: u32,
 }
 
 /// The running program.
@@ -218,13 +221,21 @@ impl Deck {
     /// remembered treadmill); none keeps them in memory only.
     #[uniffi::constructor]
     pub fn new(writer: Box<dyn DeckWriter>, data_dir: Option<String>) -> Arc<Self> {
-        let store: Box<dyn SettingsStore + Send> = match data_dir {
-            Some(dir) => Box::new(PhoneDb { dir: dir.into() }),
-            None => Box::new(MemoryStore::default()),
+        let (store, walks): (Box<dyn SettingsStore + Send>, Box<dyn WalkBook>) = match data_dir {
+            Some(dir) => (
+                Box::new(PhoneDb {
+                    dir: dir.clone().into(),
+                }),
+                Box::new(StoreWalks(PhoneDb { dir: dir.into() })),
+            ),
+            None => (
+                Box::new(MemoryStore::default()),
+                Box::new(MemoryWalks::default()),
+            ),
         };
         Arc::new(Self {
             writer,
-            inner: Mutex::new(PocketDeck::new(store, Instant::now())),
+            inner: Mutex::new(PocketDeck::with_walks(store, walks, Instant::now())),
         })
     }
 
@@ -359,6 +370,7 @@ impl Deck {
                 duration_s: s.session.duration_seconds,
                 distance_m: s.session.distance_meters,
                 steps: s.session.steps,
+                saved_walks: inner.saved_walks(),
             },
             program,
             heart_rate: HeartRateView { bpm: s.heart_bpm },
