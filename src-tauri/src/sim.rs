@@ -1153,6 +1153,31 @@ mod tests {
         }
     }
 
+    /// The top speed is the treadmill's own (#578): a 4 km/h limit kept for
+    /// one treadmill holds the belt to 4 on it, and never reaches another
+    /// treadmill, which starts from the defaults.
+    #[test]
+    fn a_treadmills_own_top_speed_holds_its_belt() {
+        let stored = |key: &str| match key {
+            "maxSpeed:AABBCCDDEEFF" => Some("4".to_string()),
+            _ => None,
+        };
+        let mine = crate::persistence::config_from_settings(stored, Some("AABBCCDDEEFF"));
+        let other = crate::persistence::config_from_settings(stored, Some("112233445566"));
+        assert_eq!(
+            other.max_speed,
+            crate::persistence::AppConfig::default().max_speed
+        );
+        let mut r = Rig::new();
+        r.state.sync_config(&mine);
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(6.0);
+        r.set_speed(6.0);
+        r.run(120.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+    }
+
     /// A top speed stored past the setting's range (40 km/h, which the dashboard
     /// can't type) loads as 25 km/h, so a speed asked for by hand runs the belt
     /// at 25, never 40, on a deck that would take either.
