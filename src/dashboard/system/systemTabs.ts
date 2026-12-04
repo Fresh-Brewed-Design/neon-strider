@@ -5,10 +5,13 @@ import { readPref, writePref } from "../localPrefs";
 
 export type SystemTab = "deck" | "links" | "routine" | "core";
 
-/** Each tab with its sections, in the order they show. Permissions only shows where the OS asks for them (macOS). */
+/**
+ * Each tab with its sections, in the order they show. Permissions only shows where the OS asks for them (macOS),
+ * DATA_HAVEN only while its Labs switch is on.
+ */
 export const SYSTEM_TABS: readonly { id: SystemTab; label: string; sections: readonly string[] }[] = [
   { id: "deck", label: "DECK", sections: ["sys-treadmill", "sys-calibration", "sys-drift", "sys-maintenance"] },
-  { id: "links", label: "LINKS", sections: ["sys-strava", "sys-heart"] },
+  { id: "links", label: "LINKS", sections: ["sys-strava", "sys-datahaven", "sys-heart"] },
   // AUTOMATION keeps the id "routine", so the tab remembered from before still opens.
   { id: "routine", label: "AUTOMATION", sections: ["sys-neural", "sys-sessions", "sys-desk"] },
   {
@@ -25,6 +28,7 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = {
   "sys-drift": "Speed drift",
   "sys-maintenance": "Maintenance",
   "sys-strava": "Strava",
+  "sys-datahaven": "DATA_HAVEN",
   "sys-heart": "Heart rate",
   "sys-neural": "Neural flow",
   "sys-sessions": "Sessions",

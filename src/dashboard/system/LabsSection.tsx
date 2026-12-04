@@ -18,6 +18,7 @@ import { TypingSpeedTable } from "./TypingSpeedTable";
  * Rust's `programs::ZoneTrim`); off, every zone trims speed only.
  * Typing by speed saves key presses per minute (a count only) with each walk
  * and shows the median per speed band (`typing_speed`, Rust's `typing_speed.rs`).
+ * DATA_HAVEN shows the cloud account's section on the LINKS tab (`data_haven`).
  */
 export function LabsSection() {
   const snap = useAppSnapshot();
@@ -27,8 +28,10 @@ export function LabsSection() {
   const power = useAction();
   const tiltChange = useAction();
   const typingChange = useAction();
+  const havenChange = useAction();
   const typing = snap?.typing_speed;
-  if (!pod || !heart || !typing) return null;
+  const haven = snap?.data_haven;
+  if (!pod || !heart || !typing || !haven) return null;
 
   const tone = ghostPodTone(pod);
   const reading = ghostPodReading(pod);
@@ -141,6 +144,22 @@ export function LabsSection() {
         )}
         {typing.enabled && <InputMonitoringNote />}
         {typing.enabled && <TypingSpeedTable data={typing} />}
+      </div>
+      <div>
+        <Toggle
+          label="DATA_HAVEN: Sign in to a cloud account"
+          description="Shows DATA_HAVEN in System, on the LINKS tab."
+          hint="Switching DATA_HAVEN off keeps your sign-in."
+          checked={haven.enabled}
+          onChange={(on) => void havenChange.run(() => dispatch({ type: "data_haven_set", on }))}
+        />
+        {(havenChange.pending || havenChange.error) && (
+          <ActionStatus
+            pending={havenChange.pending}
+            error={havenChange.error && `Could not switch DATA_HAVEN ${haven.enabled ? "off" : "on"}: ${havenChange.error}`}
+            className="mt-1"
+          />
+        )}
       </div>
     </Section>
   );
