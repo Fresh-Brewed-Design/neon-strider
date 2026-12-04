@@ -311,7 +311,7 @@ fn load_auth(secrets: &impl Secrets) -> Option<Auth> {
 }
 
 /// The API app's client ID and secret, when both are saved.
-fn credentials(store: &impl Store, secrets: &impl Secrets) -> Option<(String, String)> {
+pub fn credentials(store: &impl Store, secrets: &impl Secrets) -> Option<(String, String)> {
     let id = store
         .db(|c| text(c, KEY_CLIENT_ID))
         .ok()
