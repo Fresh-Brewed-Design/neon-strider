@@ -4,7 +4,8 @@
 //! service drive it. The app sent to the background, its process killed and
 //! started again (a fresh deck reading the same database), Bluetooth toggled,
 //! the phone asleep, and a deck whose one link a PC holds. Its walks save to
-//! the phone's database and wait in DATA_HAVEN's outbox (#559).
+//! the phone's database and wait in DATA_HAVEN's outbox (#559). A watch
+//! broadcasting heart rate links beside the treadmill (HEART_LINK, #581).
 //!
 //! Belt safety is the engine's: every new link holds the automatic start, so
 //! a moving belt is adopted and a still one stays still.
@@ -18,6 +19,7 @@ use neon_core::pocket::{
     RadioState,
 };
 use neon_core::pocket_haven::Store;
+use neon_core::pocket_heart::HeartStep;
 use neon_core::pocket_walks::StoreWalks;
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex};
@@ -25,6 +27,8 @@ use std::time::{Duration, Instant};
 
 /// The simulated treadmill's Bluetooth address.
 const ID: &str = "C0:FF:EE:00:11:22";
+/// The simulated watch's.
+const WATCH: &str = "D1:5E:A5:E0:00:01";
 
 /// The phone's database: shared, so a restarted process reads what the
 /// killed one saved.
@@ -93,6 +97,10 @@ struct Phone {
     connects: u32,
     /// The walk's speed once `walking` got the belt up to it.
     kmh: f32,
+    /// The watch's heart rate while it broadcasts; none while it doesn't.
+    watch: Option<u16>,
+    watch_linked: bool,
+    watch_links: u32,
 }
 
 impl Phone {
@@ -124,6 +132,9 @@ impl Phone {
             sent: vec![],
             connects: 0,
             kmh: 0.0,
+            watch: None,
+            watch_linked: false,
+            watch_links: 0,
         };
         p.pocket.set_labs(true, t).unwrap();
         p.pocket.set_radio(RadioState::Ready, t);
@@ -174,6 +185,16 @@ impl Phone {
                 self.pocket.on_notification(&frame, t);
             }
         }
+        if self.watch_linked {
+            match self.watch {
+                Some(bpm) => self.pocket.heart_measurement(&[0x00, bpm as u8], t),
+                // The watch stopped broadcasting: its link drops.
+                None => {
+                    self.watch_linked = false;
+                    self.pocket.heart_link_down(None, t);
+                }
+            }
+        }
         let (plan, packet) = self.pocket.tick(t);
         if let Some(packet) = packet {
             if self.linked && self.deck.write(&packet.bytes, t).is_ok() {
@@ -209,6 +230,30 @@ impl Phone {
                 self.deck.drop_link();
                 self.linked = false;
                 self.pocket.link_down(None, t);
+            }
+        }
+        let on_air = self.bluetooth && self.watch.is_some();
+        match plan.heart {
+            HeartStep::Wait => {}
+            HeartStep::Scan { .. } => {
+                if on_air {
+                    self.pocket.heart_scan_found(WATCH, "Forerunner 265", -55);
+                }
+                self.pocket.heart_scan_finished(None);
+            }
+            HeartStep::Connect { id, .. } => {
+                assert_eq!(id, WATCH);
+                if on_air {
+                    self.watch_linked = true;
+                    self.watch_links += 1;
+                    self.pocket.heart_link_up(&id);
+                } else {
+                    self.pocket.heart_link_down(Some(LinkFailure::NotFound), t);
+                }
+            }
+            HeartStep::Disconnect => {
+                self.watch_linked = false;
+                self.pocket.heart_link_down(None, t);
             }
         }
         Duration::from_millis(plan.next_tick_ms.into())
@@ -256,6 +301,18 @@ impl Phone {
     fn bluetooth_on(&mut self) {
         self.bluetooth = true;
         self.pocket.set_radio(RadioState::Ready, self.t);
+    }
+
+    /// HEART_LINK on, a scan that hears the watch, the watch picked and linked.
+    fn with_watch(&mut self, bpm: u16) {
+        self.watch = Some(bpm);
+        self.pocket.heart_set_labs(true).unwrap();
+        self.pocket.heart_scan().unwrap();
+        self.run(1.0);
+        self.pocket.heart_pick(WATCH).unwrap();
+        self.run(1.0);
+        assert!(self.watch_linked);
+        assert_eq!(self.pocket.heart_view(self.t).bpm, Some(u32::from(bpm)));
     }
 
     fn mark(&self) -> usize {
@@ -613,4 +670,79 @@ fn a_calibration_from_the_pc_waits_for_a_still_belt() {
     let mark = p.mark();
     p.run(30.0);
     assert!(!p.moved_belt_since(mark), "loading it starts nothing");
+}
+
+/// HEART_LINK on the phone (#581): a watch broadcasting heart rate links
+/// beside the treadmill. Its reading saves with each sample and the walk's
+/// average and maximum, and waits in the outbox with the walk. It only
+/// reads: a pulse far above any zone, the watch going quiet and coming back,
+/// none of it sends anything but polls.
+#[test]
+fn a_watch_links_beside_the_treadmill_and_its_heart_rate_saves_with_the_walk() {
+    let book = Book::default();
+    book.set("labs_data_haven", "true");
+    let mut p = Phone::linked_with(book.clone());
+    p.with_watch(110);
+    assert_eq!(p.connects, 1, "the treadmill's link is untouched");
+    p.press(DeckCommand::ToggleStart);
+    p.run(40.0);
+    p.kmh = p.deck.speed_kmh();
+    let walk = p.walk().expect("a walk");
+    let mark = p.mark();
+    p.watch = Some(190);
+    p.run(120.0);
+    // The watch stops broadcasting for a while, then starts again.
+    p.watch = None;
+    p.run(30.0);
+    assert_eq!(p.pocket.heart_view(p.t).bpm, None);
+    p.watch = Some(130);
+    p.pocket.set_foreground(false);
+    p.run(90.0);
+    assert!(p.watch_links >= 2, "linked again with the screen off");
+    assert_eq!(p.pocket.heart_view(p.t).bpm, Some(130));
+    assert_eq!(p.commands_since(mark), vec![], "only polls");
+    assert!(p.walking_on());
+    assert_eq!(p.walk(), Some(walk), "the same walk");
+    assert_eq!(p.pocket.state().heart_bpm, None, "the engine never sees it");
+    p.press(DeckCommand::Stop);
+    p.run(20.0);
+    let with_hr = book.count("SELECT COUNT(*) FROM samples WHERE heart_rate IS NOT NULL");
+    let without = book.count("SELECT COUNT(*) FROM samples WHERE heart_rate IS NULL");
+    assert!(with_hr > 200, "{with_hr} samples with a reading");
+    assert!(without > 10, "the quiet spell is a gap: {without}");
+    let (avg, max): (Option<i64>, Option<i64>) = book
+        .db(|c| {
+            c.query_row(
+                "SELECT avg_heart_rate, max_heart_rate FROM sessions",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(max, Some(190));
+    let avg = avg.expect("an average");
+    assert!((110..190).contains(&avg), "{avg}");
+    assert_eq!(
+        book.count("SELECT COUNT(*) FROM cloud_outbox WHERE kind = 'walk'"),
+        1
+    );
+}
+
+/// The app off screen with no treadmill linked lets the watch go, so the
+/// foreground service can stop; nothing reaches the deck either way.
+#[test]
+fn off_screen_with_no_treadmill_the_watch_is_let_go() {
+    let mut p = Phone::linked();
+    p.with_watch(100);
+    let mark = p.mark();
+    p.pocket.forget().unwrap();
+    p.run(5.0);
+    assert!(!p.linked);
+    assert!(p.watch_linked, "on screen it stays");
+    p.pocket.set_foreground(false);
+    p.run(5.0);
+    assert!(!p.watch_linked);
+    let (plan, _) = p.pocket.tick(p.t);
+    assert!(!plan.keep_alive, "nothing left to keep");
+    assert_eq!(p.commands_since(mark), vec![]);
 }
