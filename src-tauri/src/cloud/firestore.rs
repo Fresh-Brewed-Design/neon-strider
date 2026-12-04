@@ -132,17 +132,22 @@ pub struct Tombstone {
     pub chunks: u32,
 }
 
-/// The fields every session document needs, shared by a walk and its tombstone.
+/// The fields every session document needs, shared by a walk and its tombstone
+/// (`base` carries the start, end, duration and distance).
 fn session_base(
     uid: &str,
     device_id: &str,
-    start_ms: i64,
-    end_ms: i64,
-    duration_s: i64,
-    distance_m: f64,
+    base: &Tombstone,
     now_ms: i64,
     deleted: bool,
 ) -> Fields {
+    let Tombstone {
+        start_ms,
+        end_ms,
+        duration_s,
+        distance_m,
+        ..
+    } = *base;
     let start = start_ms.max(0);
     let mut f = Fields::new();
     f.insert("ownerUid", text(uid));
@@ -164,16 +169,14 @@ fn session_base(
 /// Values outside the rules' ranges are held to them; a heart rate or cadence
 /// beyond any human one (a bad sensor reading) is left out instead.
 pub fn session_fields(uid: &str, device_id: &str, w: &WalkTotals, now_ms: i64) -> Fields {
-    let mut f = session_base(
-        uid,
-        device_id,
-        w.start_ms,
-        w.end_ms,
-        w.duration_s,
-        w.distance_m,
-        now_ms,
-        false,
-    );
+    let base = Tombstone {
+        start_ms: w.start_ms,
+        end_ms: w.end_ms,
+        duration_s: w.duration_s,
+        distance_m: w.distance_m,
+        chunks: 0,
+    };
+    let mut f = session_base(uid, device_id, &base, now_ms, false);
     f.insert(
         "rawDistanceM",
         int((finite(w.raw_distance_m).round() as i64).clamp(0, MAX_DISTANCE_M)),
@@ -224,16 +227,7 @@ pub fn session_fields(uid: &str, device_id: &str, w: &WalkTotals, now_ms: i64) -
 /// A deleted walk's session document: `deleted: true` and only the fields the
 /// rules require, so another device sees the deletion before the document goes.
 pub fn tombstone_fields(uid: &str, device_id: &str, t: &Tombstone, now_ms: i64) -> Fields {
-    let mut f = session_base(
-        uid,
-        device_id,
-        t.start_ms,
-        t.end_ms,
-        t.duration_s,
-        t.distance_m,
-        now_ms,
-        true,
-    );
+    let mut f = session_base(uid, device_id, t, now_ms, true);
     f.insert("stravaUploadState", text("none"));
     f
 }
