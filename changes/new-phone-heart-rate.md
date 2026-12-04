@@ -1,1 +1,0 @@
-- Walks recorded on the phone (Labs) can carry heart rate from your watch, and it shows in the PC's History after a sync.

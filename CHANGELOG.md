@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23.2 (2026-12-04)
+
+### New
+
+- Walks recorded on the phone (Labs) can carry heart rate from your watch, and it shows in the PC's History after a sync.
+- Walks recorded on the phone (Labs) can go to Strava from the phone with your own Strava API app.
+- A walk recorded on another device now goes to Strava only from that device, so it never shows twice.
+
 ## 2.23.1 (2026-12-04)
 
 ### Changed

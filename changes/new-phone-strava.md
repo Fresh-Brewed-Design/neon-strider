@@ -1,2 +1,0 @@
-- Walks recorded on the phone (Labs) can go to Strava from the phone with your own Strava API app.
-- A walk recorded on another device now goes to Strava only from that device, so it never shows twice.
