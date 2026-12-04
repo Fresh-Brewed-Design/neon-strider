@@ -1,6 +1,7 @@
 package com.freshbreweddesign.neonstrider.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
@@ -20,7 +21,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.EngineKind
@@ -62,7 +65,17 @@ fun NeonStriderApp(
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label) },
+                        // One line: a large font size shrinks the label (never under
+                        // 11 sp) instead of breaking the word, then ends it with an
+                        // ellipsis if it still doesn't fit.
+                        label = {
+                            Text(
+                                t.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 12.sp),
+                            )
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = NeonCyan,
                             selectedTextColor = NeonCyan,

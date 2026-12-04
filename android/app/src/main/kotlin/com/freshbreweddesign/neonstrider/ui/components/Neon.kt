@@ -63,11 +63,14 @@ fun Panel(
     }
 }
 
-/** A codename in its colour with its grey plain line under it. */
+/**
+ * A codename in its colour with its grey plain line under it. The codename
+ * stays on one line, so a row of tiles wraps a tile instead of a word.
+ */
 @Composable
 fun CodenameLabel(word: String, plain: String?, accent: Color) {
     Column {
-        Text(text = word, style = NeonType.codename, color = accent)
+        Text(text = word, style = NeonType.codename, color = accent, softWrap = false)
         if (plain != null) Text(text = plain, style = NeonType.plain)
     }
 }

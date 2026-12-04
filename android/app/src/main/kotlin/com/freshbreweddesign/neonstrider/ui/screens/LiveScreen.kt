@@ -2,6 +2,8 @@ package com.freshbreweddesign.neonstrider.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -105,7 +107,7 @@ private fun ProgramCard(
     onPress: (DeckPress) -> Unit,
 ) {
     Panel(accent = NeonYellow) {
-        Text(text = program.name, style = NeonType.heading, color = NeonYellow)
+        Text(text = program.name, style = NeonType.name, color = NeonYellow)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
             Text(text = LiveWords.step(program), style = NeonType.codename, color = NeonYellow)
             LiveWords.timeLeft(program)?.let { Text(text = it, style = NeonType.plain) }
@@ -132,28 +134,27 @@ private fun ProgramCard(
     }
 }
 
+/**
+ * The stat tiles, two to a row while both codenames fit on one line, one to a
+ * row when the phone's font size makes them wider. Tiles in a row share its
+ * width and height.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Stats(s: DeckSnapshot) {
-    val white = MaterialTheme.colorScheme.onSurface
-    StatRow {
-        StatTile("VELOCITY", "belt speed", Format.speed(s.belt.speedKmh), "km/h", NeonCyan, it)
-        StatTile("TILT", "incline", Format.grade(s.belt.inclinePct), "%", NeonMagenta, it)
-    }
-    StatRow {
-        StatTile("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, NeonCyan, it)
-        StatTile("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", NeonCyan, it)
-    }
-    StatRow {
-        StatTile("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, NeonCyan, it)
-        StatTile("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", if (s.heartBpm != null) NeonCyan else white, it)
-    }
-}
-
-/** Two tiles side by side, sharing the row's width. */
-@Composable
-private fun StatRow(content: @Composable (Modifier) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        content(Modifier.weight(1f))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        maxItemsInEachRow = 2,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val tile = Modifier.weight(1f).fillMaxRowHeight()
+        StatTile("VELOCITY", "belt speed", Format.speed(s.belt.speedKmh), "km/h", NeonCyan, tile)
+        StatTile("TILT", "incline", Format.grade(s.belt.inclinePct), "%", NeonMagenta, tile)
+        StatTile("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, NeonCyan, tile)
+        StatTile("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", NeonCyan, tile)
+        StatTile("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, NeonCyan, tile)
+        StatTile("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", NeonCyan, tile)
     }
 }
 

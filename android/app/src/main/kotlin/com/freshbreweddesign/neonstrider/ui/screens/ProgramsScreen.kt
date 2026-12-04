@@ -58,7 +58,7 @@ fun ProgramsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = p.name, style = NeonType.heading, color = NeonYellow, modifier = Modifier.weight(1f))
+                    Text(text = p.name, style = NeonType.name, color = NeonYellow, modifier = Modifier.weight(1f))
                     if (running) {
                         Text(text = "RUNNING", style = NeonType.codename, color = NeonYellow)
                     } else {

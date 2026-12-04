@@ -54,6 +54,9 @@ object NeonType {
     /** A big stat. */
     val stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 30.sp)
 
+    /** A name the user gave (a program's): sans-serif, not a codename. */
+    val name = TextStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp)
+
     /** A `NEON STRIDER // ...` heading. */
     val heading = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
 
