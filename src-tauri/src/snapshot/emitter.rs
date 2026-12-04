@@ -134,6 +134,7 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
         );
         snapshot.speed_drift = state.speed_drift_snapshot(&speed_drift_config, now_ms);
         snapshot.calibration = crate::calibration::snapshot(&state);
+        snapshot.mark_stop = super::mark_stop::snapshot(&state);
         traffic.poll_ms = state.poll_every_ms();
         traffic.poll_choices_ms = crate::engine::POLL_CHOICES_MS.to_vec();
         // The zone shows on PULSE_RATE only with a sensor picked: without one

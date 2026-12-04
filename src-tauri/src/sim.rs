@@ -7180,4 +7180,93 @@ mod tests {
         assert_eq!(r.controls_since(0, Control::Stop), 0);
         assert!(deadman_card(&r).is_none());
     }
+
+    // ---- MARK_STOP: the walk's distance mark (mark_stop.rs, #585) ----
+
+    /// `secs` seconds of the rig with MARK_STOP's once-a-second tick, as the
+    /// desk loop runs it.
+    fn run_with_mark(r: &mut Rig, mark: &mut crate::snapshot::mark_stop::MarkStop, secs: u32) {
+        for _ in 0..secs {
+            r.run(1.0);
+            r.state.set_test_now(r.t);
+            crate::snapshot::mark_stop::tick_on(&mut r.state, mark);
+        }
+    }
+
+    /// A manual walk at 5 km/h with a 0.5 km mark: one Stop at the mark, the
+    /// walk saved once, the mark gone with it, and nothing that moves the
+    /// belt afterwards.
+    #[test]
+    fn mark_stop_ends_the_walk_once_at_its_distance() {
+        let mut r = Rig::new();
+        r.run(1.0);
+        let mut mark = crate::snapshot::mark_stop::MarkStop::default();
+        // Set with the belt still: nothing goes out.
+        let before = r.mark();
+        mark.raise(0.0).unwrap();
+        run_with_mark(&mut r, &mut mark, 3);
+        assert!(
+            r.commands_since(before).is_empty(),
+            "{:?}",
+            r.commands_since(before)
+        );
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(5.0);
+        // 0.5 km at 5 km/h is 6 minutes; the ramp up takes a little longer.
+        run_with_mark(&mut r, &mut mark, 5 * 60);
+        assert_eq!(r.controls_since(0, Control::Stop), 0, "not there yet");
+        let at = r.mark();
+        run_with_mark(&mut r, &mut mark, 3 * 60);
+        assert_eq!(r.controls_since(at, Control::Stop), 1);
+        assert!(r.deck.belt_still());
+        assert_eq!(r.finalised.len(), 1, "saved once");
+        assert_eq!(mark.km(), None, "cleared with its walk");
+        assert!(!moves_belt(&r.commands_since(at)));
+        let km = r.state.session.distance_meters / 1000.0;
+        assert!((0.5..0.52).contains(&km), "{km} km");
+    }
+
+    /// A mark reached mid-program ends the program and the walk as DUMP does.
+    #[test]
+    fn mark_stop_ends_a_running_program() {
+        let mut r = Rig::new();
+        r.run(1.0);
+        let mut mark = crate::snapshot::mark_stop::MarkStop::default();
+        mark.raise(0.0).unwrap();
+        r.run_program(POST_MEAL);
+        run_with_mark(&mut r, &mut mark, 3 * 60);
+        assert!(r.state.active_program().is_some());
+        let at = r.mark();
+        run_with_mark(&mut r, &mut mark, 6 * 60);
+        assert_eq!(r.controls_since(at, Control::Stop), 1);
+        assert!(r.state.active_program().is_none());
+        assert!(r.deck.belt_still());
+        assert_eq!(r.finalised.len(), 1);
+        assert_eq!(mark.km(), None);
+    }
+
+    /// STASIS: a paused belt's distance holds, so the mark waits; RE-JACK
+    /// carries on to it.
+    #[test]
+    fn mark_stop_waits_through_a_pause() {
+        let mut r = Rig::new();
+        r.run(1.0);
+        let mut mark = crate::snapshot::mark_stop::MarkStop::default();
+        mark.raise(0.0).unwrap();
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(5.0);
+        run_with_mark(&mut r, &mut mark, 4 * 60);
+        r.press(DeckAction::Pause);
+        let at = r.mark();
+        run_with_mark(&mut r, &mut mark, 10 * 60);
+        assert_eq!(r.controls_since(at, Control::Stop), 0);
+        assert_eq!(mark.km(), Some(0.5));
+        r.press(DeckAction::Start);
+        run_with_mark(&mut r, &mut mark, 4 * 60);
+        assert_eq!(r.controls_since(at, Control::Stop), 1);
+        assert!(r.deck.belt_still());
+        assert_eq!(mark.km(), None);
+    }
 }

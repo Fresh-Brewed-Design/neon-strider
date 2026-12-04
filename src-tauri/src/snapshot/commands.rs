@@ -587,6 +587,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         // ---- DAILY_QUOTA ----
         Command::DailyQuotaSet { km } => blocking(move || crate::daily_quota::set(&app, km)).await,
 
+        // ---- MARK_STOP ----
+        Command::MarkStopNudge { up } => super::mark_stop::nudge(&*ORCHESTRATOR.lock().await, up),
+
         // ---- DESK_SYNC ----
         Command::DeskSyncLightShown => {
             super::desk_sync::light_shown();
@@ -644,6 +647,8 @@ mod tests {
             Command::ProgramEnd,
             Command::WalkawayEnd,
             Command::FootfallStopOk,
+            Command::MarkStopNudge { up: true },
+            Command::MarkStopNudge { up: false },
         ] {
             assert!(!takes_the_belt(&c), "{c:?}");
         }
