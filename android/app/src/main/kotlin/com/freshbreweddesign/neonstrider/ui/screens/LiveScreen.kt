@@ -45,21 +45,19 @@ import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
 const val SOURCE_BELT = "belt"
 const val SOURCE_PROGRAM = "program"
 
-/** The link, the running program, the walk's stats and the belt controls. */
+/**
+ * The link, the running program, the walk's stats and the belt controls. On
+ * a tablet or an unfolded foldable ([twoPane]) the stats sit beside the rest.
+ */
 @Composable
 fun LiveScreen(
     snapshot: DeckSnapshot,
     refusal: Refusal?,
     onPress: (source: String, press: DeckPress) -> Unit,
     modifier: Modifier = Modifier,
+    twoPane: Boolean = false,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val controls: @Composable () -> Unit = {
         ScreenHeading("LIVE")
         LinkPanel(snapshot)
         snapshot.program?.let { program ->
@@ -71,12 +69,44 @@ fun LiveScreen(
                 onPress = { onPress(SOURCE_PROGRAM, it) },
             )
         }
-        Stats(snapshot)
+    }
+    val belt: @Composable () -> Unit = {
         BeltControls(
             s = snapshot,
             refusal = refusal?.takeIf { it.source == SOURCE_BELT }?.message,
             onPress = { onPress(SOURCE_BELT, it) },
         )
+    }
+    if (twoPane) {
+        Row(modifier = modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LiveColumn(Modifier.weight(1f)) {
+                controls()
+                belt()
+            }
+            LiveColumn(Modifier.weight(1f)) {
+                Stats(snapshot)
+            }
+        }
+    } else {
+        LiveColumn(modifier) {
+            controls()
+            Stats(snapshot)
+            belt()
+        }
+    }
+}
+
+/** One scrolling column of the Live screen. */
+@Composable
+private fun LiveColumn(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        content()
     }
 }
 
