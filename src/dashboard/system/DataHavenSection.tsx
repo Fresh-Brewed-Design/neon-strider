@@ -3,11 +3,12 @@ import { ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { Either, Swap } from "../../components/Swap";
 import { useAction, useBackendAction } from "../../components/useAction";
-import type { DataHavenAccount, DataHavenSnapshot } from "../../ipc";
+import type { DataHavenAccount, DataHavenBackup, DataHavenSnapshot } from "../../ipc";
 import { SETTING_LIMITS } from "../../ipc/bindings/SETTING_LIMITS";
 import { useAppState } from "../../state/useAppState";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
+import { backupLine, HISTORY_PACE, historyLine, WHAT_LEAVES, WHAT_STAYS } from "./dataHavenText";
 import { INPUT_CLASS, OutlineButton, Section } from "./fields";
 
 /** The sign-in button: at rest, while the browser opens, then while Google waits. */
@@ -20,13 +21,14 @@ export const NOT_CONFIGURED = "Neon Strider was built without the built-in cloud
  * System -> DATA_HAVEN, the cloud account (#551), shown while its Labs switch
  * is on. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
  * browser sign-in, the Firebase exchange and the stored token. This shows the
- * state and sends commands; no token ever reaches the window.
+ * state and sends commands; no token ever reaches the window. Signed in, it
+ * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY.
  */
 export function DataHavenSection() {
   const haven = useAppState((s) => s.data_haven);
   if (!haven?.enabled) return null;
   return (
-    <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Nothing syncs yet.">
+    <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Signed in, every saved walk backs up to DATA_HAVEN.">
       <Account haven={haven} />
     </Section>
   );
@@ -35,7 +37,9 @@ export function DataHavenSection() {
 function Account({ haven }: { haven: DataHavenSnapshot }) {
   const account = haven.account;
   if (account.state === "not_configured") return <Hint>{NOT_CONFIGURED}</Hint>;
-  if (account.state === "signed_in") return <SignedIn email={account.email} deviceName={account.device_name} />;
+  if (account.state === "signed_in") {
+    return <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} />;
+  }
   return <SignIn haven={haven} account={account} />;
 }
 
@@ -73,7 +77,7 @@ function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHav
   );
 }
 
-function SignedIn({ email, deviceName }: { email: string; deviceName: string }) {
+function SignedIn({ email, deviceName, backup }: { email: string; deviceName: string; backup: DataHavenBackup | null }) {
   const computer = useAppState((s) => s.platform.computer) ?? "PC";
   const signOut = useAction();
   const save = useAction();
@@ -106,6 +110,7 @@ function SignedIn({ email, deviceName }: { email: string; deviceName: string }) 
         </div>
         <ActionStatus pending={signOut.pending} error={signOut.error} />
       </div>
+      {backup && <Backup backup={backup} computer={computer} />}
       <div className="flex flex-col gap-1">
         <label htmlFor="datahaven-device" className="block">
           <Label>Device name</Label>
@@ -130,6 +135,40 @@ function SignedIn({ email, deviceName }: { email: string; deviceName: string }) 
         <ActionStatus pending={save.pending} error={save.error} done={save.done} />
         <Hint>Names your {computer} in DATA_HAVEN.</Hint>
       </div>
+    </div>
+  );
+}
+
+/** The walk backup: where it stands, what leaves the computer, and BACK UP HISTORY. */
+function Backup({ backup, computer }: { backup: DataHavenBackup; computer: string }) {
+  const history = useAction();
+  const offer = historyLine(backup, computer);
+  const running = backup.history !== null;
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>Walk backup</Label>
+      <p role="status" className="flex items-center gap-2 font-mono text-xs text-neon-cyan">
+        {backup.uploading && <Loader2 size={12} className="shrink-0 animate-spin" />}
+        <span>{backupLine(backup)}</span>
+      </p>
+      <ActionStatus error={backup.last_error} />
+      <Hint>{WHAT_LEAVES}</Hint>
+      <Hint>{WHAT_STAYS(computer)}</Hint>
+      {offer && (
+        <div className="mt-2 flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <OutlineButton
+              disabled={history.pending || running}
+              onClick={() => void history.run(post({ type: "data_haven_back_up_history" }))}
+            >
+              <Either on={history.pending || running} yes="Backing up history…" no="Back up history" glitch />
+            </OutlineButton>
+          </div>
+          <ActionStatus pending={history.pending} error={history.error} />
+          <p className="font-mono text-xs text-white/80">{offer}</p>
+          <Hint>{HISTORY_PACE}</Hint>
+        </div>
+      )}
     </div>
   );
 }

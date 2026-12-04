@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 import type { EchoProgram } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
-import { SessionRow } from "./SessionRow";
+import { BACKED_UP, SessionRow } from "./SessionRow";
 
 function walk(extra: Partial<MergedSession> = {}): MergedSession {
   const start = new Date(2026, 10, 19, 9, 0).getTime();
@@ -30,6 +30,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
+    backed_up: false,
     ...extra,
   };
 }
@@ -334,5 +335,39 @@ describe("SessionRow columns", () => {
       expect(head.querySelector(`:scope > .${part}`), part).not.toBeNull();
     }
     expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
+  });
+});
+
+describe("SessionRow DATA_HAVEN marker", () => {
+  function marked(session: MergedSession, haven: boolean) {
+    return render(
+      <SessionRow
+        session={session}
+        expanded={false}
+        stravaLinked={false}
+        uploadState="idle"
+        haven={haven}
+        onToggle={vi.fn()}
+        onUpload={vi.fn()}
+        onSave={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onMarkUploaded={vi.fn()}
+        onInspect={vi.fn()}
+        onDelete={vi.fn()}
+        onEcho={vi.fn()}
+        onOpenProgram={vi.fn()}
+      />,
+    );
+  }
+
+  it("marks a backed-up walk while DATA_HAVEN backs up", () => {
+    marked(walk({ backed_up: true }), true);
+    expect(screen.getByRole("img", { name: BACKED_UP })).toBeTruthy();
+    cleanup();
+    marked(walk({ backed_up: false }), true);
+    expect(screen.queryByRole("img", { name: BACKED_UP })).toBeNull();
+    cleanup();
+    marked(walk({ backed_up: true }), false);
+    expect(screen.queryByRole("img", { name: BACKED_UP })).toBeNull();
   });
 });

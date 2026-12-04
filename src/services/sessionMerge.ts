@@ -30,7 +30,8 @@ function mergedAvg(a: Session, b: Session, key: "avg_heart_rate" | "avg_cadence"
  * end into one. Rust applies the same rule when it groups walks for Strava.
  *
  * Counters are summed, averages are recomputed, and `strava_id` is kept if any
- * member has one; `program_name` lists every member's programs, each once.
+ * member has one, `backed_up` only if every member is; `program_name` lists
+ * every member's programs, each once.
  * Input is not mutated. Output is oldest first.
  */
 export function mergeSessions(sessions: readonly Session[], thresholdMinutes: number): MergedSession[] {
@@ -64,6 +65,8 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
       last.neural_heat += curr.neural_heat;
       last.neural_ticks += curr.neural_ticks;
       last.strava_id = last.strava_id || curr.strava_id;
+      // Backed up only when every part is.
+      last.backed_up = last.backed_up && curr.backed_up;
       last.program_name = joinProgramNames(last.program_name, curr.program_name);
       last.mergedIds.push(...ids);
       last.avg_speed = hours > 0 ? last.distance_meters / 1000 / hours : 0;

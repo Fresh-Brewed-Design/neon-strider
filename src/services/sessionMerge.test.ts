@@ -28,6 +28,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
+    backed_up: false,
     ...extra,
   };
 }

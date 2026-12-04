@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSnapshot, DataHavenAccount } from "../../ipc";
+import type { AppSnapshot, DataHavenAccount, DataHavenBackup } from "../../ipc";
+import { WHAT_LEAVES } from "./dataHavenText";
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -17,7 +18,7 @@ const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 
 const SIGN_IN = /Sign in with Google/i;
 
 function show(account: DataHavenAccount, enabled = true) {
-  current!.data_haven = { enabled, account, last_result: null };
+  current!.data_haven = { enabled, account, last_result: null, backup: null };
   return render(<DataHavenSection />);
 }
 
@@ -79,6 +80,50 @@ describe("System -> DATA_HAVEN", () => {
       { command: { type: "data_haven_set_device_name", name: "Standing desk" } },
       { command: { type: "data_haven_sign_out" } },
     ]);
+  });
+});
+
+describe("DATA_HAVEN's walk backup", () => {
+  const SIGNED_IN: DataHavenAccount = { state: "signed_in", email: "walker@example.com", device_name: "DESK-PC" };
+  const BACKUP: DataHavenBackup = {
+    last_sync_ms: null,
+    waiting: 0,
+    uploading: false,
+    last_error: null,
+    not_backed_up: 0,
+    history: null,
+  };
+
+  function showBackup(backup: DataHavenBackup) {
+    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup };
+    return render(<DataHavenSection />);
+  }
+
+  it("says what leaves the PC, where the backup stands and Rust's error", () => {
+    showBackup({ ...BACKUP, waiting: 2, last_error: "Could not reach Firestore. Check your internet connection." });
+    expect(screen.getByText("2 walks waiting to upload.")).toBeTruthy();
+    expect(screen.getByText("Could not reach Firestore. Check your internet connection.")).toBeTruthy();
+    expect(screen.getByText(WHAT_LEAVES)).toBeTruthy();
+    expect(screen.getByText("Your settings and your Strava sign-in stay on your PC.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Back up history/i })).toBeNull();
+  });
+
+  it("offers BACK UP HISTORY for walks only on the PC and asks Rust", async () => {
+    showBackup({ ...BACKUP, not_backed_up: 312 });
+    expect(screen.getByText("312 walks are only on your PC.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Back up history/i })));
+    expect(dispatched()).toEqual([{ command: { type: "data_haven_back_up_history" } }]);
+  });
+
+  it("shows BACK UP HISTORY's progress under the button while it runs", () => {
+    showBackup({ ...BACKUP, history: { done: 12, total: 340 } });
+    expect(screen.getByText("12 of 340 older walks backed up.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Backing up history/i })).toHaveProperty("disabled", true);
+  });
+
+  it("shows nothing of the backup while signed out", () => {
+    show({ state: "signed_out" });
+    expect(screen.queryByText(WHAT_LEAVES)).toBeNull();
   });
 });
 

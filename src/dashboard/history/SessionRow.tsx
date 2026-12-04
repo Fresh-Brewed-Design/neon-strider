@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CheckCheck,
   CheckCircle2,
+  CloudCheck,
   CloudUpload,
   FileDown,
   FileSearch,
@@ -25,6 +26,9 @@ import { programNames } from "../../services/programNames";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
 
+
+/** The backed-up marker's tooltip and accessible name. */
+export const BACKED_UP = "Backed up to DATA_HAVEN.";
 
 /*
  * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
@@ -109,6 +113,7 @@ export function SessionRow({
   step = null,
   note = null,
   saved = false,
+  haven = false,
   onToggle,
   onUpload,
   onSave,
@@ -133,6 +138,8 @@ export function SessionRow({
   note?: { ok: boolean; text: string } | null;
   /** Saved as a file for a manual Strava upload, not yet marked as on Strava. */
   saved?: boolean;
+  /** DATA_HAVEN backs up walks (switch on, signed in): rows show whether it holds this one. */
+  haven?: boolean;
   onToggle: () => void;
   onUpload: () => void;
   onSave: () => Promise<SavedFile>;
@@ -233,6 +240,18 @@ export function SessionRow({
       </button>
 
       <div className="sr-act flex items-center pr-2">
+          {/* DATA_HAVEN's quiet marker. Every row keeps its room, so the buttons after it line up. */}
+          {haven && (
+            <span
+              role="img"
+              aria-label={s.backed_up ? BACKED_UP : undefined}
+              aria-hidden={s.backed_up ? undefined : true}
+              title={s.backed_up ? BACKED_UP : undefined}
+              className={cx("mr-1 flex items-center text-white/40", !s.backed_up && "invisible")}
+            >
+              <CloudCheck size={13} />
+            </span>
+          )}
           {stravaLinked && (
             <GhostButton
               aria-label={uploadLabel}

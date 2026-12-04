@@ -42,6 +42,7 @@ export function HistoryPage() {
   const confirm = useTreadmillStore((s) => s.confirm);
   const openProgram = useTreadmillStore((s) => s.openProgram);
   const activeSessionId = useAppState((s) => s.session.active_id);
+  const haven = useAppState((s) => s.data_haven?.backup != null) ?? false;
   const weekly = useAppState((s) => s.weekly);
   const deskSync = useAppState((s) => s.desk_sync);
   const wallClock = useAppState((s) => s.wall_clock);
@@ -245,6 +246,7 @@ export function HistoryPage() {
                     step={up.step}
                     note={uploads.noteFor(row)}
                     saved={s.mergedIds.some((id) => savedIds.includes(id))}
+                    haven={haven}
                     live={activeSessionId != null && s.mergedIds.includes(activeSessionId)}
                     onToggle={() => setOpenId(openId === s.id ? null : (s.id ?? null))}
                     onUpload={() => uploads.upload(s, row)}
