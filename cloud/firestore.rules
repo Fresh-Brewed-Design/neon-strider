@@ -61,7 +61,7 @@ service cloud.firestore {
           'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
           'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
           'maxHeartRate', 'beltReminderKm', 'beltReminderDays', 'beltReminderHours',
-          'beltReminderBasis', 'updatedAtMs'
+          'beltReminderBasis', 'bodyMassKg', 'updatedAtMs'
         ])
         && data.uid == uid
         && isEpochMs(data.updatedAtMs)
@@ -99,7 +99,11 @@ service cloud.firestore {
         && (!('beltReminderKm' in data) || (data.beltReminderKm is number && data.beltReminderKm >= 50 && data.beltReminderKm <= 5000))
         && (!('beltReminderDays' in data) || (data.beltReminderDays is int && data.beltReminderDays >= 0 && data.beltReminderDays <= 730))
         && (!('beltReminderHours' in data) || (data.beltReminderHours is number && data.beltReminderHours >= 5 && data.beltReminderHours <= 1000))
-        && (!('beltReminderBasis' in data) || data.beltReminderBasis in ['distance', 'hours']);
+        && (!('beltReminderBasis' in data) || data.beltReminderBasis in ['distance', 'hours'])
+        // METABOLIC_BURN's body mass (#578): persistence.rs MIN_BODY_MASS_KG to
+        // MAX_BODY_MASS_KG, 30 to 250 kg (limits.rs body_mass_kg), the range the
+        // dashboard offers and the calorie estimate clamps to.
+        && (!('bodyMassKg' in data) || (data.bodyMassKg is number && data.bodyMassKg >= 30 && data.bodyMassKg <= 250));
     }
 
     // ---- users/{uid}/programs/{programId} ----
@@ -300,7 +304,7 @@ service cloud.firestore {
           'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
           'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
           'maxHeartRate', 'beltReminderKm', 'beltReminderDays', 'beltReminderHours',
-          'beltReminderBasis', 'updatedAtMs'
+          'beltReminderBasis', 'bodyMassKg', 'updatedAtMs'
         ]);
       // The owner may delete their own profile, so "delete my cloud data" can remove it all.
       allow delete: if isValidId(uid) && isOwner(uid);
