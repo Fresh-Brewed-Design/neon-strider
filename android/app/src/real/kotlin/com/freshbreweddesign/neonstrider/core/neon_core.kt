@@ -711,6 +711,15 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceDeckWriterMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`bytes`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceSecretStoreMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceSecretStoreMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceSecretStoreMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "write")
 internal open class UniffiVTableCallbackInterfaceDeckWriter(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -727,6 +736,31 @@ internal open class UniffiVTableCallbackInterfaceDeckWriter(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `write` = other.`write`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "get", "put", "delete")
+internal open class UniffiVTableCallbackInterfaceSecretStore(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `get`: UniffiCallbackInterfaceSecretStoreMethod0? = null,
+    @JvmField internal var `put`: UniffiCallbackInterfaceSecretStoreMethod1? = null,
+    @JvmField internal var `delete`: UniffiCallbackInterfaceSecretStoreMethod2? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `get`: UniffiCallbackInterfaceSecretStoreMethod0? = null,
+        `put`: UniffiCallbackInterfaceSecretStoreMethod1? = null,
+        `delete`: UniffiCallbackInterfaceSecretStoreMethod2? = null,
+    ): UniffiVTableCallbackInterfaceSecretStore(`uniffiFree`,`uniffiClone`,`get`,`put`,`delete`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSecretStore) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `get` = other.`get`
+        `put` = other.`put`
+        `delete` = other.`delete`
     }
 
 }
@@ -789,9 +823,47 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_tick(
     ): Int
+    external fun uniffi_neon_core_checksum_method_haven_bio_feed_done(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_bio_feed_range(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_bio_feed_walk(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_bio_feed_work(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_set_bio_feed(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_set_labs(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_sign_in_google(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_sign_in_password(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_sign_out(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_sync(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_totals(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_use_built_in(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_use_scanned_project(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_view(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_walks(
+    ): Int
     external fun uniffi_neon_core_checksum_constructor_deck_new(
     ): Int
+    external fun uniffi_neon_core_checksum_constructor_haven_new(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deckwriter_write(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_secretstore_get(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_secretstore_put(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_secretstore_delete(
     ): Int
     external fun ffi_neon_core_uniffi_contract_version(
     ): Int
@@ -811,6 +883,7 @@ internal object UniffiLib {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "neon_core"))
         uniffiEnsureInitialized()
         uniffiCallbackInterfaceDeckWriter.register(this)
+        uniffiCallbackInterfaceSecretStore.register(this)
         
     }
 
@@ -853,7 +926,45 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_deck_tick(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_clone_haven(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_neon_core_fn_free_haven(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_constructor_haven_new(`dataDir`: RustBuffer.ByValue,`builtIn`: RustBuffer.ByValue,`secrets`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_neon_core_fn_method_haven_bio_feed_done(`ptr`: Long,`sent`: RustBuffer.ByValue,`deleted`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_bio_feed_range(`ptr`: Long,`fromMs`: Long,`toMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_bio_feed_walk(`ptr`: Long,`cloudId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_bio_feed_work(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_set_bio_feed(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_set_labs(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_sign_in_google(`ptr`: Long,`googleIdToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_sign_in_password(`ptr`: Long,`email`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_sign_out(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_sync(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_totals(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_use_built_in(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_use_scanned_project(`ptr`: Long,`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_view(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_walks(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_init_callback_vtable_deckwriter(`vtable`: UniffiVTableCallbackInterfaceDeckWriter,
+    ): Unit
+    external fun uniffi_neon_core_fn_init_callback_vtable_secretstore(`vtable`: UniffiVTableCallbackInterfaceSecretStore,
     ): Unit
     external fun uniffi_neon_core_fn_func_parse_heart_rate_measurement(`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1027,10 +1138,67 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_tick() and 0xFFFF) != 31310) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_done() and 0xFFFF) != 4309) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_range() and 0xFFFF) != 62855) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_walk() and 0xFFFF) != 48443) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_work() and 0xFFFF) != 45935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_set_bio_feed() and 0xFFFF) != 63322) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_set_labs() and 0xFFFF) != 40577) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_sign_in_google() and 0xFFFF) != 44604) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_sign_in_password() and 0xFFFF) != 14388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_sign_out() and 0xFFFF) != 617) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_sync() and 0xFFFF) != 30506) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_totals() and 0xFFFF) != 56482) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_use_built_in() and 0xFFFF) != 10021) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_use_scanned_project() and 0xFFFF) != 8795) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_view() and 0xFFFF) != 43841) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_walks() and 0xFFFF) != 21536) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_constructor_deck_new() and 0xFFFF) != 49273) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_constructor_haven_new() and 0xFFFF) != 45814) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deckwriter_write() and 0xFFFF) != 60151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_secretstore_get() and 0xFFFF) != 62138) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_secretstore_put() and 0xFFFF) != 53119) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_secretstore_delete() and 0xFFFF) != 24642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -2105,6 +2273,697 @@ public object FfiConverterTypeDeck: FfiConverter<Deck, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * DATA_HAVEN and BIO_FEED on the phone.
+ */
+public interface HavenInterface {
+    
+    /**
+     * Health Connect took these sends and deletes.
+     */
+    fun `bioFeedDone`(`sent`: List<kotlin.String>, `deleted`: List<kotlin.String>)
+    
+    /**
+     * SEND HISTORY: the walks that started in `[from_ms, to_ms)`.
+     */
+    fun `bioFeedRange`(`fromMs`: kotlin.Long, `toMs`: kotlin.Long): List<kotlin.String>
+    
+    /**
+     * One walk as Health Connect gets it.
+     */
+    fun `bioFeedWalk`(`cloudId`: kotlin.String): WalkExport?
+    
+    /**
+     * Walks waiting for Health Connect (at most `limit`) and deletes.
+     */
+    fun `bioFeedWork`(`limit`: kotlin.UInt): BioFeedWork
+    
+    /**
+     * BIO_FEED's switch, saved in the phone's database.
+     */
+    fun `setBioFeed`(`on`: kotlin.Boolean)
+    
+    /**
+     * DATA_HAVEN's Labs switch, saved in the phone's database.
+     */
+    fun `setLabs`(`on`: kotlin.Boolean)
+    
+    /**
+     * Sign in with the Google ID token Credential Manager gave. Waits for
+     * Firebase.
+     */
+    fun `signInGoogle`(`googleIdToken`: kotlin.String)
+    
+    /**
+     * Sign in to the user's own project with email and password. The
+     * password goes to Firebase once and is never kept or logged.
+     */
+    fun `signInPassword`(`email`: kotlin.String, `password`: kotlin.String)
+    
+    /**
+     * SIGN OUT. The walks stay on the phone.
+     */
+    fun `signOut`()
+    
+    /**
+     * One pull pass. Waits for Firestore; one at a time.
+     */
+    fun `sync`(): SyncReport
+    
+    /**
+     * DAILY_TOTAL and this week.
+     */
+    fun `totals`(): HavenTotals
+    
+    /**
+     * USE BUILT-IN: back to the built-in project.
+     */
+    fun `useBuiltIn`()
+    
+    /**
+     * A code scanned from the desktop's SHOW QR: the user's own project.
+     */
+    fun `useScannedProject`(`payload`: kotlin.String)
+    
+    /**
+     * What to show.
+     */
+    fun `view`(): HavenView
+    
+    /**
+     * History: the walks here, newest first.
+     */
+    fun `walks`(): List<WalkRow>
+    
+    companion object
+}
+
+/**
+ * DATA_HAVEN and BIO_FEED on the phone.
+ */
+open class Haven: Disposable, AutoCloseable, HavenInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * DATA_HAVEN in the app's folder (the same database as [`Deck`]), with
+     * the build's built-in project, if it carries one, and the app's
+     * Keystore-backed store for the sign-in.
+     */
+    constructor(`dataDir`: kotlin.String, `builtIn`: BuiltInProject?, `secrets`: SecretStore) :
+        this(UniffiWithHandle, 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_constructor_haven_new(
+    
+        
+        FfiConverterString.lower(`dataDir`),
+        FfiConverterOptionalTypeBuiltInProject.lower(`builtIn`),
+        FfiConverterTypeSecretStore.lower(`secrets`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_neon_core_fn_free_haven(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_neon_core_fn_clone_haven(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Health Connect took these sends and deletes.
+     */override fun `bioFeedDone`(`sent`: List<kotlin.String>, `deleted`: List<kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_bio_feed_done(
+        it,
+        
+        FfiConverterSequenceString.lower(`sent`),
+        FfiConverterSequenceString.lower(`deleted`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * SEND HISTORY: the walks that started in `[from_ms, to_ms)`.
+     */override fun `bioFeedRange`(`fromMs`: kotlin.Long, `toMs`: kotlin.Long): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_bio_feed_range(
+        it,
+        
+        FfiConverterLong.lower(`fromMs`),
+        FfiConverterLong.lower(`toMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One walk as Health Connect gets it.
+     */override fun `bioFeedWalk`(`cloudId`: kotlin.String): WalkExport? {
+            return FfiConverterOptionalTypeWalkExport.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_bio_feed_walk(
+        it,
+        
+        FfiConverterString.lower(`cloudId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Walks waiting for Health Connect (at most `limit`) and deletes.
+     */override fun `bioFeedWork`(`limit`: kotlin.UInt): BioFeedWork {
+            return FfiConverterTypeBioFeedWork.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_bio_feed_work(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * BIO_FEED's switch, saved in the phone's database.
+     */
+    @Throws(CoreException::class)override fun `setBioFeed`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_set_bio_feed(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * DATA_HAVEN's Labs switch, saved in the phone's database.
+     */
+    @Throws(CoreException::class)override fun `setLabs`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_set_labs(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sign in with the Google ID token Credential Manager gave. Waits for
+     * Firebase.
+     */
+    @Throws(CoreException::class)override fun `signInGoogle`(`googleIdToken`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_sign_in_google(
+        it,
+        
+        FfiConverterString.lower(`googleIdToken`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sign in to the user's own project with email and password. The
+     * password goes to Firebase once and is never kept or logged.
+     */
+    @Throws(CoreException::class)override fun `signInPassword`(`email`: kotlin.String, `password`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_sign_in_password(
+        it,
+        
+        FfiConverterString.lower(`email`),
+        FfiConverterString.lower(`password`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * SIGN OUT. The walks stay on the phone.
+     */override fun `signOut`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_sign_out(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One pull pass. Waits for Firestore; one at a time.
+     */
+    @Throws(CoreException::class)override fun `sync`(): SyncReport {
+            return FfiConverterTypeSyncReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_sync(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * DAILY_TOTAL and this week.
+     */override fun `totals`(): HavenTotals {
+            return FfiConverterTypeHavenTotals.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_totals(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * USE BUILT-IN: back to the built-in project.
+     */
+    @Throws(CoreException::class)override fun `useBuiltIn`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_use_built_in(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A code scanned from the desktop's SHOW QR: the user's own project.
+     */
+    @Throws(CoreException::class)override fun `useScannedProject`(`payload`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_use_scanned_project(
+        it,
+        
+        FfiConverterString.lower(`payload`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * What to show.
+     */override fun `view`(): HavenView {
+            return FfiConverterTypeHavenView.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_view(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * History: the walks here, newest first.
+     */override fun `walks`(): List<WalkRow> {
+            return FfiConverterSequenceTypeWalkRow.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_walks(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHaven: FfiConverter<Haven, Long> {
+    override fun lower(value: Haven): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): Haven {
+        return Haven(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): Haven {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: Haven) = 8UL
+
+    override fun write(value: Haven, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * What BIO_FEED has to do.
+ */
+data class BioFeedWork (
+    var `send`: List<WalkExport>
+    , 
+    /**
+     * Cloud ids of walks deleted since they were sent.
+     */
+    var `delete`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBioFeedWork: FfiConverterRustBuffer<BioFeedWork> {
+    override fun read(buf: ByteBuffer): BioFeedWork {
+        return BioFeedWork(
+            FfiConverterSequenceTypeWalkExport.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BioFeedWork) = (
+            FfiConverterSequenceTypeWalkExport.allocationSize(value.`send`) +
+            FfiConverterSequenceString.allocationSize(value.`delete`)
+    )
+
+    override fun write(value: BioFeedWork, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWalkExport.write(value.`send`, buf)
+            FfiConverterSequenceString.write(value.`delete`, buf)
+    }
+}
+
+
+
+/**
+ * The built-in Firebase project from the app's build config (Gradle,
+ * docs/android.md). None of the values is a secret.
+ */
+data class BuiltInProject (
+    var `projectId`: kotlin.String
+    , 
+    var `apiKey`: kotlin.String
+    , 
+    /**
+     * Empty for `(default)`.
+     */
+    var `databaseId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBuiltInProject: FfiConverterRustBuffer<BuiltInProject> {
+    override fun read(buf: ByteBuffer): BuiltInProject {
+        return BuiltInProject(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BuiltInProject) = (
+            FfiConverterString.allocationSize(value.`projectId`) +
+            FfiConverterString.allocationSize(value.`apiKey`) +
+            FfiConverterString.allocationSize(value.`databaseId`)
+    )
+
+    override fun write(value: BuiltInProject, buf: ByteBuffer) {
+            FfiConverterString.write(value.`projectId`, buf)
+            FfiConverterString.write(value.`apiKey`, buf)
+            FfiConverterString.write(value.`databaseId`, buf)
+    }
+}
+
+
 
 /**
  * What to show: a subset of the desktop's `AppSnapshot`.
@@ -2294,6 +3153,193 @@ public object FfiConverterTypeFoundDeck: FfiConverterRustBuffer<FoundDeck> {
 
 
 /**
+ * DAILY_TOTAL and this week's totals over every walk here.
+ */
+data class HavenTotals (
+    var `todayM`: kotlin.Double
+    , 
+    var `todayS`: kotlin.Long
+    , 
+    /**
+     * From Monday 00:00, local time.
+     */
+    var `weekM`: kotlin.Double
+    , 
+    var `weekS`: kotlin.Long
+    , 
+    var `weekWalks`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
+    override fun read(buf: ByteBuffer): HavenTotals {
+        return HavenTotals(
+            FfiConverterDouble.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HavenTotals) = (
+            FfiConverterDouble.allocationSize(value.`todayM`) +
+            FfiConverterLong.allocationSize(value.`todayS`) +
+            FfiConverterDouble.allocationSize(value.`weekM`) +
+            FfiConverterLong.allocationSize(value.`weekS`) +
+            FfiConverterUInt.allocationSize(value.`weekWalks`)
+    )
+
+    override fun write(value: HavenTotals, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`todayM`, buf)
+            FfiConverterLong.write(value.`todayS`, buf)
+            FfiConverterDouble.write(value.`weekM`, buf)
+            FfiConverterLong.write(value.`weekS`, buf)
+            FfiConverterUInt.write(value.`weekWalks`, buf)
+    }
+}
+
+
+
+/**
+ * What the phone shows of DATA_HAVEN and BIO_FEED.
+ */
+data class HavenView (
+    var `labsOn`: kotlin.Boolean
+    , 
+    var `account`: HavenAccount
+    , 
+    var `project`: HavenProject
+    , 
+    /**
+     * The build carries the built-in project (Google sign-in).
+     */
+    var `builtIn`: kotlin.Boolean
+    , 
+    /**
+     * The user's own project's ID while it is in use.
+     */
+    var `ownProjectId`: kotlin.String?
+    , 
+    /**
+     * The signed-in account's email, for the account section only.
+     */
+    var `email`: kotlin.String?
+    , 
+    var `syncing`: kotlin.Boolean
+    , 
+    /**
+     * When the last pass finished, in one sentence.
+     */
+    var `syncLine`: kotlin.String?
+    , 
+    /**
+     * The last failure, in one sentence, until the next pass or sign-in.
+     */
+    var `error`: kotlin.String?
+    , 
+    /**
+     * Walks from other devices kept here.
+     */
+    var `pulledWalks`: kotlin.UInt
+    , 
+    /**
+     * Changes whenever a pull changed the walks here (History reloads).
+     */
+    var `walksRev`: kotlin.UInt
+    , 
+    var `bioFeedOn`: kotlin.Boolean
+    , 
+    /**
+     * Walks waiting for Health Connect.
+     */
+    var `bioFeedWaiting`: kotlin.UInt
+    , 
+    /**
+     * The last walk Health Connect took, in one sentence.
+     */
+    var `bioFeedLast`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
+    override fun read(buf: ByteBuffer): HavenView {
+        return HavenView(
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeHavenAccount.read(buf),
+            FfiConverterTypeHavenProject.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HavenView) = (
+            FfiConverterBoolean.allocationSize(value.`labsOn`) +
+            FfiConverterTypeHavenAccount.allocationSize(value.`account`) +
+            FfiConverterTypeHavenProject.allocationSize(value.`project`) +
+            FfiConverterBoolean.allocationSize(value.`builtIn`) +
+            FfiConverterOptionalString.allocationSize(value.`ownProjectId`) +
+            FfiConverterOptionalString.allocationSize(value.`email`) +
+            FfiConverterBoolean.allocationSize(value.`syncing`) +
+            FfiConverterOptionalString.allocationSize(value.`syncLine`) +
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterUInt.allocationSize(value.`pulledWalks`) +
+            FfiConverterUInt.allocationSize(value.`walksRev`) +
+            FfiConverterBoolean.allocationSize(value.`bioFeedOn`) +
+            FfiConverterUInt.allocationSize(value.`bioFeedWaiting`) +
+            FfiConverterOptionalString.allocationSize(value.`bioFeedLast`)
+    )
+
+    override fun write(value: HavenView, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`labsOn`, buf)
+            FfiConverterTypeHavenAccount.write(value.`account`, buf)
+            FfiConverterTypeHavenProject.write(value.`project`, buf)
+            FfiConverterBoolean.write(value.`builtIn`, buf)
+            FfiConverterOptionalString.write(value.`ownProjectId`, buf)
+            FfiConverterOptionalString.write(value.`email`, buf)
+            FfiConverterBoolean.write(value.`syncing`, buf)
+            FfiConverterOptionalString.write(value.`syncLine`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterUInt.write(value.`pulledWalks`, buf)
+            FfiConverterUInt.write(value.`walksRev`, buf)
+            FfiConverterBoolean.write(value.`bioFeedOn`, buf)
+            FfiConverterUInt.write(value.`bioFeedWaiting`, buf)
+            FfiConverterOptionalString.write(value.`bioFeedLast`, buf)
+    }
+}
+
+
+
+/**
  * The heart rate the Android app last fed in.
  */
 data class HeartRateView (
@@ -2324,6 +3370,47 @@ public object FfiConverterTypeHeartRateView: FfiConverterRustBuffer<HeartRateVie
 
     override fun write(value: HeartRateView, buf: ByteBuffer) {
             FfiConverterOptionalUInt.write(value.`bpm`, buf)
+    }
+}
+
+
+
+/**
+ * One heart rate reading of a walk.
+ */
+data class HeartReading (
+    var `atMs`: kotlin.Long
+    , 
+    var `bpm`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartReading: FfiConverterRustBuffer<HeartReading> {
+    override fun read(buf: ByteBuffer): HeartReading {
+        return HeartReading(
+            FfiConverterLong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HeartReading) = (
+            FfiConverterLong.allocationSize(value.`atMs`) +
+            FfiConverterUInt.allocationSize(value.`bpm`)
+    )
+
+    override fun write(value: HeartReading, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`atMs`, buf)
+            FfiConverterUInt.write(value.`bpm`, buf)
     }
 }
 
@@ -2666,6 +3753,53 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
 
 
 /**
+ * What a sync pass changed.
+ */
+data class SyncReport (
+    /**
+     * Walks were added, changed or deleted here (History reloads).
+     */
+    var `changed`: kotlin.Boolean
+    , 
+    /**
+     * BIO_FEED has walks waiting.
+     */
+    var `bioFeedWaiting`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
+    override fun read(buf: ByteBuffer): SyncReport {
+        return SyncReport(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SyncReport) = (
+            FfiConverterBoolean.allocationSize(value.`changed`) +
+            FfiConverterBoolean.allocationSize(value.`bioFeedWaiting`)
+    )
+
+    override fun write(value: SyncReport, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`changed`, buf)
+            FfiConverterBoolean.write(value.`bioFeedWaiting`, buf)
+    }
+}
+
+
+
+/**
  * The transport's orders for this beat.
  */
 data class TickPlan (
@@ -2713,6 +3847,168 @@ public object FfiConverterTypeTickPlan: FfiConverterRustBuffer<TickPlan> {
             FfiConverterTypeLinkStep.write(value.`step`, buf)
             FfiConverterUInt.write(value.`nextTickMs`, buf)
             FfiConverterBoolean.write(value.`keepAlive`, buf)
+    }
+}
+
+
+
+/**
+ * A walk as BIO_FEED sends it to Health Connect.
+ */
+data class WalkExport (
+    /**
+     * The walk's id in the cloud, the stem of every record's
+     * `clientRecordId`.
+     */
+    var `cloudId`: kotlin.String
+    , 
+    /**
+     * Grows with every change of the walk in the cloud (its `updatedAtMs`),
+     * the records' `clientRecordVersion`, so a resend updates them.
+     */
+    var `version`: kotlin.Long
+    , 
+    var `startMs`: kotlin.Long
+    , 
+    /**
+     * After `start_ms`.
+     */
+    var `endMs`: kotlin.Long
+    , 
+    /**
+     * From the Strava title template, as Strava would name the walk.
+     */
+    var `title`: kotlin.String
+    , 
+    var `distanceM`: kotlin.Double
+    , 
+    var `steps`: kotlin.Long
+    , 
+    /**
+     * METABOLIC_BURN, kcal.
+     */
+    var `calories`: kotlin.Double
+    , 
+    var `heart`: List<HeartReading>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
+    override fun read(buf: ByteBuffer): WalkExport {
+        return WalkExport(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterSequenceTypeHeartReading.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WalkExport) = (
+            FfiConverterString.allocationSize(value.`cloudId`) +
+            FfiConverterLong.allocationSize(value.`version`) +
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`endMs`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterDouble.allocationSize(value.`distanceM`) +
+            FfiConverterLong.allocationSize(value.`steps`) +
+            FfiConverterDouble.allocationSize(value.`calories`) +
+            FfiConverterSequenceTypeHeartReading.allocationSize(value.`heart`)
+    )
+
+    override fun write(value: WalkExport, buf: ByteBuffer) {
+            FfiConverterString.write(value.`cloudId`, buf)
+            FfiConverterLong.write(value.`version`, buf)
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`endMs`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterDouble.write(value.`distanceM`, buf)
+            FfiConverterLong.write(value.`steps`, buf)
+            FfiConverterDouble.write(value.`calories`, buf)
+            FfiConverterSequenceTypeHeartReading.write(value.`heart`, buf)
+    }
+}
+
+
+
+/**
+ * One walk in History.
+ */
+data class WalkRow (
+    var `cloudId`: kotlin.String
+    , 
+    var `startMs`: kotlin.Long
+    , 
+    var `durationS`: kotlin.Long
+    , 
+    var `distanceM`: kotlin.Double
+    , 
+    var `steps`: kotlin.Double
+    , 
+    var `calories`: kotlin.Double
+    , 
+    /**
+     * The device that recorded it; empty while its name is unknown.
+     */
+    var `fromDevice`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
+    override fun read(buf: ByteBuffer): WalkRow {
+        return WalkRow(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WalkRow) = (
+            FfiConverterString.allocationSize(value.`cloudId`) +
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`durationS`) +
+            FfiConverterDouble.allocationSize(value.`distanceM`) +
+            FfiConverterDouble.allocationSize(value.`steps`) +
+            FfiConverterDouble.allocationSize(value.`calories`) +
+            FfiConverterString.allocationSize(value.`fromDevice`)
+    )
+
+    override fun write(value: WalkRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`cloudId`, buf)
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`durationS`, buf)
+            FfiConverterDouble.write(value.`distanceM`, buf)
+            FfiConverterDouble.write(value.`steps`, buf)
+            FfiConverterDouble.write(value.`calories`, buf)
+            FfiConverterString.write(value.`fromDevice`, buf)
     }
 }
 
@@ -3110,6 +4406,90 @@ public object FfiConverterTypeDeckStatus: FfiConverterRustBuffer<DeckStatus> {
 
 
 /**
+ * Where the account stands.
+ */
+
+enum class HavenAccount {
+    
+    /**
+     * The Labs switch is off.
+     */
+    OFF,
+    /**
+     * No project to sign in to: a build without the built-in project and
+     * no project of the user's own.
+     */
+    NOT_CONFIGURED,
+    SIGNED_OUT,
+    SIGNED_IN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHavenAccount: FfiConverterRustBuffer<HavenAccount> {
+    override fun read(buf: ByteBuffer) = try {
+        HavenAccount.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: HavenAccount) = 4UL
+
+    override fun write(value: HavenAccount, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which project is in use.
+ */
+
+enum class HavenProject {
+    
+    NONE,
+    BUILT_IN,
+    OWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHavenProject: FfiConverterRustBuffer<HavenProject> {
+    override fun read(buf: ByteBuffer) = try {
+        HavenProject.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: HavenProject) = 4UL
+
+    override fun write(value: HavenProject, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * What went wrong on the radio, as the transport saw it.
  */
 
@@ -3467,6 +4847,104 @@ public object FfiConverterTypeDeckWriter: FfiConverterCallbackInterface<DeckWrit
 
 
 
+
+/**
+ * Android Keystore-backed storage for the stored sign-in (the Firebase
+ * refresh token with its account and project). Kotlin implements it.
+ */
+public interface SecretStore {
+    
+    fun `get`(`key`: kotlin.String): kotlin.String?
+    
+    /**
+     * False when the store refused the value.
+     */
+    fun `put`(`key`: kotlin.String, `value`: kotlin.String): kotlin.Boolean
+    
+    fun `delete`(`key`: kotlin.String)
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceSecretStore {
+    internal object `get`: UniffiCallbackInterfaceSecretStoreMethod0 {
+        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSecretStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`get`(
+                    FfiConverterString.lift(`key`),
+                )
+            }
+            val writeReturn = { value: kotlin.String? -> uniffiOutReturn.setValue(FfiConverterOptionalString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `put`: UniffiCallbackInterfaceSecretStoreMethod1 {
+        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSecretStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`put`(
+                    FfiConverterString.lift(`key`),
+                    FfiConverterString.lift(`value`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `delete`: UniffiCallbackInterfaceSecretStoreMethod2 {
+        override fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSecretStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`delete`(
+                    FfiConverterString.lift(`key`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeSecretStore.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeSecretStore.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceSecretStore.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `get`,
+        `put`,
+        `delete`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_neon_core_fn_init_callback_vtable_secretstore(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeSecretStore: FfiConverterCallbackInterface<SecretStore>()
+
+
+
+
 /**
  * @suppress
  */
@@ -3566,6 +5044,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeBuiltInProject: FfiConverterRustBuffer<BuiltInProject?> {
+    override fun read(buf: ByteBuffer): BuiltInProject? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBuiltInProject.read(buf)
+    }
+
+    override fun allocationSize(value: BuiltInProject?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBuiltInProject.allocationSize(value)
+        }
+    }
+
+    override fun write(value: BuiltInProject?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBuiltInProject.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFoundDeck: FfiConverterRustBuffer<FoundDeck?> {
     override fun read(buf: ByteBuffer): FoundDeck? {
         if (buf.get().toInt() == 0) {
@@ -3620,6 +5130,38 @@ public object FfiConverterOptionalTypeProgramView: FfiConverterRustBuffer<Progra
         } else {
             buf.put(1)
             FfiConverterTypeProgramView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWalkExport: FfiConverterRustBuffer<WalkExport?> {
+    override fun read(buf: ByteBuffer): WalkExport? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWalkExport.read(buf)
+    }
+
+    override fun allocationSize(value: WalkExport?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWalkExport.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WalkExport?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWalkExport.write(value, buf)
         }
     }
 }
@@ -3718,6 +5260,34 @@ public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<Fou
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeHeartReading: FfiConverterRustBuffer<List<HeartReading>> {
+    override fun read(buf: ByteBuffer): List<HeartReading> {
+        val len = buf.getInt()
+        return List<HeartReading>(len) {
+            FfiConverterTypeHeartReading.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HeartReading>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeartReading.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HeartReading>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeartReading.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeProgramSummary: FfiConverterRustBuffer<List<ProgramSummary>> {
     override fun read(buf: ByteBuffer): List<ProgramSummary> {
         val len = buf.getInt()
@@ -3736,6 +5306,62 @@ public object FfiConverterSequenceTypeProgramSummary: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeProgramSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWalkExport: FfiConverterRustBuffer<List<WalkExport>> {
+    override fun read(buf: ByteBuffer): List<WalkExport> {
+        val len = buf.getInt()
+        return List<WalkExport>(len) {
+            FfiConverterTypeWalkExport.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WalkExport>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWalkExport.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WalkExport>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWalkExport.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWalkRow: FfiConverterRustBuffer<List<WalkRow>> {
+    override fun read(buf: ByteBuffer): List<WalkRow> {
+        val len = buf.getInt()
+        return List<WalkRow>(len) {
+            FfiConverterTypeWalkRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WalkRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWalkRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WalkRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWalkRow.write(it, buf)
         }
     }
 }

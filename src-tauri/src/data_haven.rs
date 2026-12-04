@@ -6,7 +6,8 @@
 //! config as a QR code for the phone.
 //!
 //! The portable work (project config, PKCE, Google's and Firebase's REST
-//! calls, when to refresh) is in `cloud/`. This module adds what needs the
+//! calls, when to refresh, the stored sign-in's shape) is in `cloud/`, most
+//! of it neon-core's and shared with the phone. This module adds what needs the
 //! desktop: opening the browser, the one-time loopback listener on
 //! `127.0.0.1` that catches Google's redirect, the credential store
 //! (`secrets.rs`) for the Firebase refresh token, and settings.
@@ -30,7 +31,7 @@ pub mod sync;
 
 use crate::cloud::firebase::{self, IdToken};
 use crate::cloud::firestore::Target;
-use crate::cloud::{self, check, config, google, pkce, AuthError};
+use crate::cloud::{self, check, config, google, pkce, AuthError, Login};
 use crate::persistence;
 use crate::secrets::{self, Secret};
 use serde::{Deserialize, Serialize};
@@ -77,18 +78,6 @@ struct OwnState {
 
 fn own() -> MutexGuard<'static, Option<OwnState>> {
     OWN.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The stored sign-in. Not `Debug`, so it cannot reach a log line.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Login {
-    refresh_token: String,
-    uid: String,
-    email: String,
-    /// The project it belongs to: a sign-in for another project (after a
-    /// change of build, or #568's own project) is not used.
-    project_id: String,
 }
 
 struct Live {

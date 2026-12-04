@@ -12,6 +12,8 @@
 
 pub mod calibration;
 pub mod climb;
+// DATA_HAVEN's cloud account, shared with the desktop (#567).
+pub mod cloud;
 pub mod deck_profile;
 pub mod easy_start;
 pub mod easy_stop;
@@ -28,6 +30,9 @@ pub mod persistence;
 // tests' (`sim.rs` drives it); the desktop app never uses it.
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket;
+// The phone's DATA_HAVEN (#556) and BIO_FEED (#557), on the same terms.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_haven;
 pub mod profile_sweep;
 pub mod programs;
 pub mod protocol;

@@ -2838,12 +2838,16 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "log",
+ "reqwest",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
  "ts-rs",
  "uniffi",
+ "url",
+ "webpki-root-certs",
 ]
 
 [[package]]

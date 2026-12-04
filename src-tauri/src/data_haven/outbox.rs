@@ -684,7 +684,7 @@ pub fn switch_account(conn: &Connection, uid: &str) -> rusqlite::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cloud::firestore::tests::FakeFirestore;
+    use crate::cloud::firestore::test_support::FakeFirestore;
     use crate::persistence::memory_db;
 
     const NOW: i64 = 1_800_000_000_000;

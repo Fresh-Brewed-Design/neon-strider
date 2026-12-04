@@ -239,7 +239,7 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cloud::firestore::tests::FakeFirestore;
+    use crate::cloud::firestore::test_support::FakeFirestore;
 
     fn err(message: &str) -> Result<(u16, String), ()> {
         Ok((
