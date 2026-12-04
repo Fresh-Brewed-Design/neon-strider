@@ -37,7 +37,7 @@ export function OwnProject({
       ) : !open ? (
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <OutlineButton onClick={onOpen}>Use your own project</OutlineButton>
+            <OutlineButton onClick={onOpen}>Paste config</OutlineButton>
           </div>
           <Hint>{OWN_OFFER}</Hint>
         </div>

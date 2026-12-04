@@ -171,7 +171,7 @@ describe("USE YOUR OWN PROJECT (#568)", () => {
   it("pastes a web config and asks Rust to use it", async () => {
     show({ state: "signed_out" });
     expect(screen.getByText("DATA_HAVEN sends your data to the built-in project, run by Fresh Brewed Design.")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Use your own project/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Paste config/i })));
     const box = screen.getByLabelText("Web config");
     expect(screen.getByRole("button", { name: /Save project/i })).toHaveProperty("disabled", true);
     fireEvent.change(box, { target: { value: "const firebaseConfig = { projectId: 'x' };" } });
