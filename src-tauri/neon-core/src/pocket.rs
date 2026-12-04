@@ -1227,6 +1227,14 @@ fn sentences(message: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// A link loads the treadmill's calibration into calibration's
+    /// process-wide state, so these tests take its lock.
+    fn globals() -> std::sync::MutexGuard<'static, ()> {
+        crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     const ID: &str = "AA:BB:CC:DD:EE:FF";
 
     fn found(id: &str, rssi: i32) -> FoundDeck {
@@ -1264,6 +1272,7 @@ mod tests {
 
     #[test]
     fn off_by_default_and_asks_for_nothing() {
+        let _globals = globals();
         let now = Instant::now();
         let mut d = PocketDeck::new(Box::new(MemoryStore::default()), now);
         d.set_radio(RadioState::Ready, now);
@@ -1281,6 +1290,7 @@ mod tests {
 
     #[test]
     fn the_switch_and_the_treadmill_are_kept_in_the_store() {
+        let _globals = globals();
         let now = Instant::now();
         let d = linked(now);
         let v = d.link_view(now);
@@ -1297,6 +1307,7 @@ mod tests {
 
     #[test]
     fn a_new_process_tries_the_remembered_treadmill_once_the_radio_is_ready() {
+        let _globals = globals();
         let now = Instant::now();
         let store = MemoryStore::default();
         store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
@@ -1311,6 +1322,7 @@ mod tests {
 
     #[test]
     fn three_tries_then_the_backoff_of_the_desktop_watchdog() {
+        let _globals = globals();
         let t0 = Instant::now();
         let store = MemoryStore::default();
         store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
@@ -1356,6 +1368,7 @@ mod tests {
 
     #[test]
     fn a_treadmill_never_linked_is_let_go_after_its_tries() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan().unwrap();
@@ -1378,6 +1391,7 @@ mod tests {
 
     #[test]
     fn a_lost_link_is_tried_again_at_once() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.link_down(None, t);
@@ -1386,6 +1400,7 @@ mod tests {
 
     #[test]
     fn a_silent_link_is_dropped_and_tried_again() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         let later = t + Duration::from_secs(11);
@@ -1396,6 +1411,7 @@ mod tests {
 
     #[test]
     fn a_try_with_no_answer_is_given_up_as_a_timeout() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.link_down(None, t);
@@ -1415,6 +1431,7 @@ mod tests {
 
     #[test]
     fn forget_lets_the_treadmill_go() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.forget().unwrap();
@@ -1428,6 +1445,7 @@ mod tests {
 
     #[test]
     fn the_switch_off_drops_the_link_and_keeps_the_treadmill() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_labs(false, t).unwrap();
@@ -1442,6 +1460,7 @@ mod tests {
 
     #[test]
     fn bluetooth_off_waits_and_on_tries_at_once() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_radio(RadioState::BluetoothOff, t);
@@ -1466,6 +1485,7 @@ mod tests {
 
     #[test]
     fn a_scan_that_hears_nothing_says_so() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan().unwrap();
@@ -1485,6 +1505,7 @@ mod tests {
 
     #[test]
     fn found_treadmills_are_listed_strongest_first_with_a_name() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.scan_found(found("A", -80));
@@ -1511,6 +1532,7 @@ mod tests {
 
     #[test]
     fn the_radio_refusals_read_in_words() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
         d.set_radio(RadioState::NoPermission, t);
@@ -1529,6 +1551,7 @@ mod tests {
 
     #[test]
     fn a_new_link_holds_the_automatic_start() {
+        let _globals = globals();
         let t = Instant::now();
         let d = linked(t);
         assert!(d.state().hold_auto_start);
@@ -1537,6 +1560,7 @@ mod tests {
 
     #[test]
     fn heart_rate_only_reads() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         d.set_heart_rate(Some(120));
@@ -1546,6 +1570,7 @@ mod tests {
 
     #[test]
     fn a_link_loads_the_treadmills_calibration_and_deck_profile() {
+        let _globals = globals();
         let now = Instant::now();
         let store = MemoryStore::default();
         store
@@ -1574,6 +1599,7 @@ mod tests {
 
     #[test]
     fn the_screen_stays_on_while_the_belt_runs_unless_switched_off() {
+        let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
         assert!(d.keep_awake(), "on by default");
@@ -1587,6 +1613,7 @@ mod tests {
 
     #[test]
     fn sentences_split_after_each_stop() {
+        let _globals = globals();
         assert_eq!(sentences("One. Two? Three."), ["One.", "Two?", "Three."]);
         assert_eq!(sentences("Just one."), ["Just one."]);
     }

@@ -83,6 +83,9 @@ struct Phone {
     pocket: PocketDeck,
     db: Db,
     book: Book,
+    /// A link loads calibration's process-wide state: one phone at a time
+    /// beside the calibration scenarios.
+    _globals: std::sync::MutexGuard<'static, ()>,
     linked: bool,
     bluetooth: bool,
     t: Instant,
@@ -100,6 +103,9 @@ impl Phone {
 
     /// [`Phone::linked`], its walks saved in `book`.
     fn linked_with(book: Book) -> Self {
+        let globals = crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let t = Instant::now();
         let db = Db::default();
         let mut p = Self {
@@ -111,6 +117,7 @@ impl Phone {
             ),
             db,
             book,
+            _globals: globals,
             linked: false,
             bluetooth: true,
             t,

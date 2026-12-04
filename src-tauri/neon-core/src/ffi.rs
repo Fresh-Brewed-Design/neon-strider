@@ -735,6 +735,14 @@ impl Haven {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link loads the treadmill's calibration into calibration's
+    /// process-wide state, so these tests take its lock.
+    fn globals() -> std::sync::MutexGuard<'static, ()> {
+        crate::calibration::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
     use std::sync::Mutex as StdMutex;
 
     /// The packets the engine wrote.
@@ -758,6 +766,7 @@ mod tests {
 
     #[test]
     fn a_new_link_holds_the_automatic_start() {
+        let _globals = globals();
         let (deck, _) = deck();
         deck.link_up("AA:BB".to_string());
         let snap = deck.snapshot();
@@ -770,6 +779,7 @@ mod tests {
 
     #[test]
     fn nothing_is_written_without_a_link() {
+        let _globals = globals();
         let (deck, written) = deck();
         deck.tick();
         assert!(written.lock().unwrap().is_empty());
@@ -777,12 +787,14 @@ mod tests {
 
     #[test]
     fn the_seeded_programs_can_be_listed() {
+        let _globals = globals();
         let (deck, _) = deck();
         assert!(!deck.programs().is_empty());
     }
 
     #[test]
     fn a_bad_speed_is_refused_in_words() {
+        let _globals = globals();
         let (deck, _) = deck();
         let err = deck
             .dispatch(DeckCommand::SetSpeed { kmh: f32::NAN })
@@ -792,6 +804,7 @@ mod tests {
 
     #[test]
     fn the_phone_link_is_off_until_its_labs_switch() {
+        let _globals = globals();
         let (deck, written) = deck();
         deck.set_radio(RadioState::Ready);
         let plan = deck.tick();
@@ -811,6 +824,7 @@ mod tests {
 
     #[test]
     fn heart_rate_only_reads() {
+        let _globals = globals();
         let (deck, _) = deck();
         deck.set_heart_rate(Some(120));
         let snap = deck.snapshot();
