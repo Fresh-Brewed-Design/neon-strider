@@ -48,8 +48,10 @@ const SCAN_LIMIT: Duration = Duration::from_secs(15);
 const CONNECT_LIMIT: Duration = Duration::from_secs(40);
 
 const LABS_OFF: &str = "Turn on HEART_LINK in LABS first.";
-const NOTHING_FOUND: &str =
-    "No heart rate sensor found. On a watch, switch on Broadcast Heart Rate.";
+const NOTHING_FOUND: [&str; 2] = [
+    "No heart rate sensor found.",
+    "On a watch, switch on Broadcast Heart Rate.",
+];
 const NO_MEASUREMENT: &str =
     "The device you picked has no heart rate measurement. Pick a different sensor.";
 const NO_READINGS: &str = "Could not start readings from the heart rate sensor. Try again.";
@@ -129,7 +131,8 @@ pub struct HeartLink {
     /// The last scan's sensors with their signal, strongest first.
     found: Vec<(i32, HeartRateSensor)>,
     scan: Scan,
-    problem: Option<String>,
+    /// What the last scan or pick met, one sentence a line.
+    problem: Vec<String>,
     status: HeartStatus,
     /// The sentence for an error status.
     error: Option<String>,
@@ -172,7 +175,7 @@ impl HeartLink {
             sensor,
             found: Vec::new(),
             scan: Scan::Idle,
-            problem: None,
+            problem: Vec::new(),
             error: None,
             connecting_since: None,
             connected: false,
@@ -204,7 +207,7 @@ impl HeartLink {
         if !on {
             self.scan = Scan::Idle;
             self.found.clear();
-            self.problem = None;
+            self.problem.clear();
             self.release();
         }
         self.retry_at = None;
@@ -219,7 +222,7 @@ impl HeartLink {
         if self.scan == Scan::Idle {
             self.scan = Scan::Wanted;
             self.found.clear();
-            self.problem = None;
+            self.problem.clear();
         }
         Ok(())
     }
@@ -242,9 +245,9 @@ impl HeartLink {
     pub fn scan_finished(&mut self, failure: Option<LinkFailure>) {
         self.scan = Scan::Idle;
         self.problem = match failure {
-            Some(f) => Some(failure_lines(f).join(" ")),
-            None if self.found.is_empty() => Some(NOTHING_FOUND.to_string()),
-            None => None,
+            Some(f) => failure_lines(f),
+            None if self.found.is_empty() => NOTHING_FOUND.map(str::to_string).to_vec(),
+            None => Vec::new(),
         };
     }
 
@@ -265,7 +268,7 @@ impl HeartLink {
         self.status = HeartStatus::Searching;
         self.retry_at = None;
         self.failures = 0;
-        self.problem = None;
+        self.problem.clear();
         Ok(())
     }
 
@@ -279,7 +282,7 @@ impl HeartLink {
         self.status = HeartStatus::Off;
         self.retry_at = None;
         self.failures = 0;
-        self.problem = None;
+        self.problem.clear();
         Ok(())
     }
 
@@ -469,7 +472,7 @@ impl HeartLink {
             message,
             sensor: self.sensor.clone(),
             found: self.found.iter().map(|(_, s)| s.clone()).collect(),
-            problem: self.problem.iter().cloned().collect(),
+            problem: self.problem.clone(),
             busy: self.scan != Scan::Idle || self.connecting_since.is_some(),
             scanning: self.scan != Scan::Idle,
             bpm,
@@ -735,7 +738,7 @@ mod tests {
         h.scan(RadioState::Ready).unwrap();
         h.step(&on_screen(), t);
         h.scan_finished(None);
-        assert_eq!(h.view(RadioState::Ready, t).problem, [NOTHING_FOUND]);
+        assert_eq!(h.view(RadioState::Ready, t).problem, NOTHING_FOUND);
         assert_eq!(h.pick("A", &store).unwrap_err(), SCAN_AGAIN);
     }
 
@@ -801,7 +804,8 @@ mod tests {
     fn words_are_short_and_have_no_dashes() {
         for m in [
             LABS_OFF,
-            NOTHING_FOUND,
+            NOTHING_FOUND[0],
+            NOTHING_FOUND[1],
             NO_MEASUREMENT,
             NO_READINGS,
             SCAN_AGAIN,

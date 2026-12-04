@@ -149,7 +149,7 @@ object SampleSnapshots {
             sensor = foundSensors[0],
         )
         val nothingFound = idle.copy(
-            problem = listOf("No heart rate sensor found. On a watch, switch on Broadcast Heart Rate."),
+            problem = listOf("No heart rate sensor found.", "On a watch, switch on Broadcast Heart Rate."),
         )
 
         /** Linked to the watch and reading [bpm], with a maximum synced from the PC. */
