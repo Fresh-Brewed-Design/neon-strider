@@ -1,6 +1,9 @@
 //! DATA_HAVEN on the desktop (#551): the Labs switch, sign-in with Google to
 //! the built-in Firebase project, the device name, and the snapshot the
-//! dashboard reads (`snapshot.data_haven`).
+//! dashboard reads (`snapshot.data_haven`). A project of the user's own
+//! (#568) replaces the built-in one while it is set: its web config is a
+//! setting here, signed in to with email and password, with TEST and the
+//! config as a QR code for the phone.
 //!
 //! The portable work (project config, PKCE, Google's and Firebase's REST
 //! calls, when to refresh) is in `cloud/`. This module adds what needs the
@@ -19,11 +22,15 @@
 //! save's paths.
 
 pub mod backup;
+pub mod items;
+pub mod keys;
 pub mod outbox;
+pub mod pull;
+pub mod sync;
 
 use crate::cloud::firebase::{self, IdToken};
 use crate::cloud::firestore::Target;
-use crate::cloud::{self, config, google, pkce, AuthError};
+use crate::cloud::{self, check, config, google, pkce, AuthError};
 use crate::persistence;
 use crate::secrets::{self, Secret};
 use serde::{Deserialize, Serialize};
@@ -38,6 +45,11 @@ use url::Url;
 const KEY_ENABLED: &str = "labs_data_haven";
 /// The settings key of the device name.
 const KEY_DEVICE_NAME: &str = "data_haven_device_name";
+/// The settings key of the user's own project's web config (#568), JSON.
+const KEY_PROJECT: &str = "data_haven_project";
+/// docs/cloud-setup.md on GitHub, for the setup guide link.
+const SETUP_GUIDE_URL: &str =
+    "https://github.com/Fresh-Brewed-Design/neon-strider/blob/main/docs/cloud-setup.md";
 /// Five minutes to pick an account on Google's page, type a password and
 /// pass a second step, the same as Strava's sign-in.
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
@@ -51,6 +63,21 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 /// exchange gives up instead of reporting.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static LIVE: Mutex<Live> = Mutex::new(Live::new());
+/// The user's own project while it is the one in use (#568). Its own lock,
+/// so `project()` never waits on `LIVE`.
+static OWN: Mutex<Option<OwnState>> = Mutex::new(None);
+
+/// The user's own project, TEST's last result and SHOW QR's code.
+struct OwnState {
+    project: config::OwnProject,
+    testing: bool,
+    test: Option<Vec<check::ProjectCheck>>,
+    qr: Vec<String>,
+}
+
+fn own() -> MutexGuard<'static, Option<OwnState>> {
+    OWN.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// The stored sign-in. Not `Debug`, so it cannot reach a log line.
 #[derive(Clone, Serialize, Deserialize)]
@@ -125,6 +152,54 @@ pub struct DataHavenSnapshot {
     pub last_result: Option<DataHavenResult>,
     /// The walk backup, while the switch is on and the account signed in.
     pub backup: Option<backup::DataHavenBackup>,
+    /// Sync with the other devices (#554, #553), while signed in.
+    pub sync: Option<sync::DataHavenSync>,
+    /// Which Firebase project DATA_HAVEN uses (#568).
+    pub project: DataHavenProject,
+}
+
+/// The project in use: the built-in one, or the user's own with TEST's last
+/// result and SHOW QR's code. The values are the web config's public
+/// identifiers; no password or token is ever here.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct DataHavenProject {
+    /// This build carries the built-in project.
+    pub built_in: bool,
+    /// The user's own project, while it is the one in use.
+    pub own: Option<config::OwnProject>,
+    /// TEST is running.
+    pub testing: bool,
+    /// TEST's last result, one line per check.
+    pub test: Option<Vec<check::ProjectCheck>>,
+    /// SHOW QR's code of the config: rows of the matrix, `1` for a dark module.
+    pub qr: Vec<String>,
+}
+
+/// A password typed for email sign-in (#568). It goes to Firebase once and
+/// is dropped: never stored, logged, debug-printed or sent back to a window.
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(transparent)]
+pub struct Password(String);
+
+impl std::fmt::Debug for Password {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Password(hidden)")
+    }
+}
+
+impl Serialize for Password {
+    /// Never written back out: a serialized command carries no password.
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str("")
+    }
+}
+
+impl Password {
+    #[cfg(test)]
+    pub fn new(p: &str) -> Self {
+        Password(p.to_string())
+    }
 }
 
 /// Where the cloud sign-in stands.
@@ -185,21 +260,44 @@ fn account(configured: bool, l: &Live) -> DataHavenAccount {
     }
 }
 
-/// The built-in project, when it has Google sign-in.
+/// The project in use: the user's own while one is set (#568), else the
+/// built-in one when it has Google sign-in.
 fn project() -> Option<config::ProjectConfig> {
+    if let Some(o) = own().as_ref() {
+        return Some(o.project.config());
+    }
+    built_in()
+}
+
+fn built_in() -> Option<config::ProjectConfig> {
     config::built_in().filter(|c| c.google.is_some())
+}
+
+fn project_snapshot() -> DataHavenProject {
+    let o = own();
+    DataHavenProject {
+        built_in: built_in().is_some(),
+        own: o.as_ref().map(|o| o.project.clone()),
+        testing: o.as_ref().is_some_and(|o| o.testing),
+        test: o.as_ref().and_then(|o| o.test.clone()),
+        qr: o.as_ref().map(|o| o.qr.clone()).unwrap_or_default(),
+    }
 }
 
 pub fn snapshot() -> DataHavenSnapshot {
     let configured = project().is_some();
     // Before `live()`: the backup's lock is never taken inside it.
     let backup = backup_target().map(|_| backup::snapshot());
+    let sync = backup.as_ref().map(|_| sync::snapshot());
+    let project = project_snapshot();
     let l = live();
     DataHavenSnapshot {
         enabled: ENABLED.load(Ordering::Relaxed),
         account: account(configured, &l),
         last_result: l.last_result.clone(),
         backup,
+        sync,
+        project,
     }
 }
 
@@ -220,6 +318,11 @@ pub(crate) fn backup_target() -> Option<Target> {
         database_id: cfg.database_id,
         uid: login.uid.clone(),
     })
+}
+
+/// This device's name in DATA_HAVEN.
+pub(crate) fn device_name() -> String {
+    live().device_name.clone()
 }
 
 /// Drop the ID token in memory, after Firestore turned it down, so the next
@@ -252,6 +355,9 @@ pub fn init(app: &AppHandle) {
     live().device_name = persistence::read_setting(app, KEY_DEVICE_NAME)
         .and_then(|n| cloud::device_name(&n).ok())
         .unwrap_or_else(default_device_name);
+    *own() = persistence::read_setting(app, KEY_PROJECT)
+        .and_then(|raw| serde_json::from_str::<config::OwnProject>(&raw).ok())
+        .map(own_state);
     if on {
         load_login(app);
         spawn_check(app);
@@ -268,6 +374,7 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
         load_login(app);
         spawn_check(app);
         backup::wake();
+        sync::wake();
     } else {
         cancel_sign_in();
     }
@@ -279,6 +386,7 @@ pub fn set_device_name(app: &AppHandle, name: &str) -> Result<(), String> {
     let name = cloud::device_name(name)?;
     persistence::write_setting(app, KEY_DEVICE_NAME, &name)?;
     live().device_name = name;
+    sync::wake();
     Ok(())
 }
 
@@ -452,6 +560,9 @@ pub async fn sign_in(app: &AppHandle) -> Result<(), String> {
     if !ENABLED.load(Ordering::Relaxed) {
         return Err("Switch DATA_HAVEN on in Labs first.".to_string());
     }
+    if own().is_some() {
+        return Err("Sign in with your email and password on your own project.".to_string());
+    }
     let cfg = project().ok_or(NOT_CONFIGURED)?;
     let client = cfg.google.clone().ok_or(NOT_CONFIGURED)?;
     if live().login.is_some() {
@@ -527,6 +638,7 @@ pub async fn sign_in(app: &AppHandle) -> Result<(), String> {
                 l.error = None;
                 l.record(true, "Signed in to DATA_HAVEN.".to_string());
                 backup::wake();
+                sync::wake();
             }
             Err((message, not_allowed)) => {
                 log::info!("DATA_HAVEN: sign-in failed: {}", message);
@@ -587,6 +699,183 @@ pub fn sign_out(app: &AppHandle) -> Result<(), String> {
     l.record(true, "Signed out of DATA_HAVEN.".to_string());
     log::info!("DATA_HAVEN: signed out");
     Ok(())
+}
+
+// ---- The user's own project (#568) ----
+
+/// The QR code of a project's config, as rows of `0` and `1`. Medium error
+/// correction: a phone camera reads it off a screen at an angle.
+fn qr_rows(p: &config::OwnProject) -> Vec<String> {
+    let Ok(code) =
+        qrcode::QrCode::with_error_correction_level(p.qr_payload().as_bytes(), qrcode::EcLevel::M)
+    else {
+        return Vec::new();
+    };
+    let width = code.width();
+    code.to_colors()
+        .chunks(width)
+        .map(|row| {
+            row.iter()
+                .map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' })
+                .collect()
+        })
+        .collect()
+}
+
+fn own_state(project: config::OwnProject) -> OwnState {
+    OwnState {
+        qr: qr_rows(&project),
+        project,
+        testing: false,
+        test: None,
+    }
+}
+
+/// Forget the sign-in: a sign-in belongs to one project. Blocking.
+fn forget_login(app: &AppHandle) {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+    secrets::delete(app, Secret::CloudLogin);
+    let mut l = live();
+    l.signing_in = false;
+    l.login = None;
+    l.id_token = None;
+    l.error = None;
+}
+
+/// USE YOUR OWN PROJECT: check the pasted web config and use it. Signs out
+/// of the project used before. Blocking.
+pub fn set_project(app: &AppHandle, text: &str) -> Result<String, String> {
+    let project = config::OwnProject::parse(text)?;
+    let json = serde_json::to_string(&project).map_err(|e| e.to_string())?;
+    persistence::write_setting(app, KEY_PROJECT, &json)?;
+    let id = project.project_id.clone();
+    *own() = Some(own_state(project));
+    forget_login(app);
+    log::info!("DATA_HAVEN: using the user's own Firebase project");
+    Ok(format!("DATA_HAVEN uses your project {id}."))
+}
+
+/// USE BUILT-IN: back to the built-in project. Signs out. Blocking.
+pub fn use_built_in(app: &AppHandle) -> Result<(), String> {
+    persistence::delete_setting(app, KEY_PROJECT)?;
+    *own() = None;
+    forget_login(app);
+    log::info!("DATA_HAVEN: using the built-in project");
+    Ok(())
+}
+
+/// TEST: check the own project, signed in to it when it is (for the
+/// own-data check). The result shows in `project.test`.
+pub async fn test_project(app: &AppHandle) -> Result<(), String> {
+    let project = {
+        let mut o = own();
+        let state = o.as_mut().ok_or("Paste your project's web config first.")?;
+        state.testing = true;
+        state.project.clone()
+    };
+    let signed_in = match backup_target_any() {
+        Some(uid) => id_token(app).await.ok().map(|t| (uid, t)),
+        None => None,
+    };
+    let checks = check::run(
+        &cloud::http_client(),
+        &project,
+        signed_in.as_ref().map(|(u, t)| (u.as_str(), t.as_str())),
+    )
+    .await;
+    log::info!(
+        "DATA_HAVEN: TEST found {} of {} checks passing",
+        checks
+            .iter()
+            .filter(|c| c.state == check::ProjectCheckState::Ok)
+            .count(),
+        checks.len()
+    );
+    if let Some(state) = own().as_mut().filter(|s| s.project == project) {
+        state.testing = false;
+        state.test = Some(checks);
+    }
+    Ok(())
+}
+
+/// The signed-in uid for the project in use, whatever the Labs switch.
+fn backup_target_any() -> Option<String> {
+    let cfg = project()?;
+    let l = live();
+    l.login
+        .as_ref()
+        .filter(|l| l.project_id == cfg.project_id)
+        .map(|l| l.uid.clone())
+}
+
+/// Email and password sign-in to the user's own project. Only the Firebase
+/// refresh token is kept (`secrets.rs`); the password is dropped here.
+pub async fn sign_in_email(app: &AppHandle, email: &str, password: Password) -> Result<(), String> {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return Err("Switch DATA_HAVEN on in Labs first.".to_string());
+    }
+    let cfg = own()
+        .as_ref()
+        .map(|o| o.project.config())
+        .ok_or("Use your own project first.")?;
+    if live().login.is_some() {
+        return Err("DATA_HAVEN is already signed in.".to_string());
+    }
+    let email = email.trim();
+    // 254 characters is the longest address email allows (RFC 5321).
+    if email.is_empty() || email.len() > 254 || !email.contains('@') {
+        return Err("Type the email address of your Firebase account.".to_string());
+    }
+    if password.0.is_empty() {
+        return Err("Type the account's password.".to_string());
+    }
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let signed = cloud::firebase::sign_in_with_password(
+        &cloud::http_client(),
+        &cfg,
+        email,
+        &password.0,
+        crate::util::now_ms,
+    )
+    .await;
+    drop(password);
+    let signed = signed.map_err(|e| {
+        log::info!("DATA_HAVEN: email sign-in failed: {}", e.sentence());
+        e.sentence()
+    })?;
+    if GENERATION.load(Ordering::SeqCst) != generation {
+        return Err("DATA_HAVEN's sign-in changed meanwhile.".to_string());
+    }
+    let login = Login {
+        refresh_token: signed.refresh_token,
+        uid: signed.uid,
+        email: signed.email,
+        project_id: cfg.project_id.clone(),
+    };
+    let (app_c, saved) = (app.clone(), login.clone());
+    crate::util::blocking(move || save_login(&app_c, &saved)).await?;
+    {
+        let mut l = live();
+        l.login = Some(login);
+        l.id_token = Some(signed.id_token);
+        l.error = None;
+        l.record(true, "Signed in to DATA_HAVEN.".to_string());
+    }
+    log::info!("DATA_HAVEN: signed in with email");
+    backup::wake();
+    sync::wake();
+    Ok(())
+}
+
+/// Open docs/cloud-setup.md, the guide to a project of one's own.
+pub fn open_setup_guide(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(SETUP_GUIDE_URL, None::<&str>)
+        .map_err(|e| {
+            log::warn!("DATA_HAVEN: could not open the setup guide: {}", e);
+            "Could not open the browser.".to_string()
+        })
 }
 
 #[cfg(test)]
@@ -650,6 +939,30 @@ mod tests {
             serde_json::to_value(DataHavenAccount::NotConfigured).unwrap()["state"],
             "not_configured"
         );
+    }
+
+    #[test]
+    fn a_password_never_shows_in_debug_or_serialized_output() {
+        let p = Password::new("hunter2");
+        assert_eq!(format!("{p:?}"), "Password(hidden)");
+        assert_eq!(serde_json::to_string(&p).unwrap(), "\"\"");
+        let read: Password = serde_json::from_str("\"hunter2\"").unwrap();
+        assert!(read == p);
+    }
+
+    #[test]
+    fn the_qr_code_is_a_square_of_the_config() {
+        let p = config::OwnProject {
+            project_id: "my-walks-1234".into(),
+            api_key: "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q".into(),
+            app_id: "1:123456789012:web:0a1b2c3d4e5f6a7b".into(),
+            database_id: "(default)".into(),
+        };
+        let rows = qr_rows(&p);
+        assert!(rows.len() >= 21);
+        assert!(rows.iter().all(|r| r.len() == rows.len()));
+        // The finder pattern's top row.
+        assert!(rows[0].starts_with("1111111"));
     }
 
     #[test]

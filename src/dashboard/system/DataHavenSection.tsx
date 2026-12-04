@@ -1,15 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { Either, Swap } from "../../components/Swap";
 import { useAction, useBackendAction } from "../../components/useAction";
-import type { DataHavenAccount, DataHavenBackup, DataHavenSnapshot } from "../../ipc";
+import type { DataHavenAccount, DataHavenBackup, DataHavenSnapshot, DataHavenSync } from "../../ipc";
 import { SETTING_LIMITS } from "../../ipc/bindings/SETTING_LIMITS";
 import { useAppState } from "../../state/useAppState";
 import { Hint, Label, NeonButton } from "../ui";
 import { cx, post } from "../util";
-import { backupLine, HISTORY_PACE, historyLine, WHAT_LEAVES, WHAT_STAYS } from "./dataHavenText";
+import {
+  backupLine,
+  HISTORY_PACE,
+  historyLine,
+  LAST_WRITER_WINS,
+  pulledLine,
+  syncLine,
+  USE_OWN_INSTEAD,
+  WHAT_LEAVES,
+  WHAT_STAYS,
+  WHAT_SYNCS,
+  whereDataGoes,
+} from "./dataHavenText";
 import { INPUT_CLASS, OutlineButton, Section } from "./fields";
+import { EmailSignIn, OwnProject } from "./OwnProject";
 
 /** The sign-in button: at rest, while the browser opens, then while Google waits. */
 const SIGN_IN_WORDS = ["Sign in with Google", "Opening browser…", "Waiting for Google…"];
@@ -22,28 +35,60 @@ export const NOT_CONFIGURED = "Neon Strider was built without the built-in cloud
  * is on. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
  * browser sign-in, the Firebase exchange and the stored token. This shows the
  * state and sends commands; no token ever reaches the window. Signed in, it
- * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY.
+ * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY, and
+ * the sync with other devices (#554, #553). USE YOUR OWN PROJECT (#568) swaps
+ * the built-in project for one of the user's own, signed in to with email.
  */
 export function DataHavenSection() {
   const haven = useAppState((s) => s.data_haven);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
   if (!haven?.enabled) return null;
+  const openOwn = () => {
+    setOwnOpen(true);
+    requestAnimationFrame(() => {
+      pasteRef.current?.scrollIntoView?.({ block: "nearest" });
+      pasteRef.current?.focus();
+    });
+  };
+  const where = whereDataGoes(haven.project);
   return (
     <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Every saved walk backs up while you are signed in.">
-      <Account haven={haven} />
+      <div className="flex flex-col gap-4">
+        <Account haven={haven} onUseOwn={openOwn} />
+        <OwnProject
+          project={haven.project}
+          open={ownOpen || haven.account.state === "not_configured"}
+          onOpen={openOwn}
+          pasteRef={pasteRef}
+        />
+        {where && <Hint>{where}</Hint>}
+      </div>
     </Section>
   );
 }
 
-function Account({ haven }: { haven: DataHavenSnapshot }) {
+function Account({ haven, onUseOwn }: { haven: DataHavenSnapshot; onUseOwn: () => void }) {
   const account = haven.account;
   if (account.state === "not_configured") return <Hint>{NOT_CONFIGURED}</Hint>;
   if (account.state === "signed_in") {
-    return <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} />;
+    return (
+      <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} sync={haven.sync} />
+    );
   }
-  return <SignIn haven={haven} account={account} />;
+  if (haven.project.own) return <EmailSignIn />;
+  return <SignIn haven={haven} account={account} onUseOwn={onUseOwn} />;
 }
 
-function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHavenAccount }) {
+function SignIn({
+  haven,
+  account,
+  onUseOwn,
+}: {
+  haven: DataHavenSnapshot;
+  account: DataHavenAccount;
+  onUseOwn: () => void;
+}) {
   const signingIn = account.state === "signing_in";
   const signIn = useBackendAction(haven.last_result, signingIn);
   const cancel = useAction();
@@ -73,11 +118,31 @@ function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHav
         error={cancel.error ?? signIn.error ?? (busy ? null : failed)}
         done={signIn.done}
       />
+      {/* Google refused the account on the built-in project: a way into USE YOUR OWN PROJECT. */}
+      {!busy && account.state === "error" && account.not_allowed && (
+        <button
+          type="button"
+          onClick={onUseOwn}
+          className="self-start text-left font-mono text-xs text-neon-cyan underline underline-offset-2 hover:text-white"
+        >
+          {USE_OWN_INSTEAD}
+        </button>
+      )}
     </div>
   );
 }
 
-function SignedIn({ email, deviceName, backup }: { email: string; deviceName: string; backup: DataHavenBackup | null }) {
+function SignedIn({
+  email,
+  deviceName,
+  backup,
+  sync,
+}: {
+  email: string;
+  deviceName: string;
+  backup: DataHavenBackup | null;
+  sync: DataHavenSync | null;
+}) {
   const computer = useAppState((s) => s.platform.computer) ?? "PC";
   const signOut = useAction();
   const save = useAction();
@@ -111,6 +176,7 @@ function SignedIn({ email, deviceName, backup }: { email: string; deviceName: st
         <ActionStatus pending={signOut.pending} error={signOut.error} />
       </div>
       {backup && <Backup backup={backup} computer={computer} />}
+      {sync && <Sync sync={sync} />}
       <div className="flex flex-col gap-1">
         <label htmlFor="datahaven-device" className="block">
           <Label>Device name</Label>
@@ -169,6 +235,28 @@ function Backup({ backup, computer }: { backup: DataHavenBackup; computer: strin
           <Hint>{HISTORY_PACE}</Hint>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Sync with the other devices: where it stands, the walks it brought (#554), what else syncs and
+ * the last-writer-wins rule, with Rust's note when the newer copy from another device won (#553).
+ */
+function Sync({ sync }: { sync: DataHavenSync }) {
+  const pulled = pulledLine(sync);
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>Sync</Label>
+      <p role="status" className="flex items-center gap-2 font-mono text-xs text-neon-cyan">
+        {sync.syncing && <Loader2 size={12} className="shrink-0 animate-spin" />}
+        <span>{syncLine(sync)}</span>
+      </p>
+      <ActionStatus error={sync.last_error} />
+      {sync.conflict && <p className="font-mono text-xs text-neon-yellow">{sync.conflict}</p>}
+      {pulled && <Hint>{pulled}</Hint>}
+      <Hint>{WHAT_SYNCS}</Hint>
+      <Hint>{LAST_WRITER_WINS}</Hint>
     </div>
   );
 }

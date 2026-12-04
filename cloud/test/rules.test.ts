@@ -125,6 +125,15 @@ const chunk = (uid: string, index: number, samples: number, extra: Data = {}): D
   ...extra,
 });
 
+const device = (uid: string, extra: Data = {}): Data => ({
+  ownerUid: uid,
+  name: "Desk PC",
+  updatedAtMs: NOW,
+  ...extra,
+});
+
+const DEVICE_PATH = `users/${ALICE}/devices/0f6c2a9e-3b1d-4c55-9a7e-2d3f4b5c6d7e`;
+
 const SESSION_PATH = `users/${ALICE}/sessions/s1`;
 
 describe("the owner", () => {
@@ -212,6 +221,79 @@ describe("the owner", () => {
           inclineOffsetPct: SETTING_LIMITS.incline_offset_pct.min,
         }),
       ),
+    );
+  });
+});
+
+describe("devices (#554)", () => {
+  it("lets the owner name a device, rename it and list them", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(me.doc(DEVICE_PATH).set(device(ALICE)));
+    await assertSucceeds(me.doc(DEVICE_PATH).update({ name: "Pixel 8", updatedAtMs: NOW + 1 }));
+    await assertSucceeds(me.collection(`users/${ALICE}/devices`).get());
+    await assertSucceeds(me.doc(DEVICE_PATH).set(device(ALICE, { name: "x".repeat(40) })));
+  });
+
+  it("refuses another user, a blank or long name, extra fields and a new owner", async () => {
+    await seed({ [DEVICE_PATH]: device(ALICE) });
+    const me = db(ALICE);
+    await assertFails(db(BOB).doc(DEVICE_PATH).get());
+    await assertFails(db(BOB).collection(`users/${ALICE}/devices`).get());
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { name: "" })));
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { name: "x".repeat(41) })));
+    await assertFails(me.doc(DEVICE_PATH).set(device(ALICE, { email: "a@b.c" })));
+    await assertFails(me.doc(DEVICE_PATH).update({ ownerUid: BOB }));
+  });
+});
+
+describe("settings and treadmill profiles (#553)", () => {
+  it("takes the personal settings at the app's limits", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).set(
+        profile(ALICE, {
+          maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.max,
+          beltReminderKm: SETTING_LIMITS.maintenance_km.min,
+          beltReminderDays: SETTING_LIMITS.maintenance_days.max,
+          beltReminderHours: SETTING_LIMITS.maintenance_hours.max,
+          beltReminderBasis: "hours",
+        }),
+      ),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}`).update({ maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.min, updatedAtMs: NOW + 1 }),
+    );
+  });
+
+  it("refuses settings outside the app's limits", async () => {
+    const me = db(ALICE);
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { maxHeartRate: SETTING_LIMITS.max_heart_rate_bpm.max + 1 })),
+    );
+    await assertFails(
+      me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderKm: SETTING_LIMITS.maintenance_km.min - 1 })),
+    );
+    await assertFails(me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderBasis: "weeks" })));
+  });
+
+  it("keeps the points set aside and DECK_PROFILE with a treadmill", async () => {
+    const me = db(ALICE);
+    const deckProfile = { bytes: { "6": { took: 6 }, "15": "refused" }, levels: { "0": { took: 0 } } };
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).set(
+        treadmill(ALICE, { calibrationPointsAside: [{ speed: 2 }], deckProfile, strideFitKmh: 4.5 }),
+      ),
+    );
+    await assertSucceeds(
+      me.doc(`users/${ALICE}/treadmills/t1`).update({ calibrationPointsAside: [], updatedAtMs: NOW + 1 }),
+    );
+    await assertFails(
+      me.doc(`users/${ALICE}/treadmills/t1`).set(treadmill(ALICE, { deckProfile: { bytes: {}, hacked: {} } })),
+    );
+    await assertFails(
+      me
+        .doc(`users/${ALICE}/treadmills/t1`)
+        .set(treadmill(ALICE, { calibrationPointsAside: Array.from({ length: 33 }, () => ({ speed: 3 })) })),
     );
   });
 });

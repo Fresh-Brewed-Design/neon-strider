@@ -36,8 +36,14 @@ const QUERIES: Record<string, Query> = {
   dispatch: (args) => {
     if (rejecting) throw "Treadmill not connected";
     const command = args.command as Command;
-    (COMMANDS[command.type] as ((c: Command) => void) | undefined)?.(command);
+    const done = (COMMANDS[command.type] as ((c: Command) => unknown) | undefined)?.(command);
     publish();
+    if (done instanceof Promise) {
+      return done.then(() => {
+        publish();
+        return null;
+      });
+    }
     return null;
   },
 };

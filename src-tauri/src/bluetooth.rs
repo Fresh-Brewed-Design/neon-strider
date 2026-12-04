@@ -1337,6 +1337,64 @@ pub async fn switch_deck_profile(app: &tauri::AppHandle, raw_id: &str) {
     state.deck_profile_key = Some(key);
 }
 
+/// DATA_HAVEN wrote another device's copy of the treadmill in use (#553):
+/// take its belt loop, points (a running belt keeps its byte, `CurveHold`),
+/// STRIDE_FIT and DECK_PROFILE from the settings table. The sync only calls
+/// this with the belt still, so nothing it loads moves the belt.
+pub async fn reload_treadmill(app: &tauri::AppHandle, device_id: &str) {
+    let (app_b, id_b) = (app.clone(), device_id.to_string());
+    let loaded = crate::util::blocking(move || {
+        let store = crate::persistence::AppDb(&app_b);
+        let points = crate::calibration::reload_belt(&store, &id_b);
+        let profile = load_profile_for(&store, &crate::deck_profile::key_for(&id_b));
+        Ok::<_, String>((points, profile))
+    })
+    .await;
+    if let Ok((points, profile)) = loaded {
+        let mut state = ORCHESTRATOR.lock().await;
+        state.set_calibration_points(points);
+        if state.deck_profile_key.as_deref() == Some(&crate::deck_profile::key_for(device_id)) {
+            state.deck_profile = profile;
+        }
+    }
+}
+
+/// Save what DECK_PROFILE learned since its last save, so DATA_HAVEN reads
+/// the treadmill's current profile (#553).
+pub async fn save_deck_profile(app: &tauri::AppHandle) {
+    let pending = {
+        let mut state = ORCHESTRATOR.lock().await;
+        let json = state.deck_profile.take_unsaved();
+        state.deck_profile_key.clone().zip(json)
+    };
+    let Some((key, json)) = pending else {
+        return;
+    };
+    let app_c = app.clone();
+    let _ = crate::util::blocking(move || {
+        let store = crate::persistence::AppDb(&app_c);
+        use crate::persistence::SettingsStore;
+        let saved = match json {
+            Some(json) => store.put(&key, &json),
+            None => store.remove(&key),
+        };
+        if let Err(e) = &saved {
+            log::warn!("could not save the deck profile: {}", e);
+        }
+        saved
+    })
+    .await;
+}
+
+/// The treadmill in use is busy: the belt runs, a walk is open or
+/// GROUND_TRUTH is measuring. DATA_HAVEN leaves its profile alone meanwhile.
+pub async fn treadmill_busy() -> bool {
+    let state = ORCHESTRATOR.lock().await;
+    state.session.active_session_id.is_some()
+        || state.last_status.is_moving()
+        || crate::calibration::run_open()
+}
+
 /// The saved treadmill after a window's settings sync: the one already saved,
 /// or the window's when none is.
 fn kept_device_id(stored: Option<String>, from_window: Option<String>) -> Option<String> {

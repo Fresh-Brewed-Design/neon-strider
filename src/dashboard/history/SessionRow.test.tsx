@@ -30,7 +30,7 @@ function walk(extra: Partial<MergedSession> = {}): MergedSession {
     program_name: null,
     avg_cadence: null,
     climb_m: 0,
-    backed_up: false,
+    backed_up: false, from_device: null,
     ...extra,
   };
 }
@@ -400,5 +400,16 @@ describe("SessionRow DATA_HAVEN marker", () => {
     const off = marked(walk({ backed_up: true }), false).container.querySelector(".session-row")!;
     expect(off).not.toHaveClass("sr-haven");
     expect(off.querySelector(".sr-mark")).toBeNull();
+  });
+
+  it("says which device recorded a walk pulled from another device (#554)", () => {
+    marked(walk({ from_device: "PIXEL-8" }), true);
+    expect(screen.getByText("Recorded on PIXEL-8.")).toBeTruthy();
+    cleanup();
+    marked(walk({ from_device: "" }), true);
+    expect(screen.getByText("Recorded on another device.")).toBeTruthy();
+    cleanup();
+    marked(walk(), true);
+    expect(screen.queryByText(/Recorded on/)).toBeNull();
   });
 });

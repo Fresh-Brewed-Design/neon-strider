@@ -271,6 +271,35 @@ mod tests {
     }
 
     #[test]
+    fn a_reload_takes_another_devices_copy_of_the_treadmill_in_use() {
+        let _g = super::super::TEST_GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let store = crate::persistence::memory_db();
+        let key = crate::persistence::points_key(Some("AAAA"));
+        store.put(&key, &json(&[pt(3.0)])).unwrap();
+        super::super::switch_belt(&store, "AAAA").expect("a new treadmill");
+        // DATA_HAVEN writes another device's points and set aside (#553).
+        store.put(&key, &json(&[pt(3.0), pt(5.0)])).unwrap();
+        store
+            .put(&aside_key_for("AAAA"), &json(&[pt(2.0)]))
+            .unwrap();
+        store
+            .put(&super::super::belt_key_for("AAAA"), "300")
+            .unwrap();
+        assert_eq!(
+            super::super::switch_belt(&store, "AAAA"),
+            None,
+            "a switch to the same treadmill reads nothing"
+        );
+        let points = super::super::reload_belt(&store, "AAAA");
+        assert_eq!(points, vec![pt(3.0), pt(5.0)]);
+        assert_eq!(aside_count(), Some(1));
+        assert_eq!(super::super::treadmill_id().as_deref(), Some("AAAA"));
+        super::super::set_belt_for_test(None);
+    }
+
+    #[test]
     fn points_saved_before_any_treadmill_go_to_the_first_one() {
         let store = crate::persistence::memory_db();
         store

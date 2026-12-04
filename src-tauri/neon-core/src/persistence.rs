@@ -38,7 +38,9 @@ pub const SESSION_COLS: &str = "id, start_time, end_time, duration_seconds, dist
      raw_distance_meters, calories, steps, raw_steps, avg_speed, raw_avg_speed, avg_incline, \
      strava_id, neural_heat, neural_ticks, last_hardware_time, hardware_time_offset, \
      avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m, \
-     cloud_synced_ms IS NOT NULL";
+     cloud_synced_ms IS NOT NULL, \
+     CASE WHEN source_device_id IS NULL THEN NULL ELSE COALESCE((SELECT name FROM cloud_devices \
+     WHERE cloud_devices.device_id = sessions.source_device_id), '') END";
 
 /// Settings key: JSON array of the widgets pinned to the HUD.
 pub const KEY_PINNED_ELEMENTS: &str = "pinned_elements";
@@ -1286,6 +1288,47 @@ fn migration_25_cloud_backup(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Migration 26: DATA_HAVEN sync (#554, #553).
+///
+/// - `sessions.source_device_id`: the cloud's `sourceDeviceId` of a walk another device
+///   recorded and this one pulled from the cloud; NULL for every walk recorded here. The
+///   odometer, the belt reminder, a resumed walk and Strava's auto-sync read only the
+///   NULL rows.
+/// - `sessions.cloud_updated_ms`: the `updatedAtMs` of the cloud copy this row last
+///   matched, so a pull applies only newer copies.
+/// - `cloud_devices`: the names of the user's devices (`users/{uid}/devices`), for
+///   History's line under a walk from another device.
+/// - `cloud_items`: what the last sync of a program, a treadmill or the personal settings
+///   held (`hash` of its synced content, `synced_ms` its `updatedAtMs`), and when a local
+///   change was first seen (`dirty_ms`), for last-writer-wins.
+fn migration_26_cloud_sync(tx: &Transaction) -> rusqlite::Result<()> {
+    for (column, decl) in [
+        ("source_device_id", "TEXT DEFAULT NULL"),
+        ("cloud_updated_ms", "INTEGER DEFAULT NULL"),
+    ] {
+        if !has_column(tx, "sessions", column)? {
+            tx.execute_batch(&format!("ALTER TABLE sessions ADD COLUMN {column} {decl}"))?;
+        }
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS cloud_devices (
+           device_id TEXT PRIMARY KEY,
+           name TEXT NOT NULL,
+           updated_ms INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE TABLE IF NOT EXISTS cloud_items (
+           kind TEXT NOT NULL,
+           cloud_id TEXT NOT NULL,
+           local_key TEXT,
+           hash TEXT NOT NULL DEFAULT '',
+           synced_ms INTEGER NOT NULL DEFAULT 0,
+           dirty_ms INTEGER DEFAULT NULL,
+           PRIMARY KEY (kind, cloud_id)
+         );",
+    )?;
+    Ok(())
+}
+
 type Migration = fn(&Transaction) -> rusqlite::Result<()>;
 
 /// Append new migrations at the end; never reorder or edit a shipped one.
@@ -1316,6 +1359,7 @@ const MIGRATIONS: &[Migration] = &[
     migration_23_session_climb,
     migration_24_seed_note_copy,
     migration_25_cloud_backup,
+    migration_26_cloud_sync,
 ];
 
 /// Migration 19: Workday's spacing moves from every 30 minutes to every 20
@@ -1862,6 +1906,11 @@ pub struct Session {
     /// writes it.
     #[serde(default)]
     pub backed_up: bool,
+    /// The name of the device that recorded a walk pulled from DATA_HAVEN
+    /// (#554); empty while that device's name is unknown; `None` for a walk
+    /// recorded here. Read only; a save never writes it.
+    #[serde(default)]
+    pub from_device: Option<String>,
 }
 
 /// One telemetry reading during a session, as stored in `samples`.
@@ -2118,6 +2167,7 @@ pub fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         avg_cadence: row.get(21)?,
         climb_m: row.get::<_, Option<f64>>(22)?.unwrap_or(0.0),
         backed_up: row.get::<_, Option<bool>>(23)?.unwrap_or(false),
+        from_device: row.get(24)?,
     })
 }
 
@@ -2149,11 +2199,16 @@ pub fn db_sessions_ended_after(app: &impl DbHost, since_ms: i64) -> Result<Vec<S
     )
 }
 
-/// Most recent session; the caller decides whether it is recent enough.
+/// Most recent session recorded here (never one another device recorded,
+/// which DATA_HAVEN pulled); the caller decides whether it is recent enough.
 pub fn get_latest_session(app: &impl DbHost) -> Option<Session> {
-    query_sessions(app, "ORDER BY start_time DESC LIMIT 1", [])
-        .ok()
-        .and_then(|rows| rows.into_iter().next())
+    query_sessions(
+        app,
+        "WHERE source_device_id IS NULL ORDER BY start_time DESC LIMIT 1",
+        [],
+    )
+    .ok()
+    .and_then(|rows| rows.into_iter().next())
 }
 
 /// The sessions with these ids, oldest first. Unknown ids are simply absent.
@@ -2639,7 +2694,7 @@ fn usage_since_on(
         "SELECT COALESCE(SUM(distance_meters + COALESCE(belt_extra_meters, 0)), 0.0),
                 CAST(COALESCE(SUM(duration_seconds + COALESCE(belt_extra_seconds, 0)), 0) AS INTEGER)
          FROM sessions
-         WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2)",
+         WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2) AND source_device_id IS NULL",
         params![since_ms, exclude_id],
         |row| Ok((row.get::<_, f64>(0)?, row.get::<_, i64>(1)?)),
     )
@@ -2656,7 +2711,7 @@ fn lifetime_totals_on(
                 CAST(COALESCE(SUM(duration_seconds + COALESCE(belt_extra_seconds, 0)), 0) AS INTEGER),
                 MIN(start_time)
          FROM sessions
-         WHERE ?1 IS NULL OR id != ?1",
+         WHERE (?1 IS NULL OR id != ?1) AND source_device_id IS NULL",
         params![exclude_id],
         |row| {
             Ok((
@@ -3404,6 +3459,7 @@ mod db_tests {
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: false,
+            from_device: None,
         }
     }
 
@@ -4495,6 +4551,51 @@ mod db_tests {
     }
 
     #[test]
+    fn migration_26_marks_walks_from_other_devices_and_keeps_them_off_the_odometer() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        tests_migrate_to(&mut conn, 25);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, distance_meters, duration_seconds)
+             VALUES (1, 1000, 2000, 500, 60);",
+        )
+        .unwrap();
+        tests_migrate_to(&mut conn, 26);
+        // A walk the phone recorded, pulled later, newer than the PC's own.
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, distance_meters, duration_seconds,
+                 source_device_id)
+             VALUES (2, 5000, 9000, 800, 120, 'phone-1');
+             INSERT INTO cloud_devices (device_id, name) VALUES ('phone-1', 'Pixel');",
+        )
+        .unwrap();
+        let rows: Vec<Session> = {
+            let mut stmt = conn
+                .prepare(&format!("SELECT {SESSION_COLS} FROM sessions ORDER BY id"))
+                .unwrap();
+            let rows = stmt.query_map([], session_from_row).unwrap();
+            rows.map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(rows[0].from_device, None, "recorded here");
+        assert_eq!(rows[1].from_device.as_deref(), Some("Pixel"));
+        // The odometer and the belt reminder count only this PC's walks.
+        assert_eq!(lifetime_totals_on(&conn, None).unwrap().0, 500.0);
+        assert_eq!(usage_since_on(&conn, 0, None).unwrap(), (500.0, 60));
+        // DAILY_TOTAL and History count both.
+        assert_eq!(daily_totals_on(&conn, 0, None).unwrap(), (1300.0, 180));
+        // A device not known yet reads as an empty name.
+        conn.execute_batch("DELETE FROM cloud_devices").unwrap();
+        let name: Option<String> = conn
+            .query_row(
+                &format!("SELECT {SESSION_COLS} FROM sessions WHERE id = 2"),
+                [],
+                session_from_row,
+            )
+            .unwrap()
+            .from_device;
+        assert_eq!(name.as_deref(), Some(""));
+    }
+
+    #[test]
     fn migration_11_leaves_an_edited_vo2_max_alone() {
         use crate::programs::{PulseEnd, StepKind};
         type Edit<'a> = (&'a str, &'a dyn Fn(&mut crate::programs::Program));
@@ -5156,6 +5257,7 @@ mod averages_tests {
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: false,
+            from_device: None,
         }
     }
 

@@ -1259,6 +1259,35 @@ pub fn switch_belt(
     points
 }
 
+/// Read the stored belt loop, points, the set put aside, STRIDE_FIT and
+/// DECK_GAIT's walks of the treadmill in use again, after DATA_HAVEN wrote
+/// another device's copy (#553). Gives its points for the engine to take
+/// (`OrchestratorState::set_calibration_points`, which keeps a running belt
+/// at its byte). Unlike a switch it ends no run, sweep or guided walk.
+pub fn reload_belt(
+    store: &impl crate::persistence::SettingsStore,
+    device_id: &str,
+) -> Vec<CalibrationPoint> {
+    let (key, cm) = belt_for(store, device_id);
+    let points = fresh::points_for(store, device_id);
+    let aside = fresh::aside_for(store, device_id);
+    stride_fit::switch(store, device_id);
+    let tally_key = tally_key_for(device_id);
+    let walks = learned::decode(store.get(&tally_key).as_deref());
+    with_tally(|t| {
+        t.key = Some(tally_key);
+        t.walks = walks;
+    });
+    with_belt(|b| {
+        b.key = Some(key);
+        b.cm = cm;
+        b.device_id = Some(device_id.to_string());
+        b.aside = aside;
+    });
+    points_changed();
+    points
+}
+
 /// The treadmill in use (its id as DECK_PROFILE normalizes it): the one the
 /// calibration points are loaded and saved for. None before any is known.
 pub fn treadmill_id() -> Option<String> {

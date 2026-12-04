@@ -37,6 +37,10 @@ pub struct SessionRow {
     pub distance_m: f64,
     pub duration_s: i64,
     pub calories: f64,
+    /// Recorded on another device and pulled from DATA_HAVEN (#554): it
+    /// counts toward totals, and toward DESK_SYNC only on a day this PC was
+    /// used.
+    pub pulled: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -486,6 +490,7 @@ pub(crate) mod tests {
             distance_m,
             duration_s,
             calories,
+            pulled: false,
         }
     }
 

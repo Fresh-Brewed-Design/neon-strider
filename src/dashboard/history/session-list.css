@@ -83,7 +83,8 @@
 .sr-stat {
   justify-self: end;
 }
-.sr-tags {
+.sr-tags,
+.sr-device {
   clear: both;
   margin-top: 0.125rem;
 }

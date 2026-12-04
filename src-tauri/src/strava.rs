@@ -36,6 +36,12 @@ pub use settings::{
     set_templates,
 };
 pub use today::{hold_while_walking as hold_today_while_walking, upload_today};
+
+/// Strava's settings changed in the settings table (DATA_HAVEN took another
+/// device's, #553): show them.
+pub fn reload_settings(app: &tauri::AppHandle) {
+    live::reload(app);
+}
 pub use upload::{refresh_gear_command, upload_manual};
 pub use worker::{notify_session_ended, retry_now, spawn_worker, sync_now};
 

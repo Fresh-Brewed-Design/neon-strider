@@ -180,7 +180,19 @@ pub fn read_setting(app: &AppHandle, key: &str) -> Option<String> {
 
 /// Remove one key from the `settings` table.
 pub fn delete_setting(app: &AppHandle, key: &str) -> Result<(), String> {
-    neon_core::persistence::delete_setting(&AppDb(app), key)
+    neon_core::persistence::delete_setting(&AppDb(app), key)?;
+    synced_setting_changed(key);
+    Ok(())
+}
+
+/// A setting DATA_HAVEN syncs changed here (#553): its sync runs soon.
+fn synced_setting_changed(key: &str) {
+    if crate::data_haven::keys::synced(key).is_some()
+        || crate::data_haven::keys::treadmill_synced(key)
+        || key == crate::programs::KEY_PROGRAMS
+    {
+        crate::data_haven::sync::local_change();
+    }
 }
 
 /// Read one raw value from the `automation_state` table (runtime state kept
@@ -196,7 +208,9 @@ pub fn write_state(app: &AppHandle, key: &str, value: &str) -> Result<(), String
 
 /// Upsert one raw value in the `settings` table (same shape set_db_setting writes).
 pub fn write_setting(app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
-    neon_core::persistence::write_setting(&AppDb(app), key, value)
+    neon_core::persistence::write_setting(&AppDb(app), key, value)?;
+    synced_setting_changed(key);
+    Ok(())
 }
 
 /// Today's (metres, seconds): sessions started at or after `since_ms` (local
@@ -376,6 +390,7 @@ pub async fn set_db_setting(
     // The connection lock is released: the hook below reads settings back.
     if table == KvTable::Settings {
         crate::snapshot::on_setting_written(&app, &key);
+        synced_setting_changed(&key);
     }
     Ok(())
 }
@@ -391,7 +406,7 @@ pub fn session_rows_since(
     with_conn(app, |conn| {
         let mut stmt = conn.prepare(
             "SELECT start_time, COALESCE(distance_meters, 0), COALESCE(duration_seconds, 0),
-                    COALESCE(calories, 0), end_time
+                    COALESCE(calories, 0), end_time, source_device_id IS NOT NULL
              FROM sessions
              WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2)",
         )?;
@@ -402,6 +417,7 @@ pub fn session_rows_since(
                 duration_s: row.get(2)?,
                 calories: row.get(3)?,
                 end_ms: row.get(4)?,
+                pulled: row.get(5)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()

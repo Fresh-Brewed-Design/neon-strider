@@ -284,10 +284,10 @@ pub fn tombstone_before_delete(
     if !(walk.synced || waiting.is_some()) {
         return Ok(false);
     }
-    let (start_ms, end_ms, duration_s, distance_m, samples) = conn.query_row(
+    let (start_ms, end_ms, duration_s, distance_m, samples, device_id) = conn.query_row(
         "SELECT start_time, end_time, COALESCE(duration_seconds, 0),
                 COALESCE(distance_meters, 0),
-                (SELECT COUNT(*) FROM samples WHERE session_id = ?1)
+                (SELECT COUNT(*) FROM samples WHERE session_id = ?1), source_device_id
          FROM sessions WHERE id = ?1",
         params![session_id],
         |r| {
@@ -297,6 +297,7 @@ pub fn tombstone_before_delete(
                 r.get::<_, i64>(2)?,
                 r.get::<_, f64>(3)?,
                 r.get::<_, i64>(4)?,
+                r.get::<_, Option<String>>(5)?,
             ))
         },
     )?;
@@ -311,6 +312,7 @@ pub fn tombstone_before_delete(
         duration_s,
         distance_m,
         chunks,
+        device_id,
     };
     let json = serde_json::to_string(&tombstone).unwrap_or_default();
     upsert(
@@ -460,8 +462,9 @@ pub fn prepare(
             .as_deref()
             .and_then(|j| serde_json::from_str(j).ok())
             .unwrap_or_default();
+        let device = t.device_id.as_deref().unwrap_or(device_id);
         let upload = Upload::Tombstone {
-            session: firestore::tombstone_fields(uid, device_id, &t, now_ms),
+            session: firestore::tombstone_fields(uid, device, &t, now_ms),
             chunks: t.chunks,
         };
         return Ok(Some(Prepared {
@@ -487,6 +490,14 @@ pub fn prepare(
         return Ok(None);
     };
     let id = session.id.unwrap_or_default();
+    // A walk pulled from another device keeps that device's id (#554): the
+    // rules never let a walk's device change.
+    let source: Option<String> = conn.query_row(
+        "SELECT source_device_id FROM sessions WHERE id = ?1",
+        params![id],
+        |r| r.get(0),
+    )?;
+    let device_id = source.as_deref().unwrap_or(device_id);
     let fields = firestore::session_fields(uid, device_id, &totals_of(&session), now_ms);
     let cloud_chunks = cloud_row(conn, id)?.map_or(0, |c| c.chunks);
     if row.kind == Kind::Totals && cloud_chunks > 0 {

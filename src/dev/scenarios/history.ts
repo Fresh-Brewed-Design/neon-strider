@@ -42,6 +42,8 @@ function mockSessions(): MockSession[] {
         climb_m: dist * 0.04,
         // ?datahaven=... marks the walks DATA_HAVEN holds.
         backed_up: false,
+        // ?datahaven=pulled names the device that recorded some walks.
+        from_device: null,
       });
     }
   }

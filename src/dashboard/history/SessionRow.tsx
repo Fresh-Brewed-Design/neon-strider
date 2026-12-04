@@ -26,10 +26,12 @@ import { programNames } from "../../services/programNames";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
+import { fromDeviceLine } from "./sessions";
 
 
 /** The backed-up marker's tooltip and accessible name. */
 export const BACKED_UP = "Backed up to DATA_HAVEN.";
+
 
 /*
  * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),
@@ -259,6 +261,11 @@ export function SessionRow({
                 <ProgramTag key={name} name={name} />
               ))}
             </span>
+          )}
+          {/* A walk DATA_HAVEN pulled from another device says where it was recorded, on a line of
+              its own under the tags. */}
+          {s.from_device !== null && (
+            <span className="sr-device block font-mono text-xs text-white/60">{fromDeviceLine(s.from_device)}</span>
           )}
         </span>
       </button>

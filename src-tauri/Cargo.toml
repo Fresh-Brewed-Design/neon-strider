@@ -61,6 +61,10 @@ url = "2.2"
 tiny_http = "0.12"
 # DATA_HAVEN's PKCE S256 challenge (cloud/pkce.rs): SHA-256, then base64url.
 sha2 = "0.10"
+# DATA_HAVEN's SHOW QR (#568): the own project's config as a QR code for the
+# phone. MIT or Apache-2.0, no dependencies without its default features (no
+# image rendering; the dashboard draws the modules as SVG).
+qrcode = { version = "0.14", default-features = false }
 base64 = "0.23"
 chrono = { workspace = true }
 ts-rs = { workspace = true }

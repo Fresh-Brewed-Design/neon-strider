@@ -1,5 +1,6 @@
 // Keeps the History list current: it reloads when a session starts or ends,
-// once a minute while one is open, and when Rust reports a new Strava result.
+// once a minute while one is open, when Rust reports a new Strava result, and
+// when DATA_HAVEN pulls walks from another device.
 
 import { dashboardShown } from "../dashboard/windowLife";
 import type { AppSnapshot } from "../ipc";
@@ -16,6 +17,8 @@ let lastRefreshAt = 0;
 let lastSessionId: number | null = null;
 // undefined until the first snapshot, so a result that is already there is not news.
 let lastStravaResultAt: number | null | undefined = undefined;
+// DATA_HAVEN's pull count of changes (#554); undefined until the first snapshot.
+let lastWalksRev: number | null | undefined = undefined;
 
 function onSnapshot(snapshot: AppSnapshot) {
   // Only the History page uses this, and a hidden dashboard has no page mounted.
@@ -32,6 +35,11 @@ function onSnapshot(snapshot: AppSnapshot) {
   const resultAt = snapshot.strava.last_result?.at_ms ?? null;
   if (lastStravaResultAt !== undefined && resultAt !== lastStravaResultAt) triggerHistoryRefresh();
   lastStravaResultAt = resultAt;
+
+  // Walks pulled from other devices, or deleted there, change the list.
+  const walksRev = snapshot.data_haven?.sync?.walks_rev ?? null;
+  if (lastWalksRev !== undefined && walksRev !== lastWalksRev) triggerHistoryRefresh();
+  lastWalksRev = walksRev;
 
   if (sessionId !== null) {
     const now = Date.now();
