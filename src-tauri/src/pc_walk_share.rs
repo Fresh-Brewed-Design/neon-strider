@@ -17,7 +17,9 @@
 //! The same seconds also go into today's 5-minute slots (`SLOT_MIN`), saved
 //! with the counts (migration 14), so `snapshot.today_timeline` can lay out
 //! today from the first input to now: when the PC was in use and when the belt
-//! walked during it. A day with no PC input has no timeline.
+//! walked during it. A day with no PC input has no timeline. History's
+//! calendar shows an earlier day's saved slots the same way
+//! (`desk_day_timeline`, a read-only query).
 //!
 //! The counting is pure (`count`, `share_pct`, `view`, `timeline`). This file
 //! is declared from `snapshot.rs` (`#[path]`), not `lib.rs`.
@@ -93,13 +95,16 @@ pub struct TimelineRun {
     pub mark: TimelineMark,
 }
 
-/// Today laid out from the first slot with PC input to now.
+/// Today laid out from the first slot with PC input to now, or a saved desk
+/// day from its first slot with input to the end of its last one
+/// (`desk_day_timeline`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct TodayTimeline {
     /// Minutes after local midnight the first slot with input starts.
     pub start_min: u32,
-    /// Minutes after local midnight now is (the end of the current minute).
+    /// Minutes after local midnight now is (the end of the current minute);
+    /// for a saved day, where its last slot with input ends.
     pub now_min: u32,
     /// Minutes in one slot.
     pub slot_min: u32,
@@ -206,6 +211,29 @@ pub fn timeline(tally: &Tally, today: NaiveDate, minute: u32) -> Option<TodayTim
         slot_min: SLOT_MIN,
         runs,
     })
+}
+
+/// A saved desk day laid out as `timeline` lays out today, with the end of
+/// its last slot with input in the place of now. None when no slot has input.
+pub fn day_timeline(day: NaiveDate, slots: &Slots) -> Option<TodayTimeline> {
+    let last = slots.iter().rposition(|s| s.active_s > 0)?;
+    let tally = Tally {
+        day,
+        slots: *slots,
+        ..Tally::default()
+    };
+    // The last slot's final minute: `timeline` ends the strip a minute after it.
+    timeline(&tally, day, last as u32 * SLOT_MIN + SLOT_MIN - 1)
+}
+
+/// A local day as a window sends it, `YYYY-MM-DD`.
+pub fn parse_day(text: &str) -> Result<NaiveDate, String> {
+    // Exactly ten characters: chrono also reads unpadded months and days,
+    // which would name a day the database keys differently.
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .filter(|_| text.len() == 10)
+        .ok_or_else(|| format!("Not a day: {text:?}. Expected YYYY-MM-DD."))
 }
 
 /// The slots as saved text: `slot:active:walked` for each slot with input,
@@ -409,6 +437,23 @@ pub fn today_timeline() -> Option<TodayTimeline> {
     lock()
         .as_ref()
         .and_then(|st| timeline(&st.tally, today, minute))
+}
+
+/// A saved desk day's strip for History's calendar: the day's slots as saved
+/// in `desk_days`, laid out like today's. None for a day with no row or no
+/// slot with input. Only reads the database. Today's row may be mid-write, so
+/// the dashboard draws today from `snapshot.today_timeline` instead.
+#[tauri::command]
+pub async fn desk_day_timeline(
+    app: AppHandle,
+    day: String,
+) -> Result<Option<TodayTimeline>, String> {
+    let date = parse_day(&day)?;
+    crate::util::blocking(move || {
+        let saved = persistence::pc_walk_share_on(&app, &day_key(date))?;
+        Ok(saved.and_then(|(_, _, slots)| day_timeline(date, &decode_slots(&slots))))
+    })
+    .await
 }
 
 /// The share on a local day, for the Strava template's `{pc_walked}`: today's
@@ -628,5 +673,64 @@ mod tests {
         );
         assert_eq!(slots[98], Slot::default());
         assert_eq!(decode_slots(""), [Slot::default(); SLOTS_PER_DAY]);
+    }
+
+    #[test]
+    fn a_saved_day_runs_from_its_first_input_to_its_last() {
+        use TimelineMark::*;
+        let day = d("2026-11-24");
+        // 08:02 to 08:30 at the desk, 08:30 to 09:00 walking, away until
+        // 09:20, at the desk until 09:27; nothing after.
+        let mut t = resume(day, None);
+        t = run_at(t, day, 8 * 60 + 2, 28 * 60, true, false);
+        t = run_at(t, day, 8 * 60 + 30, 30 * 60, true, true);
+        t = run_at(t, day, 9 * 60 + 20, 7 * 60, true, false);
+        let slots = decode_slots(&encode_slots(&t.slots));
+        let tl = day_timeline(day, &slots).unwrap();
+        assert_eq!((tl.start_min, tl.now_min, tl.slot_min), (480, 570, 5));
+        assert_eq!(
+            marks(&tl),
+            vec![
+                (480, 510, Desk),
+                (510, 540, Walked),
+                (540, 560, Away),
+                (560, 570, Desk)
+            ]
+        );
+        // The same layout today's strip draws at the end of that last slot.
+        assert_eq!(Some(tl), timeline(&t, day, 9 * 60 + 29));
+        // A day used up to midnight ends there.
+        let t = run_at(resume(day, None), day, 1_430, 600, true, false);
+        let tl = day_timeline(day, &t.slots).unwrap();
+        assert_eq!((tl.start_min, tl.now_min), (1_430, 1_440));
+    }
+
+    #[test]
+    fn a_saved_day_with_no_input_has_no_strip() {
+        let day = d("2026-11-24");
+        assert_eq!(day_timeline(day, &decode_slots("")), None);
+        // Nothing in a damaged row reads: no strip, no error.
+        assert_eq!(
+            day_timeline(day, &decode_slots("x,1:2,abc:3:4,9999:1:1")),
+            None
+        );
+        // A damaged row keeps the parts that read.
+        let tl = day_timeline(day, &decode_slots("x,96:300:0,junk")).unwrap();
+        assert_eq!(marks(&tl), vec![(480, 485, TimelineMark::Desk)]);
+    }
+
+    #[test]
+    fn a_day_must_be_written_in_full() {
+        assert_eq!(parse_day("2026-11-24"), Ok(d("2026-11-24")));
+        for bad in [
+            "",
+            "2026-11-31",
+            "2026-1-5",
+            "24/11/2026",
+            "2026-11-24 ",
+            "today",
+        ] {
+            assert!(parse_day(bad).is_err(), "{bad:?} read as a day");
+        }
     }
 }

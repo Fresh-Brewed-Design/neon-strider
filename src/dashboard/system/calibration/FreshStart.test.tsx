@@ -81,8 +81,8 @@ describe("POINTS_ASIDE", () => {
     renderOpen();
     expect(screen.getByText("KEEP NEW").className).toContain("border-neon-magenta");
     expect(screen.getByText("RESTORE").className).toContain("border-neon-cyan");
-    // The action row sits right-aligned under the text (style rule 7).
-    expect(screen.getByText("RESTORE").parentElement).toHaveClass("justify-end");
+    // The action row sits right-aligned under the text (style rule 7), a wrap row as wide as it is.
+    expect(screen.getByText("RESTORE").closest(".wrap-row")).toHaveClass("ml-auto", "w-fit");
   });
   it("RESTORE with no new points needs no confirmation", async () => {
     ready([], 4);

@@ -107,7 +107,7 @@ export function LinkControl() {
           tone={view?.tone ?? "problem"}
           label={view?.label ?? "NO_CARRIER"}
           labels={conn ? linkViews(conn).map((v) => v.label) : []}
-          className="contents! tracking-[0.12em]"
+          parts
           labelClassName="dash-rail-text"
           toneIconClassName="dash-rail-state"
         />
@@ -119,7 +119,7 @@ export function LinkControl() {
         {/* Under the label and its plain line, in the label column (dev builds only). */}
         {conn?.simulated && (
           <span
-            className="col-start-2 justify-self-start rounded border border-neon-yellow/60 px-1 text-[11px] font-bold tracking-[0.12em] text-neon-yellow"
+            className="col-start-2 justify-self-start rounded border border-neon-yellow/60 px-1 text-2xs font-bold tracking-[0.12em] text-neon-yellow"
             title="Simulated treadmill (dev build)"
           >
             SIM

@@ -252,11 +252,12 @@ describe("SessionRow programs", () => {
     expect(container.querySelector(".text-neon-yellow")).toBeNull();
   });
 
-  it("cuts a long name short with the whole name in its tooltip", () => {
+  it("wraps a long name inside its tag, whole, with the name in its tooltip", () => {
     row(walk({ program_name: LONG }));
     const tag = screen.getByTitle(LONG);
     expect(tag.textContent).toBe(LONG);
-    expect(tag.className).toContain("truncate");
+    expect(tag.className).not.toContain("truncate");
+    expect(tag.className).toContain("break-words");
   });
 });
 
@@ -304,16 +305,16 @@ describe("SessionRow sweep (STYLE.md)", () => {
     cleanup();
     listed({ uploadState: "error", error: "Strava is down." });
     const up = screen.getByRole("button", { name: "Upload failed. Strava is down. Click to try again." });
-    expect(up.className).toContain("text-red-400!");
+    expect(up.className).toContain("text-red-400");
     expect(screen.getByRole("alert")).toHaveTextContent("Strava is down.");
   });
 
   it("ticks an uploaded walk in cyan, not green, and draws delete in magenta", () => {
     listed({ session: walk({ strava_id: "42" }) });
     const up = screen.getByRole("button", { name: "Uploaded to Strava." });
-    expect(up.className).toContain("text-neon-cyan!");
+    expect(up.className).toContain("text-neon-cyan");
     expect(up.className).not.toContain("emerald");
-    expect(screen.getByRole("button", { name: "Delete session" }).className).toContain("text-neon-magenta/80!");
+    expect(screen.getByRole("button", { name: "Delete session" }).className).toContain("text-neon-magenta/80");
   });
 
   it("keeps the walk's numbers white, with the climb on the same line in magenta", () => {
@@ -329,10 +330,17 @@ describe("SessionRow columns", () => {
     const panel = container.querySelector(".session-row")!;
     expect(panel).toHaveClass("has-climb");
     const head = panel.querySelector(":scope > .session-head")!;
-    // The time, stats, tags and ×N are the header's own grid items, so each takes a list column.
-    for (const part of ["sr-chev", "sr-time", "sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb", "sr-tags", "sr-n"]) {
-      expect(head.querySelector(`:scope > .${part}`), part).not.toBeNull();
+    // The chevron beside one block of text lines: ×N in the room kept at the first line's end, the
+    // time, the stats as one grid of cells, and the tags.
+    expect(head.querySelector(":scope > .sr-chev")).not.toBeNull();
+    const main = head.querySelector(":scope > .sr-main")!;
+    expect(main.querySelector(":scope > .sr-act-room > .sr-n")).toHaveTextContent("×2");
+    expect(main.querySelector(":scope > .sr-time")).not.toBeNull();
+    const stats = main.querySelector(":scope > .sr-stats")!;
+    for (const part of ["sr-km", "sr-dur", "sr-kcal", "sr-kmh", "sr-climb"]) {
+      expect(stats.querySelector(`:scope > .${part}`), part).not.toBeNull();
     }
+    expect(main.querySelector(":scope > .sr-tags")).not.toBeNull();
     expect(panel.querySelector(":scope > .sr-act")).not.toBeNull();
   });
 });

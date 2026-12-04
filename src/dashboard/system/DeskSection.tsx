@@ -5,9 +5,11 @@ import { useAction } from "../../components/useAction";
 import { roundSpeed, snapToDeck } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { systemLabel } from "../../names";
-import { Hint, Label } from "../ui";
+import { Hint } from "../ui";
 import { cx } from "../util";
-import { NumberField, OutlineButton, Section, Toggle } from "./fields";
+import { QUICK_PROGRAMS_ID, saveSeated } from "../hud/quickPrograms";
+import { jumpToPage } from "../pageJump";
+import { NumberField, Section, Toggle } from "./fields";
 import { DailyQuotaSetting } from "./DailyQuotaSetting";
 import { FootfallSetting } from "./FootfallSetting";
 import { LightsOutSetting } from "./LightsOutSetting";
@@ -15,7 +17,6 @@ import { PresentingSetting } from "./PresentingSetting";
 import { ProgramTonesSetting } from "./ProgramTonesSetting";
 
 const L = SETTING_LIMITS;
-const MAX_PROGRAM_BUTTONS = L.seated_program_buttons;
 
 /** Walk-away safety: pause the belt on lock, or after a long time without input. */
 function WalkAwaySettings() {
@@ -194,35 +195,15 @@ function DeskGroup({ title, first = false, children }: { title: string; first?: 
 export function DeskSection() {
   const s = useAppSnapshot();
   const nudgeAction = useAction();
-  // The program chips and Use the first three share one status line, under the chips.
-  const chipsAction = useAction();
   const callsAction = useAction();
   if (!s) return null;
-  const { seated, calls, programs } = s;
+  const { seated, calls } = s;
   const pc = s.platform.computer;
 
-  // The quick programs (RUN PROGRAM on the HUD and the sit-too-long card) as Rust resolves
-  // them. Sending `null` goes back to the default (the first three saved programs).
-  const saveSeated = (patch: { enabled?: boolean; minutes?: number; program_ids?: number[] | null }) =>
-    dispatch({
-      type: "seated_set_config",
-      enabled: seated.enabled,
-      minutes: seated.minutes,
-      program_ids: seated.custom_programs ? seated.program_ids : null,
-      ...patch,
-    });
-
-  const toggleProgram = (id: number) => {
-    const next = seated.program_ids.includes(id)
-      ? seated.program_ids.filter((p) => p !== id)
-      : [...seated.program_ids, id].slice(0, MAX_PROGRAM_BUTTONS);
-    void chipsAction.run(() => saveSeated({ program_ids: next.length > 0 ? next : null }));
-  };
+  const saveSitting = (patch: { enabled?: boolean; minutes?: number }) => saveSeated(seated, patch);
 
   const saveCalls = (patch: { enabled?: boolean; quiet_kmh?: number }) =>
     dispatch({ type: "calls_set_config", enabled: calls.enabled, quiet_kmh: calls.quiet_kmh, ...patch });
-
-  const full = seated.program_ids.length >= MAX_PROGRAM_BUTTONS;
 
   return (
     <Section
@@ -235,7 +216,7 @@ export function DeskSection() {
           <Toggle
             label={systemLabel("ATROPHY_WARNING")}
             checked={seated.enabled}
-            onChange={(enabled) => void nudgeAction.run(() => saveSeated({ enabled }))}
+            onChange={(enabled) => void nudgeAction.run(() => saveSitting({ enabled }))}
             description={`After a stretch of ${pc} use without walking, a HUD card offers a walk or a program.`}
             hint="Only the time of the last input is kept, never which keys."
           />
@@ -250,64 +231,22 @@ export function DeskSection() {
             step={5}
             value={seated.minutes}
             hint={`${L.seated_minutes.min} to ${L.seated_minutes.max}. Walking for 2 min or being away from the ${pc} for 15 min starts the count again.`}
-            onCommit={(minutes) => saveSeated({ minutes })}
+            onCommit={(minutes) => saveSitting({ minutes })}
           />
         )}
 
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label>Programs on the HUD</Label>
-            {seated.custom_programs && (
-              <OutlineButton
-                disabled={chipsAction.pending}
-                onClick={() => void chipsAction.run(() => saveSeated({ program_ids: null }))}
-              >
-                Use the first three
-              </OutlineButton>
-            )}
-          </div>
-          {programs.length === 0 ? (
-            <Hint className="mt-1">
-              Programs saved on the Programs page appear on the HUD.
-            </Hint>
-          ) : (
-            <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Programs on the HUD">
-              {programs.map((p) => {
-                const picked = seated.program_ids.includes(p.id);
-                return (
-                  <li key={p.id} className="min-w-0 max-w-full">
-                    <button
-                      type="button"
-                      aria-pressed={picked}
-                      disabled={(!picked && full) || chipsAction.pending}
-                      onClick={() => toggleProgram(p.id)}
-                      className={cx(
-                        "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
-                        "disabled:cursor-default disabled:opacity-35",
-                        picked
-                          ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"
-                          : "border-white/15 text-white/70 hover:border-neon-cyan/50",
-                      )}
-                    >
-                      {p.name}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <ActionStatus pending={chipsAction.pending} error={chipsAction.error} className="mt-1.5" />
-          <Hint className="mt-1.5">RUN PROGRAM and the sit-too-long card show your picks.</Hint>
-          {seated.enabled && (
-            <Hint className="mt-1.5">A program picked on the sit-too-long card waits until your treadmill connects.</Hint>
-          )}
-          <Hint className="mt-1.5">
-            Up to {MAX_PROGRAM_BUTTONS}.{" "}
-            {seated.custom_programs
-              ? "Programs you delete drop off the HUD."
-              : "Until you pick some, the HUD shows your first three."}
-          </Hint>
-        </div>
+        {/* The card offers the HUD's quick programs, which are picked on the HUD page. */}
+        <Hint>
+          The sit-too-long card offers the programs picked on the{" "}
+          <button
+            type="button"
+            onClick={() => jumpToPage("hud", QUICK_PROGRAMS_ID)}
+            className="font-bold text-neon-cyan underline decoration-neon-cyan/50 underline-offset-2 hover:decoration-neon-cyan"
+          >
+            HUD page
+          </button>
+          .
+        </Hint>
 
         <DailyQuotaSetting />
       </DeskGroup>

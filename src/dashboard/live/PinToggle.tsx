@@ -12,7 +12,23 @@ const NOTE_MS = 8000;
  * Show/hide a stat on the HUD, right where the stat is. A refusal shows in a
  * small note just under the pin, over the tile, so the page keeps its height.
  */
-export function PinToggle({ widget, pinned, quiet = false }: { widget: HudWidget; pinned: boolean; /** In a list of stats: an unpinned pin stays faint until its row (a `group`) is hovered or the pin has focus, so eleven pins don't compete with the numbers. */ quiet?: boolean }) {
+export function PinToggle({
+  widget,
+  pinned,
+  quiet = false,
+  onLine = false,
+}: {
+  widget: HudWidget;
+  pinned: boolean;
+  /** In a list of stats: an unpinned pin stays faint until its row (a `group`) is hovered or the pin has focus, so eleven pins don't compete with the numbers. */
+  quiet?: boolean;
+  /**
+   * On a stat's line: the button is one line of the stat's reading tall (its font and line
+   * height) with the icon centred in it, and it has that line's baseline, so it sits on the
+   * number's line at any text size and adds no height to the row.
+   */
+  onLine?: boolean;
+}) {
   const toggle = useAction();
   const { error, reset } = toggle;
   useEffect(() => {
@@ -31,7 +47,8 @@ export function PinToggle({ widget, pinned, quiet = false }: { widget: HudWidget
         disabled={toggle.pending}
         onClick={() => void toggle.run(post({ type: "hud_toggle_widget", widget }))}
         className={cx(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors hover:bg-white/10",
+          "flex w-6 shrink-0 items-center justify-center rounded transition-colors hover:bg-white/10",
+          onLine ? "font-digital text-base leading-4" : "h-6",
           pinned
             ? "text-neon-cyan"
             : quiet
@@ -39,16 +56,18 @@ export function PinToggle({ widget, pinned, quiet = false }: { widget: HudWidget
               : "text-white/60 hover:text-white",
         )}
       >
+        {/* A zero-width character in the reading's font gives the button that line's baseline. */}
+        {onLine && <span aria-hidden>{"\u200b"}</span>}
         <Pin size={14} fill={pinned ? "currentColor" : "none"} />
       </button>
       {error && (
-        <span className="absolute right-0 top-[calc(100%-2px)] z-10 block w-max max-w-40" onClick={reset}>
+        <span className="absolute right-0 top-full z-10 block w-max max-w-40" onClick={reset}>
           {/* Ambient: the note sits right by the pin just pressed, and scrolling it into view
               would scroll the tile's clipped content instead of the page. */}
           <ActionStatus
             ambient
             error={error}
-            className="rounded border border-red-400/40 bg-black px-1.5 !leading-snug text-left normal-case tracking-normal"
+            className="rounded border border-red-400/40 bg-black px-1.5 text-left normal-case tracking-normal"
           />
         </span>
       )}

@@ -117,8 +117,8 @@ describe("step kinds", () => {
       pulse_to_bpm: 114,
       kind: { kind: "cool_down", nth: 1, of: 1, label: "COOL_DOWN" },
     };
-    expect(describeActive(cooling)).toBe("COOL_DOWN · step\u00a02\u00a0of\u00a02 · pulse to\u00a0114\u00a0bpm");
-    expect(describeActive({ ...cooling, kind: undefined })).toBe("STEP\u00a02/2 · pulse to\u00a0114\u00a0bpm");
+    expect(describeActive(cooling)).toBe("COOL_DOWN · step\u00a02\u00a0of\u00a02 · pulse to 114\u00a0bpm");
+    expect(describeActive({ ...cooling, kind: undefined })).toBe("STEP\u00a02/2 · pulse to 114\u00a0bpm");
     // During its minutes the countdown shows as for any step.
     expect(describeActive({ ...cooling, pulse_to_bpm: undefined, seconds_remaining: 95 })).toBe(`COOL_DOWN · step${NBSP}2${NBSP}of${NBSP}2 · 01:35${NBSP}left`);
   });
@@ -184,12 +184,12 @@ describe("program distance", () => {
 
   it("counts one cycle of a repeating program", () => {
     expect(spaced(describeProgram(workday))).toBe("5 min every 30 min · 3.0 km/h · 5.0% · ≈0.3 km a cycle");
-    // Each part's own spaces are no-break, so a wrapped line moves a part whole.
+    // A number and its unit are joined by a no-break space; the words between may wrap.
     expect(describeProgram(workday).split(" · ")).toEqual([
-      "5\u00a0min\u00a0every\u00a030\u00a0min",
+      "5\u00a0min every 30\u00a0min",
       "3.0\u00a0km/h",
       "5.0%",
-      "≈0.3\u00a0km\u00a0a\u00a0cycle",
+      "≈0.3\u00a0km a cycle",
     ]);
     expect(describePlan(workday).split("\n").pop()).toBe("About 0.3 km each cycle at the program's speeds.");
   });

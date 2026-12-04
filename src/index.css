@@ -8,23 +8,13 @@
 @import "./components/lineup.css" layer(components);
 @import "./dashboard/history/session-list.css" layer(components);
 
-/* The Live page's VELOCITY and TILT cards are narrow under 14rem each, read from their pair (Axis.tsx
-   `AxisPair`, the `axes` container), since a card in a lineup can't be a container: side by side
-   (two 12rem columns and the 0.75rem gap from 24.75rem) under 28.75rem, or stacked under 14rem. */
-@custom-variant axis-narrow {
-  @container axes (width >= 24.75rem) and (width < 28.75rem) {
-    @slot;
-  }
-  @container axes (width < 14rem) {
-    @slot;
-  }
-}
-
 @theme {
   --color-neon-cyan: #00f3ff;
   --color-neon-magenta: #ff00ff;
   --color-neon-yellow: #fff300;
   --color-bg-dark: #050505;
+  /* The smallest UI text, 11 px at the default text size (`text-2xs`); nothing is set smaller. */
+  --text-2xs: 0.6875rem;
 }
 
 @layer base {
@@ -80,10 +70,12 @@
   scrollbar-color: rgba(0, 243, 255, 0.25) transparent;
 }
 
+/* stylelint-disable declaration-property-unit-disallowed-list -- a drawn shape: the scrollbar's thickness */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+/* stylelint-enable declaration-property-unit-disallowed-list */
 
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -116,6 +108,7 @@
 /* The pages are laid out for the 600 px beside the 160 px rail at 100 % (760 px). Any text
    size that takes the window under 740 px (above about 102 %) gives the rail's width to the
    page: the rail shows icons only, each with its name as a tooltip and accessible name. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-width: 739px) {
   .dash-rail {
     width: 3.25rem;
@@ -146,9 +139,11 @@
   }
   .dash-rail-text {
     position: absolute;
+    /* stylelint-disable declaration-property-unit-disallowed-list -- the visually hidden box: 1 px so screen readers still read the text */
     width: 1px;
     height: 1px;
     margin: -1px;
+    /* stylelint-enable declaration-property-unit-disallowed-list */
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -174,6 +169,7 @@
 }
 
 /* Under 340 px tall (200 % and up) the rail's wordmark gives its room to the page links. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 339px) {
   .dash-rail-logo {
     display: none;
@@ -183,15 +179,18 @@
 /* Under 450 px tall (above about 133 %) a page marked fitHeader (Live) hides its codename and
    title from view, so its controls get the height; screen readers still read the title, and the
    rail marks the page. Header actions (Live's warnings) keep their row. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 449px) {
   .dash-page-fit {
     padding-top: 0.5rem;
   }
   .dash-page-fit .dash-page-heading {
     position: absolute;
+    /* stylelint-disable declaration-property-unit-disallowed-list -- the visually hidden box: 1 px so screen readers still read the text */
     width: 1px;
     height: 1px;
     margin: -1px;
+    /* stylelint-enable declaration-property-unit-disallowed-list */
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -203,6 +202,7 @@
 
 /* Under 400 px tall (above 150 %) a page's header would hold a third of the height or more
    above its scrolling content, so the header scrolls away with the page instead. */
+/* stylelint-disable-next-line at-rule-disallowed-list -- a size of the window (760 x 600 scaled by the Windows text size), never of a label */
 @container dash (max-height: 399px) {
   .dash-page {
     overflow-y: auto;
@@ -210,97 +210,6 @@
   .dash-page-body {
     flex: none;
     overflow: visible;
-  }
-}
-
-/* STEP_MAP's step rows: the fixed time, speed, incline and zone columns take 25.5rem, so
-   under 30rem the step's name would get under 4.5rem. There (a large Windows text size) each
-   row wraps its cells onto as many lines as it needs instead. */
-.step-map-list {
-  container-type: inline-size;
-}
-@container (max-width: 30rem) {
-  .step-map-row {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 0.75rem;
-  }
-  .step-map-row > span {
-    overflow: visible;
-    white-space: normal;
-  }
-  .step-map-row > span:empty {
-    display: none;
-  }
-}
-
-/* The program editor's steps (ProgramEditor.tsx): one grid of seven columns with 16rem of them
-   fixed, so under 28rem the three number fields would get about 4rem each, too narrow for their
-   column names. There (a large Windows text size) a step is a grid of its own: its number, kind
-   and buttons on the first line, then its number fields in thirds of the row, each name on the
-   second line and each input on the third, so the inputs line up whatever a name wraps to. */
-.program-step-cell-label {
-  display: none;
-}
-.program-steps {
-  container-type: inline-size;
-}
-@container (max-width: 28rem) {
-  .program-step-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .program-step-head {
-    display: none;
-  }
-  /* Six even columns: the number, the kind over three, the two buttons; the fields take two
-     each, so they are thirds of the row. */
-  .program-step-row {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-template-rows: auto auto auto;
-    gap: 0.25rem 0.5rem;
-  }
-  .program-step-row > :nth-child(1) {
-    grid-area: 1 / 1;
-  }
-  .program-step-row > .program-step-kind {
-    grid-area: 1 / 2 / 2 / 5;
-  }
-  .program-step-row > :nth-last-child(2) {
-    grid-area: 1 / 5;
-  }
-  .program-step-row > :nth-last-child(1) {
-    grid-area: 1 / 6;
-  }
-  /* Each field spans the name and input lines (subgrid), so the three inputs share one line. */
-  .program-step-row > .program-step-cell {
-    grid-row: 2 / span 2;
-    display: grid;
-    grid-template-rows: subgrid;
-    row-gap: 0.25rem;
-    align-items: end;
-  }
-  .program-step-row > .program-step-cell:nth-child(3) {
-    grid-column: 1 / 3;
-  }
-  .program-step-row > .program-step-cell:nth-child(4) {
-    grid-column: 3 / 5;
-  }
-  .program-step-row > .program-step-cell:nth-child(5) {
-    grid-column: 5 / 7;
-  }
-  .program-step-cell-label {
-    display: block;
-  }
-}
-
-/* The HUD page: the widget lists need about 15rem beside the 14rem placement column, so
-   under 30rem (a large Windows text size) the placement column goes under the lists. */
-.hud-page {
-  container-type: inline-size;
-}
-@container (max-width: 30rem) {
-  .hud-page-cols {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

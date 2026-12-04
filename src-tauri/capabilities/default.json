@@ -10,6 +10,7 @@
     "core:window:allow-start-dragging",
     "allow-connect-bluetooth-device",
     "allow-delete-session",
+    "allow-desk-day-timeline",
     "allow-dispatch",
     "allow-export-sessions-csv",
     "allow-get-db-setting",

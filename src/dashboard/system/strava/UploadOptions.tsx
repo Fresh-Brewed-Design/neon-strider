@@ -51,7 +51,7 @@ function GearPicker({ strava }: { strava: StravaSnapshot }) {
             disabled={!strava.connected}
             value={current ?? ""}
             onChange={(e) => void pick.run(post({ type: "strava_set_gear", gear_id: e.target.value || null }))}
-            className={cx(INPUT_CLASS, "max-w-64 truncate [color-scheme:dark] disabled:opacity-40")}
+            className={cx(INPUT_CLASS, "min-w-0 max-w-full [color-scheme:dark] disabled:opacity-40")}
           >
             <option value="">None</option>
             {missing && <option value={current}>{savedName ?? "Saved shoe"} (not in list)</option>}

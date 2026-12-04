@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.19.0 (2026-12-04)
+
+### Fixed
+
+- Large Windows text sizes, all pages and your HUD: rows of buttons wrap into even rows that fill their card, labels stay centred and whole, and no text is cut off.
+- Programs: FIT_TO_DECK sits on its own row above EDIT, COPY and DELETE.
+- Program editor: every step shows the names of its fields.
+- System, DECK: your belt service note moves under MARK SERVICED when the row is too narrow for both.
+- Your HUD header keeps NEON STRIDER and its status inside the panel at every text size.
+- Cards on your HUD scroll their text at the largest text sizes and keep their buttons in view.
+
+## 2.18.0 (2026-12-04)
+
+### New
+
+- History: your walk chart draws GAIT_TEMPO, your cadence, as a dashed white line with its range in spm. A second with no steps leaves a gap in the line.
+
+## 2.17.0 (2026-12-04)
+
+### Changed
+
+- The programs RUN PROGRAM and the sit-too-long card offer are picked on the HUD page now, under the HUD's pin order.
+- Each picked program shows its place on the HUD as a number.
+- System, Desk links to the HUD page's programs under the sit-too-long reminder.
+
+## 2.16.0 (2026-12-04)
+
+### New
+
+- History: a day picked in the Past year calendar shows its own strip of walking, PC time and time away, under the day's date.
+- A day picked in the calendar with no saved 5-minute slots says so in one line.
+
 ## 2.15.1 (2026-12-04)
 
 ### Fixed

@@ -64,6 +64,9 @@ jobs:
       - name: Lint
         run: npx eslint .
 
+      - name: Lint the stylesheets (layout rules)
+        run: npx stylelint "src/**/*.css"
+
       - name: Frontend tests
         run: npx vitest run
 

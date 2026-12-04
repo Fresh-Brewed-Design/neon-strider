@@ -37,7 +37,7 @@ export function TrafficRecorder() {
           className="mt-1"
         />
       ) : t.recording ? (
-        <p role="status" className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 font-mono text-[11px] leading-relaxed">
+        <p role="status" className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 font-mono text-2xs leading-relaxed">
           <span className="flex items-center gap-1.5 text-neon-cyan">
             <Circle size={8} aria-hidden className="shrink-0 animate-pulse fill-current" />
             Recording · {trafficSummary(t)}
@@ -54,7 +54,7 @@ export function TrafficRecorder() {
       {saved && (
         <>
           <Hint className="mt-0.5 break-all">{t.file_path}</Hint>
-          {t.stop_reason && <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-neon-yellow">{t.stop_reason}</p>}
+          {t.stop_reason && <p className="mt-0.5 font-mono text-2xs leading-relaxed text-neon-yellow">{t.stop_reason}</p>}
         </>
       )}
       <ActionStatus pending={folder.pending} error={folder.error && `Could not open the folder: ${folder.error}`} className="mt-1" />
