@@ -1,6 +1,0 @@
-- Large Windows text sizes, all pages and your HUD: rows of buttons wrap into even rows that fill their card, labels stay centred and whole, and no text is cut off.
-- Programs: FIT_TO_DECK sits on its own row above EDIT, COPY and DELETE.
-- Program editor: every step shows the names of its fields.
-- System, DECK: your belt service note moves under MARK SERVICED when the row is too narrow for both.
-- Your HUD header keeps NEON STRIDER and its status inside the panel at every text size.
-- Cards on your HUD scroll their text at the largest text sizes and keep their buttons in view.
