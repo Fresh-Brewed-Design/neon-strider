@@ -13,7 +13,11 @@ use crate::persistence;
 use crate::secrets::{self, Secret};
 use crate::strava_plan as plan;
 use crate::strava_status as status;
-use serde::{Deserialize, Serialize};
+pub(super) use crate::strava_oauth::Auth;
+use crate::strava_oauth::{
+    self as oauth, classify_callback, new_state, Callback, CallbackOutcome, TokenReply,
+    AUTHORIZE_URL, DEAUTHORIZE_URL, TOKEN_URL,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -24,9 +28,6 @@ const CALLBACK_ADDR: &str = "127.0.0.1:18392";
 /// Same host the listener binds: "localhost" can resolve to ::1 first. Strava
 /// accepts both localhost and 127.0.0.1 as callback domains.
 const REDIRECT_URI: &str = "http://127.0.0.1:18392/callback";
-const AUTHORIZE_URL: &str = "https://www.strava.com/oauth/authorize";
-const TOKEN_URL: &str = "https://www.strava.com/oauth/token";
-const DEAUTHORIZE_URL: &str = "https://www.strava.com/oauth/deauthorize";
 /// Five minutes to log in on Strava's page, type a password and approve.
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
 /// A previous Connect's listener can hold the port for up to a second after it
@@ -42,28 +43,9 @@ fn current_generation() -> u64 {
     LISTEN_GENERATION.load(Ordering::SeqCst)
 }
 
-/// The stored token set.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Auth {
-    pub access_token: String,
-    pub refresh_token: String,
-    /// Epoch seconds.
-    pub expires_at: i64,
-    #[serde(default)]
-    pub athlete_name: Option<String>,
-    /// Permissions Strava granted (comma separated). Absent on logins made
-    /// before it was stored; those are treated as holding only the old ones.
-    #[serde(default)]
-    pub scope: Option<String>,
-}
-
 /// The stored login, if there is a usable one.
 pub(super) fn load(app: &AppHandle) -> Option<Auth> {
-    let raw = secrets::get(app, Secret::Auth)?;
-    serde_json::from_str::<Auth>(&raw)
-        .ok()
-        .filter(|a| !a.access_token.is_empty() && !a.refresh_token.is_empty())
+    Auth::from_stored(&secrets::get(app, Secret::Auth)?)
 }
 
 /// The scopes of the stored login (`None` for a login that predates storing them).
@@ -80,60 +62,6 @@ fn save(app: &AppHandle, auth: &Auth) -> Result<(), String> {
 pub(super) fn clear(app: &AppHandle) {
     secrets::delete(app, Secret::Auth);
     live::reload(app);
-}
-
-/// What the browser brought back to `/callback`.
-struct Callback {
-    code: String,
-    scope: Option<String>,
-}
-
-/// What a request to `/callback` means for the attempt waiting on it.
-enum CallbackOutcome {
-    /// Strava's redirect for this attempt, with a code.
-    Accepted(Callback),
-    /// Strava's redirect for this attempt, after the user declined.
-    Denied,
-    /// Not this attempt's redirect (wrong or missing `state`, or no code): keep waiting.
-    Ignored,
-}
-
-/// A fresh random `state` for one Connect (122 random bits from the OS).
-fn new_state() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
-}
-
-/// Equal without stopping at the first differing byte.
-fn same_secret(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |diff, (x, y)| diff | (x ^ y))
-            == 0
-}
-
-/// Read a `/callback` request against the `state` this attempt sent. Only a
-/// matching `state` can end the attempt; anything else is ignored.
-fn classify_callback(url: &Url, expected_state: &str) -> CallbackOutcome {
-    let param = |name: &str| {
-        url.query_pairs()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.into_owned())
-    };
-    match param("state") {
-        Some(state) if same_secret(&state, expected_state) => {}
-        _ => return CallbackOutcome::Ignored,
-    }
-    if let Some(code) = param("code").filter(|c| !c.is_empty()) {
-        return CallbackOutcome::Accepted(Callback {
-            code,
-            scope: param("scope"),
-        });
-    }
-    if param("error").as_deref() == Some("access_denied") {
-        return CallbackOutcome::Denied;
-    }
-    CallbackOutcome::Ignored
 }
 
 /// Wait for Strava's redirect to `/callback` carrying this attempt's `state`,
@@ -210,18 +138,7 @@ pub async fn connect(app: &AppHandle) -> Result<(), String> {
     let server = bind_listener().await?;
     let state = new_state();
 
-    let auth_url = Url::parse_with_params(
-        AUTHORIZE_URL,
-        &[
-            ("client_id", client_id.as_str()),
-            ("redirect_uri", REDIRECT_URI),
-            ("response_type", "code"),
-            ("approval_prompt", "auto"),
-            ("scope", plan::REQUESTED_SCOPE),
-            ("state", state.as_str()),
-        ],
-    )
-    .map_err(|e| e.to_string())?;
+    let auth_url = oauth::authorize_url(AUTHORIZE_URL, &client_id, REDIRECT_URI, &state)?;
     {
         use tauri_plugin_opener::OpenerExt;
         app.opener()
@@ -259,16 +176,7 @@ pub async fn connect(app: &AppHandle) -> Result<(), String> {
 
 /// Check the granted scopes and exchange the code for a token set.
 async fn login_with(client_id: &str, client_secret: &str, cb: Callback) -> Result<Auth, String> {
-    if !plan::scope_allows_upload(cb.scope.as_deref()) {
-        return Err(
-            "Strava needs permission to upload activities. Connect again and keep the upload permission ticked."
-                .to_string(),
-        );
-    }
-    // No scope on the redirect means nothing was unticked.
-    let granted = cb
-        .scope
-        .unwrap_or_else(|| plan::REQUESTED_SCOPE.to_string());
+    let granted = oauth::granted_scope(&cb)?;
     let auth = exchange_code(client_id, client_secret, &cb.code).await?;
     Ok(Auth {
         scope: Some(granted),
@@ -330,21 +238,6 @@ pub fn disconnect(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Deserialize)]
-struct TokenReply {
-    access_token: String,
-    refresh_token: String,
-    expires_at: i64,
-    #[serde(default)]
-    athlete: Option<AthleteReply>,
-}
-
-#[derive(Deserialize)]
-struct AthleteReply {
-    firstname: Option<String>,
-    lastname: Option<String>,
-}
-
 /// Why a token request failed.
 enum TokenFailure {
     /// Strava answered with this status; the body excerpt is for the error text.
@@ -373,28 +266,13 @@ async fn post_token(form: &[(&str, &str)]) -> Result<TokenReply, TokenFailure> {
 }
 
 async fn exchange_code(client_id: &str, client_secret: &str, code: &str) -> Result<Auth, String> {
-    let reply = post_token(&[
-        ("client_id", client_id),
-        ("client_secret", client_secret),
-        ("code", code),
-        ("grant_type", "authorization_code"),
-    ])
+    let reply = post_token(&oauth::code_form(client_id, client_secret, code))
     .await
     .map_err(|failure| match failure {
         TokenFailure::Status(code, body) => status::answered(code, None, &body),
         TokenFailure::Other(e) => e,
     })?;
-    let athlete_name = reply
-        .athlete
-        .as_ref()
-        .and_then(|a| plan::athlete_display_name(a.firstname.as_deref(), a.lastname.as_deref()));
-    Ok(Auth {
-        access_token: reply.access_token,
-        refresh_token: reply.refresh_token,
-        expires_at: reply.expires_at,
-        athlete_name,
-        scope: None,
-    })
+    Ok(reply.into_login())
 }
 
 enum RefreshError {
@@ -408,12 +286,11 @@ async fn request_refresh(
     client_secret: &str,
     old: &Auth,
 ) -> Result<Auth, RefreshError> {
-    let reply = post_token(&[
-        ("client_id", client_id),
-        ("client_secret", client_secret),
-        ("grant_type", "refresh_token"),
-        ("refresh_token", old.refresh_token.as_str()),
-    ])
+    let reply = post_token(&oauth::refresh_form(
+        client_id,
+        client_secret,
+        &old.refresh_token,
+    ))
     .await
     .map_err(|failure| match failure {
         TokenFailure::Status(code, _) if plan::refresh_means_disconnected(code) => {
@@ -424,13 +301,7 @@ async fn request_refresh(
         }
         TokenFailure::Other(e) => RefreshError::Failed(e),
     })?;
-    Ok(Auth {
-        access_token: reply.access_token,
-        refresh_token: reply.refresh_token,
-        expires_at: reply.expires_at,
-        athlete_name: old.athlete_name.clone(),
-        scope: old.scope.clone(),
-    })
+    Ok(reply.into_refreshed(old))
 }
 
 /// Refresh and persist. A rejected refresh disconnects the account.
@@ -453,74 +324,11 @@ pub(super) async fn refresh(app: &AppHandle, old: &Auth) -> Result<Auth, String>
 mod tests {
     use super::*;
 
-    const STATE: &str = "0123456789abcdef0123456789abcdef";
-
-    fn classify(query: &str) -> CallbackOutcome {
-        let url = Url::parse(&format!("http://{}/callback?{}", CALLBACK_ADDR, query)).unwrap();
-        classify_callback(&url, STATE)
-    }
-
     #[test]
-    fn a_matching_state_with_a_code_is_accepted() {
-        let CallbackOutcome::Accepted(cb) =
-            classify(&format!("state={STATE}&code=abc&scope=read,activity:write"))
-        else {
-            panic!("expected the callback to be accepted");
-        };
-        assert_eq!(cb.code, "abc");
-        assert_eq!(cb.scope.as_deref(), Some("read,activity:write"));
-    }
-
-    #[test]
-    fn a_code_without_the_right_state_is_ignored() {
-        for query in [
-            "code=abc".to_string(),
-            "state=&code=abc".to_string(),
-            "state=wrong&code=abc".to_string(),
-            format!("state={}&code=abc", &STATE[..STATE.len() - 1]),
-            format!("state={STATE}0&code=abc"),
-        ] {
-            assert!(
-                matches!(classify(&query), CallbackOutcome::Ignored),
-                "{query}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_matching_state_with_no_code_keeps_waiting() {
-        for query in [
-            format!("state={STATE}"),
-            format!("state={STATE}&code="),
-            format!("state={STATE}&error=server_error"),
-        ] {
-            assert!(
-                matches!(classify(&query), CallbackOutcome::Ignored),
-                "{query}"
-            );
-        }
-    }
-
-    #[test]
-    fn only_a_matching_state_can_report_a_denial() {
-        assert!(matches!(
-            classify(&format!("state={STATE}&error=access_denied")),
-            CallbackOutcome::Denied
-        ));
-        assert!(matches!(
-            classify("state=wrong&error=access_denied"),
-            CallbackOutcome::Ignored
-        ));
-        assert!(matches!(
-            classify("error=access_denied"),
-            CallbackOutcome::Ignored
-        ));
-    }
-
-    #[test]
-    fn each_connect_gets_a_fresh_state() {
-        let (a, b) = (new_state(), new_state());
-        assert_eq!(a.len(), 32);
-        assert_ne!(a, b);
+    fn the_redirect_is_the_listeners_own_address() {
+        // The listener binds CALLBACK_ADDR; Strava must send the browser there.
+        assert!(REDIRECT_URI.starts_with(&format!("http://{}/", CALLBACK_ADDR)));
+        let url = Url::parse(REDIRECT_URI).unwrap();
+        assert_eq!(url.path(), "/callback");
     }
 }

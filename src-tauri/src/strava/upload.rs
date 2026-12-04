@@ -165,7 +165,7 @@ pub(super) async fn upload_sessions(
         });
     }
 
-    let activity_id = push(app, &activity, &external_id(ids)).await?;
+    let activity_id = push(app, &activity, &crate::strava_oauth::external_id(ids)).await?;
     mark_uploaded(app, ids, &activity_id).await?;
     let update_error = apply_update(app, &activity_id, &prefs, activity.elapsed_s).await;
 
@@ -175,13 +175,6 @@ pub(super) async fn upload_sessions(
         already_there: false,
         update_error,
     })
-}
-
-/// Strava's `external_id` for an upload: stable for the same sessions, so a
-/// repeated upload is recognised as a duplicate.
-fn external_id(ids: &[i64]) -> String {
-    let joined: Vec<String> = ids.iter().map(i64::to_string).collect();
-    format!("neon-strider-{}", joined.join("-"))
 }
 
 /// Look for the same walk already on Strava (another app got there first):
@@ -356,12 +349,6 @@ mod tests {
             done(true, Some("ignored")).message(),
             "Already on Strava (from another app)"
         );
-    }
-
-    #[test]
-    fn external_id_joins_session_ids() {
-        assert_eq!(external_id(&[7]), "neon-strider-7");
-        assert_eq!(external_id(&[3, 4, 9]), "neon-strider-3-4-9");
     }
 
     #[test]

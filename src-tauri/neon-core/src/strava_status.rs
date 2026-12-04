@@ -1,8 +1,9 @@
 //! What Strava is doing, and what went wrong, in words a person can act on.
-//! Pure: no I/O, no clock. `strava.rs` feeds it raw error text and the live
-//! numbers; the windows only see the results.
+//! Pure: no I/O, no clock. The desktop's `strava.rs` and the phone's
+//! `pocket_strava.rs` feed it raw error text and the live numbers; the
+//! screens only see the results.
 //!
-//! Raw errors from `strava.rs` look like `Strava answered 403: {json}` (built by
+//! Raw errors look like `Strava answered 403: {json}` (built by
 //! [`answered`]). They are parsed here and never shown as they are: Strava's own
 //! `{message, errors:[{resource, field, code}]}` body becomes one plain sentence.
 
@@ -99,6 +100,17 @@ pub fn one_line(text: &str, max: usize) -> String {
     }
     let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
     format!("{}\u{2026}", cut.trim_end())
+}
+
+/// Long enough for Strava's JSON error body to still parse.
+const EXCERPT_CHARS: usize = 600;
+
+/// A single-line excerpt of an error body (never includes credentials: Strava
+/// does not echo them). [`describe`] turns it into a sentence, so the raw
+/// text is only ever logged.
+pub fn excerpt(body: &str) -> String {
+    let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    flat.chars().take(EXCERPT_CHARS).collect()
 }
 
 /// Strava's error body.

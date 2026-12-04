@@ -36,6 +36,9 @@ pub mod pocket_haven;
 // The phone's HEART_LINK (#581), on the same terms.
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_heart;
+// The phone's Strava (#582), on the same terms.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_strava;
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_walks;
 pub mod profile_sweep;
@@ -43,7 +46,9 @@ pub mod programs;
 pub mod protocol;
 pub mod quiet;
 pub mod speed_drift;
+pub mod strava_oauth;
 pub mod strava_plan;
+pub mod strava_status;
 pub mod strava_template;
 pub mod typing_speed;
 pub mod util;

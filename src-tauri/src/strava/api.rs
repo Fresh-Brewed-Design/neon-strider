@@ -17,8 +17,6 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 /// How many of the athlete's activities one list call returns.
 /// One page covers any day's activities, so the duplicate check is one request.
 const LIST_PAGE_SIZE: &str = "50";
-/// Long enough for Strava's JSON error body to still parse.
-const EXCERPT_CHARS: usize = 600;
 
 pub(super) const NOT_CONNECTED: &str = "Strava is not connected";
 
@@ -29,13 +27,7 @@ pub(super) fn client() -> reqwest::Client {
         .unwrap_or_default()
 }
 
-/// A single-line excerpt of an error body (never includes credentials: Strava
-/// does not echo them). `strava_status` turns it into a sentence, so the raw
-/// text is only ever logged.
-pub(super) fn excerpt(body: &str) -> String {
-    let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
-    flat.chars().take(EXCERPT_CHARS).collect()
-}
+pub(super) use crate::strava_status::excerpt;
 
 pub(super) enum ApiError {
     /// 401: the token needs a refresh.
