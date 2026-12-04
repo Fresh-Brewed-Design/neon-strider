@@ -67,7 +67,7 @@ export const OWN_OFFER = "Sync through a free Firebase project of your own.";
 /** The setup guide's length, beside its button. */
 export const GUIDE_HINT = "The setup guide takes about 10 minutes, all on Firebase's free plan.";
 /** Under SHOW QR's code. */
-export const QR_HOLDS = "The code holds the project's config only, never a password or token.";
+export const QR_HOLDS = "The QR code holds the project's config only, never a password or token.";
 /** Under the email sign-in. */
 export const PASSWORD_KEPT = "The password goes to Firebase once and is never stored.";
 /** Under USE BUILT-IN and the paste box: switching projects signs out. */
