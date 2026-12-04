@@ -11,6 +11,8 @@ BIO_FEED sends those walks to Health Connect
 ([#557](https://github.com/Fresh-Brewed-Design/neon-strider/issues/557)). A whole walk runs from
 the phone, saves there and goes through DATA_HAVEN to the PC
 ([#559](https://github.com/Fresh-Brewed-Design/neon-strider/issues/559), see "Walks on the
+phone" below), and HEART_LINK reads a watch's heart rate into it
+([#581](https://github.com/Fresh-Brewed-Design/neon-strider/issues/581), see "Heart rate on the
 phone" below). There is no store listing: debug builds are sideloaded.
 
 ## Layout
@@ -24,6 +26,7 @@ phone" below). There is no store listing: debug builds are sideloaded.
 - `android/app/src/real`: `CoreDeckGateway` over neon-core's `Deck`, the generated bindings
   in `core/neon_core.kt`, and the treadmill link in `link/` (`CoreRuntime`, `GattTransport`,
   `GattQueue`, `LinkService`) with its permissions and service in the flavor's manifest.
+  `link/HeartTransport.kt` is HEART_LINK's second GATT client, on the same service's beat.
 - Each flavor has a `createDeckGateway()` in `deck/FlavorDeck.kt`; `DeckViewModel` calls it.
 - DATA_HAVEN and BIO_FEED: `haven/HavenGateway.kt` is their door (the app's own types),
   `haven/HavenViewModel.kt` runs the sync timer and BIO_FEED's sends, and `bio/` holds the Health
@@ -213,7 +216,7 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
   it is paused or still.
 - **Notification.** Time, distance and belt speed, with STASIS (HOLD for a walking program) and
   DUMP. There is no start button in the notification.
-- **Not yet.** Heart rate on the phone (#581) and Strava from the phone (#582).
+- **Not yet.** Strava from the phone (#582).
 
 ### Try on hardware: #559
 
@@ -223,6 +226,52 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
 - [ ] STASIS and DUMP work from the notification with the screen off.
 - [ ] The screen stays on while the belt runs, and sleeps with LIGHTS_ON off.
 - [ ] The phone's distance matches the PC's for the same speed after a sync (the PC's calibration).
+
+## Heart rate on the phone (#581)
+
+HEART_LINK on the System tab reads the heart rate a watch broadcasts (the standard Heart Rate
+service, 0x180D, such as a Garmin with Broadcast Heart Rate on) and saves it with the walk, as the
+PC does. It sits behind its own LABS switch (System, LABS, `labs_phone_heart` in the phone's
+database), off by default.
+
+- **One engine.** neon-core's `pocket_heart.rs` plans the sensor's link beside the treadmill's in
+  `pocket.rs`: each beat's `TickPlan.heart` says scan, find and connect, or let go, and
+  `heart_rate.rs` decodes the Heart Rate Measurement bytes (0x2A37) and holds the rules the PC
+  uses: retries 10 s apart, doubling to a minute while the watch isn't broadcasting, and a
+  reading older than 6 s dropped. Its words (LINKED, SEEKING, WAITING, FAULT, NO_CARRIER) and
+  sentences are the PC's.
+- **Transport.** `HeartTransport` scans filtered to the Heart Rate service for SCAN, finds the
+  picked sensor with a scan filtered to its address before each connect (Android then knows the
+  watch's address type), connects, discovers and subscribes. It hands every notification to
+  neon-core and writes nothing but the subscription.
+- **Both links at once.** The treadmill and the sensor are two GATT clients, linked together.
+  Scans run one at a time: the sensor's scan or find waits for the treadmill's scan, and the
+  other way round. The sensor links while the app is on screen or the treadmill is linked, so a
+  watch that isn't broadcasting costs no scans the rest of the day; with the app in the
+  background and no treadmill, the sensor is let go and the service can stop.
+- **Saved.** Each second of a walk saves the fresh reading with its sample
+  (`samples.heart_rate`), and the walk's average and maximum come from those, as on the PC, so
+  they reach the PC through DATA_HAVEN and Health Connect through BIO_FEED.
+- **Settings.** The picked sensor is the PC's setting (`heart_rate_sensor_id`,
+  `heart_rate_sensor_name`), kept in the phone's database on its own. The maximum heart rate is
+  not set on the phone: each DATA_HAVEN pass takes `maxHeartRate` from the profile the PC syncs
+  (`max_heart_rate`) and HEART_LINK shows it. Heart rate zones on the phone come with programs
+  (#560).
+- **It only reads.** The reading goes to the samples and the screens, never to the engine's
+  `heart_bpm`, so a program's zone can't trim the belt on the phone and nothing from the sensor
+  reaches the treadmill. `sim/phone.rs` runs a walk with a watch that climbs, goes quiet and comes
+  back, and checks the deck hears only polls.
+- **Live.** PULSE_RATE shows the reading, a dash without one.
+
+### Try on hardware: #581
+
+- [ ] SCAN finds the watch with Broadcast Heart Rate on; USE links it and the System panel reads LINKED with the bpm.
+- [ ] PULSE_RATE shows on Live during a walk from the phone, with the treadmill linked at the same time.
+- [ ] Lock the phone mid-walk: heart rate keeps arriving (the saved walk has no long gap).
+- [ ] Stop broadcasting on the watch: WAITING, and the reading returns within about a minute of starting again.
+- [ ] The saved walk carries heart rate on the PC after a sync, with its average and maximum.
+- [ ] With BIO_FEED on, Health Connect shows the walk's heart rate.
+- [ ] A max heart rate set on the PC shows on the HEART_LINK panel after a sync.
 
 ### Try on hardware: #573
 

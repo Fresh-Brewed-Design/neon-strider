@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.BuildConfig
 import com.freshbreweddesign.neonstrider.deck.EngineKind
 import com.freshbreweddesign.neonstrider.deck.FoundDeck
+import com.freshbreweddesign.neonstrider.deck.HeartLink
+import com.freshbreweddesign.neonstrider.deck.HeartPhase
+import com.freshbreweddesign.neonstrider.deck.HeartSensor
 import com.freshbreweddesign.neonstrider.deck.PermissionState
 import com.freshbreweddesign.neonstrider.deck.PhoneLink
 import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
@@ -73,6 +76,12 @@ sealed interface LinkAction {
 
     /** LIGHTS_ON: keep the screen on while the belt runs. */
     data class KeepAwake(val on: Boolean) : LinkAction
+
+    /** HEART_LINK's Labs switch. */
+    data class HeartLabs(val on: Boolean) : LinkAction
+    data object HeartScan : LinkAction
+    data class HeartPick(val id: String) : LinkAction
+    data object HeartForget : LinkAction
 }
 
 /**
@@ -95,6 +104,8 @@ fun SystemScreen(
     themeRefusal: String? = null,
     onTheme: (ThemeChoice) -> Unit = {},
     keepAwake: Boolean = true,
+    heart: HeartLink = HeartLink.OFF,
+    heartRefusal: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -106,10 +117,11 @@ fun SystemScreen(
         ScreenHeading("SYSTEM")
         HardwareLink(link, permissions, linkRefusal, onLink)
         if (link.labsOn) LightsOn(keepAwake, onLink)
+        if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
         ThemePanel(theme, themeRefusal, onTheme)
-        Labs(link.labsOn, onLink, haven.haven.labsOn, onHaven)
+        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = NeonCyan)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
@@ -149,7 +161,7 @@ private fun HardwareLink(
         }
         val asking = permissions.needed && permissions.radio != PermissionState.GRANTED
         if (asking) {
-            RadioPermission(permissions, onLink)
+            RadioPermission(permissions, onLink, "your treadmill", "a treadmill")
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeonButton("SCAN", "find treadmills", NeonCyan, enabled = !link.busy, onClick = { onLink(LinkAction.Scan) })
@@ -162,6 +174,73 @@ private fun HardwareLink(
             LinesText(link.problem)
             link.found.forEach { deck -> FoundRow(deck, link, onLink) }
             if (permissions.needed) NotificationPermission(permissions, onLink)
+        }
+    }
+}
+
+/**
+ * HEART_LINK: the sensor's state in neon-core's words, the reading, SCAN,
+ * FORGET and the scan list with USE. Refusals and scan results show under
+ * the buttons.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeartLinkPanel(
+    heart: HeartLink,
+    permissions: LinkPermissionsUi,
+    refusal: String?,
+    onLink: (LinkAction) -> Unit,
+) {
+    val linked = heart.phase == HeartPhase.CONNECTED
+    Panel(accent = if (linked) NeonCyan else NeonYellow) {
+        Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = NeonCyan)
+        CodenameLabel(heart.word, heart.bpm?.let { "$it bpm" }, if (linked) NeonCyan else NeonYellow)
+        // One sentence a line; a fault in the warning colour.
+        if (heart.phase == HeartPhase.ERROR) LinesText(heart.message) else heart.message.forEach { PlainText(it) }
+        heart.sensor?.let { sensor ->
+            Column {
+                Text(text = sensor.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = "sensor in use", style = NeonType.plain)
+            }
+        }
+        heart.maxBpm?.let { PlainText("Max heart rate $it bpm.") }
+        val asking = permissions.needed && permissions.radio != PermissionState.GRANTED
+        if (asking) {
+            RadioPermission(permissions, onLink, "your watch", "a watch")
+            return@Panel
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeonButton("SCAN", "find sensors", NeonCyan, enabled = !heart.busy, onClick = { onLink(LinkAction.HeartScan) })
+            if (heart.sensor != null) {
+                NeonButton("FORGET", "drop sensor", NeonMagenta, enabled = true, onClick = { onLink(LinkAction.HeartForget) })
+            }
+        }
+        // Progress and errors under the controls that sent them.
+        if (heart.scanning) PlainText("Listening for heart rate sensors for about 5 s.")
+        LinesText(listOfNotNull(refusal))
+        LinesText(heart.problem)
+        heart.found.forEach { sensor -> SensorRow(sensor, heart, onLink) }
+    }
+}
+
+/** One sensor the scan heard, with USE, or IN USE when it is the picked one. */
+@Composable
+private fun SensorRow(sensor: HeartSensor, heart: HeartLink, onLink: (LinkAction) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = sensor.name,
+            style = NeonType.body,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (sensor.id == heart.sensor?.id) {
+            Text(text = "IN USE", style = NeonType.codename, color = NeonCyan)
+        } else {
+            NeonButton("USE", "read sensor", NeonCyan, enabled = !heart.busy, onClick = { onLink(LinkAction.HeartPick(sensor.id)) })
         }
     }
 }
@@ -192,17 +271,21 @@ private fun FoundRow(deck: FoundDeck, link: PhoneLink, onLink: (LinkAction) -> U
     }
 }
 
-/** Nearby devices (or location): one plain sentence before Android's own prompt, refusals in place. */
+/**
+ * Nearby devices (or location): one plain sentence before Android's own
+ * prompt, refusals in place. [yours] and [any] name what the panel links
+ * ("your treadmill", "a treadmill").
+ */
 @Composable
-private fun RadioPermission(p: LinkPermissionsUi, onLink: (LinkAction) -> Unit) {
+private fun RadioPermission(p: LinkPermissionsUi, onLink: (LinkAction) -> Unit, yours: String, any: String) {
     val name = if (p.nearbyDevices) "Nearby devices" else "Location"
     when (p.radio) {
         PermissionState.NOT_ASKED -> {
             PlainText(
                 if (p.nearbyDevices) {
-                    "Nearby devices lets Neon Strider find and link your treadmill."
+                    "Nearby devices lets Neon Strider find and link $yours."
                 } else {
-                    "Android 11 and older need location access to find a treadmill."
+                    "Android 11 and older need location access to find $any."
                 },
             )
             NeonButton("ALLOW", "ask Android", NeonCyan, enabled = true, onClick = { onLink(LinkAction.AskRadio) })
@@ -290,7 +373,13 @@ private fun ThemePanel(theme: ThemeChoice, refusal: String?, onTheme: (ThemeChoi
 
 /** LABS: switches for what is new and untested, each off by default. */
 @Composable
-private fun Labs(phoneLinkOn: Boolean, onLink: (LinkAction) -> Unit, havenOn: Boolean, onHaven: (HavenAction) -> Unit) {
+private fun Labs(
+    phoneLinkOn: Boolean,
+    heartOn: Boolean,
+    onLink: (LinkAction) -> Unit,
+    havenOn: Boolean,
+    onHaven: (HavenAction) -> Unit,
+) {
     Panel {
         Text(text = "LABS", style = NeonType.codename, color = NeonCyan)
         Row(
@@ -307,6 +396,20 @@ private fun Labs(phoneLinkOn: Boolean, onLink: (LinkAction) -> Unit, havenOn: Bo
             )
         }
         PlainText("Links your treadmill to your phone over Bluetooth.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CodenameLabel("HEART_LINK", "watch heart rate", NeonCyan)
+            Switch(
+                checked = heartOn,
+                onCheckedChange = { onLink(LinkAction.HeartLabs(it)) },
+                modifier = Modifier.semantics { contentDescription = "HEART_LINK" },
+                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+            )
+        }
+        PlainText("Reads heart rate from your watch over Bluetooth.")
         DataHavenLab(havenOn, onHaven)
     }
 }
@@ -370,6 +473,57 @@ private fun SystemHavenPreview() {
                 {},
                 haven = HavenUi(haven = SampleHaven.signedIn, healthGranted = true),
                 googleReady = true,
+            )
+        }
+    }
+}
+
+@Preview(name = "System, HEART_LINK scan list", heightDp = 1400)
+@Composable
+private fun SystemHeartFoundPreview() {
+    NeonStriderTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SystemScreen(
+                EngineKind.CORE,
+                PhoneLink.OFF,
+                LinkPermissionsUi.NONE_NEEDED,
+                null,
+                {},
+                heart = SampleSnapshots.Hearts.found,
+            )
+        }
+    }
+}
+
+@Preview(name = "System, HEART_LINK reading", heightDp = 1400)
+@Composable
+private fun SystemHeartReadingPreview() {
+    NeonStriderTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SystemScreen(
+                EngineKind.CORE,
+                SampleSnapshots.Links.linked,
+                LinkPermissionsUi.NONE_NEEDED,
+                null,
+                {},
+                heart = SampleSnapshots.Hearts.reading(112),
+            )
+        }
+    }
+}
+
+@Preview(name = "System, HEART_LINK waiting for the watch", heightDp = 1400)
+@Composable
+private fun SystemHeartWaitingPreview() {
+    NeonStriderTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SystemScreen(
+                EngineKind.CORE,
+                PhoneLink.OFF,
+                LinkPermissionsUi.NONE_NEEDED,
+                null,
+                {},
+                heart = SampleSnapshots.Hearts.waiting,
             )
         }
     }

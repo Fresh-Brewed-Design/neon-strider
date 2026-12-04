@@ -5,9 +5,10 @@
 
 use super::history::History;
 use super::{
-    describe_failure, parse_measurement, status_label, status_message, HeartRateSensor,
-    HeartRateSnapshot, HeartStatus, Step, DEFAULT_MAX_BPM, HR_MEASUREMENT, HR_SERVICE, NOT_FOUND,
-    NO_MEASUREMENT,
+    describe_failure, parse_measurement, retry_after, status_label, status_message, valid_max,
+    HeartRateSensor, HeartRateSnapshot, HeartStatus, Step, DEFAULT_MAX_BPM, FIND_TIME,
+    HR_MEASUREMENT, HR_SERVICE, KEY_MAX_BPM, KEY_SENSOR_ID, KEY_SENSOR_NAME, NAME_MAX, NOT_FOUND,
+    NO_MEASUREMENT, SCAN_TIME, STALE_AFTER, UNNAMED,
 };
 use crate::bluetooth::{find_central, ids_match, normalize_id};
 use crate::persistence;
@@ -19,9 +20,9 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
-const KEY_ID: &str = "heart_rate_sensor_id";
-const KEY_NAME: &str = "heart_rate_sensor_name";
-const KEY_MAX: &str = "max_heart_rate";
+const KEY_ID: &str = KEY_SENSOR_ID;
+const KEY_NAME: &str = KEY_SENSOR_NAME;
+const KEY_MAX: &str = KEY_MAX_BPM;
 static MAX_BPM: AtomicU16 = AtomicU16::new(DEFAULT_MAX_BPM);
 /// The user saved a maximum heart rate (else `MAX_BPM` is the default).
 static MAX_SET: AtomicBool = AtomicBool::new(false);
@@ -29,34 +30,9 @@ static MAX_SET: AtomicBool = AtomicBool::new(false);
 /// moves the deck in a way only a walk with a heart rate sensor can test.
 const KEY_INCLINE_TRIM: &str = "zone_incline_trim";
 static INCLINE_TRIM: AtomicBool = AtomicBool::new(false);
-/// How long the picker's scan listens: a sensor advertises about once a
-/// second, and the treadmill scan uses the same 5 s.
-const SCAN_TIME: Duration = Duration::from_secs(5);
-/// How long a connect attempt looks for the picked sensor. Short, since it
-/// holds the shared scan and a treadmill reconnect waits behind it.
-const FIND_TIME: Duration = Duration::from_secs(5);
-/// The first retry after a failure, doubling on each failure after that.
-const RETRY_FIRST: Duration = Duration::from_secs(10);
-/// The longest wait between attempts: a watch that is not broadcasting
-/// (most of the day) costs one 5 s scan a minute, and one switched on
-/// mid-walk links within about a minute.
-const RETRY_MAX: Duration = Duration::from_secs(60);
-/// A reading older than this no longer shows: sensors send about once a
-/// second, so six missed readings mean the watch stopped broadcasting.
-const STALE_AFTER: Duration = Duration::from_secs(6);
-/// A sensor name is cut to this long, so a device can't put a huge string
-/// in the settings store; real names are under 30 characters.
-const NAME_MAX: usize = 100;
 /// `find` hands this back when another scan holds the radio; the tick tries
 /// again without counting a failure.
 const SCAN_BUSY: &str = "Another Bluetooth scan is running.";
-
-/// The wait before the next attempt after `failures` failures in a row.
-fn retry_after(failures: u32) -> Duration {
-    // Six doublings of 10 s pass `RETRY_MAX`; the cap only stops the overflow.
-    let doublings = failures.saturating_sub(1).min(6);
-    (RETRY_FIRST * 2u32.pow(doublings)).min(RETRY_MAX)
-}
 
 #[derive(Default)]
 struct Runtime {
@@ -117,16 +93,6 @@ pub fn init(app: &AppHandle) {
             rt.status = HeartStatus::Searching;
         });
     }
-}
-
-/// A maximum heart rate outside 120 to 230 bpm is a typing slip: 220 minus
-/// age gives about 120 at 100 years old, and measured maxima above 230 are
-/// almost unheard of. HeartRateSection reads the range from `SettingLimits`.
-pub const MIN_MAX_BPM: u16 = 120;
-pub const MAX_MAX_BPM: u16 = 230;
-
-fn valid_max(bpm: u16) -> bool {
-    (MIN_MAX_BPM..=MAX_MAX_BPM).contains(&bpm)
 }
 
 /// The maximum heart rate that zones are a percentage of.
@@ -295,7 +261,7 @@ async fn scan_inner() -> Result<Vec<HeartRateSensor>, String> {
         let name = props
             .local_name
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "Heart rate sensor".to_string());
+            .unwrap_or_else(|| UNNAMED.to_string());
         found.push((props.rssi.unwrap_or(-100), HeartRateSensor { id, name }));
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.0));
@@ -492,27 +458,6 @@ async fn connect(sensor: &HeartRateSensor, generation: u64) -> Result<(), StepEr
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_maximum_heart_rate_is_120_to_230_bpm() {
-        assert!(valid_max(DEFAULT_MAX_BPM));
-        for bpm in [120, 185, 230] {
-            assert!(valid_max(bpm), "{}", bpm);
-        }
-        for bpm in [0, 119, 231, 300] {
-            assert!(!valid_max(bpm), "{}", bpm);
-        }
-    }
-
-    #[test]
-    fn retries_back_off_to_a_minute() {
-        assert_eq!(retry_after(0), Duration::from_secs(10));
-        assert_eq!(retry_after(1), Duration::from_secs(10));
-        assert_eq!(retry_after(2), Duration::from_secs(20));
-        assert_eq!(retry_after(3), Duration::from_secs(40));
-        assert_eq!(retry_after(4), RETRY_MAX);
-        assert_eq!(retry_after(u32::MAX), RETRY_MAX);
-    }
 
     #[test]
     fn the_uuids_are_the_standard_ones() {

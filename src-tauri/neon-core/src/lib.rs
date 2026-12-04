@@ -36,6 +36,9 @@ pub mod pocket_haven;
 // The phone's THEME setting (#563), on the same terms.
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_theme;
+// The phone's HEART_LINK (#581), on the same terms.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_heart;
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_walks;
 pub mod profile_sweep;

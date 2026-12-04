@@ -247,6 +247,8 @@ pub const LOCAL: &[&str] = &[
     // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
     "lastDeviceName",
     "labs_phone_link",
+    // The phone's HEART_LINK Labs switch (#581).
+    "labs_phone_heart",
     // The phone's walk being recorded, ended at the next start if its process died (#559).
     "pocket_open_walk",
     // The phone's screen-awake setting while the belt runs (#559).

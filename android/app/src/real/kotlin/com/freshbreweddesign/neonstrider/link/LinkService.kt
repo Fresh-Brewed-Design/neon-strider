@@ -40,6 +40,9 @@ import kotlinx.coroutines.launch
  * asks for, and waits as long as the core says. It stops itself once the
  * core has nothing to keep (no link, no try, nothing remembered).
  *
+ * HEART_LINK's sensor rides the same beat (`TickPlan.heart`), through
+ * [HeartTransport].
+ *
  * Its notification shows the link and, during a walk, the time and
  * distance. Its buttons only pause or stop the belt ([NotificationWords]):
  * nothing here starts it.
@@ -60,6 +63,7 @@ class LinkService : Service() {
             if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
                 // The link is gone with the radio; say so before the stack does.
                 runtime.transport.shutDown(LinkFailure.BLUETOOTH_OFF)
+                runtime.heart.shutDown(LinkFailure.BLUETOOTH_OFF)
             }
             runtime.checkRadio()
         }
@@ -103,8 +107,10 @@ class LinkService : Service() {
     private suspend fun run() {
         while (scope.isActive) {
             runtime.transport.beat()
+            runtime.heart.beat()
             val plan = runtime.deck.tick()
             runtime.transport.execute(plan.step)
+            runtime.heart.execute(plan.heart)
             runtime.refresh()
             holdWake(runtime.snapshot.value.link.connected || runtime.snapshot.value.link.phone.busy)
             // Stops only if no start came in since the last one (a press

@@ -44,7 +44,11 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   queue; each phone sync sends the outbox first (`pocket_haven::push_pass`, the desktop's
   documents and backoff), then pulls, including the treadmill profiles (`cloud/treadmills.rs`),
   which every link loads by `deck_profile::device_key` (a copy that arrives mid-walk waits for a
-  still belt). Live docks the belt controls at the bottom for one thumb; LIGHTS_ON
+  still belt). HEART_LINK on the phone (#581, Labs switch `labs_phone_heart`) is neon-core's
+  `pocket_heart.rs` (the sensor's scan, find, link and backoff beside the treadmill's, one scan at
+  a time, `TickPlan.heart`) driven by `link/HeartTransport.kt`; its reading saves with the samples
+  and never reaches the engine, and the max heart rate comes from the synced profile. Live docks
+  the belt controls at the bottom for one thumb; LIGHTS_ON
   (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
   (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS
   (HOLD for a walking program) and DUMP, never a start. DATA_HAVEN on the phone (#556, Labs switch

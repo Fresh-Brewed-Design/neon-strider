@@ -52,6 +52,27 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
         linkRefusalState.value = gateway.setKeepAwake(on)
     }
 
+    private val heartRefusalState = MutableStateFlow<String?>(null)
+
+    /** A refused HEART_LINK press (SCAN, PICK, FORGET, its Labs switch), shown under HEART_LINK's controls. */
+    val heartRefusal: StateFlow<String?> = heartRefusalState.asStateFlow()
+
+    fun setHeartLab(on: Boolean) {
+        heartRefusalState.value = gateway.setHeartLab(on)
+    }
+
+    fun heartScan() {
+        heartRefusalState.value = gateway.heartScan()
+    }
+
+    fun heartPick(id: String) {
+        heartRefusalState.value = gateway.heartPick(id)
+    }
+
+    fun heartForget() {
+        heartRefusalState.value = gateway.heartForget()
+    }
+
     fun setRadio(radio: Radio) = gateway.setRadio(radio)
 
     fun setForeground(visible: Boolean) = gateway.setForeground(visible)

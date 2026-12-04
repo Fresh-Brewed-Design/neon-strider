@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
             val snapshot by deck.snapshot.collectAsStateWithLifecycle()
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
+            val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
             // LIGHTS_ON: neon-core says when the screen stays on (the setting on and the belt running).
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     onPress = deck::press,
                     permissions = asks,
                     linkRefusal = linkRefusal,
+                    heartRefusal = heartRefusal,
                     onLink = ::onLink,
                     haven = havenUi,
                     googleReady = haven.googleClientId != null,
@@ -189,6 +191,10 @@ class MainActivity : ComponentActivity() {
             is LinkAction.Connect -> deck.connect(action.id)
             LinkAction.Forget -> deck.forget()
             is LinkAction.KeepAwake -> deck.setKeepAwake(action.on)
+            is LinkAction.HeartLabs -> deck.setHeartLab(action.on)
+            LinkAction.HeartScan -> deck.heartScan()
+            is LinkAction.HeartPick -> deck.heartPick(action.id)
+            LinkAction.HeartForget -> deck.heartForget()
         }
     }
 

@@ -4,7 +4,9 @@ import com.freshbreweddesign.neonstrider.core.CoreSnapshot
 import com.freshbreweddesign.neonstrider.core.DeckCommand
 import com.freshbreweddesign.neonstrider.core.DeckStatus
 import com.freshbreweddesign.neonstrider.core.DeckView
-import com.freshbreweddesign.neonstrider.core.HeartRateView
+import com.freshbreweddesign.neonstrider.core.HeartLinkView
+import com.freshbreweddesign.neonstrider.core.HeartRateSensor
+import com.freshbreweddesign.neonstrider.core.HeartStatus
 import com.freshbreweddesign.neonstrider.core.LinkView
 import com.freshbreweddesign.neonstrider.core.PhoneLinkView
 import com.freshbreweddesign.neonstrider.core.RadioState
@@ -60,7 +62,22 @@ class CoreMappingTest {
             speedKmh = 5.0f,
             inclinePct = 0f,
         ),
-        heartRate = HeartRateView(bpm = 121u),
+        heartRate = HeartLinkView(
+            labsOn = true,
+            status = HeartStatus.CONNECTED,
+            word = "LINKED",
+            message = listOf("Reading heart rate from the sensor."),
+            sensor = HeartRateSensor("D1:5E:A5:E0:00:01", "Forerunner 265"),
+            found = listOf(
+                HeartRateSensor("D1:5E:A5:E0:00:01", "Forerunner 265"),
+                HeartRateSensor("D1:5E:A5:E0:00:02", "Heart rate sensor"),
+            ),
+            problem = emptyList(),
+            busy = false,
+            scanning = false,
+            bpm = 121u,
+            maxBpm = 185u,
+        ),
         programMessage = "REST COMPLETE // PRESS GO",
     )
 
@@ -77,6 +94,7 @@ class CoreMappingTest {
         assertEquals(true, app.belt.keepScreenOn)
         assertEquals(ProgramState(5, "Brisk", 1, 3, 192, false, false, false, 5.0f, 0f), app.program)
         assertEquals(121, app.heartBpm)
+        assertEquals(SampleSnapshots.Hearts.reading(121), app.heart)
         assertEquals("REST COMPLETE // PRESS GO", app.programMessage)
     }
 
@@ -104,5 +122,14 @@ class CoreMappingTest {
     fun everyLinkPhaseAndRadioMaps() {
         assertEquals(PhoneLinkPhase.entries.toList(), CorePhase.entries.map { it.toApp() })
         assertEquals(RadioState.entries.toList(), Radio.entries.map { it.toCore() })
+    }
+
+    @Test
+    fun everyHeartStatusMaps() {
+        assertEquals(
+            HeartPhase.entries.toList(),
+            listOf(HeartStatus.OFF, HeartStatus.SEARCHING, HeartStatus.WAITING, HeartStatus.CONNECTED, HeartStatus.ERROR)
+                .map { it.toApp() },
+        )
     }
 }
