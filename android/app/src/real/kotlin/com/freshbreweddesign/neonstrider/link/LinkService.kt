@@ -152,7 +152,7 @@ class LinkService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Treadmill link", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows the treadmill link and the walk with the screen off."
+                description = "Shows the treadmill link and your walk with the screen off."
                 setShowBadge(false)
             },
         )
