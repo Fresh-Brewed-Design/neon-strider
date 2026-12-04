@@ -1,2 +1,0 @@
-- ATROPHY_WARNING reaches you with your treadmill off. While the HUD panel is hidden, the sit-too-long card stays up as a card. Before, the card folded after a minute into a readout on the hidden panel.
-- ATROPHY_WARNING counts your seated time after your treadmill switches off mid-walk. Before, the lost link read as a belt still running, so the seated time never grew.

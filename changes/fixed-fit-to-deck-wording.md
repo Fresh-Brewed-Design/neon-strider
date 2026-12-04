@@ -1,1 +1,0 @@
-- Programs: FIT_TO_DECK's line on a program card reads "5 program steps are faster than STRIDE_FIT 4.5 km/h." It used to say steps "run above" STRIDE_FIT, which read like footsteps and running. The confirm text and the program editor's flag use the same words.
