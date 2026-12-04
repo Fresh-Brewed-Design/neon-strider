@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.22.1 (2026-12-04)
+
+### Fixed
+
+- ATROPHY_WARNING reaches you with your treadmill off. While the HUD panel is hidden, the sit-too-long card stays up as a card. Before, the card folded after a minute into a readout on the hidden panel.
+- ATROPHY_WARNING counts your seated time after your treadmill switches off mid-walk. Before, the lost link read as a belt still running, so the seated time never grew.
+- Programs: FIT_TO_DECK's line on a program card reads "5 program steps are faster than STRIDE_FIT 4.5 km/h." It used to say steps "run above" STRIDE_FIT, which read like footsteps and running. The confirm text and the program editor's flag use the same words.
+
 ## 2.22.0 (2026-12-04)
 
 ### New

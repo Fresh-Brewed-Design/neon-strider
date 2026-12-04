@@ -48,7 +48,7 @@ function fitSteps(steps: ProgramStep[], fit: number, maxPct: number) {
   return { fitted, changes };
 }
 
-const plural = (n: number) => (n === 1 ? "1 step" : `${n} steps`);
+const plural = (n: number) => (n === 1 ? "1 program step" : `${n} program steps`);
 
 /** Rust's `fit_to_deck::offers`, with its words. */
 function fitOffers(): FitToDeckOffer[] {
@@ -66,18 +66,23 @@ function fitOffers(): FitToDeckOffer[] {
     );
     const short = distinct.filter((d) => d.kept < 0.995);
     const hint = short.length
-      ? short.map((d) => `The deck tops out at ${maxPct.toFixed(1)}%, so the ${d.from.speed_kmh.toFixed(1)} km/h steps keep ${Math.floor(d.kept * 100)}% of their effort.`)
+      ? short.map((d) => {
+          const n = changes.filter((c) => c.from.speed_kmh === d.from.speed_kmh && c.from.incline_pct === d.from.incline_pct).length;
+          const keep = n === 1 ? "keeps" : "keep";
+          const their = n === 1 ? "its" : "their";
+          return `The deck tops out at ${maxPct.toFixed(1)}%, so ${plural(n)} at ${d.from.speed_kmh.toFixed(1)} km/h ${keep} ${Math.floor(d.kept * 100)}% of ${their} effort.`;
+        })
       : ["The new incline keeps the same effort by the ACSM walking equation."];
     return [
       {
         program_id: p.id,
-        summary: changes.length === 1 ? `1 step runs above ${name}.` : `${plural(changes.length)} run above ${name}.`,
+        summary: `${plural(changes.length)} ${changes.length === 1 ? "is" : "are"} faster than ${name}.`,
         message: [
-          `FIT_TO_DECK sets ${plural(changes.length)} of ${p.name} to ${name}.`,
+          `FIT_TO_DECK sets ${plural(changes.length)} in ${p.name} to ${name}.`,
           ...distinct.map((d) => `${d.from.speed_kmh.toFixed(1)} km/h at ${d.from.incline_pct.toFixed(1)}% becomes ${fit.toFixed(1)} km/h at ${d.toPct.toFixed(1)}%.`),
         ].join("\n"),
         hint: [...hint, "FIT_TO_DECK never starts the program."].join("\n"),
-        done: `${p.name} now runs at ${name} with more incline.`,
+        done: `${p.name} now tops out at ${name} with more incline.`,
       },
     ];
   });

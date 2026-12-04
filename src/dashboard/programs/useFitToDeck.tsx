@@ -28,7 +28,7 @@ export function useFitToDeck(offer: FitToDeckOffer | null) {
     <FitToDeckButton
       disabled={action.pending}
       onClick={() => ask(offer)}
-      title="Set each step above STRIDE_FIT to your fit speed, with more tilt."
+      title="Set each program step faster than STRIDE_FIT to your fit speed, with more tilt."
     />
   ) : null;
   const status = <ActionStatus pending={action.pending} error={action.error} done={action.done} className="justify-end text-right" />;

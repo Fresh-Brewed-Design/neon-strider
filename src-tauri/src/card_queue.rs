@@ -31,6 +31,10 @@
 //! ATROPHY_WARNING shows once (#422): unanswered for a minute of showing, it
 //! folds into a yellow seated-time readout on the HUD (`seated.folded`) and
 //! stays there until its machine lets it go (a walk, time away, the switch).
+//! The readout lives on the panel, so while the panel is hidden (a deck that
+//! is off, or "When the belt is still" set to hide it) the card shows instead
+//! (#575): the nudge is for time away from the belt, and a hidden readout
+//! would leave none on screen.
 //!
 //! The eye-break machine is told to wait (`eye_break_waits`) while a card
 //! above it or a grace holds its card back, the same way the presenting hold
@@ -116,6 +120,9 @@ pub struct Input {
     pub belt_starting: bool,
     /// When a start was last asked (epoch ms), refused or not.
     pub start_asked_ms: Option<u64>,
+    /// The HUD panel is hidden (`hud_view`), so a folded ATROPHY_WARNING's
+    /// readout has nowhere to show.
+    pub panel_hidden: bool,
     /// Each machine's own answer: the card is due.
     pub seated: bool,
     pub weekly: bool,
@@ -141,8 +148,19 @@ enum SeatedShowing {
     Fresh,
     /// Shown this long so far (unanswered).
     Shown(u64),
-    /// Folded into the readout: no card until its machine lets it go.
+    /// Folded into the readout: no card until its machine lets it go, but
+    /// the card again while the panel (and so the readout) is hidden.
     Folded,
+    /// Dropped before it showed: a start was asked or the belt moved, so the
+    /// user is at the treadmill. Folded too, but never back as the card.
+    Moot,
+}
+
+impl SeatedShowing {
+    /// In the readout, not the card.
+    fn folded(self) -> bool {
+        matches!(self, SeatedShowing::Folded | SeatedShowing::Moot)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -188,8 +206,11 @@ impl Queue {
         } else if self.seated == SeatedShowing::Fresh
             && (i.belt_running || within(now, self.start_asked_ms, START_ASK_MS))
         {
-            self.seated = SeatedShowing::Folded;
+            self.seated = SeatedShowing::Moot;
         }
+        // Folded with the panel hidden: the card again, as the readout can't show.
+        let seated_card =
+            !self.seated.folded() || (i.panel_hidden && self.seated == SeatedShowing::Folded);
 
         let eye_deferred = i.eye == EyeBreakPhase::Upcoming
             && ((i.eye_at_rest && i.belt_running) || i.belt_starting);
@@ -208,10 +229,7 @@ impl Queue {
             // the walk runs (it says when the belt will pause); the presenting
             // hold never reaches it, as `presenting::hold_cards` keeps it too.
             (i.eye == EyeBreakPhase::Waiting, HudCard::EyeBreak),
-            (
-                i.seated && self.seated != SeatedShowing::Folded && !i.holding,
-                HudCard::Seated,
-            ),
+            (i.seated && seated_card && !i.holding, HudCard::Seated),
             (i.weekly && !i.holding, HudCard::Weekly),
             (i.maintenance && !i.holding, HudCard::Maintenance),
             (i.update && !i.holding, HudCard::Update),
@@ -233,7 +251,7 @@ impl Queue {
         };
         self.shown = card;
 
-        if card == HudCard::Seated {
+        if card == HudCard::Seated && !self.seated.folded() {
             let shown_for = match self.seated {
                 SeatedShowing::Shown(ms) => ms + dt,
                 _ => 0,
@@ -244,8 +262,9 @@ impl Queue {
                 SeatedShowing::Shown(shown_for)
             };
         }
-        // Folded this time: the card goes now, and the next may follow.
-        let card = if card == HudCard::Seated && self.seated == SeatedShowing::Folded {
+        // Folded this time: the card goes now, and the next may follow. Not
+        // while the panel is hidden: the card stays, as the readout can't show.
+        let card = if card == HudCard::Seated && self.seated.folded() && !i.panel_hidden {
             self.left_ms = Some(now);
             self.shown = HudCard::None;
             HudCard::None
@@ -257,7 +276,8 @@ impl Queue {
             card,
             // No readout while the belt starts or runs: a walk lets the card go.
             seated_folded: i.seated
-                && self.seated == SeatedShowing::Folded
+                && self.seated.folded()
+                && card != HudCard::Seated
                 && !i.belt_starting
                 && !i.belt_running,
             // Never a break already due (DEFERRED) or under way: holding the
@@ -297,6 +317,7 @@ pub fn input_of(s: &AppSnapshot, now_ms: u64) -> Input {
         weekly: s.weekly.show_card,
         maintenance: s.maintenance.hud_card,
         update: s.update.hud_card,
+        panel_hidden: s.hud_view == super::HudView::Hidden,
     }
 }
 
@@ -325,7 +346,7 @@ pub fn seated_folded() -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .is_some_and(|q| q.seated == SeatedShowing::Folded)
+        .is_some_and(|q| q.seated.folded())
 }
 
 /// After a restart: ATROPHY_WARNING was folded, so it stays folded and
@@ -835,5 +856,43 @@ mod tests {
         let mut q = Queue::default();
         let d = run(&mut q, 0, 60 * S, |i| i);
         assert_eq!(d, Decision::default());
+    }
+
+    /// #575: a linked treadmill that is off hides the HUD panel, and with it
+    /// the folded readout. Hours of seated time then still show the card;
+    /// the panel coming back folds it into the readout at once.
+    #[test]
+    fn atrophy_warning_stays_a_card_while_the_panel_is_hidden() {
+        let mut q = Queue::default();
+        let deck_off = |i: Input| Input {
+            seated: true,
+            panel_hidden: true,
+            ..i
+        };
+        let d = run(&mut q, 0, 3 * 60 * 60 * S, deck_off);
+        assert_eq!(d.card, HudCard::Seated, "three hours on, the card shows");
+        assert!(!d.seated_folded);
+        // The deck wakes: the panel shows the readout, and the card goes.
+        let t = 3 * 60 * 60 * S;
+        let d = run(&mut q, t + S, t + S, |i| Input { seated: true, ..i });
+        assert_eq!(d.card, HudCard::None);
+        assert!(d.seated_folded);
+        // Off again: the card is back after the grace.
+        let d = run(&mut q, t + 2 * S, t + 2 * S + GRACE_MS, deck_off);
+        assert_eq!(d.card, HudCard::Seated);
+    }
+
+    /// A start asked before the card showed drops it as moot: the user is at
+    /// the treadmill, so even with the panel hidden no card comes.
+    #[test]
+    fn a_moot_atrophy_warning_stays_away_while_the_panel_is_hidden() {
+        let mut q = Queue::default();
+        let d = run(&mut q, 0, 10 * S, |i| Input {
+            seated: true,
+            panel_hidden: true,
+            start_asked_ms: Some(T0),
+            ..i
+        });
+        assert_eq!(d.card, HudCard::None);
     }
 }
