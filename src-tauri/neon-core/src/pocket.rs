@@ -45,6 +45,7 @@ use crate::deck_profile::{self, DeckProfile};
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
 use crate::persistence::{AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::pocket_heart::{Beat, HeartLink, HeartLinkView, HeartStep};
 use crate::pocket_walks::{MemoryWalks, WalkBook};
 use crate::programs;
 use crate::protocol::{self, MachineStatus};
@@ -159,6 +160,9 @@ pub struct TickPlan {
     pub step: LinkStep,
     /// Call `tick` again after this long.
     pub next_tick_ms: u32,
+    /// HEART_LINK's step for the heart rate sensor (#581), done beside the
+    /// treadmill's.
+    pub heart: HeartStep,
     /// Something is linked, under way or waiting to reconnect: the phone
     /// keeps its foreground service (and the link) going.
     pub keep_alive: bool,
@@ -369,6 +373,11 @@ pub struct PocketDeck {
     treadmills_seen: u32,
     program_message: Option<String>,
     plan: Plan,
+    /// HEART_LINK: the heart rate sensor's link and reading (`pocket_heart.rs`).
+    heart: HeartLink,
+    /// The profile's revision the heart rate maximum was last read at
+    /// (`pocket_haven::profile_rev`).
+    profile_seen: u32,
     store: Box<dyn SettingsStore + Send>,
 }
 
@@ -423,6 +432,8 @@ impl PocketDeck {
             treadmills_seen: crate::pocket_haven::treadmills_rev(),
             keep_awake: store.get(KEY_KEEP_AWAKE).as_deref() != Some("false"),
             program_message: None,
+            heart: HeartLink::load(store.as_ref()),
+            profile_seen: crate::pocket_haven::profile_rev(),
             plan: Plan {
                 labs_on,
                 // Until the app says otherwise: nothing is tried before it
@@ -718,10 +729,67 @@ impl PocketDeck {
         self.walk_lifecycle(now);
     }
 
-    /// The heart rate from the phone's sensor, or none. It only reads: heart
-    /// rate never starts or moves the belt.
-    pub fn set_heart_rate(&mut self, bpm: Option<u32>) {
-        self.state.heart_bpm = bpm;
+    // ---- HEART_LINK (#581) ----
+
+    /// The HEART_LINK Labs switch, saved in the phone's database.
+    pub fn heart_set_labs(&mut self, on: bool) -> Result<(), String> {
+        self.heart.set_labs(on, self.store.as_ref())
+    }
+
+    /// SCAN for heart rate sensors.
+    pub fn heart_scan(&mut self) -> Result<(), String> {
+        self.heart.scan(self.plan.radio)
+    }
+
+    /// A heart rate sensor the scan heard.
+    pub fn heart_scan_found(&mut self, id: &str, name: &str, rssi: i32) {
+        self.heart.scan_found(id, name, rssi);
+    }
+
+    /// The sensor scan ended, with what went wrong if it failed.
+    pub fn heart_scan_finished(&mut self, failure: Option<LinkFailure>) {
+        self.heart.scan_finished(failure);
+    }
+
+    /// PICK on a sensor the scan found.
+    pub fn heart_pick(&mut self, id: &str) -> Result<(), String> {
+        self.heart.pick(id, self.store.as_ref())
+    }
+
+    /// FORGET the sensor.
+    pub fn heart_forget(&mut self) -> Result<(), String> {
+        self.heart.forget(self.store.as_ref())
+    }
+
+    /// The sensor's link came up (subscribed to Heart Rate Measurement).
+    pub fn heart_link_up(&mut self, id: &str) {
+        self.heart.link_up(id);
+    }
+
+    /// The sensor's link went down, or a try failed.
+    pub fn heart_link_down(&mut self, failure: Option<LinkFailure>, now: Instant) {
+        self.heart.link_down(failure, now);
+    }
+
+    /// One Heart Rate Measurement from the sensor. It only reads: the
+    /// reading goes to the walk's samples and the screens, never into the
+    /// engine, so heart rate never starts or moves the belt.
+    pub fn heart_measurement(&mut self, bytes: &[u8], now: Instant) {
+        self.heart.on_measurement(bytes, now);
+    }
+
+    /// HEART_LINK for the screens.
+    pub fn heart_view(&self, now: Instant) -> HeartLinkView {
+        self.heart.view(self.plan.radio, now)
+    }
+
+    /// What the sensor's plan needs from the treadmill's this beat.
+    fn heart_beat(&self) -> Beat {
+        Beat {
+            radio: self.plan.radio,
+            wanted: self.plan.foreground || self.plan.connected.is_some(),
+            radio_busy: matches!(self.plan.scan, Scan::Running { .. }),
+        }
     }
 
     /// The transport's beat: the once-a-second work, at most one packet to
@@ -758,7 +826,12 @@ impl PocketDeck {
                 self.load_treadmill(&id);
             }
         }
+        if self.profile_seen != crate::pocket_haven::profile_rev() {
+            self.profile_seen = crate::pocket_haven::profile_rev();
+            self.heart.reload_max(self.store.as_ref());
+        }
         let step = self.next_step(now);
+        let heart = self.heart.step(&self.heart_beat(), now);
         let beat = if self.plan.connected.is_some() && self.state.last_status.is_moving() {
             TICK_MOVING
         } else {
@@ -767,6 +840,7 @@ impl PocketDeck {
         let plan = TickPlan {
             step,
             next_tick_ms: beat.as_millis() as u32,
+            heart,
             keep_alive: self.keep_alive(),
         };
         (plan, packet)
@@ -1007,6 +1081,9 @@ impl PocketDeck {
         let Some(id) = self.state.session.active_session_id else {
             return;
         };
+        // Read only: the sensor's reading goes into the sample, never into
+        // the engine's `heart_bpm`, so it can't trim or move the belt.
+        let heart_rate = self.heart.fresh_bpm(now);
         let s = &mut self.state;
         if let Some(run) = &s.program {
             s.session.program_name =
@@ -1023,8 +1100,7 @@ impl PocketDeck {
             raw_steps: s.session.raw_steps as f32,
             estimated_steps: s.session.estimated_steps as f32,
             raw_speed: s.hardware_speed,
-            // Read only: heart rate never feeds back into the belt.
-            heart_rate: s.heart_bpm.and_then(|b| u16::try_from(b).ok()),
+            heart_rate,
             key_presses: None,
             cadence: s.deck_cadence_spm(),
         };
@@ -1084,6 +1160,7 @@ impl PocketDeck {
             || p.connecting_since.is_some()
             || p.disconnect_wanted
             || (p.labs_on && (p.scan != Scan::Idle || p.target.is_some()))
+            || self.heart.keep_alive(&self.heart_beat())
     }
 
     fn phase(&self, now: Instant) -> PhoneLinkPhase {
@@ -1147,6 +1224,9 @@ impl PocketDeck {
             return LinkStep::Wait;
         }
         match p.scan {
+            // One scan at a time: a heart rate sensor's scan or find goes
+            // first (`pocket_heart.rs`).
+            Scan::Wanted if self.heart.holds_radio() => return LinkStep::Wait,
             Scan::Wanted => {
                 p.scan = Scan::Running { since: now };
                 return LinkStep::Scan {
@@ -1558,14 +1638,76 @@ mod tests {
         assert!(d.connected());
     }
 
+    /// HEART_LINK on, a watch picked and linked beside the treadmill.
+    fn with_watch(d: &mut PocketDeck, t: Instant) {
+        d.heart_set_labs(true).unwrap();
+        d.heart_scan().unwrap();
+        assert!(matches!(d.tick(t).0.heart, HeartStep::Scan { .. }));
+        d.heart_scan_found("W1", "Forerunner", -50);
+        d.heart_scan_finished(None);
+        d.heart_pick("W1").unwrap();
+        assert!(matches!(d.tick(t).0.heart, HeartStep::Connect { .. }));
+        d.heart_link_up("W1");
+    }
+
     #[test]
     fn heart_rate_only_reads() {
         let _globals = globals();
         let t = Instant::now();
         let mut d = linked(t);
-        d.set_heart_rate(Some(120));
-        assert_eq!(d.state().heart_bpm, Some(120));
+        with_watch(&mut d, t);
+        d.heart_measurement(&[0x00, 120], t);
+        d.tick(t);
+        assert_eq!(d.heart_view(t).bpm, Some(120));
+        assert_eq!(
+            d.state().heart_bpm,
+            None,
+            "the engine never sees it, so zones can't trim the belt"
+        );
         assert!(d.state().hold_auto_start);
+    }
+
+    #[test]
+    fn the_treadmill_and_the_sensor_scan_one_at_a_time() {
+        let _globals = globals();
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        d.heart_set_labs(true).unwrap();
+        d.scan().unwrap();
+        d.heart_scan().unwrap();
+        let (plan, _) = d.tick(t);
+        assert!(matches!(plan.step, LinkStep::Scan { .. }));
+        assert_eq!(plan.heart, HeartStep::Wait, "the treadmill's scan first");
+        d.scan_finished(None);
+        let (plan, _) = d.tick(t);
+        assert!(matches!(plan.heart, HeartStep::Scan { .. }));
+        d.scan().unwrap();
+        assert_eq!(step(&mut d, t), LinkStep::Wait, "now the sensor's");
+        d.heart_scan_finished(None);
+        assert!(matches!(step(&mut d, t), LinkStep::Scan { .. }));
+    }
+
+    #[test]
+    fn the_sensor_links_on_screen_or_beside_the_treadmill() {
+        let _globals = globals();
+        let t = Instant::now();
+        let mut d = ready(MemoryStore::default(), t);
+        with_watch(&mut d, t);
+        assert!(d.tick(t).0.keep_alive);
+        // Off screen with no treadmill: the watch is let go and the service may stop.
+        d.set_foreground(false);
+        let (plan, _) = d.tick(t);
+        assert_eq!(plan.heart, HeartStep::Disconnect);
+        d.heart_link_down(None, t);
+        let (plan, _) = d.tick(t);
+        assert_eq!(plan.heart, HeartStep::Wait);
+        assert!(!plan.keep_alive);
+        // A treadmill linked: the watch links with the screen off.
+        d.scan_found(found(ID, -60));
+        d.connect(ID, t).unwrap();
+        step(&mut d, t);
+        d.link_up(ID, t);
+        assert!(matches!(d.tick(t).0.heart, HeartStep::Connect { .. }));
     }
 
     #[test]

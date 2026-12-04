@@ -33,6 +33,9 @@ pub mod pocket;
 // The phone's DATA_HAVEN (#556) and BIO_FEED (#557), on the same terms.
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_haven;
+// The phone's HEART_LINK (#581), on the same terms.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_heart;
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_walks;
 pub mod profile_sweep;

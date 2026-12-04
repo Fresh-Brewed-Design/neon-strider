@@ -22,6 +22,7 @@
 pub mod history;
 
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// Used for zones until the user sets their own: 220 minus age for a
 /// 30-year-old, the common estimate, so zones are near right before it is set.
@@ -37,6 +38,64 @@ const FLAG_U16: u8 = 0x01;
 /// Flags bits 1 and 2: sensor contact. `0b10` is "supported, no contact".
 const CONTACT_MASK: u8 = 0x06;
 const CONTACT_LOST: u8 = 0x04;
+
+/// Settings key: the picked sensor's id (none or empty: no sensor, the
+/// feature off). The desktop's and the phone's, each kept on its device.
+pub const KEY_SENSOR_ID: &str = "heart_rate_sensor_id";
+/// Settings key: the picked sensor's name, as its scan gave it.
+pub const KEY_SENSOR_NAME: &str = "heart_rate_sensor_name";
+/// Settings key: the maximum heart rate zones are a percentage of. Synced
+/// with the profile (`maxHeartRate`), so the phone takes the PC's.
+pub const KEY_MAX_BPM: &str = "max_heart_rate";
+
+/// A maximum heart rate outside 120 to 230 bpm is a typing slip: 220 minus
+/// age gives about 120 at 100 years old, and measured maxima above 230 are
+/// almost unheard of. HeartRateSection reads the range from `SettingLimits`.
+pub const MIN_MAX_BPM: u16 = 120;
+pub const MAX_MAX_BPM: u16 = 230;
+
+/// A maximum heart rate in the range above.
+pub fn valid_max(bpm: u16) -> bool {
+    (MIN_MAX_BPM..=MAX_MAX_BPM).contains(&bpm)
+}
+
+/// How long the picker's scan listens: a sensor advertises about once a
+/// second, and the treadmill scan uses the same 5 s.
+pub const SCAN_TIME: Duration = Duration::from_secs(5);
+/// How long a connect attempt looks for the picked sensor. Short, since it
+/// holds the shared scan and a treadmill reconnect waits behind it.
+pub const FIND_TIME: Duration = Duration::from_secs(5);
+/// The first retry after a failure, doubling on each failure after that.
+pub const RETRY_FIRST: Duration = Duration::from_secs(10);
+/// The longest wait between attempts: a watch that is not broadcasting
+/// (most of the day) costs one 5 s scan a minute, and one switched on
+/// mid-walk links within about a minute.
+pub const RETRY_MAX: Duration = Duration::from_secs(60);
+/// A reading older than this no longer shows: sensors send about once a
+/// second, so six missed readings mean the watch stopped broadcasting.
+pub const STALE_AFTER: Duration = Duration::from_secs(6);
+/// A sensor name is cut to this long, so a device can't put a huge string
+/// in the settings store; real names are under 30 characters.
+pub const NAME_MAX: usize = 100;
+/// The name of a sensor that advertises none.
+pub const UNNAMED: &str = "Heart rate sensor";
+
+/// The wait before the next attempt after `failures` failures in a row.
+pub fn retry_after(failures: u32) -> Duration {
+    // Six doublings of 10 s pass `RETRY_MAX`; the cap only stops the overflow.
+    let doublings = failures.saturating_sub(1).min(6);
+    (RETRY_FIRST * 2u32.pow(doublings)).min(RETRY_MAX)
+}
+
+/// A sensor's name as kept: trimmed, cut to [`NAME_MAX`], or [`UNNAMED`].
+pub fn sensor_name(raw: &str) -> String {
+    let name: String = raw.trim().chars().take(NAME_MAX).collect();
+    if name.is_empty() {
+        UNNAMED.to_string()
+    } else {
+        name
+    }
+}
 
 /// Readings outside this are noise (a u8 can say 255).
 /// Above any measured human maximum; 251 to 255 is a sensor glitch.
@@ -60,6 +119,7 @@ pub fn parse_measurement(bytes: &[u8]) -> Option<u16> {
 
 /// A sensor from a scan, or the one picked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct HeartRateSensor {
     pub id: String,
@@ -67,6 +127,7 @@ pub struct HeartRateSensor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub enum HeartStatus {
@@ -300,6 +361,34 @@ pub fn status_message(status: HeartStatus, error: Option<&str>, reading: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_maximum_heart_rate_is_120_to_230_bpm() {
+        assert!(valid_max(DEFAULT_MAX_BPM));
+        for bpm in [120, 185, 230] {
+            assert!(valid_max(bpm), "{}", bpm);
+        }
+        for bpm in [0, 119, 231, 300] {
+            assert!(!valid_max(bpm), "{}", bpm);
+        }
+    }
+
+    #[test]
+    fn retries_back_off_to_a_minute() {
+        assert_eq!(retry_after(0), Duration::from_secs(10));
+        assert_eq!(retry_after(1), Duration::from_secs(10));
+        assert_eq!(retry_after(2), Duration::from_secs(20));
+        assert_eq!(retry_after(3), Duration::from_secs(40));
+        assert_eq!(retry_after(4), RETRY_MAX);
+        assert_eq!(retry_after(u32::MAX), RETRY_MAX);
+    }
+
+    #[test]
+    fn a_sensor_name_is_trimmed_cut_or_named() {
+        assert_eq!(sensor_name("  Forerunner 265 "), "Forerunner 265");
+        assert_eq!(sensor_name(""), UNNAMED);
+        assert_eq!(sensor_name(&"x".repeat(300)).len(), NAME_MAX);
+    }
 
     #[test]
     fn reads_a_u8_value() {

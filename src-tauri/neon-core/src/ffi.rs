@@ -24,6 +24,11 @@
 //! database in the folder the app gives [`Deck::new`], the same schema as
 //! the desktop's; with no folder the walks stay in memory.
 //!
+//! HEART_LINK on the phone (#581) rides the same beat: [`TickPlan::heart`]
+//! says what to do with the heart rate sensor's link, and the `heart_*`
+//! calls feed back its scan, link and Heart Rate Measurement bytes
+//! (`pocket_heart.rs`). Its reading goes to the walk and the snapshot only.
+//!
 //! DATA_HAVEN and BIO_FEED on the phone (#556, #557) are [`Haven`]: the
 //! account, the pull of every device's walks into that database, History's
 //! totals and the walks for Health Connect (`pocket_haven.rs`). Its calls
@@ -45,6 +50,7 @@ pub use crate::pocket_haven::{
     BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, WalkExport,
     WalkRow,
 };
+pub use crate::pocket_heart::{HeartLinkView, HeartStep};
 use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
@@ -169,12 +175,6 @@ pub struct ProgramView {
     pub incline_pct: f32,
 }
 
-/// The heart rate the Android app last fed in.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct HeartRateView {
-    pub bpm: Option<u32>,
-}
-
 /// A program the user can run.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ProgramSummary {
@@ -189,7 +189,8 @@ pub struct CoreSnapshot {
     pub deck: DeckView,
     pub session: SessionView,
     pub program: Option<ProgramView>,
-    pub heart_rate: HeartRateView,
+    /// HEART_LINK (#581): the sensor's link, the scan list and the reading.
+    pub heart_rate: HeartLinkView,
     /// The program's last message (a rest ending soon, a wait for GO).
     pub program_message: Option<String>,
 }
@@ -273,10 +274,50 @@ impl Deck {
         plan
     }
 
-    /// The heart rate from the Android app's sensor, or none. It only reads:
+    /// HEART_LINK's Labs switch, saved in the app's database.
+    pub fn set_labs_phone_heart(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().heart_set_labs(on)?)
+    }
+
+    /// SCAN for heart rate sensors.
+    pub fn heart_scan(&self) -> Result<(), CoreError> {
+        Ok(self.lock().heart_scan()?)
+    }
+
+    /// A heart rate sensor the scan heard.
+    pub fn heart_scan_found(&self, id: String, name: String, rssi: i32) {
+        self.lock().heart_scan_found(&id, &name, rssi);
+    }
+
+    /// The sensor scan ended, with what went wrong if it failed.
+    pub fn heart_scan_finished(&self, failure: Option<LinkFailure>) {
+        self.lock().heart_scan_finished(failure);
+    }
+
+    /// PICK on a listed heart rate sensor.
+    pub fn heart_pick(&self, id: String) -> Result<(), CoreError> {
+        Ok(self.lock().heart_pick(&id)?)
+    }
+
+    /// FORGET the heart rate sensor.
+    pub fn heart_forget(&self) -> Result<(), CoreError> {
+        Ok(self.lock().heart_forget()?)
+    }
+
+    /// The sensor's link came up (subscribed to Heart Rate Measurement).
+    pub fn heart_link_up(&self, id: String) {
+        self.lock().heart_link_up(&id);
+    }
+
+    /// The sensor's link went down, or a try failed (`failure` says why).
+    pub fn heart_link_down(&self, failure: Option<LinkFailure>) {
+        self.lock().heart_link_down(failure, Instant::now());
+    }
+
+    /// One Heart Rate Measurement notification (0x2A37). It only reads:
     /// heart rate never starts or moves the belt.
-    pub fn set_heart_rate(&self, bpm: Option<u32>) {
-        self.lock().set_heart_rate(bpm);
+    pub fn heart_measurement(&self, bytes: Vec<u8>) {
+        self.lock().heart_measurement(&bytes, Instant::now());
     }
 
     /// A press. Runs what the desktop's belt and program commands run.
@@ -384,7 +425,7 @@ impl Deck {
                 saved_walks: inner.saved_walks(),
             },
             program,
-            heart_rate: HeartRateView { bpm: s.heart_bpm },
+            heart_rate: inner.heart_view(now),
             program_message: inner.program_message().map(str::to_string),
         }
     }
@@ -394,13 +435,6 @@ impl Deck {
     fn lock(&self) -> MutexGuard<'_, PocketDeck> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
-}
-
-/// The beats per minute in one Heart Rate Measurement (0x2A37), or none
-/// (`heart_rate::parse_measurement`).
-#[uniffi::export]
-pub fn parse_heart_rate_measurement(bytes: Vec<u8>) -> Option<u16> {
-    crate::heart_rate::parse_measurement(&bytes)
 }
 
 // ---- DATA_HAVEN and BIO_FEED (#556, #557) ----
@@ -826,10 +860,19 @@ mod tests {
     fn heart_rate_only_reads() {
         let _globals = globals();
         let (deck, _) = deck();
-        deck.set_heart_rate(Some(120));
+        deck.set_radio(RadioState::Ready);
+        deck.set_labs_phone_heart(true).unwrap();
+        deck.heart_scan().unwrap();
+        assert!(matches!(deck.tick().heart, HeartStep::Scan { .. }));
+        deck.heart_scan_found("W1".into(), "Forerunner".into(), -50);
+        deck.heart_scan_finished(None);
+        deck.heart_pick("W1".into()).unwrap();
+        assert!(matches!(deck.tick().heart, HeartStep::Connect { .. }));
+        deck.heart_link_up("W1".into());
+        deck.heart_measurement(vec![0x00, 72]);
         let snap = deck.snapshot();
-        assert_eq!(snap.heart_rate.bpm, Some(120));
+        assert_eq!(snap.heart_rate.bpm, Some(72));
+        assert_eq!(snap.heart_rate.word, "LINKED");
         assert!(snap.deck.hold_auto_start);
-        assert_eq!(parse_heart_rate_measurement(vec![0x00, 72]), Some(72));
     }
 }

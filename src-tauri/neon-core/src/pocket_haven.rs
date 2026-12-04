@@ -102,6 +102,16 @@ pub fn treadmills_rev() -> u32 {
     TREADMILLS_REV.load(Ordering::Relaxed)
 }
 
+/// Bumped whenever a pass changed the profile's settings the phone's deck
+/// reads (the maximum heart rate, #581), so it reads them again.
+static PROFILE_REV: AtomicU32 = AtomicU32::new(0);
+
+/// How many times the profile's deck settings changed here since the app
+/// started.
+pub fn profile_rev() -> u32 {
+    PROFILE_REV.load(Ordering::Relaxed)
+}
+
 /// Tests: a pass wrote a treadmill profile.
 #[cfg(any(test, feature = "test-support"))]
 pub fn note_treadmills_changed() {
@@ -972,6 +982,30 @@ pub async fn pull_pass<T: Transport, S: Store>(
         Some(t) => put_setting(c, KEY_TITLE_TEMPLATE, t),
         None => delete_setting(c, KEY_TITLE_TEMPLATE),
     })?;
+    // The maximum heart rate the PC syncs (`maxHeartRate`), for HEART_LINK
+    // on the phone; one out of range is left out, as the PC leaves it.
+    let max_bpm = profile
+        .as_ref()
+        .and_then(|d| d.int("maxHeartRate"))
+        .and_then(|b| u16::try_from(b).ok())
+        .filter(|b| crate::heart_rate::valid_max(*b))
+        .map(|b| b.to_string());
+    let max_changed = store
+        .db(|c| {
+            let before = get_setting(c, crate::heart_rate::KEY_MAX_BPM)?;
+            if before == max_bpm {
+                return Ok(false);
+            }
+            match &max_bpm {
+                Some(b) => put_setting(c, crate::heart_rate::KEY_MAX_BPM, b)?,
+                None => delete_setting(c, crate::heart_rate::KEY_MAX_BPM)?,
+            }
+            Ok(true)
+        })
+        .map_err(PassError::Db)?;
+    if max_changed {
+        PROFILE_REV.fetch_add(1, Ordering::Relaxed);
+    }
 
     // BIO_FEED waits for these.
     let on = store
@@ -1541,6 +1575,38 @@ mod tests {
             line.starts_with("Last walk sent: 1.75 KM // DESK, "),
             "{line}"
         );
+    }
+
+    #[test]
+    fn a_pass_takes_the_maximum_heart_rate_from_the_profile() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let profile = |max: i64| {
+            let mut f = std::collections::BTreeMap::new();
+            f.insert(
+                "maxHeartRate",
+                serde_json::json!({ "integerValue": max.to_string() }),
+            );
+            Ok((200, rest_doc("x/users/u1", &f).to_string()))
+        };
+        let pass = |reply| {
+            let fake = FakeFirestore::answering(vec![
+                query_reply(&[]),
+                query_reply(&[]),
+                query_reply(&[]),
+                reply,
+            ]);
+            run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+            store
+                .db(|c| get_setting(c, crate::heart_rate::KEY_MAX_BPM))
+                .unwrap()
+        };
+        let rev = profile_rev();
+        assert_eq!(pass(profile(185)).as_deref(), Some("185"));
+        assert!(profile_rev() > rev, "the deck reads it again");
+        assert_eq!(pass(profile(300)), None, "out of range is left out");
+        assert_eq!(pass(profile(178)).as_deref(), Some("178"));
+        assert_eq!(pass(profile_reply("x")), None, "not set on the PC");
     }
 
     #[test]
