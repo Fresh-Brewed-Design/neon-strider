@@ -123,9 +123,9 @@ describe("strideFitLine", () => {
   it("names every flagged step in one line", () => {
     expect(strideFitLine([], 4.5)).toBeNull();
     expect(strideFitLine([2], null)).toBeNull();
-    expect(strideFitLine([2], 4.5)).toBe("Step 2 is above STRIDE_FIT 4.5 km/h.");
-    expect(strideFitLine([2, 4], 4.5)).toBe("Steps 2 and 4 are above STRIDE_FIT 4.5 km/h.");
-    expect(strideFitLine([2, 4, 6], 4.5)).toBe("Steps 2, 4 and 6 are above STRIDE_FIT 4.5 km/h.");
+    expect(strideFitLine([2], 4.5)).toBe("Program step 2 is faster than STRIDE_FIT 4.5 km/h.");
+    expect(strideFitLine([2, 4], 4.5)).toBe("Program steps 2 and 4 are faster than STRIDE_FIT 4.5 km/h.");
+    expect(strideFitLine([2, 4, 6], 4.5)).toBe("Program steps 2, 4 and 6 are faster than STRIDE_FIT 4.5 km/h.");
   });
 });
 

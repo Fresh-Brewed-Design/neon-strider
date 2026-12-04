@@ -2282,7 +2282,7 @@ impl OrchestratorState {
             .ok_or_else(|| "Program not found".to_string())?;
         if fit_to_deck::offer(slot, fit, max_pct).is_none() {
             return Err(format!(
-                "FIT_TO_DECK only fits a seeded program you haven't edited, with a step above STRIDE_FIT {fit:.1} km/h."
+                "FIT_TO_DECK only fits a seeded program you haven't edited, with a program step faster than STRIDE_FIT {fit:.1} km/h."
             ));
         }
         let (steps, changes) = fit_to_deck::fit_steps(&slot.steps, fit, max_pct);

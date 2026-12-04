@@ -128,11 +128,12 @@ pub struct FitToDeckOffer {
     pub done: String,
 }
 
+/// "Program step", never a bare "step": a bare one reads as a footstep (#549).
 fn plural_steps(n: usize) -> String {
     if n == 1 {
-        "1 step".to_string()
+        "1 program step".to_string()
     } else {
-        format!("{n} steps")
+        format!("{n} program steps")
     }
 }
 
@@ -158,7 +159,7 @@ pub fn offer(program: &Program, fit_kmh: f32, max_incline_pct: f32) -> Option<Fi
         }
     }
     let mut message = vec![format!(
-        "FIT_TO_DECK sets {} of {name} to {fit}.",
+        "FIT_TO_DECK sets {} in {name} to {fit}.",
         plural_steps(changes.len())
     )];
     for d in &distinct {
@@ -175,8 +176,18 @@ pub fn offer(program: &Program, fit_kmh: f32, max_incline_pct: f32) -> Option<Fi
         );
     } else {
         for d in short {
+            let n = changes
+                .iter()
+                .filter(|c| c.from_kmh == d.from_kmh && c.from_pct == d.from_pct)
+                .count();
+            let (keep, their) = if n == 1 {
+                ("keeps", "its")
+            } else {
+                ("keep", "their")
+            };
             hint.push(format!(
-                "The deck tops out at {max_incline_pct:.1}%, so the {:.1} km/h steps keep {:.0}% of their effort.",
+                "The deck tops out at {max_incline_pct:.1}%, so {} at {:.1} km/h {keep} {:.0}% of {their} effort.",
+                plural_steps(n),
                 d.from_kmh,
                 (d.kept * 100.0).floor()
             ));
@@ -185,14 +196,14 @@ pub fn offer(program: &Program, fit_kmh: f32, max_incline_pct: f32) -> Option<Fi
     hint.push("FIT_TO_DECK never starts the program.".to_string());
     Some(FitToDeckOffer {
         program_id: program.id,
-        summary: if changes.len() == 1 {
-            format!("1 step runs above {fit}.")
-        } else {
-            format!("{} run above {fit}.", plural_steps(changes.len()))
-        },
+        summary: format!(
+            "{} {} faster than {fit}.",
+            plural_steps(changes.len()),
+            if changes.len() == 1 { "is" } else { "are" }
+        ),
         message: message.join("\n"),
         hint: hint.join("\n"),
-        done: format!("{name} now runs at {fit} with more incline."),
+        done: format!("{name} now tops out at {fit} with more incline."),
     })
 }
 
@@ -274,7 +285,12 @@ mod tests {
         // 7.5 + 16.2 + 3.5 = 27.2 of 31.5: 86 %.
         assert!(close(c.kept * 100.0, 86.3), "{}", c.kept);
         let o = offer(&vo2, 4.5, 12.0).unwrap();
-        assert!(o.hint.contains("keep 86% of their effort"), "{}", o.hint);
+        assert!(
+            o.hint
+                .contains("so 4 program steps at 6.0 km/h keep 86% of their effort."),
+            "{}",
+            o.hint
+        );
     }
 
     #[test]
@@ -291,10 +307,17 @@ mod tests {
         let walk = seeded("Interval walk");
         let o = offer(&walk, 4.5, 18.75).unwrap();
         assert_eq!(o.program_id, walk.id);
-        assert_eq!(o.summary, "5 steps run above STRIDE_FIT 4.5 km/h.");
+        assert_eq!(
+            o.summary,
+            "5 program steps are faster than STRIDE_FIT 4.5 km/h."
+        );
         assert_eq!(
             o.message,
-            "FIT_TO_DECK sets 5 steps of Interval walk to STRIDE_FIT 4.5 km/h.\n6.0 km/h at 5.0% becomes 4.5 km/h at 8.5%."
+            "FIT_TO_DECK sets 5 program steps in Interval walk to STRIDE_FIT 4.5 km/h.\n6.0 km/h at 5.0% becomes 4.5 km/h at 8.5%."
+        );
+        assert_eq!(
+            o.done,
+            "Interval walk now tops out at STRIDE_FIT 4.5 km/h with more incline."
         );
         assert!(o.hint.starts_with("The new incline keeps the same effort"));
         // Edited: the save drops the note.
@@ -326,7 +349,7 @@ mod tests {
         assert_eq!(names, vec![5, 6, 7]);
         assert_eq!(
             offers(&list, Some(4.5), 18.75)[0].summary,
-            "1 step runs above STRIDE_FIT 4.5 km/h.",
+            "1 program step is faster than STRIDE_FIT 4.5 km/h.",
             "Brisk's one step"
         );
     }

@@ -22,10 +22,10 @@ const sent = () =>
 /** Rust's offer for Interval walk (id 7) at STRIDE_FIT 4.5 km/h. */
 const OFFER: FitToDeckOffer = {
   program_id: 7,
-  summary: "5 steps run above STRIDE_FIT 4.5 km/h.",
-  message: "FIT_TO_DECK sets 5 steps of Interval walk to STRIDE_FIT 4.5 km/h.\n6.0 km/h at 5.0% becomes 4.5 km/h at 8.5%.",
+  summary: "5 program steps are faster than STRIDE_FIT 4.5 km/h.",
+  message: "FIT_TO_DECK sets 5 program steps in Interval walk to STRIDE_FIT 4.5 km/h.\n6.0 km/h at 5.0% becomes 4.5 km/h at 8.5%.",
   hint: "The new incline keeps the same effort by the ACSM walking equation.\nFIT_TO_DECK never starts the program.",
-  done: "Interval walk now runs at STRIDE_FIT 4.5 km/h with more incline.",
+  done: "Interval walk now tops out at STRIDE_FIT 4.5 km/h with more incline.",
 };
 
 function show(offers: FitToDeckOffer[]) {

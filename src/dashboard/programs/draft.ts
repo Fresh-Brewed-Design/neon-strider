@@ -227,8 +227,8 @@ export function aboveStrideFit(speedText: string, fitKmh: number | null): boolea
 export function strideFitLine(steps: number[], fitKmh: number | null): string | null {
   if (fitKmh === null || steps.length === 0) return null;
   const fit = `STRIDE_FIT ${fitKmh.toFixed(1)} km/h`;
-  if (steps.length === 1) return `Step ${steps[0]} is above ${fit}.`;
-  return `Steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]} are above ${fit}.`;
+  if (steps.length === 1) return `Program step ${steps[0]} is faster than ${fit}.`;
+  return `Program steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]} are faster than ${fit}.`;
 }
 
 /**

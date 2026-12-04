@@ -203,13 +203,13 @@ describe("ProgramEditor cool-down pulse target (#233)", () => {
 
 describe("ProgramEditor STRIDE_FIT flag", () => {
   const brisk = () => current!.programs.find((p) => p.name === "Brisk")!;
-  const flag = () => screen.queryByText(/above STRIDE_FIT/);
+  const flag = () => screen.queryByText(/faster than STRIDE_FIT/);
 
   it("flags a step above STRIDE_FIT and leaves its speed alone", async () => {
     current!.deck.stride_fit_kmh = 4.5;
     const p = brisk();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
-    expect(flag()?.textContent).toBe("Step 1 is above STRIDE_FIT 4.5 km/h.");
+    expect(flag()?.textContent).toBe("Program step 1 is faster than STRIDE_FIT 4.5 km/h.");
     expect(screen.getByLabelText("Step 1 speed in km/h")).toHaveClass("text-neon-yellow");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const [cmd] = saved();
@@ -222,7 +222,7 @@ describe("ProgramEditor STRIDE_FIT flag", () => {
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
     const above = p.steps.flatMap((s, i) => (s.speed_kmh > 4.5 ? [i + 1] : []));
     expect(above.length).toBeGreaterThan(1);
-    expect(screen.getAllByText(/above STRIDE_FIT/)).toHaveLength(1);
+    expect(screen.getAllByText(/faster than STRIDE_FIT/)).toHaveLength(1);
     for (const n of above) expect(screen.getByLabelText(`Step ${n} speed in km/h`)).toHaveClass("text-neon-yellow");
   });
 
