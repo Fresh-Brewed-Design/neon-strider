@@ -225,7 +225,16 @@ pub struct LinkWords {
 /// Each in the OS's own words (`words`: "Windows settings", "this Mac").
 pub fn describe_in(raw: &str, words: &LinkWords) -> LinkError {
     let kind = classify(raw);
-    let message = match kind {
+    LinkError {
+        kind,
+        message: describe_kind(kind, words),
+    }
+}
+
+/// The short human message for a kind of failure, in the OS's own words.
+/// Pure. The phone names its failures itself (`pocket.rs`), so it starts here.
+pub fn describe_kind(kind: LinkErrorKind, words: &LinkWords) -> String {
+    match kind {
         LinkErrorKind::NotFound => "Treadmill not found. Is your treadmill switched on?".to_string(),
         LinkErrorKind::NoDevices => format!(
             "Your {pc}'s Bluetooth sees no devices. Turn Bluetooth off and on, or restart your {pc}.",
@@ -242,8 +251,7 @@ pub fn describe_in(raw: &str, words: &LinkWords) -> LinkError {
             "Your treadmill did not answer. Move closer and try again.".to_string()
         }
         LinkErrorKind::Generic => "Could not reach your treadmill. Try again.".to_string(),
-    };
-    LinkError { kind, message }
+    }
 }
 
 // ---------------------------------------------------------------------------

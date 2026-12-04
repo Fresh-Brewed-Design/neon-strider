@@ -757,7 +757,11 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_neon_core_checksum_func_parse_heart_rate_measurement(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_connect(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_dispatch(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_forget(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_link_down(
     ): Int
@@ -767,7 +771,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_programs(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_scan(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_scan_finished(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_scan_found(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_foreground(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_heart_rate(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_link(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_radio(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_snapshot(
     ): Int
@@ -803,24 +819,40 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_neon_core_fn_free_deck(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_neon_core_fn_constructor_deck_new(`writer`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_neon_core_fn_constructor_deck_new(`writer`: Long,`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_neon_core_fn_method_deck_connect(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_dispatch(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_neon_core_fn_method_deck_link_down(`ptr`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_neon_core_fn_method_deck_forget(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_neon_core_fn_method_deck_link_up(`ptr`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_neon_core_fn_method_deck_link_down(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_link_up(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_on_notification(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_programs(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_deck_scan(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_scan_finished(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_scan_found(`ptr`: Long,`deck`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_foreground(`ptr`: Long,`foreground`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_heart_rate(`ptr`: Long,`bpm`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_labs_phone_link(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_radio(`ptr`: Long,`radio`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_deck_tick(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Unit
+    ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_init_callback_vtable_deckwriter(`vtable`: UniffiVTableCallbackInterfaceDeckWriter,
     ): Unit
     external fun uniffi_neon_core_fn_func_parse_heart_rate_measurement(`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -947,13 +979,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_func_parse_heart_rate_measurement() and 0xFFFF) != 58843) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_dispatch() and 0xFFFF) != 48607) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_link_down() and 0xFFFF) != 65142) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_dispatch() and 0xFFFF) != 19775) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_link_up() and 0xFFFF) != 30600) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_forget() and 0xFFFF) != 36124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_link_down() and 0xFFFF) != 54182) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_link_up() and 0xFFFF) != 23272) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_on_notification() and 0xFFFF) != 22019) {
@@ -962,16 +1000,34 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_programs() and 0xFFFF) != 36452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_deck_scan() and 0xFFFF) != 37944) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_scan_finished() and 0xFFFF) != 24446) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_scan_found() and 0xFFFF) != 44887) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_foreground() and 0xFFFF) != 27064) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deck_set_heart_rate() and 0xFFFF) != 16665) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_link() and 0xFFFF) != 36600) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_radio() and 0xFFFF) != 32653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_snapshot() and 0xFFFF) != 62050) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_tick() and 0xFFFF) != 12787) {
+    if ((lib.uniffi_neon_core_checksum_method_deck_tick() and 0xFFFF) != 31310) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_constructor_deck_new() and 0xFFFF) != 9872) {
+    if ((lib.uniffi_neon_core_checksum_constructor_deck_new() and 0xFFFF) != 49273) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deckwriter_write() and 0xFFFF) != 60151) {
@@ -1245,6 +1301,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 /**
  * @suppress
  */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterLong: FfiConverter<Long, Long> {
     override fun lift(value: Long): Long {
         return value
@@ -1512,21 +1591,31 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface DeckInterface {
     
     /**
+     * CONNECT pressed on a listed treadmill.
+     */
+    fun `connect`(`id`: kotlin.String)
+    
+    /**
      * A press. Runs what the desktop's belt and program commands run.
      */
     fun `dispatch`(`command`: DeckCommand)
     
     /**
-     * The link went down.
+     * FORGET pressed: let the remembered treadmill go.
      */
-    fun `linkDown`()
+    fun `forget`()
     
     /**
-     * The link came up (subscribed to the status notifications). As on the
-     * desktop, a new link holds the automatic start, and the stored settings
-     * apply again.
+     * The link went down, or a connect try failed (`failure` says why).
      */
-    fun `linkUp`()
+    fun `linkDown`(`failure`: LinkFailure?)
+    
+    /**
+     * The link came up (subscribed to the status notifications) to the
+     * treadmill `id`. As on the desktop, a new link holds the automatic
+     * start, and the stored settings apply again.
+     */
+    fun `linkUp`(`id`: kotlin.String)
     
     /**
      * One notification from the deck's status characteristic.
@@ -1539,10 +1628,40 @@ public interface DeckInterface {
     fun `programs`(): List<ProgramSummary>
     
     /**
+     * SCAN pressed.
+     */
+    fun `scan`()
+    
+    /**
+     * The scan ended, with what went wrong if it failed.
+     */
+    fun `scanFinished`(`failure`: LinkFailure?)
+    
+    /**
+     * A treadmill the scan heard.
+     */
+    fun `scanFound`(`deck`: FoundDeck)
+    
+    /**
+     * The app is on screen or not (retries stay fast while it is).
+     */
+    fun `setForeground`(`foreground`: kotlin.Boolean)
+    
+    /**
      * The heart rate from the Android app's sensor, or none. It only reads:
      * heart rate never starts or moves the belt.
      */
     fun `setHeartRate`(`bpm`: kotlin.UInt?)
+    
+    /**
+     * The HARDWARE_LINK Labs switch, saved in the app's database.
+     */
+    fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
+    
+    /**
+     * Whether the radio can be used (permissions, Bluetooth on).
+     */
+    fun `setRadio`(`radio`: RadioState)
     
     /**
      * What to show now.
@@ -1550,11 +1669,11 @@ public interface DeckInterface {
     fun `snapshot`(): CoreSnapshot
     
     /**
-     * The worker's beat (every 50 to 200 ms, as the desktop's): the
-     * once-a-second work, then at most one packet, written through the
-     * [`DeckWriter`] outside the lock.
+     * The foreground service's beat: the once-a-second work, then at most
+     * one packet, written through the [`DeckWriter`] outside the lock, and
+     * the link's next step.
      */
-    fun `tick`()
+    fun `tick`(): TickPlan
     
     companion object
 }
@@ -1587,15 +1706,18 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         this.cleanable = null
     }
     /**
-     * A deck with the default settings and the seeded programs.
+     * A deck with the default settings and the seeded programs. `data_dir`
+     * is the app's folder for neon-core's database (the Labs switch and the
+     * remembered treadmill); none keeps them in memory only.
      */
-    constructor(`writer`: DeckWriter) :
+    constructor(`writer`: DeckWriter, `dataDir`: kotlin.String?) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_neon_core_fn_constructor_deck_new(
     
         
-        FfiConverterTypeDeckWriter.lower(`writer`),_status)
+        FfiConverterTypeDeckWriter.lower(`writer`),
+        FfiConverterOptionalString.lower(`dataDir`),_status)
 }
     )
 
@@ -1682,6 +1804,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * CONNECT pressed on a listed treadmill.
+     */
+    @Throws(CoreException::class)override fun `connect`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_connect(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * A press. Runs what the desktop's belt and program commands run.
      */
     @Throws(CoreException::class)override fun `dispatch`(`command`: DeckCommand)
@@ -1699,12 +1838,13 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
-     * The link went down.
-     */override fun `linkDown`()
+     * FORGET pressed: let the remembered treadmill go.
+     */
+    @Throws(CoreException::class)override fun `forget`()
         = 
     callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_deck_link_down(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_forget(
         it,
         _status)
 }
@@ -1714,16 +1854,33 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
-     * The link came up (subscribed to the status notifications). As on the
-     * desktop, a new link holds the automatic start, and the stored settings
-     * apply again.
-     */override fun `linkUp`()
+     * The link went down, or a connect try failed (`failure` says why).
+     */override fun `linkDown`(`failure`: LinkFailure?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_link_down(
+        it,
+        
+        FfiConverterOptionalTypeLinkFailure.lower(`failure`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The link came up (subscribed to the status notifications) to the
+     * treadmill `id`. As on the desktop, a new link holds the automatic
+     * start, and the stored settings apply again.
+     */override fun `linkUp`(`id`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_neon_core_fn_method_deck_link_up(
         it,
-        _status)
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     
@@ -1763,6 +1920,70 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * SCAN pressed.
+     */
+    @Throws(CoreException::class)override fun `scan`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_scan(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The scan ended, with what went wrong if it failed.
+     */override fun `scanFinished`(`failure`: LinkFailure?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_scan_finished(
+        it,
+        
+        FfiConverterOptionalTypeLinkFailure.lower(`failure`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A treadmill the scan heard.
+     */override fun `scanFound`(`deck`: FoundDeck)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_scan_found(
+        it,
+        
+        FfiConverterTypeFoundDeck.lower(`deck`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The app is on screen or not (retries stay fast while it is).
+     */override fun `setForeground`(`foreground`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_foreground(
+        it,
+        
+        FfiConverterBoolean.lower(`foreground`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * The heart rate from the Android app's sensor, or none. It only reads:
      * heart rate never starts or moves the belt.
      */override fun `setHeartRate`(`bpm`: kotlin.UInt?)
@@ -1773,6 +1994,39 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         it,
         
         FfiConverterOptionalUInt.lower(`bpm`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The HARDWARE_LINK Labs switch, saved in the app's database.
+     */
+    @Throws(CoreException::class)override fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_labs_phone_link(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Whether the radio can be used (permissions, Bluetooth on).
+     */override fun `setRadio`(`radio`: RadioState)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_radio(
+        it,
+        
+        FfiConverterTypeRadioState.lower(`radio`),_status)
 }
     }
     
@@ -1796,11 +2050,11 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
-     * The worker's beat (every 50 to 200 ms, as the desktop's): the
-     * once-a-second work, then at most one packet, written through the
-     * [`DeckWriter`] outside the lock.
-     */override fun `tick`()
-        = 
+     * The foreground service's beat: the once-a-second work, then at most
+     * one packet, written through the [`DeckWriter`] outside the lock, and
+     * the link's next step.
+     */override fun `tick`(): TickPlan {
+            return FfiConverterTypeTickPlan.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_neon_core_fn_method_deck_tick(
@@ -1808,7 +2062,8 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         _status)
 }
     }
-    
+    )
+    }
     
 
     
@@ -1990,6 +2245,55 @@ public object FfiConverterTypeDeckView: FfiConverterRustBuffer<DeckView> {
 
 
 /**
+ * A treadmill a scan heard, or the remembered one.
+ */
+data class FoundDeck (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * Signal strength, dBm (the remembered one: its last scan's, or 0).
+     */
+    var `rssi`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFoundDeck: FfiConverterRustBuffer<FoundDeck> {
+    override fun read(buf: ByteBuffer): FoundDeck {
+        return FoundDeck(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FoundDeck) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterInt.allocationSize(value.`rssi`)
+    )
+
+    override fun write(value: FoundDeck, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterInt.write(value.`rssi`, buf)
+    }
+}
+
+
+
+/**
  * The heart rate the Android app last fed in.
  */
 data class HeartRateView (
@@ -2035,6 +2339,12 @@ data class LinkView (
      * Linked, but no status frame yet.
      */
     var `awaitingFirstFrame`: kotlin.Boolean
+    , 
+    /**
+     * The phone link: its Labs switch, state, words, scan list and the
+     * remembered treadmill.
+     */
+    var `phone`: PhoneLinkView
     
 ){
     
@@ -2053,17 +2363,124 @@ public object FfiConverterTypeLinkView: FfiConverterRustBuffer<LinkView> {
         return LinkView(
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypePhoneLinkView.read(buf),
         )
     }
 
     override fun allocationSize(value: LinkView) = (
             FfiConverterBoolean.allocationSize(value.`connected`) +
-            FfiConverterBoolean.allocationSize(value.`awaitingFirstFrame`)
+            FfiConverterBoolean.allocationSize(value.`awaitingFirstFrame`) +
+            FfiConverterTypePhoneLinkView.allocationSize(value.`phone`)
     )
 
     override fun write(value: LinkView, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`connected`, buf)
             FfiConverterBoolean.write(value.`awaitingFirstFrame`, buf)
+            FfiConverterTypePhoneLinkView.write(value.`phone`, buf)
+    }
+}
+
+
+
+/**
+ * The phone link as the screens show it: Rust's words throughout.
+ */
+data class PhoneLinkView (
+    var `labsOn`: kotlin.Boolean
+    , 
+    var `phase`: PhoneLinkPhase
+    , 
+    /**
+     * The link's codename: LINKED, SCANNING, LINKING 2/3, RELINK 15S,
+     * NO SIGNAL, BT OFF or NO_CARRIER (the desktop's link words).
+     */
+    var `word`: kotlin.String
+    , 
+    /**
+     * Its plain line, lower case, or none.
+     */
+    var `plain`: kotlin.String?
+    , 
+    /**
+     * What went wrong last, one short sentence a line.
+     */
+    var `problem`: List<kotlin.String>
+    , 
+    var `remembered`: FoundDeck?
+    , 
+    /**
+     * The last scan's treadmills, strongest first.
+     */
+    var `found`: List<FoundDeck>
+    , 
+    /**
+     * The id being linked or linked, if any.
+     */
+    var `activeId`: kotlin.String?
+    , 
+    /**
+     * A scan or a connect try is under way: SCAN and CONNECT wait.
+     */
+    var `busy`: kotlin.Boolean
+    , 
+    /**
+     * The phone keeps its foreground service going (as [`TickPlan`] says):
+     * the app starts the service when a press or the radio makes it true.
+     */
+    var `keepAlive`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkView> {
+    override fun read(buf: ByteBuffer): PhoneLinkView {
+        return PhoneLinkView(
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypePhoneLinkPhase.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeFoundDeck.read(buf),
+            FfiConverterSequenceTypeFoundDeck.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhoneLinkView) = (
+            FfiConverterBoolean.allocationSize(value.`labsOn`) +
+            FfiConverterTypePhoneLinkPhase.allocationSize(value.`phase`) +
+            FfiConverterString.allocationSize(value.`word`) +
+            FfiConverterOptionalString.allocationSize(value.`plain`) +
+            FfiConverterSequenceString.allocationSize(value.`problem`) +
+            FfiConverterOptionalTypeFoundDeck.allocationSize(value.`remembered`) +
+            FfiConverterSequenceTypeFoundDeck.allocationSize(value.`found`) +
+            FfiConverterOptionalString.allocationSize(value.`activeId`) +
+            FfiConverterBoolean.allocationSize(value.`busy`) +
+            FfiConverterBoolean.allocationSize(value.`keepAlive`)
+    )
+
+    override fun write(value: PhoneLinkView, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`labsOn`, buf)
+            FfiConverterTypePhoneLinkPhase.write(value.`phase`, buf)
+            FfiConverterString.write(value.`word`, buf)
+            FfiConverterOptionalString.write(value.`plain`, buf)
+            FfiConverterSequenceString.write(value.`problem`, buf)
+            FfiConverterOptionalTypeFoundDeck.write(value.`remembered`, buf)
+            FfiConverterSequenceTypeFoundDeck.write(value.`found`, buf)
+            FfiConverterOptionalString.write(value.`activeId`, buf)
+            FfiConverterBoolean.write(value.`busy`, buf)
+            FfiConverterBoolean.write(value.`keepAlive`, buf)
     }
 }
 
@@ -2243,6 +2660,59 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.write(value.`durationS`, buf)
             FfiConverterDouble.write(value.`distanceM`, buf)
             FfiConverterDouble.write(value.`steps`, buf)
+    }
+}
+
+
+
+/**
+ * The transport's orders for this beat.
+ */
+data class TickPlan (
+    var `step`: LinkStep
+    , 
+    /**
+     * Call `tick` again after this long.
+     */
+    var `nextTickMs`: kotlin.UInt
+    , 
+    /**
+     * Something is linked, under way or waiting to reconnect: the phone
+     * keeps its foreground service (and the link) going.
+     */
+    var `keepAlive`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTickPlan: FfiConverterRustBuffer<TickPlan> {
+    override fun read(buf: ByteBuffer): TickPlan {
+        return TickPlan(
+            FfiConverterTypeLinkStep.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TickPlan) = (
+            FfiConverterTypeLinkStep.allocationSize(value.`step`) +
+            FfiConverterUInt.allocationSize(value.`nextTickMs`) +
+            FfiConverterBoolean.allocationSize(value.`keepAlive`)
+    )
+
+    override fun write(value: TickPlan, buf: ByteBuffer) {
+            FfiConverterTypeLinkStep.write(value.`step`, buf)
+            FfiConverterUInt.write(value.`nextTickMs`, buf)
+            FfiConverterBoolean.write(value.`keepAlive`, buf)
     }
 }
 
@@ -2639,6 +3109,295 @@ public object FfiConverterTypeDeckStatus: FfiConverterRustBuffer<DeckStatus> {
 
 
 
+/**
+ * What went wrong on the radio, as the transport saw it.
+ */
+
+enum class LinkFailure {
+    
+    /**
+     * A scan heard no FitShow treadmill.
+     */
+    NOT_FOUND,
+    /**
+     * The treadmill never took the link (Android's connect timed out or
+     * failed with GATT status 133 or 147). A FitShow deck takes one link at
+     * a time, so one linked to a PC acts this way.
+     */
+    BUSY,
+    /**
+     * A step after the connect (service discovery, subscribing, a write)
+     * passed its time limit.
+     */
+    TIMEOUT,
+    /**
+     * The device has no FitShow service with its status and control
+     * characteristics.
+     */
+    NO_SERVICE,
+    BLUETOOTH_OFF,
+    NO_ADAPTER,
+    NO_PERMISSION,
+    /**
+     * Anything else the stack reported.
+     */
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkFailure: FfiConverterRustBuffer<LinkFailure> {
+    override fun read(buf: ByteBuffer) = try {
+        LinkFailure.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: LinkFailure) = 4UL
+
+    override fun write(value: LinkFailure, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What the transport should do next.
+ */
+sealed class LinkStep {
+    
+    /**
+     * Nothing to do on the radio this beat.
+     */
+    object Wait : LinkStep()
+    
+    
+    /**
+     * Scan for FitShow treadmills (the service filter) this long, report
+     * each with [`PocketDeck::scan_found`], then [`PocketDeck::scan_finished`].
+     */
+    data class Scan(
+        val `millis`: kotlin.UInt) : LinkStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Connect, discover, subscribe to the status characteristic, then
+     * [`PocketDeck::link_up`]; or [`PocketDeck::link_down`] with the reason.
+     */
+    data class Connect(
+        val `id`: kotlin.String) : LinkStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Close the link (or the try under way), then [`PocketDeck::link_down`].
+     */
+    object Disconnect : LinkStep()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkStep : FfiConverterRustBuffer<LinkStep>{
+    override fun read(buf: ByteBuffer): LinkStep {
+        return when(buf.getInt()) {
+            1 -> LinkStep.Wait
+            2 -> LinkStep.Scan(
+                FfiConverterUInt.read(buf),
+                )
+            3 -> LinkStep.Connect(
+                FfiConverterString.read(buf),
+                )
+            4 -> LinkStep.Disconnect
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LinkStep): ULong = when(value) {
+        is LinkStep.Wait -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is LinkStep.Scan -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`millis`)
+            )
+        }
+        is LinkStep.Connect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is LinkStep.Disconnect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: LinkStep, buf: ByteBuffer) {
+        when(value) {
+            is LinkStep.Wait -> {
+                buf.putInt(1)
+                Unit
+            }
+            is LinkStep.Scan -> {
+                buf.putInt(2)
+                FfiConverterUInt.write(value.`millis`, buf)
+                Unit
+            }
+            is LinkStep.Connect -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is LinkStep.Disconnect -> {
+                buf.putInt(4)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Where the phone link stands, for the screens.
+ */
+
+enum class PhoneLinkPhase {
+    
+    /**
+     * The Labs switch is off.
+     */
+    OFF,
+    NO_PERMISSION,
+    BLUETOOTH_OFF,
+    NO_ADAPTER,
+    /**
+     * Nothing linked or under way.
+     */
+    IDLE,
+    SCANNING,
+    LINKING,
+    /**
+     * Linked, but no status frame yet (or none for a while).
+     */
+    NO_SIGNAL,
+    LINKED,
+    /**
+     * The link is down and the next try waits.
+     */
+    RELINK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhoneLinkPhase: FfiConverterRustBuffer<PhoneLinkPhase> {
+    override fun read(buf: ByteBuffer) = try {
+        PhoneLinkPhase.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PhoneLinkPhase) = 4UL
+
+    override fun write(value: PhoneLinkPhase, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Whether the phone's radio can be used.
+ */
+
+enum class RadioState {
+    
+    READY,
+    /**
+     * Nearby devices (or location, Android 11 and older) not granted.
+     */
+    NO_PERMISSION,
+    BLUETOOTH_OFF,
+    NO_ADAPTER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRadioState: FfiConverterRustBuffer<RadioState> {
+    override fun read(buf: ByteBuffer) = try {
+        RadioState.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RadioState) = 4UL
+
+    override fun write(value: RadioState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -2807,6 +3566,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFoundDeck: FfiConverterRustBuffer<FoundDeck?> {
+    override fun read(buf: ByteBuffer): FoundDeck? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFoundDeck.read(buf)
+    }
+
+    override fun allocationSize(value: FoundDeck?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFoundDeck.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FoundDeck?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFoundDeck.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeProgramView: FfiConverterRustBuffer<ProgramView?> {
     override fun read(buf: ByteBuffer): ProgramView? {
         if (buf.get().toInt() == 0) {
@@ -2829,6 +3620,94 @@ public object FfiConverterOptionalTypeProgramView: FfiConverterRustBuffer<Progra
         } else {
             buf.put(1)
             FfiConverterTypeProgramView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeLinkFailure: FfiConverterRustBuffer<LinkFailure?> {
+    override fun read(buf: ByteBuffer): LinkFailure? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLinkFailure.read(buf)
+    }
+
+    override fun allocationSize(value: LinkFailure?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLinkFailure.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LinkFailure?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLinkFailure.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<FoundDeck>> {
+    override fun read(buf: ByteBuffer): List<FoundDeck> {
+        val len = buf.getInt()
+        return List<FoundDeck>(len) {
+            FfiConverterTypeFoundDeck.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FoundDeck>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFoundDeck.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FoundDeck>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFoundDeck.write(it, buf)
         }
     }
 }
