@@ -13,6 +13,21 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   committed files differ (changed, missing or stale).
 - **Zustand** for state, **Zod** for schema validation
 - Rust crates under `src-tauri/` own all Bluetooth I/O and BLE packet parsing.
+- `src-tauri/` is a Cargo workspace (one `Cargo.lock`, one `target/`). `neon-core/` is the shared
+  core: `protocol`, `engine`, `programs`, `calibration`, `heart_rate` decoding, `link` state, the
+  session lifecycle, `persistence` with its migrations, Strava's pure `strava_plan` and
+  `strava_template`, with no Tauri, Bluetooth or OS code, so the Android app builds the same
+  engine. The desktop crate keeps every old module path: `lib.rs` re-exports a core module, or
+  declares its `*_host.rs` desktop half, which re-exports the core module and adds what needs the
+  app (`AppHandle` signatures over `persistence::AppDb`, windows, `platform::WORDS`, the async
+  runtime). Core test helpers sit behind its `test-support` feature, which the desktop crate's
+  tests turn on (`sim.rs` stays in the desktop crate: it also drives the desk features). ts-rs
+  writes both crates' bindings from one base (`TS_RS_EXPORT_DIR` in `.cargo/config.toml`).
+  Android: the `uniffi` feature adds `neon-core/src/ffi.rs` (a `Deck` with a `DeckWriter`
+  callback for bytes to the deck, link events, notifications, `DeckCommand` dispatch and a
+  snapshot subset); `scripts/build-android-core.sh` builds arm64-v8a and x86_64 with cargo-ndk
+  and writes the Kotlin bindings; `.github/workflows/android-core.yml` runs it and the core's
+  tests on Ubuntu when the core or the workspace manifests change.
 
 ## Architecture
 
@@ -219,7 +234,7 @@ npx tsc --noEmit  # typecheck
 npx vitest run    # unit tests (vitest + jsdom)
 node scripts/feature-inventory.mjs [word]   # what the app already has (toasts, cards, snapshot fields, settings), from the code
 python scripts/dashboard-lineup-check.py [url] [sizes]   # with a Vite server on 5192: the dashboard's rows keep their shared lines and columns
-cargo test        # in src-tauri/: Rust tests, and regenerates src/ipc/bindings
+cargo test        # in src-tauri/: Rust tests (app and neon-core), and regenerates src/ipc/bindings
 cargo fmt --check # in src-tauri/: formatting
 cargo clippy --all-targets -- -D warnings   # in src-tauri/: lints, no warnings allowed
 npm run tauri build   # installer; its beforeBuildCommand already runs npm run build
