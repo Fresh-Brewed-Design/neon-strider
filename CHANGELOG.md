@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.20.1 (2026-12-04)
+
+### Changed
+
+- The code that drives the belt now lives in its own library inside the app, ready for an Android app to share. Nothing changes in how the app works.
+
 ## 2.20.0 (2026-12-04)
 
 ### New
