@@ -168,6 +168,12 @@ data class WalkState(
     val steps: Double,
     /** Walks saved at their end since the app started: History reloads and DATA_HAVEN syncs when it changes. */
     val savedWalks: Int = 0,
+    /** ALTITUDE_GAIN: metres climbed this walk. */
+    val climbM: Double = 0.0,
+    /** METABOLIC_BURN: kcal this walk. */
+    val calories: Double = 0.0,
+    /** GAIT_TEMPO: the deck's steps per minute, null while it gives none. */
+    val cadenceSpm: Int? = null,
 )
 
 data class ProgramState(
@@ -247,7 +253,16 @@ data class HeartLink(
     }
 }
 
-data class ProgramEntry(val id: Int, val name: String)
+data class ProgramEntry(
+    val id: Int,
+    val name: String,
+    /** neon-core's line under the name, the desktop's: "10 min · 4.0 km/h · 5.0% · ≈0.7 km". */
+    val detail: String = "",
+    /** Why the program is built this way, for the seeded programs. */
+    val note: String? = null,
+    /** The program run last: the desktop's LAST_RUN tag. */
+    val lastRun: Boolean = false,
+)
 
 /** A press that drives the belt or a program: neon-core's `DeckCommand`. */
 sealed interface DeckPress {

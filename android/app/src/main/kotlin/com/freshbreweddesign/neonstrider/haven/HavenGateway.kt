@@ -120,6 +120,10 @@ data class WalkEntry(
     val recordedHere: Boolean = false,
     /** On Strava, waiting for the phone's auto-sync, or neither (#582). */
     val strava: StravaMark = StravaMark.NONE,
+    /** Average speed, km/h; 0 when unknown. */
+    val avgSpeedKmh: Double = 0.0,
+    /** ALTITUDE_GAIN: metres climbed. */
+    val climbM: Double = 0.0,
 )
 
 /** A walk's Strava state: neon-core's `WalkStrava`. */
@@ -132,6 +136,8 @@ data class HavenTotals(
     val weekM: Double = 0.0,
     val weekS: Long = 0,
     val weekWalks: Int = 0,
+    /** LIFETIME_ODOMETER: every walk here, metres. */
+    val lifetimeM: Double = 0.0,
 )
 
 data class HeartPoint(val atMs: Long, val bpm: Long)

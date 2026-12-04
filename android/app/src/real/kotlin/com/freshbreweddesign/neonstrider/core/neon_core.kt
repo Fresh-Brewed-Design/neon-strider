@@ -3952,6 +3952,11 @@ data class HavenTotals (
     var `weekS`: kotlin.Long
     , 
     var `weekWalks`: kotlin.UInt
+    , 
+    /**
+     * LIFETIME_ODOMETER: every walk here, metres.
+     */
+    var `lifetimeM`: kotlin.Double
     
 ){
     
@@ -3973,6 +3978,7 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterDouble.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
         )
     }
 
@@ -3981,7 +3987,8 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterLong.allocationSize(value.`todayS`) +
             FfiConverterDouble.allocationSize(value.`weekM`) +
             FfiConverterLong.allocationSize(value.`weekS`) +
-            FfiConverterUInt.allocationSize(value.`weekWalks`)
+            FfiConverterUInt.allocationSize(value.`weekWalks`) +
+            FfiConverterDouble.allocationSize(value.`lifetimeM`)
     )
 
     override fun write(value: HavenTotals, buf: ByteBuffer) {
@@ -3990,6 +3997,7 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterDouble.write(value.`weekM`, buf)
             FfiConverterLong.write(value.`weekS`, buf)
             FfiConverterUInt.write(value.`weekWalks`, buf)
+            FfiConverterDouble.write(value.`lifetimeM`, buf)
     }
 }
 
@@ -4491,6 +4499,21 @@ data class ProgramSummary (
     var `id`: kotlin.UInt
     , 
     var `name`: kotlin.String
+    , 
+    /**
+     * The desktop's line under the name: "10 min · 4.0 km/h · 5.0% · ≈0.7 km".
+     */
+    var `detail`: kotlin.String
+    , 
+    /**
+     * Why the program is built this way, for the seeded programs.
+     */
+    var `note`: kotlin.String?
+    , 
+    /**
+     * The program run last (the desktop's LAST_RUN tag).
+     */
+    var `lastRun`: kotlin.Boolean
     
 ){
     
@@ -4509,17 +4532,26 @@ public object FfiConverterTypeProgramSummary: FfiConverterRustBuffer<ProgramSumm
         return ProgramSummary(
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: ProgramSummary) = (
             FfiConverterUInt.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`name`)
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
+            FfiConverterBoolean.allocationSize(value.`lastRun`)
     )
 
     override fun write(value: ProgramSummary, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+            FfiConverterBoolean.write(value.`lastRun`, buf)
     }
 }
 
@@ -4625,6 +4657,21 @@ data class SessionView (
     var `steps`: kotlin.Double
     , 
     /**
+     * ALTITUDE_GAIN: metres climbed this walk.
+     */
+    var `climbM`: kotlin.Double
+    , 
+    /**
+     * METABOLIC_BURN: kcal this walk.
+     */
+    var `calories`: kotlin.Double
+    , 
+    /**
+     * GAIT_TEMPO: the deck's steps per minute, none while it gives none.
+     */
+    var `cadenceSpm`: kotlin.UInt?
+    , 
+    /**
      * Walks saved at their end since the app started: History reloads and
      * DATA_HAVEN syncs when it changes.
      */
@@ -4649,6 +4696,9 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterOptionalUInt.read(buf),
             FfiConverterUInt.read(buf),
         )
     }
@@ -4658,6 +4708,9 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.allocationSize(value.`durationS`) +
             FfiConverterDouble.allocationSize(value.`distanceM`) +
             FfiConverterDouble.allocationSize(value.`steps`) +
+            FfiConverterDouble.allocationSize(value.`climbM`) +
+            FfiConverterDouble.allocationSize(value.`calories`) +
+            FfiConverterOptionalUInt.allocationSize(value.`cadenceSpm`) +
             FfiConverterUInt.allocationSize(value.`savedWalks`)
     )
 
@@ -4666,6 +4719,9 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
             FfiConverterLong.write(value.`durationS`, buf)
             FfiConverterDouble.write(value.`distanceM`, buf)
             FfiConverterDouble.write(value.`steps`, buf)
+            FfiConverterDouble.write(value.`climbM`, buf)
+            FfiConverterDouble.write(value.`calories`, buf)
+            FfiConverterOptionalUInt.write(value.`cadenceSpm`, buf)
             FfiConverterUInt.write(value.`savedWalks`, buf)
     }
 }
@@ -5022,6 +5078,16 @@ data class WalkRow (
     var `calories`: kotlin.Double
     , 
     /**
+     * Average speed, km/h; 0 when unknown.
+     */
+    var `avgSpeedKmh`: kotlin.Double
+    , 
+    /**
+     * ALTITUDE_GAIN: metres climbed.
+     */
+    var `climbM`: kotlin.Double
+    , 
+    /**
      * The device that recorded it; empty while its name is unknown.
      */
     var `fromDevice`: kotlin.String
@@ -5057,6 +5123,8 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeWalkStrava.read(buf),
@@ -5070,6 +5138,8 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.allocationSize(value.`distanceM`) +
             FfiConverterDouble.allocationSize(value.`steps`) +
             FfiConverterDouble.allocationSize(value.`calories`) +
+            FfiConverterDouble.allocationSize(value.`avgSpeedKmh`) +
+            FfiConverterDouble.allocationSize(value.`climbM`) +
             FfiConverterString.allocationSize(value.`fromDevice`) +
             FfiConverterBoolean.allocationSize(value.`recordedHere`) +
             FfiConverterTypeWalkStrava.allocationSize(value.`strava`)
@@ -5082,6 +5152,8 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterDouble.write(value.`distanceM`, buf)
             FfiConverterDouble.write(value.`steps`, buf)
             FfiConverterDouble.write(value.`calories`, buf)
+            FfiConverterDouble.write(value.`avgSpeedKmh`, buf)
+            FfiConverterDouble.write(value.`climbM`, buf)
             FfiConverterString.write(value.`fromDevice`, buf)
             FfiConverterBoolean.write(value.`recordedHere`, buf)
             FfiConverterTypeWalkStrava.write(value.`strava`, buf)

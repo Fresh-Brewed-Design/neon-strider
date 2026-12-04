@@ -60,11 +60,13 @@ class CoreHavenGateway(context: Context) : HavenGateway {
                 WalkStrava.WAITING -> StravaMark.WAITING
                 WalkStrava.UPLOADED -> StravaMark.UPLOADED
             },
+            avgSpeedKmh = it.avgSpeedKmh,
+            climbM = it.climbM,
         )
     }
 
     override fun totals(): HavenTotals = haven.totals().let {
-        HavenTotals(it.todayM, it.todayS, it.weekM, it.weekS, it.weekWalks.toInt())
+        HavenTotals(it.todayM, it.todayS, it.weekM, it.weekS, it.weekWalks.toInt(), it.lifetimeM)
     }
 
     override fun setBioFeed(on: Boolean): String? = act { haven.setBioFeed(on) }

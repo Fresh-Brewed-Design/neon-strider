@@ -36,6 +36,9 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
         distanceM = session.distanceM,
         steps = session.steps,
         savedWalks = session.savedWalks.toInt(),
+        climbM = session.climbM,
+        calories = session.calories,
+        cadenceSpm = session.cadenceSpm?.toInt(),
     ),
     program = program?.toApp(),
     programMessage = programMessage,
@@ -88,7 +91,8 @@ fun ProgramView.toApp(): ProgramState = ProgramState(
     inclinePct = inclinePct,
 )
 
-fun ProgramSummary.toApp(): ProgramEntry = ProgramEntry(id = id.toInt(), name = name)
+fun ProgramSummary.toApp(): ProgramEntry =
+    ProgramEntry(id = id.toInt(), name = name, detail = detail, note = note, lastRun = lastRun)
 
 /** A press in neon-core's words. Ids and levels are never negative; a bad one is clamped to 0. */
 fun DeckPress.toCore(): DeckCommand = when (this) {
