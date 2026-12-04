@@ -19,6 +19,7 @@ import { Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
 import { useWheelSteps } from "./useWheelSteps";
+import { MARK_LABEL, MARK_READING_HOLD, markReading } from "./markStop";
 
 type Send = (c: Command) => Promise<boolean>;
 
@@ -263,6 +264,37 @@ export function EasyStopLine({ snapshot, reserve = false }: LineProps) {
           </span>
         )}
       </span>
+    </div>
+  );
+}
+
+/**
+ * MARK_STOP's km: the walk's km over the mark, in the line's colour, with the room of the longest
+ * reading so the line never shifts as the km tick up.
+ */
+export function MarkKm({ snapshot, reserve = false }: LineProps) {
+  const reading = reserve ? MARK_READING_HOLD : markReading(snapshot.mark_stop);
+  if (reading === null) return null;
+  return (
+    <span className="hud-mark-km">
+      <Swap shown={reading} all={[MARK_READING_HOLD]} align="end" />
+      <span className="hud-unit">km</span>
+    </span>
+  );
+}
+
+/**
+ * Quiet line while MARK_STOP is set for the walk: the walk's km against the mark, so the stop at
+ * the mark never comes as a surprise. Rust owns the mark (`mark_stop`); its sentence is the
+ * tooltip. Reaching the mark stops the belt as DUMP does, and the line goes with the walk.
+ */
+export function MarkLine({ snapshot, reserve = false }: LineProps) {
+  const m = snapshot.mark_stop;
+  if (!reserve && m.mark_km === null) return null;
+  return (
+    <div className="hud-mark accent-cyan" data-testid={reserve ? undefined : "hud-mark"} title={reserve ? undefined : m.message}>
+      <span className="hud-label">{MARK_LABEL}</span>
+      <MarkKm snapshot={snapshot} reserve={reserve} />
     </div>
   );
 }
@@ -1128,7 +1160,7 @@ function OfflineLine({
  * The whole panel's status row, right under the controls: the offline (or NO SIGNAL) line first
  * (unless the header's link label covers it),
  * else the most pressing quiet line (STASIS and its clock, EASY STOP, QUIET // DAMPED,
- * ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, PRESENTING, a folded ATROPHY_WARNING; hud.css
+ * ABOVE STRIDE_FIT, NEURAL_FLUIDITY, SPEED DRIFT, MARK, PRESENTING, a folded ATROPHY_WARNING; hud.css
  * shows only the first), else nothing. The panel's note goes ahead of them all while it shows
  * (`NoteRow`, one line). With nothing to say the row takes no room, so the panel has no empty
  * band: a line that comes moves only what is under the controls. A panel that grows upward keeps
@@ -1170,6 +1202,7 @@ export function StatusRow({
           cut the label; holding that room would make the panel taller than main's, so its second
           line is not held (an owner decision, see the HUD report). */}
       <SpeedDriftLine snapshot={snapshot} reserve />
+      <MarkLine snapshot={snapshot} reserve />
       <PresentingLine snapshot={snapshot} reserve />
       <SeatedLine snapshot={snapshot} reserve />
     </div>
@@ -1186,6 +1219,7 @@ export function StatusRow({
         <StrideFitLine snapshot={snapshot} />
         <NeuralLine snapshot={snapshot} />
         <SpeedDriftLine snapshot={snapshot} />
+        <MarkLine snapshot={snapshot} />
         <PresentingLine snapshot={snapshot} />
         <SeatedLine snapshot={snapshot} />
       </div>
