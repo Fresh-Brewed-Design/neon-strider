@@ -26,15 +26,12 @@ import { programNames } from "../../services/programNames";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
+import { fromDeviceLine } from "./sessions";
 
 
 /** The backed-up marker's tooltip and accessible name. */
 export const BACKED_UP = "Backed up to DATA_HAVEN.";
 
-/** The line under a walk another device recorded (#554), from its device's name. */
-export function fromDeviceLine(device: string): string {
-  return device === "" ? "Recorded on another device." : `Recorded on ${device}.`;
-}
 
 /*
  * The upload control shows its state as an icon alone (a tick, a spinner, an alert or the cloud),

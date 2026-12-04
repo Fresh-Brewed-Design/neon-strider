@@ -97,3 +97,8 @@ export function groupByDay(sessions: MergedSession[]): { key: string; heading: s
   }
   return out;
 }
+
+/** The line under a walk another device recorded (#554), from its device's name. */
+export function fromDeviceLine(device: string): string {
+  return device === "" ? "Recorded on another device." : `Recorded on ${device}.`;
+}
