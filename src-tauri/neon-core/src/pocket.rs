@@ -1290,7 +1290,7 @@ pub fn failure_lines(failure: LinkFailure) -> Vec<String> {
 }
 
 /// A message split into its sentences (after ". " or "? ").
-fn sentences(message: &str) -> Vec<String> {
+pub(crate) fn sentences(message: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut rest = message.trim();
     while let Some(end) = rest.find(". ").or_else(|| rest.find("? ")) {

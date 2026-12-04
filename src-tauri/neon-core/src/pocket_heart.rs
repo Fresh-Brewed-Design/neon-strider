@@ -31,7 +31,7 @@ use crate::heart_rate::{
     STALE_AFTER, WAITING_MESSAGE,
 };
 use crate::persistence::SettingsStore;
-use crate::pocket::{failure_lines, LinkFailure, RadioState};
+use crate::pocket::{failure_lines, sentences, LinkFailure, RadioState};
 use std::time::{Duration, Instant};
 
 /// Settings key: the phone's Labs switch for HEART_LINK, "true" when on. Off
@@ -83,8 +83,8 @@ pub struct HeartLinkView {
     pub status: HeartStatus,
     /// The status codename: LINKED, SEEKING, WAITING, FAULT or NO_CARRIER.
     pub word: String,
-    /// One plain sentence for the status.
-    pub message: String,
+    /// The status in plain words, one sentence a line.
+    pub message: Vec<String>,
     /// The picked sensor; none means nothing is read.
     pub sensor: Option<HeartRateSensor>,
     /// The last scan's sensors, strongest first.
@@ -469,7 +469,7 @@ impl HeartLink {
             labs_on: self.labs_on,
             status,
             word: status_label(status).to_string(),
-            message,
+            message: sentences(&message),
             sensor: self.sensor.clone(),
             found: self.found.iter().map(|(_, s)| s.clone()).collect(),
             problem: self.problem.clone(),
@@ -599,7 +599,7 @@ mod tests {
         h.on_measurement(&[0x00, 95], t);
         let v = h.view(RadioState::Ready, t);
         assert_eq!(v.bpm, Some(95));
-        assert_eq!(v.message, "Reading heart rate from the sensor.");
+        assert_eq!(v.message, ["Reading heart rate from the sensor."]);
     }
 
     #[test]
@@ -613,7 +613,8 @@ mod tests {
             h.link_down(Some(LinkFailure::NotFound), t);
             let v = h.view(RadioState::Ready, t);
             assert_eq!(v.status, HeartStatus::Waiting);
-            assert_eq!(v.message, WAITING_MESSAGE);
+            assert_eq!(v.message.join(" "), WAITING_MESSAGE);
+            assert_eq!(v.message.len(), 2, "one sentence a line");
             assert!(!v.busy);
             t += Duration::from_secs(wait) - Duration::from_millis(1);
             assert_eq!(h.step(&on_screen(), t), HeartStep::Wait, "{wait} s");
@@ -654,7 +655,13 @@ mod tests {
         h.link_down(Some(LinkFailure::NoService), t);
         let v = h.view(RadioState::Ready, t);
         assert_eq!((v.status, v.word.as_str()), (HeartStatus::Error, "FAULT"));
-        assert_eq!(v.message, NO_MEASUREMENT);
+        assert_eq!(
+            v.message,
+            [
+                "The device you picked has no heart rate measurement.",
+                "Pick a different sensor."
+            ]
+        );
     }
 
     #[test]
@@ -669,7 +676,13 @@ mod tests {
         assert_eq!(h.step(&off, t), HeartStep::Wait);
         let v = h.view(RadioState::BluetoothOff, t);
         assert_eq!(v.status, HeartStatus::Error);
-        assert!(v.message.starts_with("Bluetooth is off."), "{}", v.message);
+        assert_eq!(
+            v.message,
+            [
+                "Bluetooth is off.",
+                "Turn on Bluetooth in Android settings."
+            ]
+        );
         assert!(h.scan(RadioState::BluetoothOff).is_err());
     }
 

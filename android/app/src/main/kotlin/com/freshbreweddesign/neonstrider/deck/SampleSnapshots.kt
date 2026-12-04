@@ -145,7 +145,7 @@ object SampleSnapshots {
         val waiting = idle.copy(
             phase = HeartPhase.WAITING,
             word = "WAITING",
-            message = "Waiting for heart rate. On a Garmin watch, start an activity or turn on Broadcast Heart Rate.",
+            message = listOf("Waiting for heart rate.", "On a Garmin watch, start an activity or turn on Broadcast Heart Rate."),
             sensor = foundSensors[0],
         )
         val nothingFound = idle.copy(
@@ -156,7 +156,7 @@ object SampleSnapshots {
         fun reading(bpm: Int) = idle.copy(
             phase = HeartPhase.CONNECTED,
             word = "LINKED",
-            message = "Reading heart rate from the sensor.",
+            message = listOf("Reading heart rate from the sensor."),
             sensor = foundSensors[0],
             found = foundSensors,
             bpm = bpm,

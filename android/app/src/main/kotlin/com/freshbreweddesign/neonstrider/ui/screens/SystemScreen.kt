@@ -188,7 +188,8 @@ private fun HeartLinkPanel(
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
         Text(text = "HEART_LINK: Read heart rate", style = NeonType.codename, color = NeonCyan)
         CodenameLabel(heart.word, heart.bpm?.let { "$it bpm" }, if (linked) NeonCyan else NeonYellow)
-        PlainText(heart.message)
+        // One sentence a line; a fault in the warning colour.
+        if (heart.phase == HeartPhase.ERROR) LinesText(heart.message) else heart.message.forEach { PlainText(it) }
         heart.sensor?.let { sensor ->
             Column {
                 Text(text = sensor.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)

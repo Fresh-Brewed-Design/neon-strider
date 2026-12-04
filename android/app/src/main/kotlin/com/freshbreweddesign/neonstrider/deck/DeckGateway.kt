@@ -214,7 +214,8 @@ data class HeartLink(
     val labsOn: Boolean,
     val phase: HeartPhase,
     val word: String,
-    val message: String,
+    /** The status in plain words, one sentence a line. */
+    val message: List<String>,
     val sensor: HeartSensor?,
     val found: List<HeartSensor>,
     /** What the last scan met, one short sentence a line. */
@@ -234,7 +235,7 @@ data class HeartLink(
             labsOn = false,
             phase = HeartPhase.OFF,
             word = "NO_CARRIER",
-            message = "Scan for a heart rate sensor and pick your watch to show heart rate.",
+            message = listOf("Scan for a heart rate sensor and pick your watch to show heart rate."),
             sensor = null,
             found = emptyList(),
             problem = emptyList(),

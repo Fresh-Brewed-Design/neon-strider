@@ -3605,9 +3605,9 @@ data class HeartLinkView (
     var `word`: kotlin.String
     , 
     /**
-     * One plain sentence for the status.
+     * The status in plain words, one sentence a line.
      */
-    var `message`: kotlin.String
+    var `message`: List<kotlin.String>
     , 
     /**
      * The picked sensor; none means nothing is read.
@@ -3663,7 +3663,7 @@ public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkVie
             FfiConverterBoolean.read(buf),
             FfiConverterTypeHeartStatus.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterOptionalTypeHeartRateSensor.read(buf),
             FfiConverterSequenceTypeHeartRateSensor.read(buf),
             FfiConverterSequenceString.read(buf),
@@ -3678,7 +3678,7 @@ public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkVie
             FfiConverterBoolean.allocationSize(value.`labsOn`) +
             FfiConverterTypeHeartStatus.allocationSize(value.`status`) +
             FfiConverterString.allocationSize(value.`word`) +
-            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterSequenceString.allocationSize(value.`message`) +
             FfiConverterOptionalTypeHeartRateSensor.allocationSize(value.`sensor`) +
             FfiConverterSequenceTypeHeartRateSensor.allocationSize(value.`found`) +
             FfiConverterSequenceString.allocationSize(value.`problem`) +
@@ -3692,7 +3692,7 @@ public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkVie
             FfiConverterBoolean.write(value.`labsOn`, buf)
             FfiConverterTypeHeartStatus.write(value.`status`, buf)
             FfiConverterString.write(value.`word`, buf)
-            FfiConverterString.write(value.`message`, buf)
+            FfiConverterSequenceString.write(value.`message`, buf)
             FfiConverterOptionalTypeHeartRateSensor.write(value.`sensor`, buf)
             FfiConverterSequenceTypeHeartRateSensor.write(value.`found`, buf)
             FfiConverterSequenceString.write(value.`problem`, buf)

@@ -66,7 +66,7 @@ class CoreMappingTest {
             labsOn = true,
             status = HeartStatus.CONNECTED,
             word = "LINKED",
-            message = "Reading heart rate from the sensor.",
+            message = listOf("Reading heart rate from the sensor."),
             sensor = HeartRateSensor("D1:5E:A5:E0:00:01", "Forerunner 265"),
             found = listOf(
                 HeartRateSensor("D1:5E:A5:E0:00:01", "Forerunner 265"),
