@@ -1,6 +1,10 @@
 package com.freshbreweddesign.neonstrider.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,15 +30,25 @@ import com.freshbreweddesign.neonstrider.ui.components.PanelGap
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.PressButton
 import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
+import com.freshbreweddesign.neonstrider.ui.components.Tag
+import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
+import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
 import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
 
+/**
+ * A " · " line whose parts wrap whole, as the desktop's `Joined`: the spaces
+ * inside each part become no-break spaces, so "≈0.3 km a cycle" never splits.
+ */
+fun wholeParts(line: String): String = line.split(" · ").joinToString(" · ") { it.replace(' ', '\u00a0') }
+
 /** A refusal from one program's RUN shows under that program. */
 fun programSource(id: Int) = "program-run-$id"
 
 /** The programs the engine knows, each with RUN. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProgramsScreen(
     snapshot: DeckSnapshot,
@@ -53,14 +67,23 @@ fun ProgramsScreen(
         if (programs.isEmpty()) item { PlainText("No programs yet.") }
         items(programs, key = { it.id }) { p ->
             val running = snapshot.program?.id == p.id
-            // The desktop draws a program's name in white; its RUN takes the programs' yellow.
+            // As the desktop's program row: the name in white with LAST_RUN, RUN in the programs'
+            // yellow beside it, then the line of minutes, speed and distance, then the note.
             Panel(accent = NeonYellow) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = p.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = p.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
+                        if (p.lastRun) Tag("LAST_RUN", NeonCyan)
+                    }
                     if (running) {
                         Text(text = "RUNNING", style = NeonType.label, color = NeonYellow)
                     } else {
@@ -70,9 +93,12 @@ fun ProgramsScreen(
                             accent = NeonYellow,
                             enabled = linked,
                             onClick = { onPress(programSource(p.id), run.press) },
+                            icon = Icons.Outlined.PlayArrow,
                         )
                     }
                 }
+                if (p.detail.isNotEmpty()) Text(text = wholeParts(p.detail), style = NeonType.plain)
+                p.note?.let { Text(text = it, style = NeonType.body, color = PlainGrey) }
                 RefusalLine(refusal?.takeIf { it.source == programSource(p.id) }?.message)
             }
         }

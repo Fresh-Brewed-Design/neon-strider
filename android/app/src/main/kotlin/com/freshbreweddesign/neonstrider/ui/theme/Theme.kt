@@ -253,7 +253,7 @@ data class DeckType(
             // A stat group's heading: font-mono 11 px, 0.25em.
             section = TextStyle(fontFamily = PlainMono, fontSize = 11.sp, letterSpacing = 0.25.em),
             // A stat's reading: font-digital, tracking-wider.
-            stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Normal, fontSize = 24.sp, letterSpacing = 0.05.em),
+            stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Normal, fontSize = 20.sp, letterSpacing = 0.05.em),
             // ActiveProgramCard's name: font-digital, bold.
             name = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 0.02.em),
             // Page's h1: font-digital, bold, 0.12em.
@@ -272,7 +272,7 @@ data class DeckType(
                 codename = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp),
                 label = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp),
                 section = t.labelMedium.copy(letterSpacing = 1.5.sp),
-                stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 26.sp),
+                stat = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 22.sp),
                 name = t.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
                 title = TextStyle(fontFamily = Orbitron, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 1.sp),
                 pageCodename = t.labelMedium.copy(letterSpacing = 2.sp),

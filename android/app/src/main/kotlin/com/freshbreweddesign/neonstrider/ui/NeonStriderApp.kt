@@ -154,7 +154,7 @@ fun NeonStriderApp(
             label = "tab",
         ) { shown ->
             when (shown) {
-                Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide)
+                Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide, totals = haven.totals)
                 Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress)
                 Tab.HISTORY -> HistoryScreen(haven)
                 Tab.SYSTEM -> SystemScreen(

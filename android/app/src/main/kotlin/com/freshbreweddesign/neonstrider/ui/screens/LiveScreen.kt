@@ -30,6 +30,8 @@ import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
 import com.freshbreweddesign.neonstrider.deck.ProgramState
 import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
+import com.freshbreweddesign.neonstrider.haven.HavenTotals
+import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import com.freshbreweddesign.neonstrider.ui.Format
 import com.freshbreweddesign.neonstrider.ui.LiveWords
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
@@ -66,12 +68,14 @@ const val SOURCE_PROGRAM = "program"
  * controls docked at the bottom for one thumb (#559): speed and incline
  * with their values, then ENGAGE (STASIS, RE-JACK, HOLD or GO) and DUMP.
  * The upper part scrolls; the dock stays put, so the controls never move
- * while the stats change, and the stats panel reaches down to the dock, its
- * rows sharing any spare height, so no empty gap opens above it (#599). A
- * dock taller than a third of the screen (a large font size) scrolls at the
- * end of the stats instead ([DockOrInline]). On a tablet or an unfolded
- * foldable ([twoPane]) the controls follow the link and the program in one
- * pane, with the stats beside them (#596).
+ * while the stats change. The stats are the desktop's rows, tight; any
+ * height left over stays as space under them (#599). A dock taller than a
+ * third of the screen (a large font size) scrolls at the end of the stats
+ * instead ([DockOrInline]). On a tablet or an unfolded foldable ([twoPane])
+ * the controls follow the link and the program in one pane (#596), and the
+ * stats panel fills the other, its rows sharing the height as the desktop's
+ * roomy rows do. [totals] are the walks saved on the phone, for DAILY_TOTAL
+ * and LIFETIME_ODOMETER.
  */
 @Composable
 fun LiveScreen(
@@ -80,6 +84,7 @@ fun LiveScreen(
     onPress: (source: String, press: DeckPress) -> Unit,
     modifier: Modifier = Modifier,
     twoPane: Boolean = false,
+    totals: HavenTotals = HavenTotals(),
 ) {
     val belt: @Composable (inline: Boolean) -> Unit = { inline ->
         BeltControls(
@@ -118,19 +123,19 @@ fun LiveScreen(
                 top()
                 belt(true)
             }
-            Column(
+            FillLastColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
-                Stats(snapshot)
+                Stats(snapshot, totals, roomy = true)
             }
         }
     } else {
         DockOrInline(modifier = modifier.fillMaxSize(), dock = belt, top = top) {
-            Stats(snapshot)
+            Stats(snapshot, totals, roomy = false)
         }
     }
 }
@@ -143,8 +148,7 @@ private const val DOCK_SHARE = 3
 
 /**
  * [top] and the [stats] scroll above the [dock], which stays at the bottom
- * while it takes at most a [DOCK_SHARE]th of the height; the stats panel
- * stretches down to the dock. A taller dock (a large font size) goes at the
+ * while it takes at most a [DOCK_SHARE]th of the height. A taller dock (a large font size) goes at the
  * end of the scrolling content instead, so the stats never shrink to a
  * sliver.
  */
@@ -168,14 +172,12 @@ private fun DockOrInline(
         val width = constraints.maxWidth
         val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
         if (fits) {
-            // Exactly the height above the dock: the scroller hands it on as the column's
-            // minimum, which the stats panel fills.
             val above = subcompose("top") {
-                FillLastColumn(column) {
+                Column(column, verticalArrangement = Arrangement.spacedBy(PanelGap)) {
                     top()
                     stats()
                 }
-            }.map { it.measure(Constraints.fixed(width, height - dockHeight)) }
+            }.map { it.measure(loose.copy(maxHeight = height - dockHeight)) }
             layout(width, height) {
                 above.forEach { it.place(0, 0) }
                 var y = height - dockHeight
@@ -294,21 +296,32 @@ private fun ProgramCard(
 }
 
 /**
- * The walk's stats grouped as the desktop's Live page groups them: THIS
- * WALK, then NOW, each a ruled heading over rows of codename, plain line and
- * number. Given more height than they need, the rows share it. Speed and
- * incline read on their controls in the dock.
+ * The walk's stats as the desktop's Live page groups them (statGroups.ts):
+ * THIS WALK, TODAY AND ALL TIME, then NOW, each a ruled heading over rows of
+ * codename, plain line and number. PC time and NEURAL_FLUIDITY are the
+ * desktop's own and stay off the phone. DAILY_TOTAL and LIFETIME_ODOMETER
+ * count the walk under way with the saved ones. [roomy] rows share any
+ * spare height the panel is given; otherwise they sit tight.
  */
 @Composable
-private fun Stats(s: DeckSnapshot) {
-    Panel(modifier = Modifier.fillMaxHeight()) {
-        RoomyColumn(modifier = Modifier.fillMaxHeight()) {
+private fun Stats(s: DeckSnapshot, totals: HavenTotals, roomy: Boolean) {
+    val walking = if (s.walk.active) s.walk.distanceM else 0.0
+    val row = if (roomy) Modifier.roomyRow() else Modifier
+    Panel(modifier = if (roomy) Modifier.fillMaxHeight() else Modifier) {
+        RoomyColumn(modifier = if (roomy) Modifier.fillMaxHeight() else Modifier, gap = 6.dp) {
             SectionHeading("This walk")
-            StatRow("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, Modifier.roomyRow())
-            StatRow("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", Modifier.roomyRow())
-            StatRow("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, Modifier.roomyRow())
+            StatRow("DECK_CYCLES", "walk time", Format.clock(s.walk.durationS), null, row)
+            StatRow("DISPLACEMENT", "walk distance", Format.km(s.walk.distanceM), "km", row)
+            // The climb keeps the desktop's magenta: TILT's colour.
+            StatRow("ALTITUDE_GAIN", "metres climbed", Format.climb(s.walk.climbM), "m", row, valueColor = NeonMagenta)
+            StatRow("LOCOMOTION_INC", "step count", Format.count(s.walk.steps), null, row)
+            StatRow("GAIT_TEMPO", "steps per minute", Format.orDash(s.walk.cadenceSpm), "spm", row)
+            StatRow("METABOLIC_BURN", "calories burned", Format.kcal(s.walk.calories), "kcal", row)
+            SectionHeading("Today and all time")
+            StatRow("DAILY_TOTAL", "distance today", Format.km(totals.todayM + walking), "km", row)
+            StatRow("LIFETIME_ODOMETER", "all-time distance", Format.lifetimeKm(totals.lifetimeM + walking), "km", row)
             SectionHeading("Now")
-            StatRow("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", Modifier.roomyRow())
+            StatRow("PULSE_RATE", "heart rate", Format.orDash(s.heartBpm), "bpm", row)
         }
     }
 }
@@ -417,7 +430,7 @@ private fun Stepper(
 private fun LivePreview(snapshot: DeckSnapshot) {
     NeonStriderTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            LiveScreen(snapshot = snapshot, refusal = null, onPress = { _, _ -> })
+            LiveScreen(snapshot = snapshot, refusal = null, onPress = { _, _ -> }, totals = SampleHaven.totals)
         }
     }
 }

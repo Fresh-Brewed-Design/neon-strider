@@ -1,6 +1,9 @@
 package com.freshbreweddesign.neonstrider.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -10,7 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.haven.Account
@@ -27,6 +32,7 @@ import com.freshbreweddesign.neonstrider.ui.components.PanelGap
 import com.freshbreweddesign.neonstrider.ui.components.PanelSlice
 import com.freshbreweddesign.neonstrider.ui.components.SectionHeading
 import com.freshbreweddesign.neonstrider.ui.components.StatRow
+import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
 import java.time.Instant
@@ -70,23 +76,47 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
     }
 }
 
-/** DAILY_TOTAL as a stat row, then this week under its ruled heading. */
+/** DAILY_TOTAL and THIS WEEK as stat rows, as the desktop's summary. */
 @Composable
 private fun TotalsPanel(t: HavenTotals, modifier: Modifier = Modifier) {
     Panel(modifier) {
         StatRow("DAILY_TOTAL", "distance today", Format.km(t.todayM), "km")
-        SectionHeading("This week")
-        Text(text = HistoryWords.week(t), style = NeonType.body, color = MaterialTheme.colorScheme.onSurface)
+        StatRow("THIS WEEK", HistoryWords.weekLine(t), Format.km(t.weekM), "km")
     }
 }
 
+/**
+ * One walk as a row of the desktop's session list: the day and time, then
+ * its numbers (distance, time, kcal, average speed, and the climb in TILT's
+ * magenta when it went uphill), then where it was recorded and its Strava
+ * state, a short line each.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WalkRow(w: WalkEntry, first: Boolean, last: Boolean) {
     PanelSlice(first = first, last = last) {
-        Text(text = HistoryWords.day(w.startMs), style = NeonType.label, color = MaterialTheme.colorScheme.onSurface)
-        Text(text = HistoryWords.walk(w), style = NeonType.body, color = MaterialTheme.colorScheme.onSurface)
+        Text(text = HistoryWords.day(w.startMs), style = NeonType.plain)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            itemVerticalAlignment = Alignment.Bottom,
+        ) {
+            WalkNumber(Format.km(w.distanceM), "km")
+            WalkNumber(Format.duration(w.durationS), null)
+            WalkNumber(Format.kcal(w.calories), "kcal")
+            WalkNumber(if (w.avgSpeedKmh > 0) Format.speed(w.avgSpeedKmh.toFloat()) else "-", "km/h")
+            if (w.climbM > 0) WalkNumber(Format.climb(w.climbM), "m", NeonMagenta)
+        }
         Text(text = HistoryWords.device(w.fromDevice, w.recordedHere), style = NeonType.plain)
         HistoryWords.strava(w.strava)?.let { Text(text = it, style = NeonType.plain) }
+    }
+}
+
+/** A number of a walk's row with its unit, kept together on one line. */
+@Composable
+private fun WalkNumber(value: String, unit: String?, colour: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = value, style = NeonType.body, color = colour, softWrap = false)
+        if (unit != null) Text(text = unit, style = NeonType.unit, softWrap = false)
     }
 }
 
@@ -100,6 +130,12 @@ object HistoryWords {
     /** "2.41 km in 32:10, 3120 steps." */
     fun walk(w: WalkEntry): String =
         "${Format.km(w.distanceM)} km in ${Format.clock(w.durationS)}, ${Format.count(w.steps)} steps."
+
+    /** THIS WEEK's plain line, as the desktop's summary: "2h 37m · 4 walks". */
+    fun weekLine(t: HavenTotals): String {
+        val walks = if (t.weekWalks == 1) "1 walk" else "${t.weekWalks} walks"
+        return "${Format.duration(t.weekS)} · $walks"
+    }
 
     /** "12.42 km in 2:37:10 over 4 walks." */
     fun week(t: HavenTotals): String {

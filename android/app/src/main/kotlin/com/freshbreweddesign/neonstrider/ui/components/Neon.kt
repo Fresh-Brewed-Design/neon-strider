@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -308,7 +310,8 @@ fun PressButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     look: ButtonLook = ButtonLook.OUTLINE,
-) = NeonButton(words.word, words.plain, accent, enabled, onClick, modifier, haptic = PressHaptics.of(words.word), look = look)
+    icon: ImageVector? = null,
+) = NeonButton(words.word, words.plain, accent, enabled, onClick, modifier, haptic = PressHaptics.of(words.word), look = look, icon = icon)
 
 /**
  * A button with a codename over its plain line, for any action (the link's,
@@ -324,6 +327,8 @@ fun NeonButton(
     modifier: Modifier = Modifier,
     haptic: HapticFeedbackType? = null,
     look: ButtonLook = ButtonLook.OUTLINE,
+    /** An icon before the codename, as the desktop's RUN has its play sign. */
+    icon: ImageVector? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val tap = {
@@ -340,6 +345,7 @@ fun NeonButton(
         ) { ink ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (look == ButtonLook.STOP) Box(Modifier.size(8.dp).background(ink))
+                icon?.let { Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp)) }
                 Text(text = word, style = NeonType.codename, color = ink, textAlign = TextAlign.Center)
             }
             Text(text = plain, style = NeonType.plain, color = ink.copy(alpha = 0.9f), textAlign = TextAlign.Center)
@@ -357,10 +363,28 @@ fun NeonButton(
         interactionSource = source,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = word, style = NeonType.codename, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                Text(text = word, style = NeonType.codename, textAlign = TextAlign.Center)
+            }
             Text(text = plain, style = NeonType.plain, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** A small outlined tag in [accent], as the desktop's LAST_RUN. */
+@Composable
+fun Tag(text: String, accent: Color, modifier: Modifier = Modifier) {
+    val shape = MaterialTheme.shapes.small
+    Text(
+        text = text,
+        style = NeonType.label,
+        color = accent,
+        softWrap = false,
+        modifier = modifier
+            .border(1.dp, accent.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 /**
