@@ -154,6 +154,11 @@ pub struct AppSnapshot {
     /// The OS, its OS-only features and how it writes the shortcuts, so the
     /// windows word things the OS's way and hide what it lacks.
     pub platform: crate::platform::PlatformSnapshot,
+
+    // ---- DATA_HAVEN ----
+    /// Labs: DATA_HAVEN, the cloud account (off by default): the switch and
+    /// the Google sign-in to the built-in project. No token ever appears here.
+    pub data_haven: crate::data_haven::DataHavenSnapshot,
 }
 
 /// Strava as the windows see it. Tokens and the client secret never appear here.
@@ -1134,6 +1139,24 @@ pub enum Command {
     DashboardReady {
         show: u32,
     },
+
+    // ---- DATA_HAVEN ----
+    /// Labs: DATA_HAVEN on (`on`) or off (the default). Off stops a sign-in
+    /// under way and keeps a stored one.
+    DataHavenSet {
+        on: bool,
+    },
+    /// Open Google's sign-in in the browser; Rust catches the redirect, signs
+    /// in to Firebase and reports in `data_haven.last_result`.
+    DataHavenSignIn,
+    /// Stop waiting for the browser sign-in.
+    DataHavenCancelSignIn,
+    /// Forget the sign-in and delete its stored token.
+    DataHavenSignOut,
+    /// This device's name in DATA_HAVEN (1 to `MAX_DEVICE_NAME_CHARS` characters).
+    DataHavenSetDeviceName {
+        name: String,
+    },
 }
 
 #[cfg(test)]
@@ -1423,6 +1446,22 @@ mod tests {
         assert_eq!(c, Command::GhostPodSet { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"typing_speed_set","on":true}"#).unwrap();
         assert_eq!(c, Command::TypingSpeedSet { on: true });
+        let c: Command = serde_json::from_str(r#"{"type":"data_haven_set","on":true}"#).unwrap();
+        assert_eq!(c, Command::DataHavenSet { on: true });
+        let c: Command = serde_json::from_str(r#"{"type":"data_haven_sign_in"}"#).unwrap();
+        assert_eq!(c, Command::DataHavenSignIn);
+        let c: Command = serde_json::from_str(r#"{"type":"data_haven_cancel_sign_in"}"#).unwrap();
+        assert_eq!(c, Command::DataHavenCancelSignIn);
+        let c: Command = serde_json::from_str(r#"{"type":"data_haven_sign_out"}"#).unwrap();
+        assert_eq!(c, Command::DataHavenSignOut);
+        let c: Command =
+            serde_json::from_str(r#"{"type":"data_haven_set_device_name","name":"Desk"}"#).unwrap();
+        assert_eq!(
+            c,
+            Command::DataHavenSetDeviceName {
+                name: "Desk".into()
+            }
+        );
         let c: Command = serde_json::from_str(r#"{"type":"heart_rate_scan"}"#).unwrap();
         assert_eq!(c, Command::HeartRateScan);
         let c: Command =

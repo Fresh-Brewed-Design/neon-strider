@@ -108,6 +108,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # DATA_HAVEN's built-in project, read when Rust compiles (docs/cloud.md).
+          NEON_STRIDER_FIREBASE_PROJECT_ID: ${{ vars.NEON_STRIDER_FIREBASE_PROJECT_ID }}
+          NEON_STRIDER_FIREBASE_API_KEY: ${{ vars.NEON_STRIDER_FIREBASE_API_KEY }}
+          NEON_STRIDER_FIRESTORE_DATABASE_ID: ${{ vars.NEON_STRIDER_FIRESTORE_DATABASE_ID }}
+          NEON_STRIDER_GOOGLE_CLIENT_ID: ${{ vars.NEON_STRIDER_GOOGLE_CLIENT_ID }}
+          NEON_STRIDER_GOOGLE_CLIENT_SECRET: ${{ vars.NEON_STRIDER_GOOGLE_CLIENT_SECRET }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: Neon Strider ${{ inputs.tag || github.ref_name }}
@@ -154,6 +160,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # DATA_HAVEN's built-in project, read when Rust compiles (docs/cloud.md).
+          NEON_STRIDER_FIREBASE_PROJECT_ID: ${{ vars.NEON_STRIDER_FIREBASE_PROJECT_ID }}
+          NEON_STRIDER_FIREBASE_API_KEY: ${{ vars.NEON_STRIDER_FIREBASE_API_KEY }}
+          NEON_STRIDER_FIRESTORE_DATABASE_ID: ${{ vars.NEON_STRIDER_FIRESTORE_DATABASE_ID }}
+          NEON_STRIDER_GOOGLE_CLIENT_ID: ${{ vars.NEON_STRIDER_GOOGLE_CLIENT_ID }}
+          NEON_STRIDER_GOOGLE_CLIENT_SECRET: ${{ vars.NEON_STRIDER_GOOGLE_CLIENT_SECRET }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: Neon Strider ${{ inputs.tag || github.ref_name }}

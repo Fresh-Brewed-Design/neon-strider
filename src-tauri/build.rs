@@ -99,8 +99,47 @@ const APP_COMMANDS: &[&str] = &[
     "program_from_session",
 ];
 
+/// DATA_HAVEN's build-time settings (`.env.example`, docs/cloud.md), which
+/// `cloud/config.rs` reads with `option_env!`.
+const CLOUD_VARS: &[&str] = &[
+    "NEON_STRIDER_FIREBASE_PROJECT_ID",
+    "NEON_STRIDER_FIREBASE_API_KEY",
+    "NEON_STRIDER_FIRESTORE_DATABASE_ID",
+    "NEON_STRIDER_GOOGLE_CLIENT_ID",
+    "NEON_STRIDER_GOOGLE_CLIENT_SECRET",
+];
+
+/// A local build may keep the values in the repo root's `.env.local` (ignored
+/// by git) instead of the environment; a variable set in the environment wins.
+/// Values are only handed to rustc, never printed.
+fn cloud_env() {
+    for name in CLOUD_VARS {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let path = Path::new("../.env.local");
+    // Only an existing file is watched: Cargo reruns the script on every
+    // build for a watched path that does not exist.
+    if !path.exists() {
+        return;
+    }
+    println!("cargo:rerun-if-changed=../.env.local");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    for line in text.lines() {
+        let Some((name, value)) = line.trim().split_once('=') else {
+            continue;
+        };
+        let (name, value) = (name.trim(), value.trim().trim_matches('"'));
+        if CLOUD_VARS.contains(&name) && std::env::var_os(name).is_none() && !value.is_empty() {
+            println!("cargo:rustc-env={name}={value}");
+        }
+    }
+}
+
 fn main() {
     tray_variants();
+    cloud_env();
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS)),

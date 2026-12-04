@@ -636,6 +636,20 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             crate::dashboard::page_ready(&app, show);
             Ok(())
         }
+
+        // ---- DATA_HAVEN ----
+        Command::DataHavenSet { on } => {
+            blocking(move || crate::data_haven::set_enabled(&app, on)).await
+        }
+        Command::DataHavenSignIn => crate::data_haven::sign_in(&app).await,
+        Command::DataHavenCancelSignIn => {
+            crate::data_haven::cancel_sign_in();
+            Ok(())
+        }
+        Command::DataHavenSignOut => blocking(move || crate::data_haven::sign_out(&app)).await,
+        Command::DataHavenSetDeviceName { name } => {
+            blocking(move || crate::data_haven::set_device_name(&app, &name)).await
+        }
     }
 }
 

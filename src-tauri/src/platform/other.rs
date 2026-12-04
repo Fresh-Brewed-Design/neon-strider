@@ -17,6 +17,8 @@ pub const WORDS: super::Words = super::Words {
     bluetooth_blocked:
         "Your system blocked Bluetooth access. Allow Bluetooth in your system settings.",
     login_not_saved: "The Strava login could not be saved securely in the system keyring.",
+    cloud_login_not_saved:
+        "The DATA_HAVEN sign-in could not be saved securely in the system keyring.",
     release_download: "download for this system",
 };
 

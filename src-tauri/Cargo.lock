@@ -2668,6 +2668,7 @@ dependencies = [
 name = "neon-strider"
 version = "2.15.1"
 dependencies = [
+ "base64 0.23.1",
  "block2 0.6.2",
  "btleplug",
  "chrono",
@@ -2682,6 +2683,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "smappservice-rs",
  "tauri",
  "tauri-build",

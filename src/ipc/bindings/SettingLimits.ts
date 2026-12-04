@@ -36,4 +36,8 @@ default_cool_down_pulse_pct: number,
 /**
  * The longest body the command cycler may send (`protocol::RAW_BODY_MAX`).
  */
-raw_body_bytes: number, };
+raw_body_bytes: number, 
+/**
+ * The longest device name.
+ */
+device_name_chars: number, };

@@ -16,8 +16,10 @@ pub mod backup;
 pub mod bluetooth;
 pub mod calibration;
 pub mod climb;
+pub mod cloud;
 pub mod daily_quota;
 mod dashboard;
+pub mod data_haven;
 pub mod deck_profile;
 pub mod defaults;
 mod display;
@@ -307,6 +309,7 @@ async fn start_backend(app: tauri::AppHandle) {
     heart_rate::init(&app);
     speed_drift::init(&app);
     typing_speed::init(&app);
+    data_haven::init(&app);
     heart_rate::spawn(app.clone());
 
     if persistence::has_pinned_elements(&app) {

@@ -37,6 +37,9 @@ uuid = { version = "1.0", features = ["v4"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn", "charset", "http2", "system-proxy", "json", "multipart", "form", "query"] }
 url = "2.2"
 tiny_http = "0.12"
+# DATA_HAVEN's PKCE S256 challenge (cloud/pkce.rs): SHA-256, then base64url.
+sha2 = "0.10"
+base64 = "0.23"
 chrono = "0.4"
 # no-serde-warnings: ts-rs ignores `serde(alias)` (a load-only spelling, as on
 # CalibrationPoint), which is right for the types, and would warn on each one.

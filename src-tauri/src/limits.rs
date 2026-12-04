@@ -73,6 +73,9 @@ pub struct SettingLimits {
     // ---- Diagnostics (protocol.rs) ----
     /// The longest body the command cycler may send (`protocol::RAW_BODY_MAX`).
     pub raw_body_bytes: u32,
+    // ---- DATA_HAVEN (cloud/mod.rs) ----
+    /// The longest device name.
+    pub device_name_chars: u32,
 }
 
 impl Default for SettingLimits {
@@ -138,6 +141,7 @@ impl Default for SettingLimits {
             ),
             default_cool_down_pulse_pct: crate::programs::PULSE_END_DEFAULT_PCT,
             raw_body_bytes: crate::protocol::RAW_BODY_MAX as u32,
+            device_name_chars: crate::cloud::MAX_DEVICE_NAME_CHARS as u32,
         }
     }
 }
