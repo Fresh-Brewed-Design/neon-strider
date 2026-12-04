@@ -42,10 +42,10 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
     >
       <div className="flex items-center gap-1.5 text-neon-cyan">
         <Pin size={12} className="shrink-0" />
-        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]">LOCKED ON TOP</span>
+        <span className="font-mono text-2xs font-bold uppercase tracking-[0.14em]">LOCKED ON TOP</span>
       </div>
       <p
-        className="mt-1 font-mono text-[11px] leading-snug text-white/70"
+        className="mt-1 font-mono text-2xs leading-snug text-white/70"
         title={minutes === null ? undefined : `Your dashboard unpins itself in ${minutes} min.`}
       >
         Your dashboard stays open for {task}.
@@ -55,7 +55,7 @@ export function GuidedPinMarker({ onOpen }: { onOpen?: () => void }) {
         onClick={() => void unpin.run(post({ type: "guided_task_cancel" }))}
         disabled={unpin.pending}
         title="Let your dashboard hide when you click away."
-        className="mt-1.5 w-full rounded border border-neon-cyan/50 px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-50"
+        className="mt-1.5 w-full rounded border border-neon-cyan/50 px-2 py-1 font-mono text-2xs font-bold uppercase tracking-[0.18em] text-neon-cyan transition-colors hover:bg-neon-cyan/15 disabled:opacity-50"
       >
         UNLOCK
       </button>

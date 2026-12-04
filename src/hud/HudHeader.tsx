@@ -1,4 +1,3 @@
-import { useLayoutEffect, useRef, useState } from "react";
 import { DECODE_FRAME_MS, decodeFrames, useDecode } from "../components/decode";
 import { Swap } from "../components/Swap";
 import { CHIP_SIZERS, type LinkTone, type RelinkView } from "./status";
@@ -99,30 +98,6 @@ function HudTitle({ linkUp }: { linkUp: number }) {
 }
 
 /**
- * Whether the status has wrapped to its own line under the logo (`main` is the logo and status
- * row). Measured on layout changes, so the word can sit under the logo's letters when stacked
- * and at the row's right, beside the corner fold, when not.
- */
-function useStacked() {
-  const main = useRef<HTMLDivElement>(null);
-  const [stacked, setStacked] = useState(false);
-  useLayoutEffect(() => {
-    const el = main.current;
-    if (!el) return;
-    const check = () => {
-      const [brand, status] = [el.firstElementChild, el.lastElementChild] as (HTMLElement | null)[];
-      setStacked(!!brand && !!status && brand !== status && status.offsetTop > brand.offsetTop);
-    };
-    check();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return { main, stacked };
-}
-
-/**
  * The panel's top row, also the strips': the link LED, the draggable logo and
  * the link status, which is a relink button while the link is down. The size
  * button (`toggle`) is the panel's turned-down top-right corner in every view:
@@ -152,29 +127,43 @@ export function HudHeader({
   /** Moves by one on each connect; 0 before the first. */
   linkUp?: number;
 }) {
-  const { main, stacked } = useStacked();
   return (
     <header className="hud-header">
-      {/* The logo and the status, with room kept at the right for the size button, which is laid
-          over the panel's top-right corner (hud.css). Where both fit, the status sits at the row's
-          right beside the corner; where they don't (a larger text
-          size), the status takes a second line under the logo, lined up with its letters, as a
-          codename's plain line sits under it. Every piece keeps one size in every state, so where
-          it wraps depends on the header's width alone (#420). */}
+      {/* The LED in a column of its own, then the logo and the status in the text column beside
+          it, with room kept at the right for the size button, which is laid over the panel's
+          top-right corner (hud.css). Where both fit, the status sits at the right, beside the
+          corner; where they don't (a larger text size), the logo wraps NEON over STRIDER and the
+          status takes a line under it, at its left, as a codename's plain line sits under it. Every
+          piece keeps one size in every state, so where it wraps depends on the header's width
+          alone (#420). */}
       <div className="hud-header-row">
-        <div ref={main} className={`hud-header-main${stacked ? " is-stacked" : ""}`}>
-          {/* The LED and the logo stay together: the logo wraps its words beside the LED rather than leave it alone on a line. */}
-          <span className="hud-header-brand">
-            <span className={`hud-led tone-${link.tone}`} />
-            <span
-              className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
-              title="Drag to move the HUD. Double-click to put the HUD back in its corner."
-              {...logo}
-            >
-              <HudTitle linkUp={linkUp} />
+        {/* One logo line high, so the LED sits centred on the logo's first line. */}
+        <span className="hud-led-line">
+          <span className={`hud-led tone-${link.tone}`} />
+        </span>
+        <div className="hud-header-main">
+          <span
+            className={`hud-title is-draggable${dragging ? " is-dragging" : ""}`}
+            title="Drag to move the HUD. Double-click to put the HUD back in its corner."
+            {...logo}
+          >
+            <HudTitle linkUp={linkUp} />
+          </span>
+          {/* The status's room: the SIM tag and every word the chip takes, unseen, so where the row
+              wraps never depends on the word shown (#420). */}
+          <span className="hud-header-status hud-status-room" aria-hidden="true">
+            {simulated && <span className="hud-sim-tag ghost" data-text="SIM" />}
+            <span className="hud-status-slot">
+              {CHIP_SIZERS.map((w) => (
+                <span key={w.text} className={`hud-status hud-status-sizer is-${w.kind}${w.kind === "link" ? " hud-relink" : ""}`}>
+                  {w.text}
+                </span>
+              ))}
             </span>
           </span>
-          <span className="hud-header-status">
+          {/* The status shown, laid over its room (hud.css): at the room's right while it shares the
+              logo's line, beside the corner; at its left once it takes a line of its own. */}
+          <span className="hud-header-status hud-status-shown">
             {simulated && (
               <span className="hud-sim-tag" title="Simulated treadmill (dev build)">
                 SIM
@@ -190,18 +179,13 @@ export function HudHeader({
                   aria-label={relink.inChip && relink.title ? `${link.text}. ${relink.title}` : undefined}
                   onClick={onRelink}
                 >
-                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
+                  <Swap shown={link.text} glitch />
                 </button>
               ) : (
                 <span className={`hud-status tone-${link.tone}`} title={relink?.title ?? undefined}>
-                  <Swap shown={link.text} glitch align={stacked ? "start" : "end"} />
+                  <Swap shown={link.text} glitch />
                 </span>
               )}
-              {CHIP_SIZERS.map((w) => (
-                <span key={w.text} className={`hud-status hud-status-sizer is-${w.kind}${w.kind === "link" ? " hud-relink" : ""}`} aria-hidden="true">
-                  {w.text}
-                </span>
-              ))}
             </span>
           </span>
         </div>

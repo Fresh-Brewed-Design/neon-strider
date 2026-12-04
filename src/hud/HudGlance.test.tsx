@@ -112,15 +112,14 @@ describe("the link down", () => {
 });
 
 describe("the heart rate zone", () => {
-  it("writes the range on one line and keeps the zone word its own", () => {
+  it("writes the zone word whole while it fits, over the range", () => {
     panel((s) => {
       s.hud.widgets = [...s.hud.widgets, "HEART_RATE"];
       s.heart_rate = { ...s.heart_rate, sensor: { id: "x", name: "Watch" }, bpm: 140, zone: mockZone(133, 152, 140) };
     });
     const zone = screen.getByTestId("hud-zone");
-    expect(zone.querySelector(".hud-zone-whole")).toHaveTextContent("ZONE // LOCKED");
-    // The word alone, for a cell too narrow for the whole label (hud.css picks one).
-    expect(zone.querySelector(".hud-zone-word")).toHaveTextContent(/^LOCKED$/);
+    // The word whole where it fits the cell (FitLine), else its last part; never cut.
+    expect(zone.querySelector(".hud-zone-label")).toHaveTextContent(/^ZONE \/\/ LOCKED$/);
     expect(zone).toHaveTextContent("133–152 BPM");
   });
 });
@@ -154,8 +153,8 @@ describe("cards", () => {
     const line = within(card).getByText("Wake your deck first from your treadmill console or remote.");
     const engage = within(card).getByRole("button", { name: "ENGAGE start 3.5 km/h" });
     expect(line.compareDocumentPosition(engage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The two programs share one row of the grid; ENGAGE and SNOOZE share the action row.
-    expect(card.querySelector(".hud-seated-programs")?.children).toHaveLength(2);
+    // The two programs share one wrap row; ENGAGE and SNOOZE share the action row.
+    expect(card.querySelectorAll(".hud-seated-programs button")).toHaveLength(2);
     expect(engage.closest(".hud-card-actions")).not.toBeNull();
   });
 

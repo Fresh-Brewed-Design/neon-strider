@@ -11,6 +11,9 @@ const { snapshot: mock } = await import("../dev/mockBackend");
 const { HudApp } = await import("./HudApp");
 const { engageLabel } = await import("./status");
 
+/** Text that shows: the strip's unseen copies of its slot (`.hud-reserve`) hold room, not words to read. */
+const SHOWN = { ignore: "script, style, .hud-reserve, .hud-reserve *" };
+
 beforeAll(() => {
   // jsdom has no ResizeObserver; the hit region only needs it to exist.
   globalThis.ResizeObserver ??= class {
@@ -47,8 +50,8 @@ describe("HUD strip", () => {
     const { container } = show(still("strip"));
     expect(screen.getByText("NEON STRIDER")).toBeInTheDocument();
     expect(screen.getByText("STANDBY")).toBeInTheDocument();
-    expect(screen.getByText("TODAY")).toBeInTheDocument();
-    expect(screen.getByText(wholeText("4.31"))).toBeInTheDocument();
+    expect(screen.getByText("TODAY", SHOWN)).toBeInTheDocument();
+    expect(screen.getByText(wholeText("4.31"), SHOWN)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the whole HUD" })).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeEnabled();
     // The full panel's stats and controls are gone.
@@ -64,7 +67,7 @@ describe("HUD strip", () => {
 
   it("leaves the time out before the first walk of the day", () => {
     show(still("strip", (s) => (s.session.daily_time_s = 0)));
-    expect(screen.getByText("TODAY")).toBeInTheDocument();
+    expect(screen.getByText("TODAY", SHOWN)).toBeInTheDocument();
     expect(screen.queryByTestId("hud-strip-time")).toBeNull();
   });
 
@@ -91,11 +94,12 @@ describe("HUD strip", () => {
     // Two lines like TODAY: the name, then "next walk" and its clock on one line (#522).
     expect(Array.from(rest.children).map((c) => c.className)).toEqual(["hud-label hud-program-name", "hud-strip-rest-line"]);
     expect(rest.querySelector(".hud-strip-rest-line")).toHaveTextContent("next walk21:34");
-    expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
+    expect(screen.queryByText("TODAY", SHOWN)).not.toBeInTheDocument();
     // The rest takes the total's cell, so the row keeps its shape and the main button its slot.
     // During a rest the main button ends it: GO for the next cycle, in the programs' yellow.
     const row = container.querySelector(".hud-strip-row")!;
-    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell", "hud-btn hud-btn-main hud-btn-stack lineup-item accent-yellow"]);
+    expect(Array.from(row.children).map((c) => c.className)).toEqual(["hud-strip-cell side-text", "hud-strip-engage side-controls"]);
+    expect(row.querySelector(".hud-strip-engage > button")).toHaveClass("hud-btn-main", "accent-yellow");
     expect(screen.getByRole("button", { name: "GO start cycle" })).toBeEnabled();
   });
 
@@ -113,7 +117,7 @@ describe("HUD strip", () => {
     unmount();
     show(still("strip", (s) => (s.seated.folded = true)));
     expect(screen.getByTestId("hud-seated-readout")).toBeInTheDocument();
-    expect(screen.queryByText("TODAY")).not.toBeInTheDocument();
+    expect(screen.queryByText("TODAY", SHOWN)).not.toBeInTheDocument();
   });
 
   it("expand and Engage each send one command", async () => {

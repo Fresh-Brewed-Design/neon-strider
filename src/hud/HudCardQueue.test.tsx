@@ -42,7 +42,10 @@ function show(s: AppSnapshot) {
   return render(<HudApp />);
 }
 
-const cards = () => screen.queryAllByText(/^(ATROPHY_WARNING|OCULAR_IMPLANT|LAST WEEK|UPDATE READY)/);
+/** Text that shows: the strip's unseen copies of its slot (`.hud-reserve`) hold room, not words to read. */
+const SHOWN = { ignore: "script, style, .hud-reserve, .hud-reserve *" };
+
+const cards = () => screen.queryAllByText(/^(ATROPHY_WARNING|OCULAR_IMPLANT|LAST WEEK|UPDATE READY)/, SHOWN);
 
 describe("HUD cards, one at a time (#421)", () => {
   it("shows only the card Rust names, however many are due", () => {
@@ -80,7 +83,7 @@ describe("ATROPHY_WARNING folded into the strip (#422)", () => {
     const readout = screen.getByTestId("hud-seated-readout");
     expect(readout).toHaveClass("accent-yellow");
     expect(readout.textContent).toBe("ATROPHY_WARNING46min idle");
-    expect(screen.queryByText("TODAY")).toBeNull();
+    expect(screen.queryByText("TODAY", SHOWN)).toBeNull();
     expect(screen.getByRole("button", { name: "ENGAGE start 3.5 km/h" })).toBeInTheDocument();
     expect(container.querySelector(".hud-seated")).toBeNull();
   });

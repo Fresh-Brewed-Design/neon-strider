@@ -1,4 +1,23 @@
-/* Lineup: siblings in a row share the row's lines.
+/* Layout primitives shared by the HUD (hud.css) and the dashboard (index.css imports this file
+   into Tailwind's components layer, so a utility on any of these still wins;
+   `src/dashboard/lineup.tsx` wraps them for the dashboard).
+
+   The rules every row here keeps, at every Windows text size (100 to 225 %):
+   - Layout is structural: the content sizes the boxes, and grid, subgrid and flex wrapping place
+     them. No width threshold, container query or media query whose number comes from measuring
+     today's labels, and no per-row special case to make something fit.
+   - Sizes are in rem, em or ch. A px value is only for a hairline border, a drawn shape (chart,
+     LED, icon) or a size the window itself fixes, with a comment saying which.
+   - A button's label is centred in it, across and up and down: a one-line label never sits on
+     the top line of a taller button. A two-line button (a name over its plain line) never shares
+     a row with one-line buttons.
+   - Siblings in a row are one height and share their lines.
+   - A block of controls that wraps under its text takes the content width: flush with the text
+     on the left and the card's edge on the right, never right-aligned at its own width.
+   - Every number here has its reason beside it.
+
+
+   1. Lineup: siblings in a row share the row's lines.
 
    A row of sibling controls (buttons with a plain line, steppers, tiles, stat cells) is one grid,
    `.lineup`, and each sibling, `.lineup-item`, spans that grid's lines with
@@ -9,24 +28,114 @@
    set height to stay level. Text on a shared line aligns by its baseline, so mixed fonts and
    sizes line up with no tuning.
 
-   The container places the siblings (its columns, and how they wrap at a narrow width); the
-   lineup owns the lines. Never centre a sibling's content in its own box: give it the lineup.
-   A row that wraps into more rows of siblings gets one pair of lines per row, and `row-gap`
-   on the container is the gap between those rows; `--line-gap` is the gap between a sibling's
-   own lines.
+   The container places the siblings (its columns); the lineup owns the lines. Never centre a
+   sibling's content in its own box: give it the lineup. A lineup item can't be a size container:
+   containment cuts it off the row's lines, so `container-type` goes on a child or on the
+   lineup's parent. A lineup does not wrap by itself: a row that has to wrap at a large text size
+   is a wrap row (2).
 
-   Shared by the HUD (hud.css) and the dashboard (index.css imports it into Tailwind's components
-   layer, so a utility on a lineup or an item still wins; `src/dashboard/lineup.tsx` wraps the
-   dashboard's rows). A lineup item can't be a size container: containment cuts it off the row's
-   lines, so `container-type` goes on a child or on the lineup's parent. */
+
+   2. Wrap row: a row of buttons that wraps by itself.
+
+     <div class="wrap-row">
+       <div class="wrap-group"><button class="wrap-item">…</button><button class="wrap-item">…</button></div>
+       <div class="wrap-group"><button class="wrap-item">…</button><button class="wrap-item">…</button></div>
+     </div>
+
+   The buttons go in groups of two (the dashboard's `WrapRow` makes them): `.wrap-row` wraps its
+   groups and each `.wrap-group` wraps its buttons, both with flex-wrap. Four buttons sit in one
+   row while they fit, then two and two, then one a row; three sit in one row, then two over one,
+   then one a row. A button is never left beside an empty gap: every group and button grows to
+   fill its row, so both edges of every row are flush with the block's. Each button starts from
+   no width (`flex-basis: 0`) and never gets narrower than its label on one line
+   (`min-width: fit-content`), so the buttons of a row come out one width where their labels
+   allow, and a row breaks before any label would wrap. Only a button alone on its row, in a row
+   narrower than its label, wraps its words.
+
+   Why not a lineup that wraps: a grid can only wrap by itself with `repeat(auto-fit, ...)`,
+   which needs a fixed track width (a measured number) and has no useful max-content size, so a
+   side row (3) could not keep it beside its text. Subgrid can't reach across flex lines either.
+   So the buttons of a wrap row share their lines by construction instead: every button sharing a
+   row has its label on one line each (the rule above), the row stretches them to one height and
+   `.wrap-item` centres its lines in it, so names and plain lines of the same font sit level. Keep
+   the buttons of one row the same kind (all names over plain lines, or all one-line) and they
+   stay level at every size.
+
+   `--wrap-gap` is the gap between buttons and rows (0.375rem by default: the dashboard's
+   gap-1.5), `--wrap-row-gap` the gap between rows where it differs; `--line-gap` the gap between
+   a button's own lines (none by default). `--grow` on a
+   group or button weighs how it shares a row's spare width (1 by default): 9999 makes it take
+   all of it, as the HUD's STASIS does beside DUMP and QUIET.
+
+
+   3. Side row: text with its controls beside it, or under it once they don't fit.
+
+     <div class="side-row">
+       <div class="side-text">…</div>
+       <div class="side-controls">…</div>
+     </div>
+
+   While both fit on one row, the text takes the spare width (it grows 9999 times as fast as the
+   controls) and the controls keep their own. Once the controls no longer fit beside
+   `--side-text-min` of text they wrap under it, alone on their row, and grow to the full width,
+   flush with the text on the left and the card's edge on the right; a wrap row inside them
+   stretches with them. `--side-text-min` (12rem by default: about two dozen characters of the
+   xs mono text, a few words a line, so text beside its controls never runs one word a line) is
+   the one number, a design minimum for the text, not a measured label. `--side-gap` is the gap
+   (0.75rem by default, the dashboard's gap-3) and `--side-align` how the text and controls sit
+   against each other on one row (centre by default; `baseline` puts a heading on the first
+   line of its controls). `.side-controls` only sizes the block: its own display is the
+   caller's. */
 .lineup {
   display: grid;
-  row-gap: var(--lineup-gap, 6px);
+  /* The gap between rows of siblings when the container wraps them (the HUD's default). */
+  row-gap: var(--lineup-gap, 0.375rem);
 }
 .lineup > .lineup-item {
   grid-row: span var(--lines, 2);
   display: grid;
   grid-template-rows: subgrid;
-  row-gap: var(--line-gap, 2px);
+  /* The gap between a sibling's own lines: a name and its plain line read as one (the HUD's default). */
+  row-gap: var(--line-gap, 0.125rem);
   align-items: baseline;
+}
+
+.wrap-row,
+.wrap-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wrap-row-gap, var(--wrap-gap, 0.375rem)) var(--wrap-gap, 0.375rem);
+}
+.wrap-row > *,
+.wrap-group > * {
+  flex: var(--grow, 1) 1 0;
+  min-width: fit-content;
+}
+/* A pair weighs twice a lone button, and starts from the gap between its two, so the three or
+   four buttons of a row that holds every group come out one width where their labels allow. */
+.wrap-row > .wrap-group:has(> :nth-child(2)) {
+  flex-grow: calc(2 * var(--grow, 1));
+  flex-basis: var(--wrap-gap, 0.375rem);
+}
+.wrap-item {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  row-gap: var(--line-gap, 0);
+  text-align: center;
+}
+
+.side-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: var(--side-align, center);
+  gap: var(--side-gap, 0.75rem);
+}
+.side-row > .side-text {
+  flex: 9999 1 var(--side-text-min, 12rem);
+  min-width: 0;
+}
+.side-row > .side-controls {
+  flex: 1 1 auto;
+  max-width: 100%;
 }

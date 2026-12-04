@@ -5,6 +5,7 @@ import { useAction } from "../../components/useAction";
 import { Hint, Label } from "../ui";
 import { cx } from "../util";
 import { OutlineButton } from "../system/fields";
+import { SIDE_CONTROLS, SIDE_TEXT, SideRow } from "../lineup";
 
 /** Rust's cap on picks (`seated_program_buttons`): RUN PROGRAM and the sit-too-long card have room for three. */
 const MAX_PROGRAM_BUTTONS = SETTING_LIMITS.seated_program_buttons;
@@ -28,17 +29,18 @@ export function QuickProgramsPicker({ snapshot }: { snapshot: AppSnapshot }) {
 
   return (
     <div id={QUICK_PROGRAMS_ID} className="scroll-mt-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label>Programs on the HUD</Label>
+      <SideRow gap="0.5rem">
+        <Label className={SIDE_TEXT}>Programs on the HUD</Label>
         {seated.custom_programs && (
           <OutlineButton
+            className={SIDE_CONTROLS}
             disabled={action.pending}
             onClick={() => void action.run(() => saveSeated(seated, { program_ids: null }))}
           >
             Use the first three
           </OutlineButton>
         )}
-      </div>
+      </SideRow>
       {programs.length === 0 ? (
         <Hint className="mt-1">Programs saved on the Programs page appear on the HUD.</Hint>
       ) : (
@@ -54,7 +56,7 @@ export function QuickProgramsPicker({ snapshot }: { snapshot: AppSnapshot }) {
                   disabled={(!picked && full) || action.pending}
                   onClick={() => toggle(p.id)}
                   className={cx(
-                    "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
+                    "max-w-full break-words rounded border px-2.5 py-1.5 text-left font-mono text-2xs transition-colors",
                     "disabled:cursor-default disabled:opacity-35",
                     picked
                       ? "border-neon-cyan bg-neon-cyan/15 text-neon-cyan"

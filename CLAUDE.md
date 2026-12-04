@@ -221,7 +221,9 @@ npm run lint      # eslint (repo is clean: 0 problems)
 npx tsc --noEmit  # typecheck
 npx vitest run    # unit tests (vitest + jsdom)
 node scripts/feature-inventory.mjs [word]   # what the app already has (toasts, cards, snapshot fields, settings), from the code
-python scripts/dashboard-lineup-check.py [url] [sizes]   # with a Vite server on 5192: the dashboard's rows keep their shared lines and columns
+npm run lint:css  # stylelint: the layout rules for the stylesheets (CI runs it)
+python scripts/text-scale-check.py [url] [shots] [sizes]   # with a Vite server: no text clipped, overlapping or sideways scroll at each Windows text size
+python scripts/layout-diff.py <main url> <branch url> <out> [sizes]   # every screen from main and a branch, side by side where they differ; look before showing UI work
 cargo test        # in src-tauri/: Rust tests, and regenerates src/ipc/bindings
 cargo fmt --check # in src-tauri/: formatting
 cargo clippy --all-targets -- -D warnings   # in src-tauri/: lints, no warnings allowed
@@ -446,6 +448,11 @@ never switches grammar to carry it.
   that line taller for all of them, and no blank line, min-height or tuned size is needed to keep
   them level. A lineup item can't be a size container (containment cuts it off the row's lines):
   put `container-type` on a child.
+- Layout is structural: the lineup, the wrap row (buttons that wrap by themselves, in pairs) and
+  the side row (text with its controls beside it or under it at the full width), all in
+  `src/components/lineup.css` (header: the rules) and `src/dashboard/lineup.tsx`, plus intrinsic
+  grid and flex. No breakpoint, container or media query whose number comes from measuring labels,
+  no per-row special case; px only for hairline borders, drawn shapes and sizes the window fixes.
 - No native dialogs (`alert`, `confirm`, `prompt`, or OS message boxes): confirmations use the
   store's `confirm` (`ConfirmDialog`) and results show under the control via `<ActionStatus>`;
   eslint enforces it.

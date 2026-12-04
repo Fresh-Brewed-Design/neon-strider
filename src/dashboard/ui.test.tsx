@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Codename, Joined, OptionPicker } from "./ui";
+import { Codename, GhostButton, Joined, Label, NeonButton, OptionPicker } from "./ui";
 
 const OPTIONS = [
   { value: "a", label: "Alpha" },
@@ -172,15 +172,17 @@ describe("Joined", () => {
     expect(row.children[1].textContent).toBe(" · 5%");
   });
 
-  // The row is pulled left by one separator's width and the box clips it, so the separator that
-  // opens a wrapped line is never seen; the first part is padded by the same width.
-  it("hides the separator that would start a wrapped line", () => {
+  // The parts are a separator's width apart, and each separator hangs in that gap outside its
+  // part; the box clips across only, so the one that opens a wrapped line is never seen.
+  it("hangs each separator in the gap before its part, clipped where a line starts", () => {
     const { container } = render(<Joined text="a · b" />);
     const line = container.querySelector("[data-joined]") as HTMLElement;
-    expect(line).toHaveClass("overflow-hidden");
+    expect(line).toHaveClass("overflow-x-clip");
+    expect(line).not.toHaveClass("overflow-hidden");
     const row = line.firstElementChild as HTMLElement;
-    expect(row.style.marginLeft).toBe("-3ch");
-    expect((row.children[0] as HTMLElement).style.paddingLeft).toBe("3ch");
+    expect(row.style.marginLeft).toBe("");
+    expect(row.style.columnGap).toBe("3ch");
+    expect(row.querySelector("[data-joined-sep]")).toHaveClass("absolute", "right-full");
   });
 
   it("splits at a separator with a no-break space beside it, and at //", () => {
@@ -193,6 +195,58 @@ describe("Joined", () => {
     const [a, b] = [...container.querySelectorAll("[data-joined]")].map((l) => l.firstElementChild!);
     expect(a.children).toHaveLength(2);
     expect(b.children).toHaveLength(2);
-    expect((b as HTMLElement).style.marginLeft).toBe("-4ch");
+    expect((b as HTMLElement).style.columnGap).toBe("4ch");
+  });
+});
+
+describe("NeonButton tones", () => {
+  it("outlines in the tone's colour, and fills yellow for go", () => {
+    render(
+      <>
+        <NeonButton tone="yellow">HOLD</NeonButton>
+        <NeonButton tone="go">GO</NeonButton>
+      </>,
+    );
+    const hold = screen.getByRole("button", { name: "HOLD" }).className;
+    expect(hold).toContain("border-neon-yellow/60");
+    expect(hold).toContain("disabled:hover:bg-transparent");
+    const go = screen.getByRole("button", { name: "GO" }).className;
+    expect(go).toContain("bg-neon-yellow ");
+    expect(go).toContain("text-black");
+    // A disabled GO keeps its fill under the pointer.
+    expect(go).not.toContain("disabled:hover:bg-transparent");
+  });
+});
+
+describe("GhostButton variants", () => {
+  it("is grey by default, magenta with danger, a centred square with icon", () => {
+    render(
+      <>
+        <GhostButton>plain</GhostButton>
+        <GhostButton danger icon aria-label="delete" />
+      </>,
+    );
+    const plain = screen.getByRole("button", { name: "plain" }).className;
+    expect(plain).toContain("text-white/60");
+    expect(plain).not.toContain("min-w-6");
+    const del = screen.getByRole("button", { name: "delete" }).className;
+    expect(del).toContain("text-neon-magenta/80");
+    expect(del).not.toContain("text-white/60");
+    expect(del).toContain("min-w-6");
+    expect(del).toContain("justify-center");
+  });
+});
+
+describe("Label", () => {
+  it("spaces its letters 0.2em, or 0.12em tight", () => {
+    render(
+      <>
+        <Label>wide</Label>
+        <Label tight>tight</Label>
+      </>,
+    );
+    expect(screen.getByText("wide")).toHaveClass("tracking-[0.2em]");
+    expect(screen.getByText("tight")).toHaveClass("tracking-[0.12em]");
+    expect(screen.getByText("tight")).not.toHaveClass("tracking-[0.2em]");
   });
 });
