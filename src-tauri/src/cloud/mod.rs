@@ -13,6 +13,7 @@
 //! Tokens, codes and the account's email are never logged and never put in an
 //! error sentence. The types that hold a token do not implement `Debug`.
 
+pub mod check;
 pub mod config;
 pub mod firebase;
 pub mod firestore;
@@ -59,6 +60,14 @@ pub enum AuthError {
     Network,
     /// An answer came back that could not be read.
     BadReply,
+    /// Email and password sign-in (#568): Firebase did not take them.
+    WrongPassword,
+    /// Email/Password is not switched on in the project.
+    PasswordSignInOff,
+    /// Firebase paused sign-in for the account after too many tries.
+    TooManyAttempts,
+    /// The project's owner switched the account off.
+    AccountDisabled,
 }
 
 /// Who answered.
@@ -93,6 +102,14 @@ impl AuthError {
             AuthError::BadReply => {
                 "Google or Firebase sent a reply Neon Strider could not read.".to_string()
             }
+            AuthError::WrongPassword => "Firebase did not take the email or password.".to_string(),
+            AuthError::PasswordSignInOff => {
+                "Email/Password sign-in is off in the Firebase project.".to_string()
+            }
+            AuthError::TooManyAttempts => {
+                "Firebase paused sign-in after too many tries, so wait a few minutes.".to_string()
+            }
+            AuthError::AccountDisabled => "Firebase switched the account off.".to_string(),
         }
     }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { Either, Swap } from "../../components/Swap";
@@ -15,11 +15,14 @@ import {
   LAST_WRITER_WINS,
   pulledLine,
   syncLine,
+  USE_OWN_INSTEAD,
   WHAT_LEAVES,
   WHAT_STAYS,
   WHAT_SYNCS,
+  whereDataGoes,
 } from "./dataHavenText";
 import { INPUT_CLASS, OutlineButton, Section } from "./fields";
+import { EmailSignIn, OwnProject } from "./OwnProject";
 
 /** The sign-in button: at rest, while the browser opens, then while Google waits. */
 const SIGN_IN_WORDS = ["Sign in with Google", "Opening browser…", "Waiting for Google…"];
@@ -32,19 +35,40 @@ export const NOT_CONFIGURED = "Neon Strider was built without the built-in cloud
  * is on. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
  * browser sign-in, the Firebase exchange and the stored token. This shows the
  * state and sends commands; no token ever reaches the window. Signed in, it
- * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY.
+ * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY, and
+ * the sync with other devices (#554, #553). USE YOUR OWN PROJECT (#568) swaps
+ * the built-in project for one of the user's own, signed in to with email.
  */
 export function DataHavenSection() {
   const haven = useAppState((s) => s.data_haven);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
   if (!haven?.enabled) return null;
+  const openOwn = () => {
+    setOwnOpen(true);
+    requestAnimationFrame(() => {
+      pasteRef.current?.scrollIntoView?.({ block: "nearest" });
+      pasteRef.current?.focus();
+    });
+  };
+  const where = whereDataGoes(haven.project);
   return (
     <Section id="sys-datahaven" title="DATA_HAVEN" description="Your cloud account. Every saved walk backs up while you are signed in.">
-      <Account haven={haven} />
+      <div className="flex flex-col gap-4">
+        <Account haven={haven} onUseOwn={openOwn} />
+        <OwnProject
+          project={haven.project}
+          open={ownOpen || haven.account.state === "not_configured"}
+          onOpen={openOwn}
+          pasteRef={pasteRef}
+        />
+        {where && <Hint>{where}</Hint>}
+      </div>
     </Section>
   );
 }
 
-function Account({ haven }: { haven: DataHavenSnapshot }) {
+function Account({ haven, onUseOwn }: { haven: DataHavenSnapshot; onUseOwn: () => void }) {
   const account = haven.account;
   if (account.state === "not_configured") return <Hint>{NOT_CONFIGURED}</Hint>;
   if (account.state === "signed_in") {
@@ -52,10 +76,19 @@ function Account({ haven }: { haven: DataHavenSnapshot }) {
       <SignedIn email={account.email} deviceName={account.device_name} backup={haven.backup} sync={haven.sync} />
     );
   }
-  return <SignIn haven={haven} account={account} />;
+  if (haven.project.own) return <EmailSignIn />;
+  return <SignIn haven={haven} account={account} onUseOwn={onUseOwn} />;
 }
 
-function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHavenAccount }) {
+function SignIn({
+  haven,
+  account,
+  onUseOwn,
+}: {
+  haven: DataHavenSnapshot;
+  account: DataHavenAccount;
+  onUseOwn: () => void;
+}) {
   const signingIn = account.state === "signing_in";
   const signIn = useBackendAction(haven.last_result, signingIn);
   const cancel = useAction();
@@ -85,6 +118,16 @@ function SignIn({ haven, account }: { haven: DataHavenSnapshot; account: DataHav
         error={cancel.error ?? signIn.error ?? (busy ? null : failed)}
         done={signIn.done}
       />
+      {/* Google refused the account on the built-in project: a way into USE YOUR OWN PROJECT. */}
+      {!busy && account.state === "error" && account.not_allowed && (
+        <button
+          type="button"
+          onClick={onUseOwn}
+          className="self-start text-left font-mono text-xs text-neon-cyan underline underline-offset-2 hover:text-white"
+        >
+          {USE_OWN_INSTEAD}
+        </button>
+      )}
     </div>
   );
 }

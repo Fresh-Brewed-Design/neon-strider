@@ -5,8 +5,8 @@ It runs on Firebase: Authentication and Firestore, on the free Spark plan. This 
 first step (#550): the Firestore rules, the data model, the build-time settings and what the
 owner of the official project sets up; the second (#551): signing in with Google on the
 desktop; the third (#552): backing up every walk; and the sync between devices: walks from
-other devices in History (#554), and programs, treadmill profiles and personal settings
-(#553).
+other devices in History (#554), programs, treadmill profiles and personal settings (#553),
+and a Firebase project of the user's own (#568; the setup guide is docs/cloud-setup.md).
 
 The rules for every DATA_HAVEN step:
 
@@ -380,6 +380,45 @@ finds nothing costs one read, so an idle pass costs 5 (devices, walks, programs,
 the profile): 288 passes a day make 1,440 reads, under 3 % of the plan. A pulled walk costs one
 read and one more per 10 minutes of samples. Each device stops at 25,000 reads a day, half the
 plan, and carries on the next day.
+
+## A project of your own (#568)
+
+The official build's built-in project only accepts the owner's account (its OAuth consent
+screen is in testing). Anyone else uses a Firebase project of their own, set up in about 10
+minutes with docs/cloud-setup.md, and signs in with email and password.
+
+**The config.** System -> LINKS -> DATA_HAVEN -> USE YOUR OWN PROJECT takes the web config from
+the Firebase console, pasted or from a file, as the console's JavaScript snippet or as JSON.
+`cloud::config::OwnProject::parse` reads `projectId`, `apiKey`, `appId` and an optional
+`databaseId` (`(default)` without one) and checks each, with one sentence for what is wrong. It
+is saved as the setting `data_haven_project` (Rust-owned, public identifiers only) and becomes
+the project in use (`ConfigSource::Own`) for sign-in, the backup and the sync. USE BUILT-IN
+deletes it. Switching projects signs DATA_HAVEN out, since a sign-in belongs to one project.
+
+**Sign-in.** Email and password go to Firebase Auth REST `accounts:signInWithPassword` from Rust
+(`cloud/firebase.rs`), once: the password is never stored, logged or sent back to a window (the
+command's `Password` type prints and serializes as nothing). Only the Firebase refresh token is
+kept, through `secrets.rs`, as with Google. Firebase's refusals get their own sentences (wrong
+email or password, Email/Password off, too many tries, account switched off). Google sign-in on
+your own project needs a build with your own Desktop OAuth client (docs/cloud-setup.md).
+
+**TEST** (`cloud/check.rs`) sends three requests and writes nothing:
+
+1. `signInWithPassword` with an address on the reserved `.invalid` domain: an "email not found"
+   answer means the project answers and Email/Password is on; a refused API key, Authentication
+   not set up or the provider off each get their sentence.
+2. A read of `users/neon-strider-test-other-user`, signed in if DATA_HAVEN is: refused means
+   the database exists and someone else's data is refused; "database does not exist" and an
+   allowed read (test-mode rules) each get their sentence.
+3. Signed in, a read of the user's own `users/{uid}`: allowed means the rules are Neon
+   Strider's.
+
+Each result is one sentence under the button (`data_haven.project.test`).
+
+**SHOW QR** draws the config as a QR code for the phone (`qrcode` crate, MIT or Apache-2.0, no
+dependencies without its default features; the dashboard draws the modules as SVG). The code
+holds `projectId`, `apiKey`, `appId`, `databaseId` and a marker, never a password, token or
+email.
 
 ## Owner setup
 

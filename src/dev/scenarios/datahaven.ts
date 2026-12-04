@@ -8,7 +8,11 @@
 // Sync with other devices (#554): =pulled three walks from a phone and one from a device whose
 // name hasn't arrived, in History with their device's line; =conflict the note after another
 // device's newer copy of a program won over a change made here (#553).
-import type { DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
+// USE YOUR OWN PROJECT (#568): =own a project of the user's own in use, signed out (the email
+// sign-in; "wrong@example.com" is refused), =ownsignedin signed in to it, =owntest signed in with
+// TEST's result (one check failed). SAVE PROJECT takes any paste naming projectId, apiKey and
+// appId; TEST waits 2 s; SHOW QR draws a stand-in code.
+import type { DataHavenAccount, DataHavenBackup, DataHavenProject, DataHavenSync, OwnProject, ProjectCheck } from "../../ipc";
 import { params, publish, snapshot } from "../mockState";
 import { sessions } from "./history";
 import type { Scenario } from "./types";
@@ -36,6 +40,9 @@ const STATES: Record<string, DataHavenAccount> = {
   backfill: SIGNED_IN,
   pulled: SIGNED_IN,
   conflict: SIGNED_IN,
+  own: { state: "signed_out" },
+  ownsignedin: SIGNED_IN,
+  owntest: SIGNED_IN,
   error: { state: "error", message: TIMED_OUT, not_allowed: false },
   notallowed: { state: "error", message: NOT_ALLOWED, not_allowed: true },
   unconfigured: { state: "not_configured" },
@@ -107,6 +114,45 @@ function hold(held: number) {
   });
 }
 
+const OWN: OwnProject = {
+  projectId: "my-walks-1234",
+  apiKey: "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
+  appId: "1:123456789012:web:0a1b2c3d4e5f6a7b",
+  databaseId: "(default)",
+};
+
+// Rust's sentences (cloud/check.rs).
+const CHECKS: ProjectCheck[] = [
+  { state: "ok", sentence: "The project answers." },
+  { state: "ok", sentence: "Email/Password sign-in is on." },
+  { state: "ok", sentence: "The Firestore database exists." },
+  { state: "failed", sentence: "The rules let anyone read the database, so paste Neon Strider's rules." },
+  { state: "ok", sentence: "Your own data is readable." },
+];
+
+/** A stand-in QR code for the preview: three finder squares and a fixed scatter. */
+function mockQr(): string[] {
+  const n = 33;
+  const finder = (x: number, y: number) => {
+    const at = (ox: number, oy: number) => x - ox >= 0 && x - ox < 7 && y - oy >= 0 && y - oy < 7;
+    for (const [ox, oy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
+      if (at(ox, oy)) {
+        const dx = x - ox;
+        const dy = y - oy;
+        return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4) ? "1" : "0";
+      }
+    }
+    return null;
+  };
+  return Array.from({ length: n }, (_, y) =>
+    Array.from({ length: n }, (_, x) => finder(x, y) ?? ((x * 7 + y * 13 + x * y) % 5 < 2 ? "1" : "0")).join(""),
+  );
+}
+
+function ownProject(test: ProjectCheck[] | null = null): DataHavenProject {
+  return { built_in: true, own: OWN, testing: false, test, qr: mockQr() };
+}
+
 let deviceName = DEVICE;
 let signInTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -126,6 +172,8 @@ export const dataHaven: Scenario = {
     if (flag === null) return;
     snapshot.data_haven.enabled = true;
     snapshot.data_haven.account = STATES[flag] ?? STATES.signedout;
+    if (flag === "unconfigured") snapshot.data_haven.project = { ...snapshot.data_haven.project, built_in: false };
+    if (flag.startsWith("own")) snapshot.data_haven.project = ownProject(flag === "owntest" ? CHECKS : null);
     if (snapshot.data_haven.account.state === "signed_in") {
       const { backup, held } = backupFor(flag);
       snapshot.data_haven.backup = backup;
@@ -197,5 +245,49 @@ export const dataHaven: Scenario = {
         snapshot.data_haven.account = { ...snapshot.data_haven.account, device_name: name };
       }
     },
+    data_haven_set_project: (c) => {
+      const has = (name: string) => c.config.includes(name);
+      if (!c.config.trim()) throw "Paste the web config from the Firebase console first.";
+      for (const name of ["projectId", "apiKey", "appId"]) {
+        if (!has(name)) throw `The config has no ${name}.`;
+      }
+      const id = /projectId["']?\s*:\s*["']([^"']+)/.exec(c.config)?.[1] ?? OWN.projectId;
+      stopWaiting();
+      snapshot.data_haven.project = { ...ownProject(), own: { ...OWN, projectId: id } };
+      snapshot.data_haven.account = { state: "signed_out" };
+      snapshot.data_haven.backup = null;
+      snapshot.data_haven.sync = null;
+    },
+    data_haven_use_built_in: () => {
+      snapshot.data_haven.project = { built_in: true, own: null, testing: false, test: null, qr: [] };
+      snapshot.data_haven.account = { state: "signed_out" };
+      snapshot.data_haven.backup = null;
+      snapshot.data_haven.sync = null;
+    },
+    data_haven_test_project: async () => {
+      const p = snapshot.data_haven.project;
+      if (!p.own) throw "Paste your project's web config first.";
+      snapshot.data_haven.project = { ...p, testing: true };
+      publish();
+      await new Promise((r) => setTimeout(r, 2000));
+      const signedIn = snapshot.data_haven.account.state === "signed_in";
+      snapshot.data_haven.project = {
+        ...snapshot.data_haven.project,
+        testing: false,
+        test: signedIn
+          ? CHECKS
+          : [...CHECKS.slice(0, 4), { state: "skipped", sentence: "Sign in to check that your own data is readable." }],
+      };
+    },
+    data_haven_sign_in_email: async (c) => {
+      if (!snapshot.data_haven.project.own) throw "Use your own project first.";
+      await new Promise((r) => setTimeout(r, 1000));
+      if (c.email.startsWith("wrong@")) throw "Firebase did not take the email or password.";
+      snapshot.data_haven.account = { state: "signed_in", email: c.email.trim(), device_name: deviceName };
+      snapshot.data_haven.backup = { ...SYNCED, last_sync_ms: null, not_backed_up: sessions.length };
+      snapshot.data_haven.sync = { ...SYNC, last_sync_ms: Date.now() };
+      record(true, "Signed in to DATA_HAVEN.");
+    },
+    data_haven_open_setup_guide: () => {},
   },
 };

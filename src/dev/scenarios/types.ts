@@ -1,7 +1,10 @@
 import type { Command } from "../../ipc";
 
 /** What dispatched commands do to the snapshot, by command type. */
-export type CommandHandlers = { [K in Command["type"]]?: (c: Extract<Command, { type: K }>) => void };
+/** A handler may return a promise: the dispatch then waits for it, as Rust's does for slow work. */
+export type CommandHandlers = {
+  [K in Command["type"]]?: (c: Extract<Command, { type: K }>) => unknown;
+};
 
 /** A named `invoke` call besides `dispatch`. */
 export type Query = (args: Record<string, unknown>) => unknown;

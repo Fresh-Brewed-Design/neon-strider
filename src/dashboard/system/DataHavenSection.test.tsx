@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSnapshot, DataHavenAccount, DataHavenBackup, DataHavenSync } from "../../ipc";
-import { LAST_WRITER_WINS, WHAT_LEAVES } from "./dataHavenText";
+import type { AppSnapshot, DataHavenAccount, DataHavenBackup, DataHavenProject, DataHavenSync } from "../../ipc";
+import { LAST_WRITER_WINS, PASSWORD_KEPT, QR_HOLDS, USE_OWN_INSTEAD, WHAT_LEAVES } from "./dataHavenText";
 
 let current: AppSnapshot | null = null;
 vi.mock("../../state/useAppState", () => ({
@@ -17,8 +17,10 @@ const { LabsSection } = await import("./LabsSection");
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
 const SIGN_IN = /Sign in with Google/i;
 
-function show(account: DataHavenAccount, enabled = true) {
-  current!.data_haven = { enabled, account, last_result: null, backup: null, sync: null };
+const BUILT_IN: DataHavenProject = { built_in: true, own: null, testing: false, test: null, qr: [] };
+
+function show(account: DataHavenAccount, enabled = true, project: DataHavenProject = BUILT_IN) {
+  current!.data_haven = { enabled, account, last_result: null, backup: null, sync: null, project };
   return render(<DataHavenSection />);
 }
 
@@ -60,10 +62,18 @@ describe("System -> DATA_HAVEN", () => {
     expect(screen.getByRole("button", { name: SIGN_IN })).toHaveProperty("disabled", false);
   });
 
-  it("points a refused account to its own project", () => {
+  it("points a refused account to its own project", async () => {
     const message = "Google refused the account. The built-in cloud project is private.";
     show({ state: "error", message, not_allowed: true });
     expect(screen.getByRole("alert").textContent).toContain(message);
+    expect(screen.queryByLabelText("Web config")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: USE_OWN_INSTEAD })));
+    expect(screen.getByLabelText("Web config")).toBeTruthy();
+  });
+
+  it("offers no own-project line after a refusal that isn't about the project", () => {
+    show({ state: "error", message: "Google sent no answer within 5 minutes.", not_allowed: false });
+    expect(screen.queryByRole("button", { name: USE_OWN_INSTEAD })).toBeNull();
   });
 
   it("shows the account, signs out and renames the device when signed in", async () => {
@@ -95,7 +105,7 @@ describe("DATA_HAVEN's walk backup", () => {
   };
 
   function showBackup(backup: DataHavenBackup, sync: DataHavenSync | null = null) {
-    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup, sync };
+    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup, sync, project: BUILT_IN };
     return render(<DataHavenSection />);
   }
 
@@ -141,6 +151,88 @@ describe("DATA_HAVEN's walk backup", () => {
   it("shows nothing of the backup while signed out", () => {
     show({ state: "signed_out" });
     expect(screen.queryByText(WHAT_LEAVES)).toBeNull();
+  });
+});
+
+describe("USE YOUR OWN PROJECT (#568)", () => {
+  const OWN: DataHavenProject = {
+    built_in: true,
+    own: {
+      projectId: "my-walks-1234",
+      apiKey: "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
+      appId: "1:1:web:ab",
+      databaseId: "(default)",
+    },
+    testing: false,
+    test: null,
+    qr: ["1110", "1010", "0111", "1001"],
+  };
+
+  it("pastes a web config and asks Rust to use it", async () => {
+    show({ state: "signed_out" });
+    expect(screen.getByText("DATA_HAVEN sends your data to the built-in project, run by Fresh Brewed Design.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Use your own project/i })));
+    const box = screen.getByLabelText("Web config");
+    expect(screen.getByRole("button", { name: /Save project/i })).toHaveProperty("disabled", true);
+    fireEvent.change(box, { target: { value: "const firebaseConfig = { projectId: 'x' };" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Save project/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Setup guide/i })));
+    expect(dispatched()).toEqual([
+      { command: { type: "data_haven_set_project", config: "const firebaseConfig = { projectId: 'x' };" } },
+      { command: { type: "data_haven_open_setup_guide" } },
+    ]);
+  });
+
+  it("opens the paste box at once in a build without the built-in project", () => {
+    show({ state: "not_configured" }, true, { ...BUILT_IN, built_in: false });
+    expect(screen.getByLabelText("Web config")).toBeTruthy();
+    expect(screen.queryByText(/DATA_HAVEN sends your data/)).toBeNull();
+  });
+
+  it("signs in to the own project with email and a masked password that is never kept", async () => {
+    show({ state: "signed_out" }, true, OWN);
+    expect(screen.queryByRole("button", { name: /Sign in with Google/i })).toBeNull();
+    expect(screen.getByText("Using your project my-walks-1234.")).toBeTruthy();
+    expect(screen.getByText("DATA_HAVEN sends your data to your Firebase project my-walks-1234 only.")).toBeTruthy();
+    expect(screen.getByText(PASSWORD_KEPT)).toBeTruthy();
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "walker@example.com" } });
+    fireEvent.change(password, { target: { value: "s3cret" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^Sign in$/i })));
+    expect(dispatched()).toEqual([
+      { command: { type: "data_haven_sign_in_email", email: "walker@example.com", password: "s3cret" } },
+    ]);
+    expect(password).toHaveProperty("value", "");
+  });
+
+  it("shows TEST's checks under the button, the QR code and USE BUILT-IN", async () => {
+    show({ state: "signed_out" }, true, {
+      ...OWN,
+      test: [
+        { state: "ok", sentence: "The project answers." },
+        { state: "failed", sentence: "Email/Password sign-in is off." },
+        { state: "skipped", sentence: "The rules were not checked." },
+      ],
+    });
+    const result = screen.getByRole("list", { name: "Test result" });
+    expect(result.textContent).toContain("Email/Password sign-in is off.");
+    expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Show QR/i })));
+    expect(screen.getByRole("img", { name: /QR code/ })).toBeTruthy();
+    expect(screen.getByText(QR_HOLDS)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^Test$/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Use built-in/i })));
+    expect(dispatched()).toEqual([
+      { command: { type: "data_haven_test_project" } },
+      { command: { type: "data_haven_use_built_in" } },
+    ]);
+  });
+
+  it("says TEST is running while Rust checks", () => {
+    show({ state: "signed_out" }, true, { ...OWN, testing: true });
+    expect(screen.getByRole("button", { name: /Testing/i })).toHaveProperty("disabled", true);
+    expect(screen.getByText("Testing the project…")).toBeTruthy();
   });
 });
 

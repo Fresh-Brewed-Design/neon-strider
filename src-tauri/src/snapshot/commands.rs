@@ -617,6 +617,15 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             blocking(move || crate::data_haven::set_device_name(&app, &name)).await
         }
         Command::DataHavenBackUpHistory => crate::data_haven::backup::back_up_history(&app).await,
+        Command::DataHavenSetProject { config } => {
+            blocking(move || crate::data_haven::set_project(&app, &config).map(|_| ())).await
+        }
+        Command::DataHavenUseBuiltIn => blocking(move || crate::data_haven::use_built_in(&app)).await,
+        Command::DataHavenTestProject => crate::data_haven::test_project(&app).await,
+        Command::DataHavenSignInEmail { email, password } => {
+            crate::data_haven::sign_in_email(&app, &email, password).await
+        }
+        Command::DataHavenOpenSetupGuide => crate::data_haven::open_setup_guide(&app),
     }
 }
 

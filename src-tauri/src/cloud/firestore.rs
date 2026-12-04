@@ -521,8 +521,8 @@ pub fn parse_commit(status: u16, body: &str) -> Result<(), WriteError> {
 
 /// How a commit reaches Firestore: `reqwest` in the app, a fake in the tests.
 pub trait Transport: Sync {
-    /// POST `body` as JSON with the bearer token; the status and body, or
-    /// `Err` when no answer came.
+    /// POST `body` as JSON with the bearer token (none when empty); the
+    /// status and body, or `Err` when no answer came.
     fn post(
         &self,
         url: &str,
@@ -540,9 +540,11 @@ pub trait Transport: Sync {
 
 impl Transport for reqwest::Client {
     async fn post(&self, url: &str, bearer: &str, body: &Value) -> Result<(u16, String), ()> {
-        let reply = reqwest::Client::post(self, url)
-            .bearer_auth(bearer)
-            .json(body)
+        let mut request = reqwest::Client::post(self, url).json(body);
+        if !bearer.is_empty() {
+            request = request.bearer_auth(bearer);
+        }
+        let reply = request
             .send()
             .await
             .map_err(|e| {

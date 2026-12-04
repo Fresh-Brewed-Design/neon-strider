@@ -12,6 +12,8 @@ use url::Url;
 const SIGN_IN_WITH_IDP_URL: &str =
     "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp";
 const REFRESH_URL: &str = "https://securetoken.googleapis.com/v1/token";
+const SIGN_IN_WITH_PASSWORD_URL: &str =
+    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword";
 /// `signInWithIdp` wants the URI the IdP redirected to; for a token passed in
 /// `postBody` Firebase only checks that it is a valid http(s) URI.
 const REQUEST_URI: &str = "http://localhost";
@@ -76,6 +78,57 @@ pub fn sign_in_request(cfg: &ProjectConfig, google_id_token: &str) -> (Url, serd
         "returnIdpCredential": false,
     });
     (with_key(SIGN_IN_WITH_IDP_URL, &cfg.api_key), body)
+}
+
+/// The URL and JSON body of `signInWithPassword` (#568). The password is in
+/// the body only for this one request; it is never stored or logged.
+pub fn password_request(cfg: &ProjectConfig, email: &str, password: &str) -> (Url, serde_json::Value) {
+    let body = serde_json::json!({
+        "email": email.trim(),
+        "password": password,
+        "returnSecureToken": true,
+    });
+    (with_key(SIGN_IN_WITH_PASSWORD_URL, &cfg.api_key), body)
+}
+
+/// Read `signInWithPassword`'s answer: the same reply as `signInWithIdp`,
+/// with the refusals an email and password get.
+pub fn parse_password_sign_in(status: u16, body: &str, now_ms: i64) -> Result<SignIn, AuthError> {
+    if !(200..300).contains(&status) {
+        let code = firebase_code(status, body);
+        return Err(match code.as_str() {
+            "EMAIL_NOT_FOUND" | "INVALID_PASSWORD" | "INVALID_LOGIN_CREDENTIALS"
+            | "INVALID_EMAIL" | "MISSING_PASSWORD" | "MISSING_EMAIL" => AuthError::WrongPassword,
+            "PASSWORD_LOGIN_DISABLED" | "OPERATION_NOT_ALLOWED" => AuthError::PasswordSignInOff,
+            "TOO_MANY_ATTEMPTS_TRY_LATER" => AuthError::TooManyAttempts,
+            "USER_DISABLED" => AuthError::AccountDisabled,
+            _ => AuthError::Refused {
+                by: Service::Firebase,
+                code,
+            },
+        });
+    }
+    parse_sign_in(status, body, now_ms)
+}
+
+/// Sign in to the user's own project with email and password (#568).
+pub async fn sign_in_with_password(
+    http: &reqwest::Client,
+    cfg: &ProjectConfig,
+    email: &str,
+    password: &str,
+    now_ms: impl Fn() -> i64,
+) -> Result<SignIn, AuthError> {
+    let (url, body) = password_request(cfg, email, password);
+    let res = http
+        .post(url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| AuthError::Network)?;
+    let status = res.status().as_u16();
+    let text = res.text().await.map_err(|_| AuthError::Network)?;
+    parse_password_sign_in(status, &text, now_ms())
 }
 
 /// The URL and form of a token refresh.
@@ -347,5 +400,46 @@ mod tests {
         assert!(t.usable(3_600_000 - REFRESH_MARGIN_MS - 1));
         assert!(!t.usable(3_600_000 - REFRESH_MARGIN_MS));
         assert!(!t.usable(3_600_000));
+    }
+
+    #[test]
+    fn the_password_request_carries_the_email_and_the_key_and_nothing_else() {
+        let (url, body) = password_request(&cfg(), " walker@example.com ", "pa ss");
+        assert_eq!(url.path(), "/v1/accounts:signInWithPassword");
+        assert_eq!(url.query(), Some("key=KEY1"));
+        assert_eq!(body["email"], "walker@example.com");
+        assert_eq!(body["password"], "pa ss", "sent as typed");
+        assert_eq!(body["returnSecureToken"], true);
+        assert_eq!(body.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn password_refusals_get_their_own_sentences() {
+        let err = |msg: &str| {
+            parse_password_sign_in(
+                400,
+                &format!(r#"{{"error":{{"code":400,"message":"{msg}"}}}}"#),
+                0,
+            )
+            .err()
+            .unwrap()
+        };
+        for msg in ["EMAIL_NOT_FOUND", "INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS"] {
+            assert_eq!(err(msg), AuthError::WrongPassword);
+        }
+        assert_eq!(err("PASSWORD_LOGIN_DISABLED"), AuthError::PasswordSignInOff);
+        assert_eq!(err("OPERATION_NOT_ALLOWED"), AuthError::PasswordSignInOff);
+        assert_eq!(
+            err("TOO_MANY_ATTEMPTS_TRY_LATER : Access disabled"),
+            AuthError::TooManyAttempts
+        );
+        assert_eq!(err("USER_DISABLED"), AuthError::AccountDisabled);
+        assert_eq!(
+            AuthError::WrongPassword.sentence(),
+            "Firebase did not take the email or password."
+        );
+        let body = r#"{"localId":"u9","email":"a@b.c","idToken":"i","refreshToken":"r","expiresIn":"3600"}"#;
+        let s = parse_password_sign_in(200, body, 0).unwrap();
+        assert_eq!((s.uid.as_str(), s.refresh_token.as_str()), ("u9", "r"));
     }
 }

@@ -1142,6 +1142,24 @@ pub enum Command {
     /// BACK UP HISTORY: queue every saved walk the cloud doesn't have yet,
     /// paced to stay inside the free plan; progress in `data_haven.backup`.
     DataHavenBackUpHistory,
+    /// USE YOUR OWN PROJECT (#568): use the pasted Firebase web config
+    /// instead of the built-in project. Signs out of the one before.
+    DataHavenSetProject {
+        config: String,
+    },
+    /// USE BUILT-IN: back to the built-in project. Signs out.
+    DataHavenUseBuiltIn,
+    /// TEST the own project; the checks show in `data_haven.project.test`.
+    DataHavenTestProject,
+    /// Sign in to the own project with email and password. The password is
+    /// used once and never kept.
+    DataHavenSignInEmail {
+        email: String,
+        #[ts(type = "string")]
+        password: crate::data_haven::Password,
+    },
+    /// Open the setup guide for a project of one's own (docs/cloud-setup.md).
+    DataHavenOpenSetupGuide,
 }
 
 #[cfg(test)]
@@ -1439,6 +1457,26 @@ mod tests {
         assert_eq!(c, Command::DataHavenCancelSignIn);
         let c: Command = serde_json::from_str(r#"{"type":"data_haven_sign_out"}"#).unwrap();
         assert_eq!(c, Command::DataHavenSignOut);
+        let c: Command = serde_json::from_str(
+            r#"{"type":"data_haven_sign_in_email","email":"a@b.c","password":"pw"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            Command::DataHavenSignInEmail {
+                email: "a@b.c".into(),
+                password: crate::data_haven::Password::new("pw"),
+            }
+        );
+        assert!(!format!("{c:?}").contains("pw\""), "no password in a debug print");
+        let c: Command =
+            serde_json::from_str(r#"{"type":"data_haven_set_project","config":"{}"}"#).unwrap();
+        assert_eq!(
+            c,
+            Command::DataHavenSetProject {
+                config: "{}".into()
+            }
+        );
         let c: Command =
             serde_json::from_str(r#"{"type":"data_haven_set_device_name","name":"Desk"}"#).unwrap();
         assert_eq!(
