@@ -11,8 +11,9 @@ every word shown come from neon-core's `pocket.rs`. Add link rules there,
 with a scenario in `src-tauri/src/sim/phone.rs`, never in Kotlin.
 
 DATA_HAVEN and BIO_FEED (`haven/`, `bio/`) work the same way: the account,
-the pull and its merge rules, History's totals and which walks wait for
-Health Connect are neon-core's (`pocket_haven.rs` and `cloud/`). Kotlin gets
+the push of the phone's walks and the pull with its merge rules, History's
+totals and which walks wait for Health Connect are neon-core's
+(`pocket_haven.rs`, `pocket_walks.rs` and `cloud/`). Kotlin gets
 the Google ID token, keeps the stored sign-in and writes Health Connect's
 records.
 

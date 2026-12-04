@@ -37,7 +37,17 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   The treadmill link (#558, HARDWARE_LINK, Labs switch `labs_phone_link` off by default) is
   neon-core's `pocket.rs` (engine beat, link plan, backoff, words; scenarios in `sim/phone.rs`)
   driven by the real flavor's `link/` (`GattTransport`, `GattQueue`, the connectedDevice
-  `LinkService`); Kotlin moves bytes only. DATA_HAVEN on the phone (#556, Labs switch
+  `LinkService`); Kotlin moves bytes only. A walk on the phone (#559) saves to the phone's
+  database through `pocket_walks.rs` (`WalkBook`: a row at the start, a sample a second, the
+  totals every 5 s, `pocket_open_walk` for a walk a killed process left open) and, at its end,
+  joins the outbox (neon-core's `cloud/outbox.rs`, while `labs_data_haven` is on) and BIO_FEED's
+  queue; each phone sync sends the outbox first (`pocket_haven::push_pass`, the desktop's
+  documents and backoff), then pulls, including the treadmill profiles (`cloud/treadmills.rs`),
+  which every link loads by `deck_profile::device_key` (a copy that arrives mid-walk waits for a
+  still belt). Live docks the belt controls at the bottom for one thumb; LIGHTS_ON
+  (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
+  (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS
+  (HOLD for a walking program) and DUMP, never a start. DATA_HAVEN on the phone (#556, Labs switch
   `labs_data_haven` in the phone's database) and BIO_FEED (#557, `bio_feed_enabled`, off by
   default) are neon-core's `pocket_haven.rs` (the account, the pull into the phone's database,
   History's totals, the Health Connect queue) exposed as `Haven`, with rustls for its TLS; Kotlin
