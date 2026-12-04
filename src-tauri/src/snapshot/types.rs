@@ -88,6 +88,11 @@ pub struct AppSnapshot {
     /// for the bar under DAILY_TOTAL. Default (no target) while off.
     pub daily_quota: crate::daily_quota::DailyQuotaSnapshot,
 
+    // ---- MARK_STOP ----
+    /// MARK_STOP (#585): the current walk's optional distance mark and how
+    /// far is left to it. Default (no mark) while none is set.
+    pub mark_stop: crate::snapshot::mark_stop::MarkStopSnapshot,
+
     // ---- Desk: idle nudge, eye breaks, calls, walk-away, LIGHTS_OUT ----
     /// The idle nudge: its settings and whether the HUD card shows.
     pub seated: SeatedSnapshot,
@@ -1104,6 +1109,15 @@ pub enum Command {
     /// switch DAILY_QUOTA off. Display only; never moves the belt.
     DailyQuotaSet {
         km: Option<f32>,
+    },
+
+    // ---- MARK_STOP ----
+    /// The + (`up`) or − press on MARK_STOP: set or raise the current walk's distance
+    /// mark by `mark_stop::STEP_KM`, or lower it, clearing it from its
+    /// lowest. Sends nothing to the treadmill; reaching the mark stops the
+    /// belt as DUMP does.
+    MarkStopNudge {
+        up: bool,
     },
 
     // ---- DESK_SYNC ----

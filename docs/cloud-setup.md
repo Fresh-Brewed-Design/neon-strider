@@ -50,6 +50,9 @@ firebase deploy --only firestore:rules --config cloud/firebase.json --project <y
 The rules let each signed-in account read and write only its own data, and check the shape of
 everything Neon Strider stores.
 
+Paste them again when a release says the rules changed: an older copy refuses the new fields,
+and the settings stop syncing until it is replaced. The body mass (#578) is one such change.
+
 ## 5. Copy the web config into Neon Strider
 
 1. Click the gear beside **Project Overview** and open **Project settings**, **General** tab.

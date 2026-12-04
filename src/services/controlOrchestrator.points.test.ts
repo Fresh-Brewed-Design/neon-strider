@@ -49,4 +49,18 @@ describe("calibration points per treadmill", () => {
     await Promise.resolve();
     expect(calls.mock.calls.some(([cmd]) => cmd === "sync_orchestrator_config")).toBe(false);
   });
+
+  it("reloads the treadmill's limits and the body mass when Rust changes them", async () => {
+    const calls = vi.mocked(invoke);
+    calls.mockClear();
+    const rust = { ...config("CCCC", []), max_speed: 4, max_incline: 6, incline_offset: 5, body_mass_kg: 82.5 };
+    calls.mockImplementation(async (cmd) => (cmd === "get_rust_config" ? rust : undefined));
+    listeners.forEach((l) => l(snap(3)));
+    await vi.waitFor(() => expect(useTreadmillStore.getState().maxSpeed).toBe(4));
+    const s = useTreadmillStore.getState();
+    expect([s.maxIncline, s.inclineOffset, s.bodyMassKg]).toEqual([6, 5, 82.5]);
+    expect(calls).toHaveBeenLastCalledWith("sync_orchestrator_config", {
+      config: expect.objectContaining({ calibration_treadmill: "CCCC", max_speed: 4 }),
+    });
+  });
 });

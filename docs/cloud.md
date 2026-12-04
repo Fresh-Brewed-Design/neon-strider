@@ -60,6 +60,7 @@ test. Every limit's reason is written beside it in `cloud/firestore.rules`.
 | `maxHeartRate` | int, 120 to 230 | HEART_LINK's maximum heart rate |
 | `beltReminderKm`, `beltReminderDays`, `beltReminderHours` | 50 to 5000 km, 0 to 730 days, 5 to 1000 hours | the belt reminder's intervals |
 | `beltReminderBasis` | `distance`, `hours` | what the belt reminder counts |
+| `bodyMassKg` | number, 30 to 250 | METABOLIC_BURN's body mass (#578) |
 | `updatedAtMs` | int | |
 
 These are the personal settings: the same on every device the user walks from. The desktop
@@ -80,8 +81,8 @@ One treadmill, keyed by its Bluetooth device id (`treadmillKey`, fixed once writ
 - the belt loop (`beltLoopCm`) and GROUND_TRUTH's calibration points (`calibrationPoints`, up
   to 32), and the set START FRESH put aside (`calibrationPointsAside`, up to 32);
 - DECK_PROFILE as the app stores it (`deckProfile`: `bytes` and `levels`, at most 256 each);
-- DECK_PROFILE's limits: `minSpeedKmh`, `maxSpeedKmh`, `maxInclineLevel`,
-  `inclinePctPerLevel` and `inclineOffsetPct`;
+- the limits set in System -> Treadmill (#578): `minSpeedKmh`, `maxSpeedKmh`,
+  `maxInclineLevel`, `inclinePctPerLevel` and `inclineOffsetPct`;
 - STRIDE_FIT (`strideFitKmh`);
 - the belt reminder's odometer (`odometerKm`, `odometerHours`, `maintenanceLastServiceMs`).
 
@@ -270,9 +271,10 @@ level, both ways (`cloud/items.rs` decides, `data_haven/items.rs` reads and writ
   (`deleted: true`, with the name `DELETED` and one empty step, as the rules still want them). A
   tombstone for the program running here waits until it ends.
 - **Treadmills** go to `users/{uid}/treadmills/{id}`, keyed by the treadmill's id: its belt
-  loop, calibration points and the set put aside, DECK_PROFILE and STRIDE_FIT. Another device's
-  copy of the treadmill in use waits while the belt runs, a walk is open or GROUND_TRUTH
-  measures, so a sync never moves a running belt; once it is taken the engine keeps the deck's
+  loop, calibration points and the set put aside, DECK_PROFILE, STRIDE_FIT and the limits set
+  in System -> Treadmill (#578). Another device's copy of the treadmill in use waits while the
+  belt runs, a walk is open or GROUND_TRUTH measures, so a sync never moves a running belt or
+  changes its limits under it; once it is taken the engine keeps the deck's
   byte (`CurveHold`) until the next speed change. DECK_PROFILE is saved first, so the cloud gets
   what the deck taught on this connection.
 - **Personal settings** go to `users/{uid}`, one field each. Another device's copy writes the
@@ -298,12 +300,21 @@ Personal settings, in `users/{uid}`: `daily_quota_km` (`dailyQuotaKm`), `max_hea
 `strava_gear_id` (`stravaGearId`), `strava_mute_mode` (`stravaMuteMode`),
 `strava_mute_under_minutes` (`stravaMuteUnderMinutes`), `strava_title_template`
 (`stravaTitleTemplate`), `strava_rollup_title_template` (`stravaRollupTitleTemplate`),
-`strava_description_template` (`stravaDescriptionTemplate`).
+`strava_description_template` (`stravaDescriptionTemplate`), `bodyMassKg` (`bodyMassKg`).
 
 Per treadmill, in `users/{uid}/treadmills/{id}`: `beltLoop:<id>` (`beltLoopCm`),
 `calibrationPoints:<id>` (`calibrationPoints`), `calibrationPointsAside:<id>`
 (`calibrationPointsAside`), `deckProfile:<id>` (`deckProfile`), `strideFit:<id>`
-(`strideFitKmh`).
+(`strideFitKmh`), and the limits set in System -> Treadmill (#578): `minSpeed:<id>`
+(`minSpeedKmh`), `maxSpeed:<id>` (`maxSpeedKmh`), `maxIncline:<id>` (`maxInclineLevel`),
+`tiltMultiplier:<id>` (`inclinePctPerLevel`), `inclineOffset:<id>` (`inclineOffsetPct`).
+
+The limits were app-wide keys (`maxSpeed` and the rest) until #578. Migration 27 gave them to
+the saved treadmill, and `save_config` deletes the app-wide keys once a treadmill is known; with
+none known they stay app-wide until the first treadmill connects and adopts them. A treadmill
+with no limits of its own starts from the defaults. A treadmill document from a build before
+#578 has no limits, so taking it keeps the ones set here. A stored limit or body mass outside
+the rules' range stays on this device instead of refusing the whole document.
 
 Programs sync one by one as documents, not as the `programs` key.
 
@@ -323,10 +334,9 @@ setting). Neural flow, LIGHTS_OUT and the desk features: `neuralFloorPct`, `neur
 `walkaway_idle_enabled`, `walkaway_idle_minutes`, `walkaway_lock_enabled`,
 `walkaway_steps_input`, `labs_walkaway_steps`, `weekly_summary_ack`, `speed_drift_enabled`,
 `speed_drift_every_minutes`, `speed_drift_high_kmh`, `speed_drift_low_kmh`. The saved
-treadmill, the limits set in System -> Treadmill, the body mass, DEADMAN_SWITCH, the belt
-reminder's service date and the heart rate sensor: `lastDeviceId`, `lastDeviceName`, `maxSpeed`, `minSpeed`,
-`maxIncline`, `tiltMultiplier`, `inclineOffset`, `bodyMassKg`, `footfall_stop`,
-`maintenance_last_service_ms`, `heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
+treadmill, DEADMAN_SWITCH, the belt reminder's service date and the heart rate sensor:
+`lastDeviceId`, `lastDeviceName`, `footfall_stop`, `maintenance_last_service_ms`,
+`heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
 app-wide keys the first treadmill adopts: `calibrationPoints`, `deckProfile`. Labs switches:
 `ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_data_haven`,
 `labs_deck_sweep`, `labs_phone_link`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
@@ -438,7 +448,8 @@ For the official project (the one made for the prototype), once:
    ```
 
    Deploy again after any change to `cloud/firestore.rules`. In the Firebase console, Firestore,
-   Rules, check the deployed rules match the file.
+   Rules, check the deployed rules match the file. #578 added `bodyMassKg` to the profile rule:
+   publish the rules again after it merges, or every profile push with a body mass is refused.
 2. **Restrict the web API key.** Google Cloud console, APIs & Services, Credentials, the
    project's browser key: under API restrictions pick "Restrict key" and allow only the
    Firebase APIs DATA_HAVEN uses: Identity Toolkit API, Token Service API and Cloud Firestore

@@ -293,11 +293,12 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 async fn start_backend(app: tauri::AppHandle) {
     persistence::init_db(&app);
     backup::spawn_daily(app.clone());
-    let config = persistence::load_config(&app);
-    bluetooth::init_from_config(&config).await;
-    if let Some(id) = &config.last_device_id {
+    if let Some(id) = &persistence::load_config(&app).last_device_id {
         bluetooth::switch_deck_profile(&app, id).await;
     }
+    // Read after the switch: the limits are the saved treadmill's (#578).
+    let config = persistence::load_config(&app);
+    bluetooth::init_from_config(&config).await;
     profile_sweep::init(&app).await;
     easy_start::init(&app).await;
     easy_stop::init(&app).await;
