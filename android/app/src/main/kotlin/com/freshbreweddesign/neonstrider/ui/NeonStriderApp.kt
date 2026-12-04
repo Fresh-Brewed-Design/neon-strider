@@ -212,7 +212,7 @@ private fun NeonNavRail(selected: Tab, onPick: (Tab) -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .drawBehind { if (neon) drawLine(NeonHairline, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+                .drawBehind { if (neon) drawLine(NeonHairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f) }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
                 .widthIn(min = 80.dp)
                 .padding(vertical = 12.dp)
@@ -242,7 +242,7 @@ private fun NeonNavBar(selected: Tab, onPick: (Tab) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind { if (neon) drawLine(NeonHairline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+                .drawBehind { if (neon) drawLine(NeonHairline, Offset(0f, 0f), Offset(size.width, 0f), 1f) }
                 .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,

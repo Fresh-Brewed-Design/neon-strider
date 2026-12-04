@@ -28,6 +28,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +53,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.Immutable
+import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -138,7 +143,7 @@ fun Panel(
                 .clip(shape)
                 .background(PanelFill)
                 .scanlines()
-                .border(1.dp, NeonHairline, shape)
+                .border(Dp.Hairline, NeonHairline, shape)
                 .padding(PanelPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
@@ -189,7 +194,8 @@ fun PanelSlice(
             .clip(shape)
             .then(if (neon) Modifier.background(PanelFill).scanlines() else Modifier.background(fill))
             .drawBehind {
-                val w = 1.dp.toPx()
+                // One physical pixel, the desktop's 1 px border.
+                val w = 1f
                 val r = corner.toPx()
                 val path = Path().apply {
                     // Down the start side, along the foot if last, up the end side; the top only if first.
@@ -234,7 +240,7 @@ fun SectionHeading(title: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text = NeonType.caps(title), style = NeonType.section, color = PlainGrey)
-        Box(Modifier.weight(1f).height(1.dp).background(rule))
+        Box(Modifier.weight(1f).height(onePixel()).background(rule))
     }
 }
 
@@ -382,7 +388,7 @@ fun Tag(text: String, accent: Color, modifier: Modifier = Modifier) {
         color = accent,
         softWrap = false,
         modifier = modifier
-            .border(1.dp, accent.copy(alpha = 0.6f), shape)
+            .border(Dp.Hairline, accent.copy(alpha = 0.6f), shape)
             .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
@@ -400,20 +406,27 @@ private fun DeckButton(
     look: ButtonLook,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    /** A neutral box's own edge and fill (the steppers', an unpicked choice's), in place of the tone's. */
+    neutral: NeutralBox? = null,
     content: @Composable ColumnScope.(ink: Color) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val shape = MaterialTheme.shapes.small
-    val fill = when (look) {
-        ButtonLook.FILLED -> accent
-        ButtonLook.STOP -> if (pressed) accent.copy(alpha = 0.25f) else Color.Transparent
-        ButtonLook.OUTLINE -> accent.copy(alpha = if (pressed) 0.15f else 0.05f)
+    // The desktop's NeonButton (src/dashboard/ui.tsx): a 1 px edge in the tone at 60 % over a
+    // 5 % fill, 15 % while pressed (its hover); DUMP's 2 px edge (Transport.tsx) is the one heavy
+    // edge. One physical pixel here, as a CSS px is on a desktop screen at 100 %.
+    val fill = when {
+        neutral != null -> if (pressed) Color.White.copy(alpha = 0.05f) else neutral.fill
+        look == ButtonLook.FILLED -> accent
+        look == ButtonLook.STOP -> if (pressed) accent.copy(alpha = 0.25f) else Color.Transparent
+        else -> accent.copy(alpha = if (pressed) 0.15f else 0.05f)
     }
-    val edge = when (look) {
-        ButtonLook.FILLED -> BorderStroke(1.dp, accent)
-        ButtonLook.STOP -> BorderStroke(2.dp, accent)
-        ButtonLook.OUTLINE -> BorderStroke(1.dp, accent.copy(alpha = 0.6f))
+    val edge = when {
+        neutral != null -> BorderStroke(Dp.Hairline, neutral.edge)
+        look == ButtonLook.FILLED -> BorderStroke(Dp.Hairline, accent)
+        look == ButtonLook.STOP -> BorderStroke(physicalPixels(2), accent)
+        else -> BorderStroke(Dp.Hairline, accent.copy(alpha = 0.6f))
     }
     val ink = if (look == ButtonLook.FILLED) Color.Black else accent
     Column(
@@ -440,6 +453,45 @@ private fun DeckButton(
     ) {
         content(ink)
     }
+}
+
+/** A neutral box's edge and fill: the desktop's grey boxes, never a light grey outline. */
+@Immutable
+data class NeutralBox(val edge: Color, val fill: Color) {
+    companion object {
+        /** A − / + step button (Axis.tsx): `border-white/10`, no fill. */
+        val STEP = NeutralBox(Color.White.copy(alpha = 0.10f), Color.Transparent)
+
+        /** An unpicked choice (fields.tsx `CHOICE_OFF`): `border-white/15 bg-black/40`. */
+        val CHOICE_OFF = NeutralBox(Color.White.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.40f))
+    }
+}
+
+/** [n] physical pixels as dp: the desktop's px borders, which a phone's dp would make three times as heavy. */
+@Composable
+fun physicalPixels(n: Int): Dp = with(LocalDensity.current) { n.toFloat().toDp() }
+
+/** One physical pixel. */
+@Composable
+fun onePixel(): Dp = physicalPixels(1)
+
+/**
+ * A switch's colours. In NEON, the desktop's (system/fields.tsx): a track
+ * with no edge, white at 15 % with a white knob at 70 % while off, solid cyan
+ * with a black knob while on.
+ */
+@Composable
+fun deckSwitchColors(): SwitchColors = if (isNeon) {
+    SwitchDefaults.colors(
+        checkedTrackColor = NeonCyan,
+        checkedThumbColor = Color.Black,
+        checkedBorderColor = Color.Transparent,
+        uncheckedTrackColor = Color.White.copy(alpha = 0.15f),
+        uncheckedThumbColor = Color.White.copy(alpha = 0.70f),
+        uncheckedBorderColor = Color.Transparent,
+    )
+} else {
+    SwitchDefaults.colors(checkedTrackColor = NeonCyan)
 }
 
 /** A soft glow round a box, drawn behind it in rings fading out. */
@@ -472,12 +524,14 @@ fun ChoiceButton(
     modifier: Modifier = Modifier,
 ) {
     if (isNeon) {
+        // fields.tsx: CHOICE_ON a full cyan edge over 15 %, CHOICE_OFF white at 15 % over black at 40 %.
         DeckButton(
             accent = if (selected) accent else PlainGrey,
             enabled = true,
             onClick = onClick,
             look = ButtonLook.OUTLINE,
             selected = selected,
+            neutral = if (selected) NeutralBox(accent, accent.copy(alpha = 0.15f)) else NeutralBox.CHOICE_OFF,
             modifier = modifier
                 .heightIn(min = 56.dp)
                 .semantics { role = Role.RadioButton },
@@ -560,12 +614,14 @@ fun StepButton(
             enabled = enabled,
             onClick = onClick,
             look = ButtonLook.OUTLINE,
+            neutral = NeutralBox.STEP,
             modifier = Modifier
                 .heightIn(min = 52.dp)
                 .widthIn(min = 56.dp)
                 .semantics { contentDescription = description },
         ) { _ ->
-            Text(text = symbol, style = NeonType.stat, color = Color.White.copy(alpha = 0.8f))
+            // Axis.tsx: the sign in white at 60 %.
+            Text(text = symbol, style = NeonType.stat, color = Color.White.copy(alpha = 0.6f))
         }
         return
     }

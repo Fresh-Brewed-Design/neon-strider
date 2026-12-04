@@ -16,7 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.freshbreweddesign.neonstrider.ui.components.deckSwitchColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -192,7 +192,7 @@ fun BioFeedPanel(ui: HavenUi, onHaven: (HavenAction) -> Unit) {
                 checked = h.bioFeedOn,
                 onCheckedChange = { onHaven(HavenAction.BioFeed(it)) },
                 modifier = Modifier.semantics { contentDescription = "BIO_FEED" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Each new walk goes to Health Connect.")
@@ -255,7 +255,7 @@ fun DataHavenLab(on: Boolean, onHaven: (HavenAction) -> Unit) {
             checked = on,
             onCheckedChange = { onHaven(HavenAction.Labs(it)) },
             modifier = Modifier.semantics { contentDescription = "DATA_HAVEN" },
-            colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+            colors = deckSwitchColors(),
         )
     }
     PlainText("Brings walks from your PC to the phone.")

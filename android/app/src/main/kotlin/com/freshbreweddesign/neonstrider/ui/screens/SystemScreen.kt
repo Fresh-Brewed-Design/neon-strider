@@ -15,7 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.freshbreweddesign.neonstrider.ui.components.deckSwitchColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -337,7 +337,7 @@ private fun LightsOn(on: Boolean, onLink: (LinkAction) -> Unit) {
                 checked = on,
                 onCheckedChange = { onLink(LinkAction.KeepAwake(it)) },
                 modifier = Modifier.semantics { contentDescription = "LIGHTS_ON" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Keeps the phone's screen on while the belt runs.")
@@ -399,7 +399,7 @@ private fun Labs(
                 checked = phoneLinkOn,
                 onCheckedChange = { onLink(LinkAction.Labs(it)) },
                 modifier = Modifier.semantics { contentDescription = "HARDWARE_LINK" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Links your treadmill to your phone over Bluetooth.")
@@ -413,7 +413,7 @@ private fun Labs(
                 checked = heartOn,
                 onCheckedChange = { onLink(LinkAction.HeartLabs(it)) },
                 modifier = Modifier.semantics { contentDescription = "HEART_LINK" },
-                colors = SwitchDefaults.colors(checkedTrackColor = NeonCyan),
+                colors = deckSwitchColors(),
             )
         }
         PlainText("Reads heart rate from your watch over Bluetooth.")
