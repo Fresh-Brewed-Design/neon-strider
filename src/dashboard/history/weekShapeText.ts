@@ -1,5 +1,8 @@
 import type { WeekdayShape, WeekShape } from "../../ipc";
 
+/** Keeps a number on one line with its unit. */
+const NBSP = "00a0";
+
 /** Short weekday names, ISO order: index 1 is Monday. */
 const WEEKDAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri"];
 
@@ -14,12 +17,12 @@ function deskDays(n: number): string {
 
 /** The km under a bar: `2.1 km`, or `--` for a weekday with no desk days. */
 export function weekdayKm(day: WeekdayShape): string {
-  return day.desk_days === 0 ? "--" : `${day.avg_km.toFixed(1)} km`;
+  return day.desk_days === 0 ? "--" : `${day.avg_km.toFixed(1)}${NBSP}km`;
 }
 
 /** The count under a bar: `6 days`, so a thin sample shows. */
 export function weekdayDays(day: WeekdayShape): string {
-  return `${day.desk_days} ${day.desk_days === 1 ? "day" : "days"}`;
+  return `${day.desk_days}${NBSP}${day.desk_days === 1 ? "day" : "days"}`;
 }
 
 /** A bar's hint: `Fri: 2.1 km over 6 desk days`. */
