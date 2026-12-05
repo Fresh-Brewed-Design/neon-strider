@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 import type { WeekShape } from "../../ipc";
 import { WeekShapePanel } from "./WeekShape";
-import { weekdayHint, weekdayKm, weekShapeText } from "./weekShapeText";
+import { weekdayDays, weekdayHint, weekdayKm, weekShapeText } from "./weekShapeText";
 
 function shape(days: [number, number][]): WeekShape {
   return {
@@ -31,6 +31,12 @@ describe("WEEK_SHAPE hints", () => {
   it("says when a weekday had no desk days", () => {
     expect(weekdayHint(USUAL.days[3], 8)).toBe("Thu: no desk days in 8 weeks");
     expect(weekdayKm(USUAL.days[3])).toBe("--");
+  });
+
+  it("keeps the numbers under a bar on one line with their unit", () => {
+    const nbsp = String.fromCharCode(160);
+    expect(weekdayKm(USUAL.days[1])).toBe(`0.0${nbsp}km`);
+    expect(weekdayDays(USUAL.days[1])).toBe(`3${nbsp}days`);
   });
 
   it("has a plain sentence for the card", () => {

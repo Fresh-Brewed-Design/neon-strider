@@ -1,7 +1,7 @@
 import type { WeekdayShape, WeekShape } from "../../ipc";
 
 /** Keeps a number on one line with its unit. */
-const NBSP = "00a0";
+const NBSP = " ";
 
 /** Short weekday names, ISO order: index 1 is Monday. */
 const WEEKDAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri"];
