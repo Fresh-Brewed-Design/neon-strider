@@ -1,0 +1,1 @@
+- On your phone, BIO_FEED now also sends each walk's moderate and vigorous stretches to Health Connect as activity intensity, worked out from belt speed and incline. Apps like Cadence can then tell a hard incline or interval walk from an easy stroll. ALLOW asks for the extra permission where Health Connect supports it (Android 14 and later).
