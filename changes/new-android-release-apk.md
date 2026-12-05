@@ -1,1 +1,0 @@
-- Each release now carries a signed Android APK (`neon-strider-<version>.apk`) for the phone app. Install it with Obtainium, which also keeps it up to date; docs/android.md has the steps.
