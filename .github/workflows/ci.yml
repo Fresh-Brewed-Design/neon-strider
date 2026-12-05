@@ -31,6 +31,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  actionlint:
+    # The workflows themselves: actionlint checks their syntax, expressions,
+    # action inputs and, through the runner's shellcheck, every `run:` script.
+    # Linux, since it needs nothing from Windows and its minutes cost half.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Bump the version and its checksum together (actionlint's release
+      # page lists the checksums).
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install actionlint
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+
+      - name: Lint the workflows
+        run: |
+          shellcheck --version | head -n2
+          "$RUNNER_TEMP/actionlint" -color
+
   check:
     # Windows is the main platform: everything runs here, including the
     # OS-independent checks (formatting, typecheck, lint, bindings).
