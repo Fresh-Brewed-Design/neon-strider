@@ -1,4 +1,4 @@
-// FOOTFALL (System -> Desk, under the idle pause; on by default): the deck's
+// FOOTFALL (System -> Desk, under the idle stop; on by default): the deck's
 // steps count as input for walk-away's idle timer. System -> Diagnostics shows
 // the step counter line. ?footfall: the count moving about once a second;
 // =frozen the count still for 38 s with the belt running; =none the deck

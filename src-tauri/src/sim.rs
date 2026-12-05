@@ -791,6 +791,9 @@ pub(crate) struct Rig {
     pub(crate) sessions_started: u32,
     /// The duration each closed session was saved with.
     pub(crate) finalised: Vec<i64>,
+    /// The cut each closed session's final save made (walk-away's empty
+    /// stretch), as `engine_host` takes it.
+    pub(crate) cuts: Vec<Option<crate::engine::SessionCut>>,
     pub(crate) toasts: Vec<crate::programs::ProgramToast>,
     /// When the link came up and the last status frame, for the worker's
     /// silent-link rule (`link::log_frame_flow`).
@@ -828,6 +831,7 @@ impl Rig {
             sent: vec![],
             sessions_started: 0,
             finalised: vec![],
+            cuts: vec![],
             toasts: vec![],
             linked_at: t,
             last_frame: None,
@@ -884,6 +888,13 @@ impl Rig {
         self.open_session_if_due();
         if self.state.should_stop_session() {
             self.finalised.push(self.state.session.duration_seconds);
+            let id = self.state.session.active_session_id;
+            self.cuts.push(
+                self.state
+                    .session_cut
+                    .take()
+                    .filter(|c| Some(c.session_id) == id),
+            );
             self.state.stop_session();
         }
     }
@@ -1004,6 +1015,11 @@ impl Rig {
     pub(crate) fn go(&mut self) {
         self.state.set_test_now(self.t);
         self.state.go_program(self.t).unwrap();
+    }
+
+    /// The rig's time on the epoch-ms clock the desk features use.
+    pub(crate) fn now_ms(&self) -> u64 {
+        SIM_EPOCH_MS + self.t.duration_since(self.t0).as_millis() as u64
     }
 
     /// Where `commands_since` starts counting.
@@ -4327,6 +4343,146 @@ mod tests {
     }
 
     // -- Eye breaks ----------------------------------------------------------
+
+    // ---- Walk-away (#463): the walk ends, never paused ----
+
+    /// Walk-away as `desk.rs` runs it: once a second for `secs` seconds,
+    /// with the PC `locked` or not and the last keyboard or mouse input at
+    /// `input_at_ms` (epoch ms). Returns the stops it made.
+    fn walk_away_for(
+        r: &mut Rig,
+        m: &mut crate::snapshot::walkaway::WalkAway,
+        locked: bool,
+        input_at_ms: u64,
+        secs: u32,
+    ) -> Vec<crate::snapshot::walkaway::Effect> {
+        use crate::snapshot::{desk, walkaway};
+        let cfg = walkaway::Config::default();
+        let mut made = vec![];
+        for _ in 0..secs {
+            r.run(1.0);
+            r.state.set_test_now(r.t);
+            let now = r.now_ms();
+            let input = walkaway::Input {
+                connected: r.linked && !r.state.awaiting_first_packet,
+                walking: desk::belt_walking(&r.state),
+                stop_in_flight: r.state.stop_requested,
+                locked,
+                idle_ms: Some(now.saturating_sub(input_at_ms)),
+                call_active: false,
+                deck: desk::deck_footfall(&r.state, now),
+            };
+            if let Some(effect) = m.tick(&cfg, now, &input) {
+                let walkaway::Effect::Stop(reason) = effect;
+                desk::walkaway_stop(&mut r.state, reason, m.empty_stretch());
+                made.push(effect);
+            }
+        }
+        made
+    }
+
+    /// No input or footsteps after the walker leaves a manual walk with Easy
+    /// stop on: the warning at 10 minutes, then at 10:30 the deck's Stop at once (never
+    /// eased), the walk saved once and cut where the walk-away began, the
+    /// stopped card, and nothing sent to the belt for the next hour (the
+    /// deck goes to standby by itself). OK hides the card and sends nothing.
+    #[test]
+    fn walk_away_stops_the_belt_at_once_and_cuts_the_empty_stretch() {
+        use crate::snapshot::walkaway::{Effect, WalkAway, WalkAwayCard, WalkAwayReason};
+        let mut r = Rig::new();
+        r.state.easy_stop_enabled = true;
+        r.run(1.0);
+        r.press(DeckAction::Start);
+        r.run(5.0);
+        r.set_speed(3.0);
+        r.run(15.0);
+        assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        // The walker steps off and leaves the PC (DEADMAN_SWITCH is off in
+        // the rig, so only walk-away is left to stop the belt).
+        assert!(!r.state.footfall_stop_enabled);
+        r.deck.set_walker(false, r.t);
+        let mut m = WalkAway::default();
+        let left = r.now_ms();
+        assert!(walk_away_for(&mut r, &mut m, false, left, 10 * 60 + 5).is_empty());
+        assert_eq!(m.card(), WalkAwayCard::Warning);
+        assert!(r.deck.running_at(3.0), "still walking under the warning");
+        let mark = r.mark();
+        assert_eq!(
+            walk_away_for(&mut r, &mut m, false, left, 30),
+            vec![Effect::Stop(WalkAwayReason::Idle)]
+        );
+        assert!(!r.state.easing_down(), "never eased");
+        assert!(r.controls_since(mark, Control::Stop) >= 1, "the Stop went");
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(r.controls_since(mark, Control::Pause), 0, "never a pause");
+        assert_eq!(r.finalised.len(), 1, "the walk was saved once");
+        let cut = r.cuts[0].expect("cut where the walk-away began");
+        assert_eq!(cut.session_id, 1);
+        // The walk-away began with the first tick that saw the belt walking,
+        // a second after the last input.
+        assert!(
+            (cut.at_ms - left as i64).abs() <= 1000,
+            "{} vs {left}",
+            cut.at_ms
+        );
+        assert!((630..=632).contains(&cut.empty_s), "{} s", cut.empty_s);
+        assert!(r.state.hold_auto_start);
+
+        // An hour on: the card stays, nothing goes to the belt.
+        let mark = r.mark();
+        assert!(walk_away_for(&mut r, &mut m, false, left, 60 * 60).is_empty());
+        assert!(!app_starts(&r.commands_since(mark)));
+        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        assert!(r.deck.belt_still());
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        assert!(m.belt_stopped());
+        assert_eq!(r.sessions_started, 1);
+        let mark = r.mark();
+        assert!(m.ok(r.now_ms()));
+        assert_eq!(m.card(), WalkAwayCard::None);
+        r.run(5.0);
+        assert_eq!(r.commands_since(mark), vec![]);
+    }
+
+    /// Locking the PC mid-program: the Stop at once, the program ended (as
+    /// END ends it, nothing kept to resume), the walk saved uncut, and
+    /// unlocking starts nothing.
+    #[test]
+    fn walk_away_on_lock_ends_the_program_and_unlocking_starts_nothing() {
+        use crate::snapshot::walkaway::{Effect, WalkAway, WalkAwayCard, WalkAwayReason};
+        let mut r = post_meal_walking();
+        let mut m = WalkAway::default();
+        let now = r.now_ms();
+        assert!(walk_away_for(&mut r, &mut m, false, now, 5).is_empty());
+        let mark = r.mark();
+        let now = r.now_ms();
+        assert_eq!(
+            walk_away_for(&mut r, &mut m, true, now, 1),
+            vec![Effect::Stop(WalkAwayReason::Lock)]
+        );
+        assert!(r.state.active_program().is_none(), "the program ended");
+        r.run(10.0);
+        assert!(r.deck.belt_still());
+        assert_eq!(r.controls_since(mark, Control::Pause), 0, "never a pause");
+        assert_eq!(r.finalised.len(), 1);
+        assert_eq!(r.cuts[0], None, "a lock stops at once: nothing to cut");
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        // Unlocked, the user back at the keyboard: still nothing moves.
+        let mark = r.mark();
+        let now = r.now_ms();
+        assert!(walk_away_for(&mut r, &mut m, false, now, 120).is_empty());
+        assert!(!app_starts(&r.commands_since(mark)));
+        assert!(r.deck.belt_still());
+        assert!(r.state.active_program().is_none());
+        // A new start is an ordinary one, and the card goes with it.
+        r.press(DeckAction::Start);
+        let now = r.now_ms();
+        assert!(walk_away_for(&mut r, &mut m, false, now, 10).is_empty());
+        assert!(!r.deck.belt_still());
+        assert_eq!(m.card(), WalkAwayCard::None);
+        assert_eq!(r.sessions_started, 2);
+    }
 
     /// The eye-break machine on a fake epoch clock that follows the rig's
     /// time, ticked once a second as `desk.rs` does.
