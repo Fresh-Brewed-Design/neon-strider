@@ -1,11 +1,11 @@
 //! Walk-away safety.
 //!
-//! While the belt is walking, leaving the PC pauses it:
+//! While the belt is walking, leaving the PC ends the walk (#463):
 //!
-//! - **Lock:** locking Windows (Win+L) pauses at once.
+//! - **Lock:** locking Windows (Win+L) stops the belt at once.
 //! - **Idle:** after N minutes without keyboard or mouse input, the HUD warns
-//!   (`WALK-AWAY // PAUSING IN 30s`, with STAY); any input or STAY cancels it,
-//!   and when the 30 seconds run out the belt pauses. The timeout is long and
+//!   (`WALK-AWAY // STOPPING IN 30s`, with STAY); any input or STAY cancels it,
+//!   and when the 30 seconds run out the belt stops. The timeout is long and
 //!   the warning visible because watching a video while walking is normal.
 //! - **FOOTFALL** (#469; on by default, `walkaway_steps_input`): on a deck
 //!   whose footfall sensor is live on this connection (`footfall.rs`, the
@@ -18,10 +18,16 @@
 //!   DEADMAN_SWITCH's job (`footfall_stop.rs`, a stop 3 s after the last
 //!   step), so walk-away has no "no steps" warning or reason of its own.
 //!
-//! The treadmill's pause is used, never stop, so the session (and a running
-//! program) carries on after RESUME. Nothing here ever resumes the belt by
-//! itself: after a pause the HUD shows `WALK-AWAY // BELT PAUSED` with RESUME
-//! and END until the user picks one (or starts the belt some other way).
+//! The stop is `OrchestratorState::safety_stop`, the one a safety rule makes:
+//! the deck's Stop at once (never eased by Easy stop), any program ended as
+//! END ends it, repeated by the engine while in flight, and no automatic
+//! start afterwards. Resuming a program after ten minutes away is pointless,
+//! so nothing is kept to resume. The walk is saved without the stretch the
+//! belt ran empty (`empty_stretch`, the cut DUMP used to make). The HUD then
+//! shows `WALK-AWAY // BELT STOPPED` with the reason and OK; walking again
+//! is an ordinary new start. Nothing here ever starts the belt. The deck goes
+//! to standby by itself about 14 minutes after a stop (docs/protocol.md); the
+//! app has no command for it.
 //!
 //! Two parts: `WalkAway`, the pure decision logic driven with injected epoch-ms
 //! times, and the settings and snapshot. The session lock comes from
@@ -61,13 +67,9 @@ pub(crate) const MAX_IDLE_MINUTES: u32 = 30;
 
 const SECOND: u64 = 1000;
 const MINUTE: u64 = 60 * SECOND;
-/// How long the idle warning shows before the belt pauses.
+/// How long the idle warning shows before the belt stops.
 /// Time to notice the card and touch the mouse (docs/research.md). DeskSection's text quotes it.
 const WARNING_MS: u64 = 30 * SECOND;
-/// The deck takes a moment to report the pause. If it still reports the belt
-/// walking this long after a pause was sent, the pause is sent again.
-/// As for eye breaks: about eight polls.
-const REISSUE_MS: u64 = 5 * SECOND;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -94,11 +96,11 @@ impl Default for Config {
     }
 }
 
-/// Why the belt was paused, or why the warning is up.
+/// Why the belt was stopped, or why the warning is up.
 ///
 /// There is no "no steps" reason (#469): the footfall safety stop
 /// (DEADMAN_SWITCH) stops a belt the walker stepped off seconds after the
-/// last step, long before walk-away would. #463's stopped card names only
+/// last step, long before walk-away would. The stopped card names only
 /// these two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
@@ -117,10 +119,10 @@ pub enum WalkAwayReason {
 pub enum WalkAwayCard {
     #[default]
     None,
-    /// `WALK-AWAY // PAUSING IN 30s` with STAY.
+    /// `WALK-AWAY // STOPPING IN 30s` with STAY.
     Warning,
-    /// `WALK-AWAY // BELT PAUSED` with RESUME and END.
-    Paused,
+    /// `WALK-AWAY // BELT STOPPED` with the reason and OK.
+    Stopped,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -131,10 +133,13 @@ pub struct WalkAwaySnapshot {
     /// Minutes without input before the warning, 2 to 30.
     pub idle_minutes: u32,
     pub card: WalkAwayCard,
-    /// While `card` is `warning`: whole seconds left before the pause.
-    pub pause_in_s: u32,
-    /// While `card` is `warning` or `paused`: why.
+    /// While `card` is `warning`: whole seconds left before the stop.
+    pub stop_in_s: u32,
+    /// While `card` is `warning` or `stopped`: why.
     pub reason: Option<WalkAwayReason>,
+    /// While `card` is `stopped`: the treadmill has reported the belt still
+    /// since the stop went out (until then the stop is on its way).
+    pub belt_stopped: bool,
     /// FOOTFALL: the deck's steps count as input (the setting).
     pub steps_input: bool,
     /// The deck's step counter as walk-away sees it, for Diagnostics and
@@ -182,9 +187,12 @@ pub struct DeckSteps {
 pub struct Input {
     /// The treadmill link is up.
     pub connected: bool,
-    /// The belt is walking and may be paused: running, no stop in flight, and
-    /// either manual or a program's walking phase that is not paused already.
+    /// The belt is walking and may be stopped: running, no stop in flight,
+    /// and either manual or a program's walking phase that is not paused.
     pub walking: bool,
+    /// A stop is in flight (`OrchestratorState::stop_requested`): the deck
+    /// has not reported the belt at rest yet.
+    pub stop_in_flight: bool,
     /// The user's session is locked.
     pub locked: bool,
     /// Time since the last keyboard or mouse input; `None` if none was seen yet.
@@ -198,31 +206,33 @@ pub struct Input {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// Pause the belt (the treadmill's pause, or the program's pause).
-    Pause(WalkAwayReason),
+    /// Stop the belt and end any program (`OrchestratorState::safety_stop`),
+    /// cutting the walk at `empty_stretch`.
+    Stop(WalkAwayReason),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 enum Phase {
     #[default]
     Watching,
-    /// The idle warning is up; the belt pauses at `pause_at_ms`.
+    /// The idle warning is up; the belt stops at `stop_at_ms`.
     Warning {
-        pause_at_ms: u64,
+        stop_at_ms: u64,
         reason: WalkAwayReason,
     },
-    Paused {
+    /// The stop went out; the card shows until OK or the belt runs again.
+    /// The engine repeats the stop while it is in flight.
+    Stopped {
         reason: WalkAwayReason,
-        /// When the pause was (last) sent.
-        sent_ms: u64,
-        /// The deck has since reported the belt not walking.
+        /// The deck has since reported the belt at rest (no stop in flight
+        /// and not walking).
         took: bool,
         /// Where the walk-away began: the last sign of the user (input, STAY,
-        /// a counted step or the belt starting) for an idle pause, the pause
-        /// itself for a lock. The belt ran empty from here to `paused_at_ms`.
+        /// a counted step or the belt starting) for an idle stop, the stop
+        /// itself for a lock. The belt ran empty from here to `stopped_at_ms`.
         away_since_ms: u64,
-        /// When the pause was first sent.
-        paused_at_ms: u64,
+        /// When the stop was sent.
+        stopped_at_ms: u64,
     },
 }
 
@@ -235,10 +245,10 @@ pub struct WalkAway {
     phase: Phase,
     /// When the belt started walking (this stretch).
     walking_since_ms: Option<u64>,
-    /// STAY or RESUME: counts as input.
+    /// STAY or OK: counts as input.
     stay_ms: Option<u64>,
     /// The belt was started again (at the treadmill, say) while the PC was
-    /// still locked from the lock that paused it: that lock has had its say,
+    /// still locked from the lock that stopped it: that lock has had its say,
     /// so it doesn't pause the belt again. Cleared on unlock.
     lock_spent: bool,
     /// The deck's footfall sensor this tick (none while offline), for
@@ -249,18 +259,18 @@ pub struct WalkAway {
 }
 
 impl WalkAway {
-    fn pause(&mut self, reason: WalkAwayReason, now_ms: u64, away_since_ms: u64) -> Option<Effect> {
-        self.phase = Phase::Paused {
+    fn stop(&mut self, reason: WalkAwayReason, now_ms: u64, away_since_ms: u64) -> Option<Effect> {
+        self.phase = Phase::Stopped {
             reason,
-            sent_ms: now_ms,
             took: false,
             away_since_ms: away_since_ms.min(now_ms),
-            paused_at_ms: now_ms,
+            stopped_at_ms: now_ms,
         };
-        Some(Effect::Pause(reason))
+        Some(Effect::Stop(reason))
     }
 
-    /// Advance to `now_ms`. Returns a pause to apply, if any. Never resumes.
+    /// Advance to `now_ms`. Returns a stop to make, if any. Never starts the
+    /// belt.
     pub fn tick(&mut self, cfg: &Config, now_ms: u64, input: &Input) -> Option<Effect> {
         if !input.locked {
             self.lock_spent = false;
@@ -271,53 +281,33 @@ impl WalkAway {
             DeckSteps::default()
         };
         self.walking_now = input.connected && input.walking;
-        if let Phase::Paused {
-            reason,
-            sent_ms,
-            took,
-            away_since_ms,
-            paused_at_ms,
-        } = self.phase
-        {
+        if let Phase::Stopped { took, .. } = &mut self.phase {
             if !input.connected {
-                // The treadmill went away (it powers itself off when idle):
-                // there is nothing left to resume.
-                self.phase = Phase::Watching;
-                self.walking_since_ms = None;
+                // The card stays: it says why the belt stopped, link or no
+                // link (the deck goes to standby by itself after a stop).
                 return None;
             }
             if !input.walking {
-                self.phase = Phase::Paused {
-                    reason,
-                    sent_ms,
-                    took: true,
-                    away_since_ms,
-                    paused_at_ms,
-                };
+                if !input.stop_in_flight {
+                    *took = true;
+                }
                 return None;
             }
-            if took {
-                // Walking again after the pause took: the user started the belt
-                // some other way (at the treadmill, while the PC is still
-                // locked, say). The card has done its job, and the person is
-                // there: the same lock doesn't pause it again.
+            if *took {
+                // Walking again after the stop took: an ordinary new start
+                // (Engage, the treadmill's buttons), so the person is there.
+                // The card has done its job, and the same lock doesn't stop
+                // the belt again.
                 self.phase = Phase::Watching;
                 self.walking_since_ms = Some(now_ms);
                 self.lock_spent = input.locked;
                 return None;
             }
-            if now_ms.saturating_sub(sent_ms) >= REISSUE_MS {
-                log::info!("Walk-away: the belt is still moving; sending the pause again");
-                self.phase = Phase::Paused {
-                    reason,
-                    sent_ms: now_ms,
-                    took: false,
-                    away_since_ms,
-                    paused_at_ms,
-                };
-                return Some(Effect::Pause(reason));
-            }
-            return None;
+            // Walking with the stop no longer in flight and never seen to
+            // land: a press took the belt back (its input counts below), or
+            // the link went and came back with the belt still running. Decide
+            // again from the same times, so an empty belt is stopped again.
+            self.phase = Phase::Watching;
         }
 
         if !input.connected || !input.walking {
@@ -328,7 +318,7 @@ impl WalkAway {
         let walking_since = *self.walking_since_ms.get_or_insert(now_ms);
 
         if cfg.lock_enabled && input.locked && !self.lock_spent {
-            return self.pause(WalkAwayReason::Lock, now_ms, now_ms);
+            return self.stop(WalkAwayReason::Lock, now_ms, now_ms);
         }
 
         if !cfg.idle_enabled || input.call_active {
@@ -353,13 +343,13 @@ impl WalkAway {
             .unwrap_or(now_ms)
             .min(now_ms);
         let warn_at = human_at + cfg.idle_minutes as u64 * MINUTE;
-        let pause_at = warn_at + WARNING_MS;
-        if now_ms >= pause_at {
-            return self.pause(WalkAwayReason::Idle, now_ms, human_at);
+        let stop_at = warn_at + WARNING_MS;
+        if now_ms >= stop_at {
+            return self.stop(WalkAwayReason::Idle, now_ms, human_at);
         }
         self.phase = if now_ms >= warn_at {
             Phase::Warning {
-                pause_at_ms: pause_at,
+                stop_at_ms: stop_at,
                 reason: WalkAwayReason::Idle,
             }
         } else {
@@ -376,17 +366,19 @@ impl WalkAway {
         }
     }
 
-    /// RESUME or END on the paused card: the card goes. The caller restarts or
-    /// stops the belt. Returns whether the card was showing.
-    pub fn acknowledge(&mut self, now_ms: u64) -> bool {
-        let was = matches!(self.phase, Phase::Paused { .. });
-        self.phase = Phase::Watching;
-        self.stay_ms = Some(now_ms);
+    /// OK on the stopped card: the card goes. Nothing is sent. Returns
+    /// whether the card was showing.
+    pub fn ok(&mut self, now_ms: u64) -> bool {
+        let was = matches!(self.phase, Phase::Stopped { .. });
+        if was {
+            self.phase = Phase::Watching;
+            self.stay_ms = Some(now_ms);
+        }
         was
     }
 
     /// The settings changed: a warning the new settings no longer allow goes.
-    /// A paused card stays (the belt is still paused). FOOTFALL switched on
+    /// A stopped card stays (it says why the belt stopped). FOOTFALL switched on
     /// mid-warning needs nothing here: the next tick counts the steps.
     pub fn reconfigure(&mut self, cfg: &Config) {
         if matches!(self.phase, Phase::Warning { .. }) && !cfg.idle_enabled {
@@ -398,39 +390,44 @@ impl WalkAway {
         match self.phase {
             Phase::Watching => WalkAwayCard::None,
             Phase::Warning { .. } => WalkAwayCard::Warning,
-            Phase::Paused { .. } => WalkAwayCard::Paused,
+            Phase::Stopped { .. } => WalkAwayCard::Stopped,
         }
     }
 
-    /// Whole seconds until the pause while warning (rounded up), else 0.
-    pub fn pause_in_s(&self, now_ms: u64) -> u32 {
+    /// Whole seconds until the stop while warning (rounded up), else 0.
+    pub fn stop_in_s(&self, now_ms: u64) -> u32 {
         match self.phase {
-            Phase::Warning { pause_at_ms, .. } => {
-                pause_at_ms.saturating_sub(now_ms).div_ceil(SECOND) as u32
+            Phase::Warning { stop_at_ms, .. } => {
+                stop_at_ms.saturating_sub(now_ms).div_ceil(SECOND) as u32
             }
             _ => 0,
         }
     }
 
-    /// While the paused card shows: the stretch the belt ran with nobody on
-    /// it, from where the walk-away began to the pause (epoch ms). DUMP cuts
-    /// the walk there. None for a lock (it pauses at once) or no card.
+    /// While the stopped card shows: the stretch the belt ran with nobody on
+    /// it, from where the walk-away began to the stop (epoch ms). The walk is
+    /// cut there. None for a lock (it stops at once) or no card.
     pub fn empty_stretch(&self) -> Option<(u64, u64)> {
         match self.phase {
-            Phase::Paused {
+            Phase::Stopped {
                 away_since_ms,
-                paused_at_ms,
+                stopped_at_ms,
                 ..
-            } if away_since_ms < paused_at_ms => Some((away_since_ms, paused_at_ms)),
+            } if away_since_ms < stopped_at_ms => Some((away_since_ms, stopped_at_ms)),
             _ => None,
         }
     }
 
     pub fn reason(&self) -> Option<WalkAwayReason> {
         match self.phase {
-            Phase::Paused { reason, .. } | Phase::Warning { reason, .. } => Some(reason),
+            Phase::Stopped { reason, .. } | Phase::Warning { reason, .. } => Some(reason),
             Phase::Watching => None,
         }
+    }
+
+    /// The stopped card shows and the deck has reported the belt at rest.
+    pub fn belt_stopped(&self) -> bool {
+        matches!(self.phase, Phase::Stopped { took: true, .. })
     }
 
     /// The deck's step counter for Diagnostics.
@@ -558,8 +555,9 @@ pub fn snapshot(now_ms: u64) -> WalkAwaySnapshot {
         idle_enabled: rt.cfg.idle_enabled,
         idle_minutes: rt.cfg.idle_minutes,
         card: rt.machine.card(),
-        pause_in_s: rt.machine.pause_in_s(now_ms),
+        stop_in_s: rt.machine.stop_in_s(now_ms),
         reason: rt.machine.reason(),
+        belt_stopped: rt.machine.belt_stopped(),
         steps_input: rt.cfg.steps_input,
         deck_steps: rt.machine.deck_steps(now_ms),
     })
@@ -580,6 +578,7 @@ mod tests {
         Input {
             connected: true,
             walking: true,
+            stop_in_flight: false,
             locked: false,
             idle_ms: Some(idle_ms),
             call_active: false,
@@ -601,8 +600,25 @@ mod tests {
         out
     }
 
+    /// The engine's stop in flight: the deck still reports the belt running.
+    fn stopping(idle_ms: u64) -> Input {
+        Input {
+            walking: false,
+            stop_in_flight: true,
+            ..walking(idle_ms)
+        }
+    }
+
+    /// The deck reports the belt at rest after the stop.
+    fn at_rest(idle_ms: u64) -> Input {
+        Input {
+            walking: false,
+            ..walking(idle_ms)
+        }
+    }
+
     #[test]
-    fn lock_while_running_pauses_at_once() {
+    fn lock_while_running_stops_at_once() {
         let mut m = WalkAway::default();
         let c = cfg();
         assert_eq!(m.tick(&c, T0, &walking(0)), None);
@@ -612,21 +628,33 @@ mod tests {
         };
         assert_eq!(
             m.tick(&c, T0 + 1000, &locked),
-            Some(Effect::Pause(WalkAwayReason::Lock))
+            Some(Effect::Stop(WalkAwayReason::Lock))
         );
-        assert_eq!(m.card(), WalkAwayCard::Paused);
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
         assert_eq!(m.reason(), Some(WalkAwayReason::Lock));
-        // The deck reports the pause: nothing more, the card stays.
-        let still = Input {
-            walking: false,
-            ..locked
+        assert!(!m.belt_stopped(), "the stop is on its way");
+        // The engine repeats the stop while the deck still reports the belt
+        // running: nothing more from here.
+        let still_going = Input {
+            locked: true,
+            ..stopping(2000)
         };
-        assert_eq!(m.tick(&c, T0 + 2000, &still), None);
-        assert_eq!(m.card(), WalkAwayCard::Paused);
+        for i in 2..10 {
+            assert_eq!(m.tick(&c, T0 + i * SECOND, &still_going), None);
+        }
+        assert!(!m.belt_stopped());
+        // The deck reports the belt at rest: the card says so and stays.
+        let still = Input {
+            locked: true,
+            ..at_rest(10_000)
+        };
+        assert_eq!(m.tick(&c, T0 + 10 * SECOND, &still), None);
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        assert!(m.belt_stopped());
         assert_eq!(
             m.empty_stretch(),
             None,
-            "a lock pauses at once: nothing ran empty"
+            "a lock stops at once: nothing ran empty"
         );
     }
 
@@ -657,16 +685,16 @@ mod tests {
         let mut m = WalkAway::default();
         let c = cfg();
         let start = T0;
-        // No input for 10 minutes: no pause yet, the warning is up.
+        // No input for 10 minutes: no stop yet, the warning is up.
         assert!(run(&mut m, &c, start, start + 10 * MINUTE + SECOND, start).is_empty());
         assert_eq!(m.card(), WalkAwayCard::Warning);
-        assert_eq!(m.pause_in_s(start + 10 * MINUTE), 30);
-        assert_eq!(m.pause_in_s(start + 10 * MINUTE + 12_500), 18);
+        assert_eq!(m.stop_in_s(start + 10 * MINUTE), 30);
+        assert_eq!(m.stop_in_s(start + 10 * MINUTE + 12_500), 18);
         // Input: the warning goes.
         let now = start + 10 * MINUTE + 10 * SECOND;
         assert_eq!(m.tick(&c, now, &walking(0)), None);
         assert_eq!(m.card(), WalkAwayCard::None);
-        assert_eq!(m.pause_in_s(now), 0);
+        assert_eq!(m.stop_in_s(now), 0);
     }
 
     #[test]
@@ -693,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn idle_warning_then_pause() {
+    fn idle_warning_then_stop() {
         let mut m = WalkAway::default();
         let c = cfg();
         let effects = run(&mut m, &c, T0, T0 + 10 * MINUTE + WARNING_MS + SECOND, T0);
@@ -701,18 +729,24 @@ mod tests {
             effects,
             vec![(
                 T0 + 10 * MINUTE + WARNING_MS,
-                Effect::Pause(WalkAwayReason::Idle)
+                Effect::Stop(WalkAwayReason::Idle)
             )]
         );
-        assert_eq!(m.card(), WalkAwayCard::Paused);
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
         assert_eq!(m.reason(), Some(WalkAwayReason::Idle));
-        // The belt ran empty from the last input to the pause; a reissued
-        // pause keeps both ends.
-        let paused_at = T0 + 10 * MINUTE + WARNING_MS;
-        assert_eq!(m.empty_stretch(), Some((T0, paused_at)));
-        run(&mut m, &c, paused_at + SECOND, paused_at + 10 * SECOND, T0);
-        assert_eq!(m.empty_stretch(), Some((T0, paused_at)));
-        m.acknowledge(paused_at + 20 * SECOND);
+        // The belt ran empty from the last input to the stop; the stop in
+        // flight and the belt at rest keep both ends.
+        let stopped_at = T0 + 10 * MINUTE + WARNING_MS;
+        assert_eq!(m.empty_stretch(), Some((T0, stopped_at)));
+        m.tick(&c, stopped_at + SECOND, &stopping(stopped_at + SECOND - T0));
+        m.tick(
+            &c,
+            stopped_at + 5 * SECOND,
+            &at_rest(stopped_at + 5 * SECOND - T0),
+        );
+        assert_eq!(m.empty_stretch(), Some((T0, stopped_at)));
+        assert!(m.ok(stopped_at + 20 * SECOND));
+        assert_eq!(m.card(), WalkAwayCard::None);
         assert_eq!(m.empty_stretch(), None, "gone with the card");
     }
 
@@ -729,7 +763,7 @@ mod tests {
     }
 
     #[test]
-    fn never_auto_resumes() {
+    fn never_starts_the_belt_and_the_card_waits_for_ok() {
         let mut m = WalkAway::default();
         let c = cfg();
         let locked = Input {
@@ -737,42 +771,54 @@ mod tests {
             ..walking(0)
         };
         assert!(m.tick(&c, T0, &locked).is_some());
-        let paused = Input {
-            walking: false,
-            ..walking(0)
-        };
-        // Unlock, fresh input, hours pass: it only ever stays paused.
+        // Unlock, fresh input, hours pass: no effect, the card stays.
         for i in 1..3600 {
             let input = Input {
                 locked: i < 10,
-                ..paused
+                ..at_rest(0)
             };
             assert_eq!(m.tick(&c, T0 + i * SECOND, &input), None);
         }
-        assert_eq!(m.card(), WalkAwayCard::Paused);
-        // RESUME clears the card; the caller restarts the belt.
-        assert!(m.acknowledge(T0 + 3600 * SECOND));
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        // OK clears the card and sends nothing; a second OK has no card.
+        assert!(m.ok(T0 + 3600 * SECOND));
         assert_eq!(m.card(), WalkAwayCard::None);
+        assert!(!m.ok(T0 + 3601 * SECOND));
     }
 
     #[test]
-    fn a_pause_that_does_not_take_is_sent_again() {
+    fn ok_leaves_a_warning_alone() {
         let mut m = WalkAway::default();
         let c = cfg();
-        let locked = Input {
-            locked: true,
-            ..walking(0)
-        };
-        assert!(m.tick(&c, T0, &locked).is_some());
-        assert_eq!(m.tick(&c, T0 + 2 * SECOND, &locked), None);
-        assert_eq!(
-            m.tick(&c, T0 + 5 * SECOND, &locked),
-            Some(Effect::Pause(WalkAwayReason::Lock))
-        );
+        run(&mut m, &c, T0, T0 + 10 * MINUTE + SECOND, T0);
+        assert_eq!(m.card(), WalkAwayCard::Warning);
+        assert!(!m.ok(T0 + 10 * MINUTE + SECOND));
+        assert_eq!(m.card(), WalkAwayCard::Warning);
     }
 
     #[test]
-    fn resumed_elsewhere_clears_the_card() {
+    fn the_card_stays_through_a_link_loss() {
+        // The deck goes to standby by itself after a stop, and the link may
+        // go with it: the card still says why the belt stopped.
+        let mut m = WalkAway::default();
+        let c = cfg();
+        run(&mut m, &c, T0, T0 + 10 * MINUTE + WARNING_MS + SECOND, T0);
+        let t = T0 + 11 * MINUTE;
+        m.tick(&c, t, &at_rest(t - T0));
+        let offline = Input {
+            connected: false,
+            ..at_rest(0)
+        };
+        for i in 1..60 {
+            assert_eq!(m.tick(&c, t + i * MINUTE, &offline), None);
+        }
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        assert_eq!(m.reason(), Some(WalkAwayReason::Idle));
+        assert!(m.belt_stopped());
+    }
+
+    #[test]
+    fn started_again_clears_the_card() {
         let mut m = WalkAway::default();
         let c = cfg();
         let locked = Input {
@@ -780,22 +826,76 @@ mod tests {
             ..walking(0)
         };
         m.tick(&c, T0, &locked);
-        m.tick(
-            &c,
-            T0 + SECOND,
-            &Input {
-                walking: false,
-                ..walking(0)
-            },
-        );
-        // Started from the dashboard: walking again, unlocked.
+        m.tick(&c, T0 + SECOND, &at_rest(0));
+        // A new walk from Engage: walking again, unlocked.
         assert_eq!(m.tick(&c, T0 + 60 * SECOND, &walking(0)), None);
         assert_eq!(m.card(), WalkAwayCard::None);
     }
 
+    #[test]
+    fn a_belt_that_never_stopped_is_stopped_again() {
+        // The link went mid-stop and came back with the belt still running
+        // (the stop in flight is void on a new connection): nobody is back,
+        // so the same times decide again and the belt is stopped again.
+        let mut m = WalkAway::default();
+        let c = cfg();
+        let effects = run(&mut m, &c, T0, T0 + 10 * MINUTE + WARNING_MS + SECOND, T0);
+        assert_eq!(effects.len(), 1);
+        let t = T0 + 10 * MINUTE + WARNING_MS + SECOND;
+        m.tick(&c, t, &stopping(t - T0));
+        let offline = Input {
+            connected: false,
+            ..walking(0)
+        };
+        m.tick(&c, t + SECOND, &offline);
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
+        let back = t + 10 * SECOND;
+        assert_eq!(
+            m.tick(&c, back, &walking(back - T0)),
+            Some(Effect::Stop(WalkAwayReason::Idle))
+        );
+        assert_eq!(m.empty_stretch(), Some((T0, back)));
+        // The same for a lock that never landed.
+        let mut m = WalkAway::default();
+        let locked = Input {
+            locked: true,
+            ..walking(0)
+        };
+        assert!(m.tick(&c, T0, &locked).is_some());
+        m.tick(
+            &c,
+            T0 + SECOND,
+            &Input {
+                locked: true,
+                ..stopping(0)
+            },
+        );
+        assert_eq!(
+            m.tick(&c, T0 + 5 * SECOND, &locked),
+            Some(Effect::Stop(WalkAwayReason::Lock))
+        );
+    }
+
+    #[test]
+    fn a_press_that_takes_the_belt_back_keeps_it_going() {
+        // The deck ignored the stop and the user pressed Engage on the HUD
+        // (`user_took_over` ends the stop in flight): the press is input, so
+        // the walk carries on with a fresh idle period.
+        let mut m = WalkAway::default();
+        let c = cfg();
+        run(&mut m, &c, T0, T0 + 10 * MINUTE + WARNING_MS + SECOND, T0);
+        let t = T0 + 10 * MINUTE + WARNING_MS + SECOND;
+        for i in 0..25 {
+            m.tick(&c, t + i * SECOND, &stopping(t + i * SECOND - T0));
+        }
+        let pressed = t + 25 * SECOND;
+        assert!(run(&mut m, &c, pressed, pressed + 10 * MINUTE, pressed).is_empty());
+        assert_eq!(m.card(), WalkAwayCard::None);
+    }
+
     /// Was `pin_started_at_the_treadmill_while_still_locked_pauses_again`:
-    /// the person is at the treadmill, so the lock that paused the belt doesn't
-    /// pause it again. The next lock does.
+    /// the person is at the treadmill, so the lock that stopped the belt
+    /// doesn't stop it again. The next lock does.
     #[test]
     fn started_at_the_treadmill_while_still_locked_carries_on() {
         let mut m = WalkAway::default();
@@ -805,37 +905,33 @@ mod tests {
             ..walking(0)
         };
         assert!(m.tick(&c, T0, &locked).is_some());
-        let paused = Input {
+        let still = Input {
             walking: false,
             ..locked
         };
-        assert_eq!(m.tick(&c, T0 + SECOND, &paused), None);
+        assert_eq!(m.tick(&c, T0 + SECOND, &still), None);
         // The PC is still locked; the user starts the belt at the treadmill.
         for i in 60..600 {
             assert_eq!(m.tick(&c, T0 + i * SECOND, &locked), None, "{i}");
         }
         assert_eq!(m.card(), WalkAwayCard::None);
-        // Unlocked, then locked again: that lock pauses as usual.
+        // Unlocked, then locked again: that lock stops as usual.
         assert_eq!(m.tick(&c, T0 + 600 * SECOND, &walking(0)), None);
         assert_eq!(
             m.tick(&c, T0 + 601 * SECOND, &locked),
-            Some(Effect::Pause(WalkAwayReason::Lock))
+            Some(Effect::Stop(WalkAwayReason::Lock))
         );
     }
 
     #[test]
-    fn started_at_the_treadmill_after_an_idle_pause_gets_a_full_idle_period() {
+    fn started_at_the_treadmill_after_an_idle_stop_gets_a_full_idle_period() {
         let mut m = WalkAway::default();
         let c = cfg();
-        // No input since T0: the idle pause.
+        // No input since T0: the idle stop.
         let effects = run(&mut m, &c, T0, T0 + 10 * MINUTE + WARNING_MS + SECOND, T0);
         assert_eq!(effects.len(), 1);
         let at = T0 + 10 * MINUTE + WARNING_MS + SECOND;
-        let paused = Input {
-            walking: false,
-            ..walking(at - T0)
-        };
-        assert_eq!(m.tick(&c, at, &paused), None);
+        assert_eq!(m.tick(&c, at, &at_rest(at - T0)), None);
         // Started at the treadmill, still no keyboard or mouse input: the
         // card goes, and the idle timer counts from the belt starting.
         let start = at + 5 * SECOND;
@@ -850,30 +946,6 @@ mod tests {
         )
         .is_empty());
         assert_eq!(m.card(), WalkAwayCard::Warning);
-    }
-
-    #[test]
-    fn treadmill_going_offline_clears_the_card() {
-        let mut m = WalkAway::default();
-        let c = cfg();
-        m.tick(
-            &c,
-            T0,
-            &Input {
-                locked: true,
-                ..walking(0)
-            },
-        );
-        m.tick(
-            &c,
-            T0 + SECOND,
-            &Input {
-                connected: false,
-                walking: false,
-                ..walking(0)
-            },
-        );
-        assert_eq!(m.card(), WalkAwayCard::None);
     }
 
     #[test]
@@ -913,7 +985,7 @@ mod tests {
         assert_eq!(m.tick(&idle_only, T0, &locked), None);
         assert_eq!(m.card(), WalkAwayCard::None);
 
-        // Idle off, lock on: no warning ever, but a lock still pauses.
+        // Idle off, lock on: no warning ever, but a lock still stops.
         let lock_only = Config {
             idle_enabled: false,
             ..cfg()
@@ -1083,9 +1155,9 @@ mod tests {
         );
         assert_eq!(
             effects,
-            vec![(warn_at + WARNING_MS, Effect::Pause(WalkAwayReason::Idle))]
+            vec![(warn_at + WARNING_MS, Effect::Stop(WalkAwayReason::Idle))]
         );
-        // DUMP cuts the walk at the last step.
+        // The walk is cut at the last step.
         assert_eq!(m.empty_stretch(), Some((left, warn_at + WARNING_MS)));
     }
 
@@ -1238,7 +1310,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pause_never_resumes_the_belt_when_steps_come_back() {
+    fn a_stop_never_starts_the_belt_when_steps_come_back() {
         let mut m = WalkAway::default();
         let c = cfg();
         let quiet = |_: u64| live_deck(None);
@@ -1251,11 +1323,11 @@ mod tests {
             quiet,
         );
         assert_eq!(effects.len(), 1);
-        // The belt reports paused for an hour; steps even come (the walker
+        // The belt reports at rest for an hour; steps even come (the walker
         // back on the deck): nothing but the card.
-        let paused = T0 + 10 * MINUTE + WARNING_MS + SECOND;
+        let stopped = T0 + 10 * MINUTE + WARNING_MS + SECOND;
         for i in 0..3600 {
-            let t = paused + i * SECOND;
+            let t = stopped + i * SECOND;
             let input = Input {
                 walking: false,
                 deck: live_deck(Some(t)),
@@ -1263,6 +1335,6 @@ mod tests {
             };
             assert_eq!(m.tick(&c, t, &input), None);
         }
-        assert_eq!(m.card(), WalkAwayCard::Paused);
+        assert_eq!(m.card(), WalkAwayCard::Stopped);
     }
 }

@@ -11,7 +11,6 @@ import { isMoving, startOf } from "../state/linkStatus";
 import { deckAsleep, RESUME_WORDS, resumeWord, startLine, WAKE_FIRST } from "./status";
 import { Swap } from "../components/Swap";
 import { HudNote } from "./HudNote";
-import { DumpName } from "./DumpName";
 import { Codename } from "./Codename";
 import { SmallButton } from "./SmallButton";
 import { WrapRow } from "../dashboard/lineup";
@@ -352,10 +351,16 @@ function resumeLook(snapshot: AppSnapshot): { sub: string; accent: "cyan" | "yel
   return resumeWord(snapshot) === "GO" ? { sub: "resume program", accent: "yellow" } : { sub: "resume belt", accent: "cyan" };
 }
 
+/** The stopped card's title while the Stop is on its way, then once the treadmill reports the belt still. */
+const WALKAWAY_TITLES = ["WALK-AWAY // STOPPING", "WALK-AWAY // BELT STOPPED"];
+
 /**
- * Walk-away safety. The warning counts down to a pause after a long time with
- * no keyboard or mouse input (any input or STAY cancels it); after a pause,
- * the belt never restarts by itself, so the card waits for RE-JACK (GO on a paused program) or DUMP.
+ * Walk-away safety (Rust's `walkaway.rs`, #463). The warning counts down to a
+ * stop after a long time with no keyboard or mouse input (any input or STAY
+ * cancels it). Walk-away ends the walk: Rust stops the belt at once, ends any
+ * program and saves the walk without the minutes the belt ran empty. The
+ * stopped card only reports it: OK hides it, and walking again is an ordinary
+ * new start (Engage). No RE-JACK: there is nothing kept to resume.
  */
 export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
   const { send, error } = useHudSend();
@@ -366,7 +371,7 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
     return (
       <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
         <div className="hud-toast-body">
-          <Swap className="hud-toast-message" shown={`WALK-AWAY // PAUSING in ${w.pause_in_s}\u00a0s`} keep align="start" />
+          <Swap className="hud-toast-message" shown={`WALK-AWAY // STOPPING in ${w.stop_in_s}\u00a0s`} keep align="start" />
           <span className="hud-sub">
             {`No ${steps ? "footsteps or input" : "input"} for ${w.idle_minutes}\u00a0min. Move your mouse or press STAY to keep walking.`}
           </span>
@@ -378,32 +383,27 @@ export function WalkAwayCard({ snapshot }: { snapshot: AppSnapshot }) {
       </div>
     );
   }
+  if (w.card !== "stopped") return null;
   const why =
     w.reason === "lock"
       ? `You locked your ${snapshot.platform.computer}.`
       : `No ${steps ? "footsteps, keyboard or mouse input" : "keyboard or mouse input"} for ${w.idle_minutes}\u00a0min.`;
-  const resume = resumeLook(snapshot);
   return (
     <div className="hud-toast hud-card hud-walkaway accent-yellow" role="alert">
       <div className="hud-toast-body">
-        <span className="hud-toast-message">WALK-AWAY // BELT PAUSED</span>
-        <span className="hud-sub">
-          {why} Your walk is kept.
-        </span>
+        <Swap className="hud-toast-message" shown={WALKAWAY_TITLES[w.belt_stopped ? 1 : 0]} all={WALKAWAY_TITLES} glitch align="start" />
+        <span className="hud-sub">{why}</span>
+        {w.belt_stopped ? (
+          <span className="hud-sub">
+            {w.reason === "lock" ? "Walk saved to History." : "Walk saved to History without the empty minutes."}
+          </span>
+        ) : (
+          <span className="hud-sub">Waiting for your treadmill to report a still belt.</span>
+        )}
       </div>
-      {/* The panel's own two buttons, word, line and colour, on one row: the HUD may be hidden
-          while this card shows. DUMP keeps 12px from RE-JACK, as on the panel. */}
-      <WrapRow className="hud-card-actions hud-card-transport">
-        <SmallButton className={`accent-${resume.accent}`} sub={resume.sub} subs={["resume belt", "resume program"]} onClick={() => send({ type: "walkaway_resume" })}>
-          <Swap shown={resumeWord(snapshot)} all={RESUME_WORDS} glitch />
-        </SmallButton>
-        <SmallButton
-          className="hud-btn-dump"
-          sub="end walk"
-          title="Stop your belt and end your session."
-          onClick={() => send({ type: "walkaway_end" })}
-        >
-          <DumpName />
+      <WrapRow className="hud-card-actions">
+        <SmallButton title="Hide WALK-AWAY card." onClick={() => send({ type: "walkaway_ok" })}>
+          OK
         </SmallButton>
       </WrapRow>
       <HudNote error={error} />

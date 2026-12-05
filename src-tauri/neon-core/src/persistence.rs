@@ -1074,8 +1074,8 @@ const OLD_AUTOMATION_STATE_V17: [&str; 7] = [
     "walkDuration",
 ];
 
-/// Migration 18: the belt's own share of a walk (#426). DUMP after a
-/// walk-away cuts the walk where the walk-away began (`cut_session`), but the
+/// Migration 18: the belt's own share of a walk (#426). A walk-away's stop
+/// cuts the walk where the walk-away began (`cut_session`), but the
 /// belt really ran those minutes: `belt_extra_meters` and
 /// `belt_extra_seconds` keep what was cut, so LIFETIME_ODOMETER and the
 /// belt-service count (`lifetime_totals`, `usage_since`) still add it. Zero
@@ -2521,7 +2521,7 @@ pub struct CutTotals {
     pub distance_m: f64,
 }
 
-/// End walk `id` at `at_ms`: DUMP after a walk-away, where the belt ran with
+/// End walk `id` at `at_ms`: after a walk-away's stop, where the belt ran with
 /// nobody on it for its last `empty_s` seconds of running. The samples after
 /// `at_ms` go, distance and steps become the last kept sample's, the deck's
 /// time loses `empty_s`, calories and the raw distance shrink with the

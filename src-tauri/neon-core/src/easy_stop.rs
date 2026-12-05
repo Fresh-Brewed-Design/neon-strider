@@ -6,8 +6,8 @@
 //! easy start's (`step_fraction`, `stepped_byte`, its `STEP`).
 //!
 //! It only ever lowers the speed sent and then sends the Stop, so it never
-//! starts or resumes the belt. Everything else stays immediate: Pause (and
-//! walk-away, which pauses), Lights out (`stop_now`), a stop or pause at the
+//! starts or resumes the belt. Everything else stays immediate: Pause,
+//! walk-away and Lights out (`safety_stop`), a stop or pause at the
 //! treadmill, a program's own stop, a lost link. During the ramp:
 //! - a second STOP stops at once;
 //! - a speed set by hand (`speed_hand_epoch`) ends the ramp and the walk goes

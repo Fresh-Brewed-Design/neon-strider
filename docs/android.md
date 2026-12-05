@@ -17,7 +17,9 @@ phone" below). Strava auto-sync sends the phone's walks from the phone
 ([#582](https://github.com/Fresh-Brewed-Design/neon-strider/issues/582), see "Strava from the
 phone" below). Programs are picked, edited and run from the phone and sync with the PC
 ([#560](https://github.com/Fresh-Brewed-Design/neon-strider/issues/560), see "Programs on the
-phone" below). There is no store listing: debug builds are sideloaded.
+phone" below). There is no store listing: each release carries a signed APK, installed and kept
+up to date with Obtainium ([#562](https://github.com/Fresh-Brewed-Design/neon-strider/issues/562),
+see "Release APK" below).
 
 ## Layout
 
@@ -419,6 +421,96 @@ redirect error, set the callback domain to `localhost`.
 - [ ] ENGAGE, STASIS, GO and END tap the phone; other buttons don't.
 - [ ] A tablet or unfolded foldable shows the rail and Live in two panes.
 
+## Release APK
+
+Every GitHub release after v2.24.0 carries `neon-strider-<version>.apk`: the real flavor's
+release build, signed with the same upload key each time, at the release's own version. No Play
+Store listing, no fee.
+
+### Install and update with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) is an open-source app that installs apps from
+their GitHub releases and checks them for updates.
+
+1. Install Obtainium from its GitHub releases (or F-Droid).
+2. In Obtainium, Add App, and paste `https://github.com/Fresh-Brewed-Design/neon-strider`.
+3. Install. Android asks once to allow installs from Obtainium.
+4. Obtainium checks the releases in the background and offers each new version. An update keeps
+   the app's data, because every release is signed with the same key.
+
+To install one APK by hand, download it from the release's assets and open it on the phone, or
+`adb install -r neon-strider-<version>.apk`. A debug build (signed with a debug key) and a release
+build can't update each other: uninstall one before installing the other. The mock flavor's
+application id differs, so it installs beside either.
+
+### Android developer verification
+
+Google is rolling out developer verification for apps installed outside the Play Store (as of
+December 2026; see Google's
+[Understanding Android developer verification](https://support.google.com/android-developer-console/answer/16561738)).
+It started on 30 September 2026 in a few countries (Indonesia, Singapore and Thailand among them)
+and reaches every certified Android device in 2027.
+
+- **`adb install` is exempt.** Installing over USB debugging on your own phone always works.
+- **The owner's phone:** a free limited-distribution developer account (no fee, no government ID,
+  up to 50 devices) registers the package name and the upload key. The owner registers it, and
+  the phone, before enforcement reaches their country, so Obtainium installs keep working.
+- **Anyone else** installs over `adb`, through Android's one-time flow for unverified apps, or
+  builds their own APK (below).
+
+### How it's built
+
+`release.yml`'s `android` job runs on Ubuntu after the Windows job creates the release, beside the
+Mac job. It builds neon-core for arm64-v8a and x86_64 (`scripts/build-android-core.sh`), then
+`scripts/build-android-release.sh`, which runs `assembleRealRelease` with `-PneonVersion` (the tag
+without its `v`), checks the APK (signed, and not with a debug key; its `versionName` and package;
+`libneon_core.so` for both ABIs) and names it. `gh release upload` adds it to the release. A failed
+Android build leaves the Windows and Mac release as it is; re-run the failed job to add the APK.
+
+- **Version.** `versionName` is the release's version, the same tag the desktop uses
+  (`release-version.mjs` is untouched). `versionCode` is major × 1,000,000 + minor × 1,000 + patch
+  (v2.25.0 is 2025000), so every release is newer than the one before. Local builds without
+  `-PneonVersion` stay 0.1.0 (1).
+- **Signing.** `android/app/build.gradle.kts` signs release builds when `NEON_STRIDER_KEYSTORE`
+  names a keystore, with `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` (and
+  `ANDROID_KEYSTORE_PASSWORD` only when the store's password differs; a PKCS12 keystore has one
+  password for both). Like the build values it reads them from a Gradle property,
+  `android/local.properties` or the environment. Without a keystore a release build comes out
+  unsigned (`app-real-release-unsigned.apk`).
+- **Secrets.** The job reads the keystore (`ANDROID_KEYSTORE_BASE64`, the `.jks` in base64),
+  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` in the `release` environment, which only `main`
+  and `v*` tags may use, writes the keystore to the runner's temp folder and deletes it after the
+  build. The four DATA_HAVEN build values come from the repository's Actions variables
+  (`NEON_STRIDER_FIREBASE_PROJECT_ID`, `NEON_STRIDER_FIREBASE_API_KEY`,
+  `NEON_STRIDER_FIRESTORE_DATABASE_ID`, `NEON_STRIDER_GOOGLE_WEB_CLIENT_ID`). No keystore, password
+  or Firebase config is ever committed.
+- **The key's SHA-1.** The job's log prints the signing certificate's SHA-1 and SHA-256. The SHA-1
+  must be listed on the built-in project's Android OAuth client (see "Setup for the built-in
+  project"), or Google sign-in refuses the release APK.
+- **Keep a backup of the keystore.** Android only installs an update signed with the same key.
+  Losing it means a new key, a new SHA-1 on the OAuth client, and uninstalling the app (and its
+  data on the phone) before the first APK signed with the new one installs.
+- **Dry run.** `android-core.yml` runs the same script with a key it makes and throws away, on
+  every Android change, and keeps that APK for 7 days as `neon-strider-android-release-dry-run`.
+  It proves R8, the release signing and the checks without the upload key; it can't update an
+  installed release.
+
+### Building your own
+
+Someone building their own APK uses their own keystore and package name:
+
+1. Change `applicationId` (and `namespace` only if you also move the code) in
+   `android/app/build.gradle.kts` to a package of your own.
+2. Make a keystore: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias upload
+   -keyalg RSA -keysize 2048 -validity 10000`. Back it up.
+3. Build the library (`bash scripts/build-android-core.sh`), then with `NEON_STRIDER_KEYSTORE`,
+   `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` in the environment:
+   `NEON_STRIDER_APPLICATION_ID=<your package> bash scripts/build-android-release.sh 1.0.0
+   src-tauri/target/android/jniLibs out`.
+4. Use your own Firebase project for DATA_HAVEN ([#568](https://github.com/Fresh-Brewed-Design/neon-strider/issues/568)):
+   SCAN QR from the PC's SHOW QR, then email and password. Google sign-in to the built-in project
+   is the owner's only.
+
 ## Building
 
 Needs JDK 17 or later and the Android SDK (`sdk.dir` in `android/local.properties`, or
@@ -457,8 +549,9 @@ libraries, generates the bindings afresh and fails when they differ from the com
 `.github/workflows/android-core.yml` runs on Ubuntu when `android/`, neon-core, the workspace
 manifests, the script or the workflow change: the core's tests and clippy with the `uniffi`
 feature, the arm64-v8a and x86_64 libraries, the bindings check, then
-`assembleRealDebug assembleMockDebug` and both flavors' unit tests. The two debug APKs are kept
-for 7 days as the `neon-strider-android-debug` artifact.
+`assembleRealDebug assembleMockDebug` and both flavors' unit tests, then the release APK's dry run
+(see "Release APK"). The two debug APKs are kept for 7 days as the `neon-strider-android-debug`
+artifact.
 
 ## Sideloading a debug APK
 

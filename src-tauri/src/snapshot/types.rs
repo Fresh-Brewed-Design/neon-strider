@@ -834,7 +834,7 @@ pub enum Command {
     QuietNow,
 
     // ---- Walk-away safety ----
-    /// Walk-away settings: pause on lock, and pause after no input for
+    /// Walk-away settings: stop on lock, and stop after no input for
     /// `idle_minutes` (2 to 30).
     WalkawaySetConfig {
         lock_enabled: bool,
@@ -843,10 +843,8 @@ pub enum Command {
     },
     /// STAY on the walk-away warning card.
     WalkawayStay,
-    /// RESUME on the walk-away paused card.
-    WalkawayResume,
-    /// END on the walk-away paused card: stop and end the session.
-    WalkawayEnd,
+    /// OK on the walk-away stopped card: the card goes. Sends nothing.
+    WalkawayOk,
     /// FOOTFALL: the deck's steps count as input for walk-away's idle timer
     /// (`on`, the default), or not.
     WalkawayStepsInputSet {

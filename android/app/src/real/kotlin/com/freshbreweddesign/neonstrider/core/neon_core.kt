@@ -4651,6 +4651,54 @@ public object FfiConverterTypeHeartZone: FfiConverterRustBuffer<HeartZone> {
 
 
 /**
+ * A stretch of a walk at moderate (3+ METs) or vigorous (6+ METs) effort,
+ * whole minutes from the walk's start. Health Connect's activity intensity,
+ * which apps such as Cadence read to tell a hard walk from a stroll.
+ */
+data class IntensitySpan (
+    var `startMs`: kotlin.Long
+    , 
+    var `endMs`: kotlin.Long
+    , 
+    var `vigorous`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeIntensitySpan: FfiConverterRustBuffer<IntensitySpan> {
+    override fun read(buf: ByteBuffer): IntensitySpan {
+        return IntensitySpan(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: IntensitySpan) = (
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`endMs`) +
+            FfiConverterBoolean.allocationSize(value.`vigorous`)
+    )
+
+    override fun write(value: IntensitySpan, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`endMs`, buf)
+            FfiConverterBoolean.write(value.`vigorous`, buf)
+    }
+}
+
+
+
+/**
  * The link as the core sees it.
  */
 data class LinkView (
@@ -5723,6 +5771,11 @@ data class WalkExport (
     var `calories`: kotlin.Double
     , 
     var `heart`: List<HeartReading>
+    , 
+    /**
+     * Its moderate and vigorous stretches ([`intensity_spans`]).
+     */
+    var `active`: List<IntensitySpan>
     
 ){
     
@@ -5748,6 +5801,7 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterLong.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterSequenceTypeHeartReading.read(buf),
+            FfiConverterSequenceTypeIntensitySpan.read(buf),
         )
     }
 
@@ -5760,7 +5814,8 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterDouble.allocationSize(value.`distanceM`) +
             FfiConverterLong.allocationSize(value.`steps`) +
             FfiConverterDouble.allocationSize(value.`calories`) +
-            FfiConverterSequenceTypeHeartReading.allocationSize(value.`heart`)
+            FfiConverterSequenceTypeHeartReading.allocationSize(value.`heart`) +
+            FfiConverterSequenceTypeIntensitySpan.allocationSize(value.`active`)
     )
 
     override fun write(value: WalkExport, buf: ByteBuffer) {
@@ -5773,6 +5828,7 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterLong.write(value.`steps`, buf)
             FfiConverterDouble.write(value.`calories`, buf)
             FfiConverterSequenceTypeHeartReading.write(value.`heart`, buf)
+            FfiConverterSequenceTypeIntensitySpan.write(value.`active`, buf)
     }
 }
 
@@ -7810,6 +7866,34 @@ public object FfiConverterSequenceTypeHeartReading: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHeartReading.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeIntensitySpan: FfiConverterRustBuffer<List<IntensitySpan>> {
+    override fun read(buf: ByteBuffer): List<IntensitySpan> {
+        val len = buf.getInt()
+        return List<IntensitySpan>(len) {
+            FfiConverterTypeIntensitySpan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<IntensitySpan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeIntensitySpan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<IntensitySpan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeIntensitySpan.write(it, buf)
         }
     }
 }

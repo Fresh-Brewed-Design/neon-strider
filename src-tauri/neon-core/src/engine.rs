@@ -272,15 +272,15 @@ impl fmt::Display for TargetSource {
     }
 }
 
-/// DUMP on the walk-away card: the walk ends where the walk-away began. The
-/// stop that follows saves the walk, then `persistence::db_cut_session` takes
-/// off the time the belt ran with nobody on it.
+/// Walk-away's stop (#463): the walk ends where the walk-away began. The
+/// stop saves the walk, then `persistence::db_cut_session` takes off the time
+/// the belt ran with nobody on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionCut {
     pub session_id: i64,
     /// Epoch ms where the walk now ends.
     pub at_ms: i64,
-    /// Seconds the belt ran after it, until the walk-away pause.
+    /// Seconds the belt ran after it, until the walk-away stop.
     pub empty_s: i64,
 }
 
@@ -462,7 +462,7 @@ pub struct OrchestratorState {
     pub paused_since: Option<Instant>,
     /// The long-pause save already happened for this pause.
     pub pause_saved: bool,
-    /// DUMP after a walk-away: where the session's final save cuts it.
+    /// Walk-away's stop: where the session's final save cuts it.
     pub session_cut: Option<SessionCut>,
     /// A stop is in flight: the stop is repeated, and the automatic start,
     /// pause and adoption logic held off, until the deck reports the belt at rest.
@@ -764,6 +764,19 @@ pub fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -
     let g = (grade_pct / 100.0).max(0.0);
     let vo2 = 0.1 * s + 1.8 * s * g + 3.5;
     vo2 * body_mass_kg / 1000.0 * 5.0
+}
+
+/// METs of walking at a calibrated `speed_kmh` and `grade_pct`: the ACSM
+/// walking equation's VO2 over the resting 3.5 mL/kg/min. Needs no weight,
+/// so Health Connect's activity intensity (moderate 3+, vigorous 6+) comes
+/// from it. 0 when the belt isn't moving.
+pub fn walking_mets(speed_kmh: f64, grade_pct: f64) -> f64 {
+    if speed_kmh.is_nan() || speed_kmh <= 0.0 {
+        return 0.0;
+    }
+    let s = speed_kmh * 1000.0 / 60.0; // m/min
+    let g = (grade_pct / 100.0).max(0.0);
+    (0.1 * s + 1.8 * s * g + 3.5) / 3.5
 }
 
 /// Linear interpolation of `y` over calibration points ordered by `x`.
@@ -1906,7 +1919,7 @@ impl OrchestratorState {
     }
 
     /// The stop a safety rule makes by itself: the footfall stop
-    /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
+    /// (`footfall_stop.rs`), Lights out, and walk-away (#463).
     /// The deck's Stop at once, never eased by Easy stop; any program ends as
     /// END ends it and every intent clears (`do_stop`); the stop repeats while
     /// in flight (`STOP_REISSUE_INTERVAL`), past `STOP_TIMEOUT` for as long as
