@@ -4,19 +4,14 @@ import android.bluetooth.BluetoothManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -49,9 +44,10 @@ import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeSystemBars
 import com.freshbreweddesign.neonstrider.ui.theme.ThemeViewModel
+import com.freshbreweddesign.neonstrider.ui.theme.applyNightMode
 import com.freshbreweddesign.neonstrider.ui.theme.createThemeStore
-import com.freshbreweddesign.neonstrider.ui.theme.isDark
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -115,18 +111,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val choice by theme.choice.collectAsStateWithLifecycle()
             val themeRefusal by theme.refusal.collectAsStateWithLifecycle()
-            // Edge to edge, with system bar icons that read on the theme: NEON
-            // is always dark; MATERIAL_YOU follows the phone's light or dark.
-            val dark = isDark(choice, isSystemInDarkTheme())
-            DisposableEffect(dark) {
-                val bars = if (dark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-                onDispose {}
-            }
+            ThemeSystemBars(this, choice)
+            LaunchedEffect(choice) { applyNightMode(applicationContext, choice) }
             val snapshot by deck.snapshot.collectAsStateWithLifecycle()
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
