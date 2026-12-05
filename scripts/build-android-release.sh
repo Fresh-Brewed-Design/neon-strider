@@ -76,10 +76,15 @@ if [ ! -f "$apk" ]; then
   exit 1
 fi
 
-# Signed, and not with a debug key.
-certs="$("$build_tools/apksigner" verify --print-certs "$apk")"
+# Signed, and not with a debug key. apksigner's output is kept whole (some
+# versions print the certificates on stderr) and must name the signer.
+certs="$("$build_tools/apksigner" verify --verbose --print-certs "$apk" 2>&1)"
 # The SHA-1 is the one the built-in project's Android OAuth client must list.
-echo "$certs" | grep -E '^Signer #1 certificate (DN|SHA-1 digest|SHA-256 digest):' || true
+if ! echo "$certs" | grep -E 'certificate (DN|SHA-1 digest|SHA-256 digest):'; then
+  echo "$certs" >&2
+  echo "error: apksigner printed no signer certificate" >&2
+  exit 1
+fi
 if echo "$certs" | grep -q 'CN=Android Debug'; then
   echo "error: the APK is signed with a debug key" >&2
   exit 1
