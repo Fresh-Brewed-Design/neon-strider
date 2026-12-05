@@ -196,7 +196,8 @@ Firebase Auth REST calls (`signInWithIdp`, `signInWithPassword`, the token refre
 sign-in's shape (`Login`), the Firestore documents and REST calls, and the walks pull (`pull.rs`).
 The desktop crate's `cloud/` re-exports them under their old paths and keeps its own parts: the
 built-in project from its build-time variables, PKCE and Google's installed-app OAuth, TEST and the
-programs and settings sync. The browser, the listener and the credential store are desktop code;
+settings sync. The programs' documents and the items plan (`cloud/items.rs`, `cloud/programs.rs`)
+are neon-core's, since the phone syncs programs too (#560). The browser, the listener and the credential store are desktop code;
 the phone's side is in docs/android.md. A project the user brings (#568) is a
 second `cloud::config::ConfigSource`: the stored sign-in records its project ID and is only used
 with the same project.
@@ -266,7 +267,10 @@ later sync steps. A year of three half-hour walks a day is about 4,400 writes, u
 ## Programs, treadmills and settings (#553)
 
 Each pass of the sync worker also brings programs, treadmill profiles and the personal settings
-level, both ways (`cloud/items.rs` decides, `data_haven/items.rs` reads and writes):
+level, both ways (`cloud/items.rs` decides, `data_haven/items.rs` reads and writes). The phone
+syncs programs the same way (#560, `pocket_haven::programs_pass`), with one difference: a seed
+the phone never edited is not sent up as a new program, so a seed deleted on the PC stays
+deleted.
 
 - **Programs** go to `users/{uid}/programs/{cloud id}`, a random id per program, since the
   desktop's program ids differ from device to device. A deleted program leaves a tombstone

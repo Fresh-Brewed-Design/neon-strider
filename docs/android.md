@@ -15,6 +15,8 @@ phone" below), and HEART_LINK reads a watch's heart rate into it
 ([#581](https://github.com/Fresh-Brewed-Design/neon-strider/issues/581), see "Heart rate on the
 phone" below). Strava auto-sync sends the phone's walks from the phone
 ([#582](https://github.com/Fresh-Brewed-Design/neon-strider/issues/582), see "Strava from the
+phone" below). Programs are picked, edited and run from the phone and sync with the PC
+([#560](https://github.com/Fresh-Brewed-Design/neon-strider/issues/560), see "Programs on the
 phone" below). There is no store listing: debug builds are sideloaded.
 
 ## Layout
@@ -216,8 +218,8 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
 - **LIGHTS_ON.** On System with HARDWARE_LINK on, a setting in the phone's database
   (`phone_keep_awake`), on by default: the screen stays on while the belt runs, and may sleep while
   it is paused or still.
-- **Notification.** Time, distance and belt speed, with STASIS (HOLD for a walking program) and
-  DUMP. There is no start button in the notification.
+- **Notification.** Time, distance and belt speed, with STASIS and DUMP. There is no start
+  button on a manual walk; a running program's buttons are its own (see "Programs on the phone").
 - **Strava.** With STRAVA on, the phone sends the walk itself (see "Strava from the phone").
 
 ### Try on hardware: #559
@@ -259,9 +261,9 @@ database), off by default.
   not set on the phone: each DATA_HAVEN pass takes `maxHeartRate` from the profile the PC syncs
   (`max_heart_rate`) and HEART_LINK shows it. Heart rate zones on the phone come with programs
   (#560).
-- **It only reads.** The reading goes to the samples and the screens, never to the engine's
-  `heart_bpm`, so a program's zone can't trim the belt on the phone and nothing from the sensor
-  reaches the treadmill. `sim/phone.rs` runs a walk with a watch that climbs, goes quiet and comes
+- **It only reads.** The reading goes to the samples and the screens, and once a second to the
+  engine's `heart_bpm` for a running program's heart zone (#560), which only trims a moving belt
+  as on the PC. `sim/phone.rs` runs a manual walk with a watch that climbs, goes quiet and comes
   back, and checks the deck hears only polls.
 - **Live.** PULSE_RATE shows the reading, a dash without one.
 
@@ -274,6 +276,46 @@ database), off by default.
 - [ ] The saved walk carries heart rate on the PC after a sync, with its average and maximum.
 - [ ] With BIO_FEED on, Health Connect shows the walk's heart rate.
 - [ ] A max heart rate set on the PC shows on the HEART_LINK panel after a sync.
+
+## Programs on the phone (#560)
+
+The Programs tab picks, edits and runs the same programs as the PC. Running one needs the
+treadmill linked (HARDWARE_LINK); editing works any time.
+
+- **One engine.** neon-core's `programs.rs` runs them, as on the PC: running a program is the
+  press for its first step, a later step that would start a still belt (after a rest or a 0 km/h
+  step) waits for GO, and a heart zone trims only a moving belt. `pocket.rs` keeps the list, the
+  last run and the running program in the phone's database under the PC's keys (`programs`,
+  `program_last_run_id`, `program_active_run`).
+- **Editor.** NEW or EDIT opens the program: its name, one program step per row (kind, minutes,
+  speed, tilt, heart zone or pulse target), and its repeat. Tapping a row opens the step in a
+  bottom sheet. Errors show under their fields as on the PC (`ProgramDraft.kt`, the desktop's
+  `draft.ts`), SAVE runs the engine's checks, a step faster than STRIDE_FIT is flagged, and
+  FIT_TO_DECK is offered on an unedited seed, as on the PC. Zones are a share of the maximum heart
+  rate the PC syncs.
+- **ZONE_TILT.** A LABS switch on the phone (`zone_incline_trim` in the phone's database), off by
+  default: on, each zone step picks SPEED, INCLINE or BOTH to trim.
+- **Live and the notification.** The program card shows the step's kind (`INTERVAL 3/5`), its
+  progress, the time left, the heart zone and NEXT, PASS (a repeating program) and END; the main
+  button is HOLD or GO. While a program runs the notification's buttons are HOLD or GO, NEXT and
+  END. GO there is the user's tap, as GO on Live.
+- **Screen off and a killed process.** The engine ticks on the link service's beat, so a program
+  runs on with the screen off. The running program is saved at each step change and every 5 s;
+  a process Android kills carries on at the same step once the belt is found running, and waits
+  for GO when the belt was stopped meanwhile (`sim/phone.rs`).
+- **Sync.** With DATA_HAVEN on, each pass syncs the programs both ways with the PC's documents
+  and its last-writer-wins plan (`cloud/items.rs`, `cloud/programs.rs`, now in neon-core): a
+  program edited on the PC shows on the phone, and one edited on the phone on the PC. A seed the
+  phone never edited stays on the phone until the PC has a copy of that name, so a seed deleted on
+  the PC is not sent back. A deletion of the program running on the phone waits until it ends.
+
+### Try on hardware: #560
+
+- [ ] Interval walk with the screen locked: the steps change speed on time.
+- [ ] A rest step waits for GO, from Live and from the notification.
+- [ ] A program edited on the PC shows on the phone after a sync.
+- [ ] A program made on the phone shows on the PC after a sync.
+- [ ] Swipe the app away mid-program: on opening it again the program carries on at the same step.
 
 ## Strava from the phone (#582)
 
