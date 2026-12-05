@@ -1,2 +1,0 @@
-- Walking away now ends your walk instead of pausing it. Locking your PC, or the idle time running out after the 30 s warning, stops your belt at once and ends any program. Your walk is saved without the minutes your belt ran empty.
-- The HUD then shows `WALK-AWAY // BELT STOPPED` with the reason and OK. To walk again, start as usual. Your belt never starts by itself.
