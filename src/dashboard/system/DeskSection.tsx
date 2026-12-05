@@ -18,7 +18,7 @@ import { ProgramTonesSetting } from "./ProgramTonesSetting";
 
 const L = SETTING_LIMITS;
 
-/** Walk-away safety: pause the belt on lock, or after a long time without input. */
+/** Walk-away safety: stop the belt and end the walk on lock, or after a long time without input (#463). */
 function WalkAwaySettings() {
   const s = useAppSnapshot();
   const lockAction = useAction();
@@ -39,32 +39,32 @@ function WalkAwaySettings() {
     <>
       <div>
         <Toggle
-          label={`Pause when I lock the ${s.platform.computer}`}
+          label={`Stop when I lock the ${s.platform.computer}`}
           checked={w.lock_enabled}
           onChange={(lock_enabled) => void lockAction.run(() => save({ lock_enabled }))}
           description={
             mac
-              ? "Locking the Mac (⌃⌘Q) pauses your belt and any program."
-              : "Locking Windows (Win+L) pauses your belt and any program."
+              ? "Locking the Mac (⌃⌘Q) stops your belt and ends any program."
+              : "Locking Windows (Win+L) stops your belt and ends any program."
           }
-          hint={["Your session is kept and your belt never restarts by itself.", "The HUD asks for RE-JACK or DUMP."]}
+          hint={["Your walk is saved and your belt never restarts by itself.", "The HUD says why your belt stopped."]}
         />
         <ActionStatus pending={lockAction.pending} error={lockAction.error} className="mt-1" />
       </div>
       <div>
         <Toggle
-          label={`Pause when the ${s.platform.computer} sits idle`}
+          label={`Stop when the ${s.platform.computer} sits idle`}
           checked={w.idle_enabled}
           onChange={(idle_enabled) => void idleAction.run(() => save({ idle_enabled }))}
-          description={`After ${w.idle_minutes} min without input your belt pauses.`}
-          hint={["The HUD warns for 30 s first.", "A call never starts a pause."]}
+          description={`After ${w.idle_minutes} min without input your belt stops and any program ends.`}
+          hint={["The HUD warns for 30 s first.", "Your walk is saved without the empty minutes.", "A call never starts a stop."]}
         />
         <ActionStatus pending={idleAction.pending} error={idleAction.error} className="mt-1" />
       </div>
       {w.idle_enabled && (
         <>
         <NumberField
-          label="Pause after"
+          label="Stop after"
           unit="min without input"
           min={L.walkaway_idle_minutes.min}
           max={L.walkaway_idle_minutes.max}

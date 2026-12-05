@@ -47,7 +47,7 @@ from source.
   Windows keys don't carry over. A key another app already owns shows crossed out in System,
   Shortcuts; pick another.
 - **Strava** login and client secret live in the Keychain.
-- **Walk-away** pauses on a screen lock (⌃⌘Q), **LIGHTS_OUT** stops the belt when the display
+- **Walk-away** stops the belt on a screen lock (⌃⌘Q), **LIGHTS_OUT** stops it when the display
   sleeps, and the idle nudge, walk-away timer and auto-install read the Mac's idle time.
 - **Neural flow** (and Labs' typing by speed) counts typing only after macOS grants **Input
   Monitoring**: the first time the count is wanted, macOS asks. Until you allow it, nothing is

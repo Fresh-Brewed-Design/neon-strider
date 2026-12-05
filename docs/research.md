@@ -372,9 +372,10 @@ on the HUD. Fresh Brewed Design's decision, not a study's; snooze stays at 15 mi
 
 ## Walk-away timings
 
-**Was and is:** pause after 10 minutes without keyboard or mouse input (2 to 30), a 30-second
-warning, and an instant pause on lock. Kept. These are safety and comfort settings (watching a
-video while walking is normal), not health advice, so the literature has nothing to correct.
+**Was and is:** act after 10 minutes without keyboard or mouse input (2 to 30), with a 30-second
+warning, and at once on lock. Kept. These are safety and comfort settings (watching a video while
+walking is normal), not health advice, so the literature has nothing to correct. Since #463 the
+action is a stop that ends the walk, not a pause: after 10 minutes away nothing is worth resuming.
 
 ## Eye breaks (OCULAR_IMPLANT)
 

@@ -206,7 +206,7 @@ describe("HUD hidden", () => {
   it("still shows a card that needs an answer, without the panel", () => {
     const { container } = show(
       still("hidden", (s) => {
-        Object.assign(s.walkaway, { card: "paused", reason: "lock" });
+        Object.assign(s.walkaway, { card: "stopped", reason: "lock", belt_stopped: true });
         s.hud_card = "walk_away";
       }),
     );
@@ -357,7 +357,7 @@ describe("HUD minified", () => {
   it("still shows a card that needs an answer", () => {
     const { container } = show(
       minified((s) => {
-        Object.assign(s.walkaway, { card: "warning", pause_in_s: 20, reason: "idle" });
+        Object.assign(s.walkaway, { card: "warning", stop_in_s: 20, reason: "idle" });
         s.hud_card = "walk_away";
       }),
     );

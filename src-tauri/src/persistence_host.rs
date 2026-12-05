@@ -129,7 +129,7 @@ pub fn typing_walks(
     neon_core::persistence::typing_walks(&AppDb(app), walks)
 }
 
-/// End walk `id` at `at_ms`: DUMP after a walk-away, where the belt ran with
+/// End walk `id` at `at_ms`: after a walk-away's stop, where the belt ran with
 /// nobody on it for its last `empty_s` seconds of running. The samples after
 /// `at_ms` go, distance and steps become the last kept sample's, the deck's
 /// time loses `empty_s`, calories and the raw distance shrink with the
