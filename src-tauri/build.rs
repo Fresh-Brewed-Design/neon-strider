@@ -99,6 +99,7 @@ const APP_COMMANDS: &[&str] = &[
     "export_sessions_csv",
     "program_from_session",
     "desk_day_timeline",
+    "week_shape",
 ];
 
 /// DATA_HAVEN's build-time settings (`.env.example`, docs/cloud.md), which

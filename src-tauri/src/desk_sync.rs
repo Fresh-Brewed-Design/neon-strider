@@ -86,15 +86,15 @@ pub struct DeskSync {
 
 // Pure logic.
 
-fn local_date<Tz: TimeZone>(ms: i64, tz: &Tz) -> Option<NaiveDate> {
+pub(crate) fn local_date<Tz: TimeZone>(ms: i64, tz: &Tz) -> Option<NaiveDate> {
     DateTime::<Utc>::from_timestamp_millis(ms).map(|d| d.with_timezone(tz).date_naive())
 }
 
-fn day_key(date: NaiveDate) -> String {
+pub(crate) fn day_key(date: NaiveDate) -> String {
     date.format("%Y-%m-%d").to_string()
 }
 
-fn parse_day(raw: &str) -> Option<NaiveDate> {
+pub(crate) fn parse_day(raw: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()
 }
 
@@ -224,7 +224,7 @@ fn today_counted(sync: &DeskSync, today: NaiveDate) -> bool {
     sync.days.last().is_some_and(|d| d.date == day_key(today))
 }
 
-fn shift_back(date: NaiveDate, days: u64) -> NaiveDate {
+pub(crate) fn shift_back(date: NaiveDate, days: u64) -> NaiveDate {
     date.checked_sub_days(Days::new(days)).unwrap_or(date)
 }
 

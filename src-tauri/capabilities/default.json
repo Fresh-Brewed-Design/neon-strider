@@ -31,6 +31,7 @@
     "allow-strava-save-for-strava",
     "allow-strava-tcx-preview",
     "allow-strava-template-preview",
-    "allow-sync-orchestrator-config"
+    "allow-sync-orchestrator-config",
+    "allow-week-shape"
   ]
 }

@@ -44,6 +44,7 @@ VIEWS = [
     ("history-today", "History", "today", None),
     ("history-daystrip", "History", "today&daystrip", "pickday"),
     ("history-daynone", "History", "daystrip=none", "pickday"),
+    ("history-weekshape", "History", "weekshape=thin", None),
     ("hud", "HUD", "", None),
     ("system", "System", "", "tab:DECK"),
     ("system-links", "System", "", "tab:LINKS"),
