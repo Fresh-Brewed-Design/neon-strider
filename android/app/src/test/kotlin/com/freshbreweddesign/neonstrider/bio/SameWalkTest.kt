@@ -1,6 +1,7 @@
 package com.freshbreweddesign.neonstrider.bio
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import com.freshbreweddesign.neonstrider.haven.HealthWalk
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -18,6 +19,12 @@ class SameWalkTest {
     private val t0 = Instant.parse("2026-12-05T10:00:00Z")
 
     private fun min(m: Long): Instant = t0.plusSeconds(m * 60)
+
+    /** The sample walk [hours] later, its heart rate readings with it. */
+    private fun HealthWalk.later(id: String, hours: Long): HealthWalk {
+        val ms = hours * 3_600_000
+        return copy(cloudId = id, startMs = startMs + ms, endMs = endMs + ms, heart = heart.map { it.copy(atMs = it.atMs + ms) })
+    }
 
     private fun watch(from: Long, to: Long, type: Int = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL) =
         SessionSpan(min(from), min(to), type, ours = false)
@@ -69,7 +76,7 @@ class SameWalkTest {
         assertFalse(sender.send(walk))
         assertTrue(store.records.isEmpty())
         // Another walk that day, with no watch, goes as before.
-        val later = walk.copy(cloudId = "c2", startMs = walk.startMs + 4 * 3_600_000, endMs = walk.endMs + 4 * 3_600_000)
+        val later = walk.later("c2", 4)
         assertTrue(sender.send(later))
         assertEquals(5, store.records.size)
     }
@@ -79,7 +86,7 @@ class SameWalkTest {
         val store = FakeHealthStore()
         val sender = BioFeedSender(store, zone)
         val walk = SampleHaven.healthWalk("c1")
-        val other = SampleHaven.healthWalk("c2").let { it.copy(startMs = it.startMs + 3 * 3_600_000, endMs = it.endMs + 3 * 3_600_000) }
+        val other = walk.later("c2", 3)
         assertTrue(sender.send(walk))
         assertTrue(sender.send(other))
         assertEquals(10, store.records.size)
