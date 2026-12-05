@@ -34,19 +34,26 @@ class NotificationWordsTest {
     }
 
     @Test
-    fun aWalkingProgramOffersHold() {
+    fun aWalkingProgramOffersHoldNextAndEnd() {
         val s = withLink(SampleSnapshots.programRunning)
-        assertEquals(listOf("HOLD", "DUMP"), NotificationWords.actions(s).map { it.word })
+        assertEquals(listOf("HOLD", "NEXT", "END"), NotificationWords.actions(s).map { it.word })
+        assertEquals("BRISK // STEP 2/3 3:12 left // SPEED 5.0 km/h", NotificationWords.text(s))
     }
 
     @Test
-    fun noButtonEverStartsTheBelt() {
+    fun aProgramWaitingOffersGoAsTheMainButtonDoes() {
+        val s = withLink(SampleSnapshots.programWaiting)
+        val actions = NotificationWords.actions(s)
+        assertEquals(listOf("GO", "NEXT", "END"), actions.map { it.word })
+        assertEquals(LiveWords.mainButton(s).press, actions.first().press)
+    }
+
+    @Test
+    fun aManualWalkNeverOffersAStart() {
         val states = listOf(
             SampleSnapshots.offline,
             SampleSnapshots.idle,
             SampleSnapshots.walking,
-            SampleSnapshots.programRunning,
-            SampleSnapshots.programWaiting,
             SampleSnapshots.walking.copy(belt = SampleSnapshots.walking.belt.copy(status = BeltStatus.PAUSED)),
         ).map(::withLink)
         for (s in states) {
@@ -55,6 +62,12 @@ class NotificationWordsTest {
         // A paused belt offers DUMP only, never RE-JACK.
         val paused = states.last()
         assertEquals(listOf("DUMP"), NotificationWords.actions(paused).map { it.word })
+    }
+
+    @Test
+    fun aRunningProgramsOnlyStartIsGoAndOnlyWhileItWaits() {
+        val s = withLink(SampleSnapshots.programRunning)
+        assertFalse(NotificationWords.actions(s).any { it.word == "GO" })
     }
 
     @Test

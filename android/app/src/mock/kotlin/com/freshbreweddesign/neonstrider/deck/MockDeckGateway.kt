@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.freshbreweddesign.neonstrider.ui.ProgramDrafts
 
 /**
  * A stand-in for neon-core with the same interface, so the whole UI runs with
@@ -28,6 +29,12 @@ import kotlinx.coroutines.launch
  * steps count each second while the belt moves ([advance]), DUMP saves it
  * (`savedWalks` counts up), and the screen stays on while the belt runs
  * unless the screen-awake setting is off.
+ *
+ * Programs (#560) are edited in memory from [SampleSnapshots.plans] and run
+ * against the fake deck: each step's minutes run down while the belt moves,
+ * the belt takes each step's speed, a 0 km/h step holds it still and the
+ * walking step after it waits for GO, as neon-core runs them. A repeating
+ * program ends after one cycle here; neon-core rests and waits for GO.
  */
 class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Boolean = false) : DeckGateway {
     private val state = MutableStateFlow(start)
@@ -50,6 +57,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
     /** [seconds] of walking: the walk counts on while the belt moves, and a program step's time runs down. */
     fun advance(seconds: Long) {
         pulse(seconds)
+        tickProgram(seconds)
         val s = state.value
         if (!s.link.connected || !s.belt.status.moving || !s.walk.active) return
         val walk = s.walk.copy(
@@ -57,13 +65,84 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
             distanceM = s.walk.distanceM + s.belt.speedKmh / 3.6 * seconds,
             steps = s.walk.steps + STEPS_PER_SECOND * seconds,
         )
-        val program = s.program?.let { p ->
-            p.copy(secondsRemaining = p.secondsRemaining?.let { (it - seconds.toInt()).coerceAtLeast(0) })
-        }
-        state.value = s.copy(walk = walk, program = program)
+        state.value = s.copy(walk = walk)
     }
 
-    override fun programs(): List<ProgramEntry> = SampleSnapshots.programs
+    /** The program's clock: a step's minutes run while the belt moves, or while a 0 km/h step holds it. */
+    private fun tickProgram(seconds: Long) {
+        val s = state.value
+        val p = s.program ?: return
+        val plan = running ?: return
+        if (p.paused || !s.link.connected) return
+        val step = plan.steps.getOrNull(p.stepIndex) ?: return
+        val holding = step.speedKmh == 0f
+        if (!holding && !s.belt.status.moving) return
+        val left = p.secondsRemaining ?: return
+        if (left > seconds) {
+            state.value = s.copy(program = p.copy(secondsRemaining = (left - seconds).toInt()), heart = s.heart)
+            return
+        }
+        state.value = enterStep(s, plan, p.stepIndex + 1, pressed = false)
+    }
+
+    private val plans = SampleSnapshots.plans.toMutableList()
+    private var nextId = (plans.maxOfOrNull { it.id } ?: 0) + 1
+    private var lastRun: Int? = 1
+
+    /** The copy that runs: an edit reaches the next run, as in neon-core. */
+    private var running: ProgramPlan? = null
+
+    override fun programs(): List<ProgramEntry> = plans.map { p ->
+        val seeded = SampleSnapshots.programs.firstOrNull { it.id == p.id && SampleSnapshots.plans.contains(p) }
+        ProgramEntry(
+            id = p.id,
+            name = p.name,
+            detail = seeded?.detail ?: describe(p),
+            note = p.note,
+            lastRun = p.id == lastRun,
+        )
+    }
+
+    override fun program(id: Int): ProgramPlan? = plans.firstOrNull { it.id == id }
+
+    override fun saveProgram(plan: ProgramPlan): SaveResult {
+        if (plan.name.isBlank()) return SaveResult.Refused("Enter a name.")
+        plan.steps.forEachIndexed { i, step ->
+            val v = step.speedKmh
+            if (v != 0f && (v < MIN_KMH - 0.005f || v > MAX_KMH)) {
+                return SaveResult.Refused("Step ${i + 1}: speed must be 0 or $MIN_KMH to $MAX_KMH km/h")
+            }
+        }
+        val saved = if (plan.id == 0) plan.copy(id = nextId++, note = null) else plan.copy(note = null)
+        val at = plans.indexOfFirst { it.id == saved.id }
+        if (at >= 0) plans[at] = saved else plans += saved
+        bumpPrograms()
+        return SaveResult.Saved(saved.id)
+    }
+
+    override fun deleteProgram(id: Int): String? {
+        if (plans.none { it.id == id }) return "Program not found"
+        if (state.value.program?.id == id) press(DeckPress.ProgramEnd)
+        plans.removeAll { it.id == id }
+        if (lastRun == id) lastRun = null
+        bumpPrograms()
+        return null
+    }
+
+    override fun fitToDeck(id: Int): String? = "FIT_TO_DECK needs STRIDE_FIT, which the sample deck has none of."
+
+    override fun editorLimits(): EditorLimits =
+        EditorLimits.DEFAULT.copy(minSpeedKmh = MIN_KMH, maxSpeedKmh = MAX_KMH, zoneTilt = state.value.zoneTilt)
+
+    override fun setZoneTilt(on: Boolean): String? {
+        state.value = state.value.copy(zoneTilt = on)
+        return null
+    }
+
+    private fun bumpPrograms() {
+        val s = state.value
+        state.value = s.copy(programsVersion = s.programsVersion + 1)
+    }
 
     override fun press(press: DeckPress): String? {
         val s = state.value
@@ -90,14 +169,22 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
                 s.copy(belt = s.belt.copy(status = BeltStatus.PAUSED), program = p.copy(paused = true))
             } ?: return NO_PROGRAM
             DeckPress.ProgramResume -> if (s.program == null) return NO_PROGRAM else start(s)
-            DeckPress.ProgramSkip -> s.program?.let { p ->
-                if (p.stepIndex + 1 >= p.stepCount) {
-                    s.copy(program = null, programMessage = null)
-                } else {
-                    s.copy(program = p.copy(stepIndex = p.stepIndex + 1, secondsRemaining = STEP_SECONDS))
+            DeckPress.ProgramSkip -> {
+                val p = s.program ?: return NO_PROGRAM
+                val plan = running
+                when {
+                    // NEXT is a press: it may start the belt.
+                    plan != null -> enterStep(s, plan, p.stepIndex + 1, pressed = true)
+                    // A sample snapshot's program, with no steps behind it.
+                    p.stepIndex + 1 >= p.stepCount -> s.copy(program = null, programMessage = null)
+                    else -> s.copy(program = p.copy(stepIndex = p.stepIndex + 1, secondsRemaining = SAMPLE_STEP_SECONDS))
                 }
-            } ?: return NO_PROGRAM
-            DeckPress.ProgramEnd -> s.copy(program = null, programMessage = null)
+            }
+            DeckPress.ProgramPass -> return "PASS sits out a cycle of a repeating program."
+            DeckPress.ProgramEnd -> {
+                running = null
+                s.copy(program = null, programMessage = null)
+            }
         }
         state.value = screen(next)
         return null
@@ -253,21 +340,74 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
     }
 
     private fun runProgram(s: DeckSnapshot, id: Int): DeckSnapshot? {
-        val entry = programs().firstOrNull { it.id == id } ?: return null
+        val plan = plans.firstOrNull { it.id == id } ?: return null
+        running = plan
+        lastRun = id
+        bumpPrograms()
+        // Running a program is the press for its first step.
+        return enterStep(state.value.copy(program = null), plan, 0, pressed = true)
+    }
+
+    /**
+     * Step [index] of [plan] begins. Past the last step the program ends and
+     * the belt keeps going. A 0 km/h step holds the belt still; a walking step
+     * after a still belt waits for GO unless the user [pressed] for it.
+     */
+    private fun enterStep(s: DeckSnapshot, plan: ProgramPlan, index: Int, pressed: Boolean): DeckSnapshot {
+        val step = plan.steps.getOrNull(index)
+        if (step == null) {
+            running = null
+            return s.copy(program = null, programMessage = null)
+        }
         val program = ProgramState(
-            id = entry.id,
-            name = entry.name,
-            stepIndex = 0,
-            stepCount = 3,
-            secondsRemaining = STEP_SECONDS,
+            id = plan.id,
+            name = plan.name,
+            stepIndex = index,
+            stepCount = plan.steps.size,
+            secondsRemaining = step.minutes?.let { (it * 60).toInt() },
             paused = false,
             waiting = false,
             resting = false,
-            speedKmh = START_KMH,
-            inclinePct = 0f,
+            speedKmh = step.speedKmh,
+            inclinePct = step.inclinePct,
+            kindLabel = kindLabel(plan, index),
+            repeats = plan.repeatEveryMinutes != null,
+            programSecondsRemaining = plan.steps.drop(index).sumOf { (it.minutes ?: return@sumOf Double.NaN).toDouble() }
+                .takeIf { !it.isNaN() && plan.repeatEveryMinutes == null }?.let { (it * 60).toInt() },
+            heart = step.zone?.let { ProgramHeart("ZONE // WAIT", "Heart rate is settling before the zone trims.", bpm(it.lowPct), bpm(it.highPct)) },
         )
-        // Running a program is the press for its first step.
-        return start(s.copy(program = program))
+        val level = step.inclinePct.toInt().coerceIn(0, MAX_LEVEL)
+        if (step.speedKmh == 0f) {
+            val belt = if (s.belt.status.moving) s.belt.copy(status = BeltStatus.PAUSED) else s.belt
+            return screen(s.copy(belt = belt.copy(inclineLevel = level, inclinePct = level.toFloat()), program = program, programMessage = null))
+        }
+        if (!pressed && !s.belt.status.moving) {
+            // neon-core's `ProgramWait::HoldComplete`: the belt never starts by itself.
+            return s.copy(program = program.copy(paused = true, waiting = true), programMessage = "STILL STEP DONE // PRESS GO")
+        }
+        val moved = s.copy(
+            belt = s.belt.copy(speedKmh = step.speedKmh, inclineLevel = level, inclinePct = level.toFloat()),
+            program = program,
+            programMessage = null,
+        )
+        return if (s.belt.status.moving) moved else start(moved)
+    }
+
+    private fun bpm(pct: Float): Int = (pct / 100f * (state.value.heart.maxBpm ?: 190)).toInt()
+
+    /** The engine's label: the kind's code, with its count when the program has several. */
+    private fun kindLabel(plan: ProgramPlan, index: Int): String? {
+        val kind = plan.steps[index].kind ?: return null
+        val same = plan.steps.withIndex().filter { it.value.kind == kind }
+        if (same.size == 1) return kind.code
+        return "${kind.code} ${same.indexOfFirst { it.index == index } + 1}/${same.size}"
+    }
+
+    /** The mock's line under a program it made: its length and steps. */
+    private fun describe(p: ProgramPlan): String {
+        val minutes = p.steps.mapNotNull { it.minutes }.sum()
+        val steps = if (p.steps.size == 1) "1\u00a0step" else "${p.steps.size}\u00a0steps"
+        return "${ProgramDrafts.number(minutes)}\u00a0min · $steps"
     }
 
     private companion object {
@@ -287,8 +427,8 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         /** About 108 steps a minute, a steady walk. */
         const val STEPS_PER_SECOND = 1.8
 
-        /** Each fake program step's length. */
-        const val STEP_SECONDS = 300
+        /** A sample snapshot's program step, which has no plan behind it. */
+        const val SAMPLE_STEP_SECONDS = 300
 
         /** The fake watch's pulse at rest and on a steady walk, bpm. */
         const val RESTING_BPM = 72

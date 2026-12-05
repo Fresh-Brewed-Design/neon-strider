@@ -19,12 +19,18 @@
 //! The phone's own walks (#559, `pocket_walks.rs`) wait in the desktop's
 //! outbox (`cloud::outbox`) and each pass sends them first
 //! ([`push_pass`]), with the desktop's documents, rows and backoff, so a
-//! phone walk reaches the PC's History as a PC walk reaches the phone's. The
-//! phone writes nothing else to Firestore.
+//! phone walk reaches the PC's History as a PC walk reaches the phone's.
 //!
-//! **Reads on the free plan.** An idle pass costs 4 reads (device names,
-//! walks, treadmill profiles, the profile); at one pass every 5 minutes
-//! while the app is on screen, even a whole day on screen is 1,152 reads. [`READS_PER_DAY`] caps
+//! The programs sync both ways (#560, [`programs_pass`]): the desktop's
+//! documents and its last-writer-wins plan (`cloud::items`), so a program
+//! edited on the PC shows on the phone and one edited on the phone on the
+//! PC. The phone writes its walks and its programs to Firestore, nothing
+//! else.
+//!
+//! **Reads on the free plan.** An idle pass costs 5 reads (device names,
+//! walks, treadmill profiles, the profile, programs); at one pass every 5
+//! minutes while the app is on screen, even a whole day on screen is 1,440
+//! reads. [`READS_PER_DAY`] caps
 //! the phone at a quarter of the plan's 50,000: the desktop caps itself at
 //! half, which leaves the last quarter for other PCs.
 //!
@@ -34,10 +40,16 @@
 use crate::cloud::config::{OwnProject, ProjectConfig};
 use crate::cloud::firebase::{IdToken, Refreshed, SignIn};
 use crate::cloud::firestore::{self, Doc, ReadError, Target, Transport, WriteError};
+use crate::cloud::items::{self, Remote, Step, Synced};
+use crate::cloud::programs::{
+    name_key, place_program, program_content, program_fields, program_from_doc, program_tombstone,
+    KEY_PROGRAMS_CURSOR, KIND_PROGRAM,
+};
 use crate::cloud::treadmills::{self, KEY_TREADMILLS_CURSOR};
 use crate::cloud::{outbox, pull, AuthError, Login};
 use crate::persistence::{self, Sample, Session, SESSION_COLS};
 use crate::pocket_strava::{self, WaitRule, WalkStrava};
+use crate::programs::{self, Program};
 use crate::strava_plan::{self, Naming};
 use crate::strava_template::Templates;
 use chrono::{DateTime, Datelike, Days, Local, TimeZone};
@@ -111,6 +123,28 @@ static PROFILE_REV: AtomicU32 = AtomicU32::new(0);
 /// started.
 pub fn profile_rev() -> u32 {
     PROFILE_REV.load(Ordering::Relaxed)
+}
+
+/// Bumped whenever a pass changed the phone's programs, so the phone's deck
+/// (`pocket.rs`, the same process) reads them again.
+static PROGRAMS_REV: AtomicU32 = AtomicU32::new(0);
+
+/// How many times a pass changed the programs since the app started.
+pub fn programs_rev() -> u32 {
+    PROGRAMS_REV.load(Ordering::Relaxed)
+}
+
+/// The program running on the phone's deck (its id), 0 for none: a deletion
+/// from another device waits until it ends, as on the desktop.
+static RUNNING_PROGRAM: AtomicU32 = AtomicU32::new(0);
+
+/// The phone's deck says which program runs (`pocket.rs`, each beat).
+pub fn set_running_program(id: Option<u32>) {
+    RUNNING_PROGRAM.store(id.unwrap_or(0), Ordering::Relaxed);
+}
+
+fn running_program() -> Option<u32> {
+    Some(RUNNING_PROGRAM.load(Ordering::Relaxed)).filter(|id| *id > 0)
 }
 
 /// Tests: a pass wrote a treadmill profile.
@@ -1042,6 +1076,235 @@ fn treadmill_values(c: &Connection, id: &str) -> rusqlite::Result<Vec<Option<Str
         .iter()
         .map(|(prefix, _)| get_setting(c, &format!("{prefix}{id}")))
         .collect()
+}
+
+// ---- Programs, both ways (#560) ----
+
+/// The phone's programs as stored (the deck's list and next id). A database
+/// never seeded gets the seeded list, as the deck would write it.
+fn stored_programs(c: &Connection) -> rusqlite::Result<(Vec<Program>, u32)> {
+    let loaded = programs::initial_programs(
+        get_setting(c, programs::KEY_PROGRAMS)?.as_deref(),
+        get_setting(c, programs::KEY_NEXT_ID)?.as_deref(),
+    );
+    Ok((loaded.programs, loaded.next_id))
+}
+
+fn store_programs(c: &Connection, list: &[Program], next_id: u32) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(list)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    put_setting(c, programs::KEY_PROGRAMS, &json)?;
+    put_setting(c, programs::KEY_NEXT_ID, &next_id.to_string())
+}
+
+/// One pass over the programs: the desktop's plan (`cloud::items`), each
+/// device's newer change kept. A program another device changed is put in
+/// the phone's list (the deck reads it again, [`programs_rev`]); one changed
+/// here goes up. A seeded program the user never edited and the cloud never
+/// had stays on the phone, so a seed deleted on the PC is not sent back to
+/// it. A deletion of the program running here waits until it ends. Returns
+/// whether the phone's list changed.
+pub async fn programs_pass<T: Transport, S: Store>(
+    t: &T,
+    store: &S,
+    target: &Target,
+    token: &str,
+    budget: &ReadBudget,
+    now_ms: i64,
+) -> Result<bool, PassError> {
+    let uid = target.uid.clone();
+    store
+        .db(|c| items::switch_account(c, &uid))
+        .map_err(PassError::Db)?;
+    let synced = store
+        .db(|c| items::synced_rows(c, KIND_PROGRAM))
+        .map_err(PassError::Db)?;
+    let (list, _) = store.db(|c| stored_programs(c)).map_err(PassError::Db)?;
+    let local: Vec<items::Local> = list
+        .iter()
+        .map(|p| items::Local {
+            key: p.id.to_string(),
+            hash: items::hash(&program_content(p)),
+            match_name: Some(name_key(&p.name)),
+        })
+        .collect();
+    let cursor = store
+        .db(|c| pull::cursor(c, KEY_PROGRAMS_CURSOR, &uid))
+        .map_err(PassError::Db)?;
+    let docs: Vec<Doc> = changed(
+        t,
+        target,
+        token,
+        budget,
+        "programs",
+        (cursor - CLOCK_SLACK_MS).max(0),
+        now_ms,
+    )
+    .await?
+    .into_iter()
+    .filter(|d| treadmills::valid_id(&d.id))
+    .collect();
+    let remote: Vec<Remote> = docs
+        .iter()
+        .map(|d| Remote {
+            cloud_id: d.id.clone(),
+            updated_ms: d.updated_ms(),
+            deleted: d.flag("deleted").unwrap_or(false),
+            match_name: d.text("name").map(name_key),
+        })
+        .collect();
+    let dirty = items::newly_dirty(&local, &synced, now_ms);
+    store
+        .db(|c| items::mark_dirty(c, KIND_PROGRAM, &dirty))
+        .map_err(PassError::Db)?;
+    let running = running_program();
+    let mut writes = Vec::new();
+    let mut records: Vec<Synced> = Vec::new();
+    let mut pulled: Vec<(String, Option<u32>, Program, i64)> = Vec::new();
+    let mut deleted: Vec<(String, u32, i64)> = Vec::new();
+    let mut waiting: Option<i64> = None;
+    for step in items::plan(&local, &synced, &remote, now_ms) {
+        match step {
+            Step::Push { key, cloud_id } => {
+                let Some(p) = list.iter().find(|p| p.id.to_string() == key) else {
+                    continue;
+                };
+                if cloud_id.is_none() && programs::fit_to_deck::is_unedited_seed(p) {
+                    continue; // The phone's own seed: the PC has its own copy, or deleted it.
+                }
+                let cloud_id = cloud_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                writes.push(firestore::set_owned(
+                    target.doc_name("programs", &cloud_id),
+                    program_fields(&uid, p, now_ms),
+                ));
+                records.push(Synced {
+                    cloud_id,
+                    key: Some(key),
+                    hash: items::hash(&program_content(p)),
+                    synced_ms: now_ms,
+                    dirty_ms: None,
+                });
+            }
+            Step::PushTombstone { cloud_id } => {
+                writes.push(firestore::set_owned(
+                    target.doc_name("programs", &cloud_id),
+                    program_tombstone(&uid, now_ms),
+                ));
+                records.push(Synced {
+                    cloud_id,
+                    key: None,
+                    hash: String::new(),
+                    synced_ms: now_ms,
+                    dirty_ms: None,
+                });
+            }
+            Step::Pull { cloud_id, key, .. } => {
+                let Some(doc) = docs.iter().find(|d| d.id == cloud_id) else {
+                    continue;
+                };
+                let Some(p) = program_from_doc(doc) else {
+                    log::warn!("DATA_HAVEN: a program from another device could not be read");
+                    continue;
+                };
+                pulled.push((
+                    cloud_id,
+                    key.and_then(|k| k.parse().ok()),
+                    p,
+                    doc.updated_ms(),
+                ));
+            }
+            Step::DeleteLocal { cloud_id, key, .. } => {
+                let Some(doc) = docs.iter().find(|d| d.id == cloud_id) else {
+                    continue;
+                };
+                let Ok(id) = key.parse::<u32>() else { continue };
+                if running == Some(id) {
+                    // Deleted once it ends: the next pass reads it again.
+                    let at = doc.updated_ms() - 1;
+                    waiting = Some(waiting.map_or(at, |w| w.min(at)));
+                    continue;
+                }
+                deleted.push((cloud_id, id, doc.updated_ms()));
+            }
+            Step::Forget { cloud_id } => {
+                let updated = docs
+                    .iter()
+                    .find(|d| d.id == cloud_id)
+                    .map_or(now_ms, Doc::updated_ms);
+                records.push(Synced {
+                    cloud_id,
+                    key: None,
+                    hash: String::new(),
+                    synced_ms: updated,
+                    dirty_ms: None,
+                });
+            }
+        }
+    }
+    if !writes.is_empty() {
+        let sent = firestore::send(t, target, token, &[writes])
+            .await
+            .map_err(PassError::Write)?;
+        log::info!("DATA_HAVEN: {sent} program changes sent from the phone");
+    }
+    let list_changed = !pulled.is_empty() || !deleted.is_empty();
+    // Read again and written in one go, so an edit the deck saved meanwhile stays.
+    let newest = docs
+        .iter()
+        .map(Doc::updated_ms)
+        .max()
+        .unwrap_or(cursor)
+        .max(cursor);
+    let at = waiting.map_or(newest, |w| w.min(newest));
+    store
+        .db(|c| {
+            let tx = c.transaction()?;
+            if list_changed {
+                let (mut list, mut next) = stored_programs(&tx)?;
+                for (cloud_id, key, p, updated) in pulled {
+                    let id = place_program(&mut list, &mut next, key, p);
+                    let hash = list
+                        .iter()
+                        .find(|q| q.id == id)
+                        .map(|q| items::hash(&program_content(q)))
+                        .unwrap_or_default();
+                    records.push(Synced {
+                        cloud_id,
+                        key: Some(id.to_string()),
+                        hash,
+                        synced_ms: updated,
+                        dirty_ms: None,
+                    });
+                }
+                for (cloud_id, id, updated) in deleted {
+                    list.retain(|p| p.id != id);
+                    if get_setting(&tx, programs::KEY_LAST_RUN)?.as_deref()
+                        == Some(&*id.to_string())
+                    {
+                        delete_setting(&tx, programs::KEY_LAST_RUN)?;
+                    }
+                    records.push(Synced {
+                        cloud_id,
+                        key: None,
+                        hash: String::new(),
+                        synced_ms: updated,
+                        dirty_ms: None,
+                    });
+                }
+                store_programs(&tx, &list, next)?;
+            }
+            for r in &records {
+                items::save_synced(&tx, KIND_PROGRAM, r)?;
+            }
+            pull::set_cursor(&tx, KEY_PROGRAMS_CURSOR, &uid, at)?;
+            tx.commit()
+        })
+        .map_err(PassError::Db)?;
+    if list_changed {
+        PROGRAMS_REV.fetch_add(1, Ordering::Relaxed);
+        log::info!("DATA_HAVEN: programs taken from another device");
+    }
+    Ok(list_changed)
 }
 
 // ---- History ----
@@ -1992,5 +2255,110 @@ mod tests {
         ]);
         let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
         assert!(report.treadmills.is_empty());
+    }
+
+    fn program_doc(id: &str, p: &Program, updated: i64) -> serde_json::Value {
+        rest_doc(
+            &format!("x/users/u1/programs/{id}"),
+            &crate::cloud::programs::program_fields("u1", p, updated),
+        )
+    }
+
+    fn stored(store: &Mem) -> Vec<Program> {
+        store.db(|c| stored_programs(c)).unwrap().0
+    }
+
+    /// The commits the fake was sent, as program names (DELETED for a tombstone).
+    fn pushed(fake: &FakeFirestore) -> Vec<String> {
+        fake.bodies()
+            .iter()
+            .filter_map(|b| b.get("writes").and_then(|w| w.as_array()).cloned())
+            .flatten()
+            .filter_map(|w| {
+                w["update"]["fields"]["name"]["stringValue"]
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_program_edited_on_the_pc_replaces_the_phones_seed_of_that_name() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let mut workday = programs::seed_programs()
+            .into_iter()
+            .find(|p| p.name == "Workday")
+            .unwrap();
+        workday.steps[0].speed_kmh = 3.4;
+        workday.note = None;
+        let rev = programs_rev();
+        let fake = FakeFirestore::answering(vec![query_reply(&[program_doc("c1", &workday, 50)])]);
+        assert!(run(programs_pass(&fake, &store, &target(), "tok", &budget, 100)).unwrap());
+        assert!(programs_rev() > rev, "the deck reads them again");
+        let list = stored(&store);
+        let here: Vec<_> = list.iter().filter(|p| p.name == "Workday").collect();
+        assert_eq!(here.len(), 1, "matched by name, not added twice");
+        assert_eq!(here[0].steps[0].speed_kmh, 3.4);
+        assert!(
+            pushed(&fake).is_empty(),
+            "the phone's own seeds stay on the phone: {:?}",
+            pushed(&fake)
+        );
+        // The next pass finds nothing new and sends nothing.
+        let fake = FakeFirestore::answering(vec![query_reply(&[])]);
+        assert!(!run(programs_pass(&fake, &store, &target(), "tok", &budget, 200)).unwrap());
+        assert!(pushed(&fake).is_empty());
+    }
+
+    #[test]
+    fn a_program_made_on_the_phone_goes_up_and_a_deletion_sends_a_tombstone() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let (mut list, mut next) = store.db(|c| stored_programs(c)).unwrap();
+        let mut mine = list[0].clone();
+        mine.name = "Lunch loop".into();
+        mine.note = None;
+        let id = place_program(&mut list, &mut next, None, mine);
+        store.db(|c| store_programs(c, &list, next)).unwrap();
+        let fake = FakeFirestore::answering(vec![query_reply(&[]), Ok((200, "{}".into()))]);
+        run(programs_pass(&fake, &store, &target(), "tok", &budget, 100)).unwrap();
+        assert_eq!(pushed(&fake), vec!["Lunch loop".to_string()]);
+        list.retain(|p| p.id != id);
+        store.db(|c| store_programs(c, &list, next)).unwrap();
+        let fake = FakeFirestore::answering(vec![query_reply(&[]), Ok((200, "{}".into()))]);
+        run(programs_pass(&fake, &store, &target(), "tok", &budget, 200)).unwrap();
+        assert_eq!(pushed(&fake), vec!["DELETED".to_string()]);
+    }
+
+    #[test]
+    fn a_deletion_from_the_pc_waits_while_the_program_runs_here() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let p = stored(&store)
+            .into_iter()
+            .find(|p| p.name == "Focus")
+            .unwrap();
+        let fake = FakeFirestore::answering(vec![query_reply(&[program_doc("c9", &p, 50)])]);
+        run(programs_pass(&fake, &store, &target(), "tok", &budget, 100)).unwrap();
+        let mut gone = rest_doc(
+            "x/users/u1/programs/c9",
+            &crate::cloud::programs::program_tombstone("u1", 60),
+        );
+        gone["name"] = serde_json::json!("x/users/u1/programs/c9");
+        set_running_program(Some(p.id));
+        let fake = FakeFirestore::answering(vec![query_reply(std::slice::from_ref(&gone))]);
+        run(programs_pass(&fake, &store, &target(), "tok", &budget, 200)).unwrap();
+        assert!(
+            stored(&store).iter().any(|q| q.id == p.id),
+            "kept while it runs"
+        );
+        set_running_program(None);
+        let fake = FakeFirestore::answering(vec![query_reply(&[gone])]);
+        run(programs_pass(&fake, &store, &target(), "tok", &budget, 300)).unwrap();
+        assert!(
+            !stored(&store).iter().any(|q| q.id == p.id),
+            "deleted once it ended"
+        );
     }
 }

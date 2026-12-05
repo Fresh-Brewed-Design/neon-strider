@@ -78,6 +78,7 @@ import com.freshbreweddesign.neonstrider.ui.screens.HistoryScreen
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.LiveScreen
+import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditing
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramsScreen
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
@@ -125,6 +126,8 @@ fun NeonStriderApp(
     startTab: Tab = Tab.LIVE,
     strava: StravaUi = StravaUi(),
     onStrava: (StravaAction) -> Unit = {},
+    editing: ProgramEditing = ProgramEditing.SAMPLE,
+    zoneTiltRefusal: String? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val backScale = remember { Animatable(1f) }
@@ -155,7 +158,7 @@ fun NeonStriderApp(
         ) { shown ->
             when (shown) {
                 Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide, totals = haven.totals)
-                Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress)
+                Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, editing = editing)
                 Tab.HISTORY -> HistoryScreen(haven)
                 Tab.SYSTEM -> SystemScreen(
                     engine,
@@ -174,6 +177,8 @@ fun NeonStriderApp(
                     heartRefusal = heartRefusal,
                     strava = strava,
                     onStrava = onStrava,
+                    zoneTilt = snapshot.zoneTilt,
+                    zoneTiltRefusal = zoneTiltRefusal,
                 )
             }
         }

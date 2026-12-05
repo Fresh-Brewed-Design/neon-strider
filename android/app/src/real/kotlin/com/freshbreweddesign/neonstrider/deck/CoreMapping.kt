@@ -9,7 +9,16 @@ import com.freshbreweddesign.neonstrider.core.HeartStatus
 import com.freshbreweddesign.neonstrider.core.PhoneLinkView
 import com.freshbreweddesign.neonstrider.core.ProgramSummary
 import com.freshbreweddesign.neonstrider.core.ProgramView
+import com.freshbreweddesign.neonstrider.core.ProgramEditorView
+import com.freshbreweddesign.neonstrider.core.ProgramHeart as CoreProgramHeart
+import com.freshbreweddesign.neonstrider.core.PulseEnd
 import com.freshbreweddesign.neonstrider.core.RadioState
+import com.freshbreweddesign.neonstrider.core.FitToDeckOffer as CoreFitToDeckOffer
+import com.freshbreweddesign.neonstrider.core.HeartZone as CoreHeartZone
+import com.freshbreweddesign.neonstrider.core.Program as CoreProgram
+import com.freshbreweddesign.neonstrider.core.ProgramStep as CoreProgramStep
+import com.freshbreweddesign.neonstrider.core.StepKind as CoreStepKind
+import com.freshbreweddesign.neonstrider.core.ZoneTrim as CoreZoneTrim
 import com.freshbreweddesign.neonstrider.core.FoundDeck as CoreFoundDeck
 import com.freshbreweddesign.neonstrider.core.PhoneLinkPhase as CorePhase
 
@@ -43,6 +52,8 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
     program = program?.toApp(),
     programMessage = programMessage,
     heart = heartRate.toApp(),
+    programsVersion = programsVersion.toInt(),
+    zoneTilt = zoneTilt,
 )
 
 /** HEART_LINK in the app's own types. */
@@ -89,10 +100,105 @@ fun ProgramView.toApp(): ProgramState = ProgramState(
     resting = resting,
     speedKmh = speedKmh,
     inclinePct = inclinePct,
+    kindLabel = kindLabel,
+    cycle = cycle.toInt(),
+    repeats = repeats,
+    programSecondsRemaining = programSecondsRemaining?.toInt(),
+    heart = heart?.toApp(),
+    passLabel = passLabel,
 )
 
-fun ProgramSummary.toApp(): ProgramEntry =
-    ProgramEntry(id = id.toInt(), name = name, detail = detail, note = note, lastRun = lastRun)
+fun CoreProgramHeart.toApp(): ProgramHeart =
+    ProgramHeart(label = label, message = message, lowBpm = lowBpm.toInt(), highBpm = highBpm.toInt())
+
+fun ProgramSummary.toApp(): ProgramEntry = ProgramEntry(
+    id = id.toInt(),
+    name = name,
+    detail = detail,
+    note = note,
+    lastRun = lastRun,
+    fitToDeck = fitToDeck?.toApp(),
+)
+
+fun CoreFitToDeckOffer.toApp(): FitToDeckOffer =
+    FitToDeckOffer(summary = summary, message = message, hint = hint, done = done)
+
+/** A program from the engine, for the editor. */
+fun CoreProgram.toApp(): ProgramPlan = ProgramPlan(
+    id = id.toInt(),
+    name = name,
+    steps = steps.map { it.toApp() },
+    repeatEveryMinutes = repeatEveryMinutes,
+    note = note,
+)
+
+fun CoreProgramStep.toApp(): PlanStep = PlanStep(
+    minutes = durationMinutes,
+    speedKmh = speedKmh,
+    inclinePct = inclinePct,
+    zone = zone?.let { HeartZone(it.lowPct, it.highPct, it.trim?.toApp()) },
+    kind = kind?.toApp(),
+    pulseEndPct = pulseEnd?.belowPct,
+)
+
+fun CoreStepKind.toApp(): StepKind = when (this) {
+    CoreStepKind.WARM_UP -> StepKind.WARM_UP
+    CoreStepKind.WALK -> StepKind.WALK
+    CoreStepKind.INTERVAL -> StepKind.INTERVAL
+    CoreStepKind.REST -> StepKind.REST
+    CoreStepKind.COOL_DOWN -> StepKind.COOL_DOWN
+}
+
+fun CoreZoneTrim.toApp(): ZoneTrim = when (this) {
+    CoreZoneTrim.SPEED -> ZoneTrim.SPEED
+    CoreZoneTrim.INCLINE -> ZoneTrim.INCLINE
+    CoreZoneTrim.BOTH -> ZoneTrim.BOTH
+}
+
+/** A program from the editor in the engine's words. A bad id is clamped to 0, a new program. */
+fun ProgramPlan.toCore(): CoreProgram = CoreProgram(
+    id = id.coerceAtLeast(0).toUInt(),
+    name = name,
+    steps = steps.map { it.toCore() },
+    repeatEveryMinutes = repeatEveryMinutes,
+    note = note,
+)
+
+fun PlanStep.toCore(): CoreProgramStep = CoreProgramStep(
+    durationMinutes = minutes,
+    speedKmh = speedKmh,
+    inclinePct = inclinePct,
+    zone = zone?.let { CoreHeartZone(it.lowPct, it.highPct, it.trim?.toCore()) },
+    kind = kind?.toCore(),
+    pulseEnd = pulseEndPct?.let { PulseEnd(it) },
+)
+
+fun StepKind.toCore(): CoreStepKind = when (this) {
+    StepKind.WARM_UP -> CoreStepKind.WARM_UP
+    StepKind.WALK -> CoreStepKind.WALK
+    StepKind.INTERVAL -> CoreStepKind.INTERVAL
+    StepKind.REST -> CoreStepKind.REST
+    StepKind.COOL_DOWN -> CoreStepKind.COOL_DOWN
+}
+
+fun ZoneTrim.toCore(): CoreZoneTrim = when (this) {
+    ZoneTrim.SPEED -> CoreZoneTrim.SPEED
+    ZoneTrim.INCLINE -> CoreZoneTrim.INCLINE
+    ZoneTrim.BOTH -> CoreZoneTrim.BOTH
+}
+
+fun ProgramEditorView.toApp(): EditorLimits = EditorLimits(
+    minSpeedKmh = minSpeedKmh,
+    maxSpeedKmh = maxSpeedKmh,
+    strideFitKmh = strideFitKmh,
+    maxHeartRateBpm = maxHeartRateBpm.toInt(),
+    zoneTilt = zoneTilt,
+    maxSteps = maxSteps.toInt(),
+    maxNameChars = maxNameChars.toInt(),
+    pulseMinPct = pulseMinPct,
+    pulseMaxPct = pulseMaxPct,
+    pulseDefaultPct = pulseDefaultPct,
+)
 
 /** A press in neon-core's words. Ids and levels are never negative; a bad one is clamped to 0. */
 fun DeckPress.toCore(): DeckCommand = when (this) {
@@ -110,6 +216,7 @@ fun DeckPress.toCore(): DeckCommand = when (this) {
     DeckPress.ProgramResume -> DeckCommand.ProgramResume
     DeckPress.ProgramSkip -> DeckCommand.ProgramSkip
     DeckPress.ProgramEnd -> DeckCommand.ProgramEnd
+    DeckPress.ProgramPass -> DeckCommand.ProgramPass
 }
 
 /** The phone link in the app's own types. */

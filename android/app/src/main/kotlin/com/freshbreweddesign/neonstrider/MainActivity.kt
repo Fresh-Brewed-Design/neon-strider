@@ -54,6 +54,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingExcept
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -77,6 +78,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
+
+    /** The Programs screen's editor, onto the deck. */
+    private val programEditing by lazy {
+        ProgramEditing(
+            load = deck::program,
+            limits = deck::editorLimits,
+            save = deck::saveProgram,
+            delete = deck::deleteProgram,
+            fitToDeck = deck::fitToDeck,
+        )
+    }
 
     /** Health Connect's own permission screen for BIO_FEED's write permissions. */
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -117,6 +129,8 @@ class MainActivity : ComponentActivity() {
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
             val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
+            val programs by deck.programs.collectAsStateWithLifecycle()
+            val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
             val stravaUi by strava.ui.collectAsStateWithLifecycle()
@@ -137,10 +151,14 @@ class MainActivity : ComponentActivity() {
                     strava.walkSaved()
                 }
             }
+            // A sync pass may have brought programs from the PC: the deck reads them again.
+            LaunchedEffect(havenUi.busy) {
+                if (!havenUi.busy) deck.refreshPrograms()
+            }
             NeonStriderTheme(choice = choice) {
                 NeonStriderApp(
                     snapshot = snapshot,
-                    programs = deck.programs,
+                    programs = programs,
                     engine = deck.engine,
                     refusal = refusal,
                     onPress = deck::press,
@@ -156,6 +174,8 @@ class MainActivity : ComponentActivity() {
                     theme = choice,
                     themeRefusal = themeRefusal,
                     onTheme = theme::pick,
+                    editing = programEditing,
+                    zoneTiltRefusal = zoneTiltRefusal,
                 )
             }
         }
@@ -203,6 +223,7 @@ class MainActivity : ComponentActivity() {
             LinkAction.HeartScan -> deck.heartScan()
             is LinkAction.HeartPick -> deck.heartPick(action.id)
             LinkAction.HeartForget -> deck.heartForget()
+            is LinkAction.ZoneTilt -> deck.setZoneTilt(action.on)
         }
     }
 

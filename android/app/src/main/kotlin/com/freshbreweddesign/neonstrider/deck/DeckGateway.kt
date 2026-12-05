@@ -22,6 +22,24 @@ interface DeckGateway : AutoCloseable {
     /** The programs the user can run. */
     fun programs(): List<ProgramEntry>
 
+    /** One program as saved, for the editor; null when there is none with [id]. */
+    fun program(id: Int): ProgramPlan?
+
+    /** Save a program from the editor (id 0 makes a new one), with the engine's checks. */
+    fun saveProgram(plan: ProgramPlan): SaveResult
+
+    /** DELETE a program (a running one ends first). Null when done, else why not in words. */
+    fun deleteProgram(id: Int): String?
+
+    /** FIT_TO_DECK, once confirmed. Null when done, else why not in words. */
+    fun fitToDeck(id: Int): String?
+
+    /** What the editor needs: the speed range, STRIDE_FIT, the maximum heart rate, ZONE_TILT. */
+    fun editorLimits(): EditorLimits
+
+    /** The ZONE_TILT Labs switch. Null when saved, else why not in words. */
+    fun setZoneTilt(on: Boolean): String?
+
     /** A user's press. Null when the engine took it, else its reason in words. */
     fun press(press: DeckPress): String?
 
@@ -190,7 +208,22 @@ data class ProgramState(
     val resting: Boolean,
     val speedKmh: Float,
     val inclinePct: Float,
+    /** The step's kind with its count, as the engine labels it ("INTERVAL 3/5"); null without one. */
+    val kindLabel: String? = null,
+    /** 1-based. */
+    val cycle: Int = 1,
+    /** Repeats every few minutes: PASS sits out a cycle. */
+    val repeats: Boolean = false,
+    /** Seconds until the whole run ends; null when it repeats or a step has no end. */
+    val programSecondsRemaining: Int? = null,
+    /** The step's heart zone or cool-down target, in the engine's words. */
+    val heart: ProgramHeart? = null,
+    /** PASS's note ("CYCLE 2 PASSED") while its rest lasts. */
+    val passLabel: String? = null,
 )
+
+/** A running step's heart zone or cool-down pulse target, as the desktop's PULSE_RATE shows it. */
+data class ProgramHeart(val label: String, val message: String, val lowBpm: Int, val highBpm: Int)
 
 data class DeckSnapshot(
     val link: LinkState,
@@ -201,6 +234,10 @@ data class DeckSnapshot(
     val programMessage: String?,
     /** HEART_LINK: the heart rate sensor's link and its reading. */
     val heart: HeartLink = HeartLink.OFF,
+    /** Bumped on each change to the program list: read [DeckGateway.programs] again. */
+    val programsVersion: Int = 0,
+    /** ZONE_TILT, a Labs switch: heart zones may trim incline too. */
+    val zoneTilt: Boolean = false,
 ) {
     /** PULSE_RATE now; null with no fresh reading. */
     val heartBpm: Int? get() = heart.bpm
@@ -262,7 +299,84 @@ data class ProgramEntry(
     val note: String? = null,
     /** The program run last: the desktop's LAST_RUN tag. */
     val lastRun: Boolean = false,
+    /** FIT_TO_DECK's offer, for an unedited seed with a step above STRIDE_FIT. */
+    val fitToDeck: FitToDeckOffer? = null,
 )
+
+/** FIT_TO_DECK's words, the engine's: the card's line, the confirm's lines and the line once done. */
+data class FitToDeckOffer(val summary: String, val message: String, val hint: String, val done: String)
+
+/** What a step is for (neon-core's `StepKind`): only a name, shown as its code. */
+enum class StepKind(val code: String) {
+    WARM_UP("WARM_UP"),
+    WALK("WALK"),
+    INTERVAL("INTERVAL"),
+    REST("REST"),
+    COOL_DOWN("COOL_DOWN"),
+}
+
+/** What a heart zone trims while ZONE_TILT is on. */
+enum class ZoneTrim { SPEED, INCLINE, BOTH }
+
+/** A heart rate zone as % of the maximum heart rate; [trim] null trims speed. */
+data class HeartZone(val lowPct: Float, val highPct: Float, val trim: ZoneTrim? = null)
+
+/** One program step as the engine stores it (neon-core's `ProgramStep`). */
+data class PlanStep(
+    /** Null runs until ended: only the last step. */
+    val minutes: Float?,
+    val speedKmh: Float,
+    val inclinePct: Float,
+    val zone: HeartZone? = null,
+    val kind: StepKind? = null,
+    /** A COOL_DOWN step walks on until the pulse is under this % of max. */
+    val pulseEndPct: Float? = null,
+)
+
+/** A program as the engine stores it (neon-core's `Program`); id 0 is a new one. */
+data class ProgramPlan(
+    val id: Int,
+    val name: String,
+    val steps: List<PlanStep>,
+    val repeatEveryMinutes: Float? = null,
+    val note: String? = null,
+)
+
+/** A save's result: the program's id, or the engine's refusal in words ("Step 2: ..."). */
+sealed interface SaveResult {
+    data class Saved(val id: Int) : SaveResult
+    data class Refused(val reason: String) : SaveResult
+}
+
+/** What the program editor needs from the engine. */
+data class EditorLimits(
+    val minSpeedKmh: Float,
+    val maxSpeedKmh: Float,
+    val strideFitKmh: Float?,
+    val maxHeartRateBpm: Int,
+    val zoneTilt: Boolean,
+    val maxSteps: Int,
+    val maxNameChars: Int,
+    val pulseMinPct: Float,
+    val pulseMaxPct: Float,
+    val pulseDefaultPct: Float,
+) {
+    companion object {
+        /** The desktop's defaults, before the engine answers (previews). */
+        val DEFAULT = EditorLimits(
+            minSpeedKmh = 0.5f,
+            maxSpeedKmh = 6.0f,
+            strideFitKmh = null,
+            maxHeartRateBpm = 190,
+            zoneTilt = false,
+            maxSteps = 20,
+            maxNameChars = 40,
+            pulseMinPct = 50f,
+            pulseMaxPct = 76f,
+            pulseDefaultPct = 60f,
+        )
+    }
+}
 
 /** A press that drives the belt or a program: neon-core's `DeckCommand`. */
 sealed interface DeckPress {
@@ -285,4 +399,7 @@ sealed interface DeckPress {
     data object ProgramResume : DeckPress
     data object ProgramSkip : DeckPress
     data object ProgramEnd : DeckPress
+
+    /** PASS: sit out one cycle of a repeating program. */
+    data object ProgramPass : DeckPress
 }

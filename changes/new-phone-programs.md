@@ -1,0 +1,4 @@
+- POCKET_DECK (Labs): pick, edit and run programs on the phone. The editor lists one program step per row and opens each step in a sheet, with heart zones, STRIDE_FIT flags and FIT_TO_DECK.
+- POCKET_DECK: a running program keeps going with the phone's screen off, and carries on at the same step if Android closes the app.
+- POCKET_DECK: HOLD or GO, NEXT and END sit in the phone's notification while a program runs.
+- DATA_HAVEN (Labs): programs sync between the PC and the phone both ways, so a program edited on the PC shows on the phone.

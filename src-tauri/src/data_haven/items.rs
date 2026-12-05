@@ -21,9 +21,16 @@
 use super::keys;
 use super::sync::{db, note_conflict, Reader};
 use crate::cloud::firestore::{self, Doc};
-use crate::cloud::items::{self, Local, Remote, Step, Synced};
-use crate::programs::{Program, ProgramStep};
+use crate::cloud::items::switch_account;
+use crate::cloud::items::{
+    self, mark_dirty, save_synced, synced_rows, Local, Remote, Step, Synced,
+};
+use crate::programs::Program;
 use crate::util::now_ms;
+use neon_core::cloud::programs::{name_key, KEY_PROGRAMS_CURSOR, KIND_PROGRAM};
+use neon_core::cloud::programs::{
+    program_content, program_fields, program_from_doc, program_tombstone,
+};
 pub use neon_core::cloud::treadmills::apply_treadmill;
 use neon_core::cloud::treadmills::{valid_id, KEY_TREADMILLS_CURSOR};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -33,71 +40,12 @@ use tauri::AppHandle;
 
 const KIND_PROFILE: &str = "profile";
 const KIND_TREADMILL: &str = "treadmill";
-const KIND_PROGRAM: &str = "program";
 /// The profile's one item: its cloud id and its key here.
 const PROFILE: &str = "profile";
-const KEY_PROGRAMS_CURSOR: &str = "data_haven_pull_programs";
 /// The same clock slack as the walks (`sync.rs`), for the same reason.
 const CLOCK_SLACK_MS: i64 = 10 * 60 * 1000;
 /// GROUND_TRUTH keeps about a dozen points; the rules allow 32 a list.
 const MAX_POINTS: usize = 32;
-
-// ---- The record of the last sync (`cloud_items`, migration 26) ----
-
-fn synced_rows(conn: &Connection, kind: &str) -> rusqlite::Result<Vec<Synced>> {
-    let mut stmt = conn.prepare(
-        "SELECT cloud_id, local_key, hash, synced_ms, dirty_ms FROM cloud_items WHERE kind = ?1",
-    )?;
-    let rows = stmt.query_map(params![kind], |r| {
-        Ok(Synced {
-            cloud_id: r.get(0)?,
-            key: r.get(1)?,
-            hash: r.get(2)?,
-            synced_ms: r.get(3)?,
-            dirty_ms: r.get(4)?,
-        })
-    })?;
-    rows.collect()
-}
-
-fn save_synced(conn: &Connection, kind: &str, s: &Synced) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT OR REPLACE INTO cloud_items (kind, cloud_id, local_key, hash, synced_ms, dirty_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![kind, s.cloud_id, s.key, s.hash, s.synced_ms, s.dirty_ms],
-    )?;
-    Ok(())
-}
-
-fn mark_dirty(conn: &Connection, kind: &str, marks: &[(String, i64)]) -> rusqlite::Result<()> {
-    for (cloud_id, ms) in marks {
-        conn.execute(
-            "UPDATE cloud_items SET dirty_ms = ?3 WHERE kind = ?1 AND cloud_id = ?2",
-            params![kind, cloud_id, ms],
-        )?;
-    }
-    Ok(())
-}
-
-/// Another account's records mean nothing here: a new account starts over.
-pub fn switch_account(conn: &Connection, uid: &str) -> rusqlite::Result<()> {
-    const KEY_ACCOUNT: &str = "data_haven_items_uid";
-    let before: Option<String> = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            params![KEY_ACCOUNT],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if before.as_deref() != Some(uid) {
-        conn.execute("DELETE FROM cloud_items", [])?;
-        conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-            params![KEY_ACCOUNT, uid],
-        )?;
-    }
-    Ok(())
-}
 
 fn raw(conn: &Connection, key: &str) -> Option<String> {
     conn.query_row(
@@ -512,87 +460,15 @@ async fn sync_treadmills(r: &Reader<'_>) -> Result<(), String> {
 
 // ---- Programs: users/{uid}/programs/{cloud id} ----
 
-/// What syncs of a program: everything but its id here.
-pub fn program_content(p: &Program) -> Value {
-    json!({
-        "name": p.name,
-        "steps": p.steps,
-        "repeatEveryMinutes": p.repeat_every_minutes,
-        "note": p.note,
-    })
-}
-
-/// `users/{uid}/programs/{cloud id}`.
-pub fn program_fields(uid: &str, p: &Program, now: i64) -> BTreeMap<String, Value> {
-    let mut f = Map::new();
-    f.insert("ownerUid".into(), json!(uid));
-    f.insert("localId".into(), json!(p.id));
-    f.insert("name".into(), json!(p.name));
-    f.insert(
-        "steps".into(),
-        serde_json::to_value(&p.steps).unwrap_or_else(|_| json!([])),
-    );
-    if let Some(note) = &p.note {
-        f.insert("note".into(), json!(note));
-    }
-    if let Some(r) = p.repeat_every_minutes {
-        f.insert("repeatEveryMinutes".into(), json!(f64::from(r)));
-    }
-    f.insert("updatedAtMs".into(), json!(now));
-    f.insert("deleted".into(), json!(false));
-    owned(f)
-}
-
-/// A deleted program's document: the rules still want a name and a step.
-pub fn program_tombstone(uid: &str, now: i64) -> BTreeMap<String, Value> {
-    owned(
-        json!({
-            "ownerUid": uid,
-            "name": "DELETED",
-            "steps": [{}],
-            "updatedAtMs": now,
-            "deleted": true,
-        })
-        .as_object()
-        .cloned()
-        .unwrap_or_default(),
-    )
-}
-
-/// A program from its document (id 0: new here until placed).
-pub fn program_from_doc(doc: &Doc) -> Option<Program> {
-    let steps: Vec<ProgramStep> = serde_json::from_value(doc.fields.get("steps")?.clone()).ok()?;
-    Some(Program {
-        id: 0,
-        name: doc.text("name")?.trim().to_string(),
-        steps,
-        repeat_every_minutes: doc.number("repeatEveryMinutes").map(|v| v as f32),
-        note: doc.text("note").map(str::to_string),
-    })
-}
-
-fn name_key(name: &str) -> String {
-    name.trim().to_lowercase()
-}
-
 /// Put a program from another device in the list: in place of `key`'s
 /// program, or added with a new id. Returns its id here.
 fn place_program(
     state: &mut crate::engine::OrchestratorState,
     key: Option<u32>,
-    mut p: Program,
+    p: Program,
 ) -> u32 {
-    if let Some(slot) = key.and_then(|id| state.programs.iter_mut().find(|q| q.id == id)) {
-        p.id = slot.id;
-        *slot = p;
-        return slot.id;
-    }
-    let floor = state.programs.iter().map(|q| q.id).max().unwrap_or(0) + 1;
-    p.id = state.program_next_id.max(floor);
-    state.program_next_id = p.id + 1;
-    let id = p.id;
-    state.programs.push(p);
-    id
+    let next = &mut state.program_next_id;
+    neon_core::cloud::programs::place_program(&mut state.programs, next, key, p)
 }
 
 async fn save_programs(app: &AppHandle) -> Result<(), String> {
