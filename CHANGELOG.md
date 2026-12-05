@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.24.0 (2026-12-05)
+
+### New
+
+- Programs: PROGRAM_TALLY gives each program a line with how often it ran, its km and how long since its last walk, for example "12 WALKS · 31 km · LAST 3 d AGO". A program never run shows no line.
+- WEEK_SHAPE on the History page shows your usual km for each weekday, Monday to Friday. Each bar averages a weekday's km over your desk days in the last 8 weeks, and the number of desk days shows under each bar. Days you didn't use your PC are left out.
+
 ## 2.23.4 (2026-12-05)
 
 ### New
