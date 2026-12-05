@@ -245,7 +245,13 @@ mod tests {
     #[test]
     fn a_walk_on_this_pc_makes_a_desk_day() {
         // Before desk days were recorded, a walk here is a desk day (DESK_SYNC's rule).
-        let s = compute(&[walk("2026-12-01", 2.4)], &BTreeSet::new(), d(TODAY), WEEKS, &Utc);
+        let s = compute(
+            &[walk("2026-12-01", 2.4)],
+            &BTreeSet::new(),
+            d(TODAY),
+            WEEKS,
+            &Utc,
+        );
         assert_eq!(bar(&s, 2), (2.4, 1));
     }
 
