@@ -7,6 +7,7 @@ import { ActiveProgramCard } from "../programs/ActiveProgramCard";
 import { NEW_PROGRAM, toClone, toDraft, type Draft } from "../programs/draft";
 import { ProgramEditor } from "../programs/ProgramEditor";
 import { ProgramRow } from "../programs/ProgramRow";
+import { useProgramTally } from "../programs/useProgramTally";
 import { NeonButton, Page, Panel, Waiting } from "../ui";
 import { LinkLine } from "../link/LinkLine";
 
@@ -19,6 +20,7 @@ export function ProgramsPage() {
   const programRequest = useTreadmillStore((st) => st.programRequest);
   const clearProgramRequest = useTreadmillStore((st) => st.clearProgramRequest);
   const [picked, setPicked] = useState<Draft | null>(null);
+  const tally = useProgramTally();
 
   if (!s) return <Waiting />;
   // A program asked for from History (ECHO) opens in the editor once the snapshot has it.
@@ -84,6 +86,8 @@ export function ProgramsPage() {
                     program={p}
                     running={running}
                     lastRun={p.id === s.program_last_run_id}
+                    tally={tally.byName.get(p.name.trim()) ?? null}
+                    nowMs={tally.nowMs}
                     connected={s.connection.connected}
                     fitToDeck={s.fit_to_deck.find((o) => o.program_id === p.id) ?? null}
                     fitToTime={s.fit_to_time.find((o) => o.program_id === p.id) ?? null}

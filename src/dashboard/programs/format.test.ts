@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram, Program } from "../../ipc";
-import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms } from "./format";
+import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms, agoText, describeTally } from "./format";
 
 const NBSP = String.fromCharCode(160);
 
@@ -210,5 +210,39 @@ describe("program distance", () => {
     expect(passDistanceKm(p)).toBeCloseTo(0.0333, 3);
     expect(describeProgram(p)).not.toContain("≈");
     expect(passDistanceKm(prog([]))).toBeNull();
+  });
+});
+
+describe("PROGRAM_TALLY", () => {
+  const NOW = Date.UTC(2026, 11, 5, 12, 0);
+  const MIN = 60_000;
+  const plain = (text: string) => text.split(NBSP).join(" ");
+
+  it("reads walks, km and the time since the last run", () => {
+    expect(plain(describeTally({ name: "Workday", walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW))).toBe(
+      "12 WALKS · 31 km · LAST 3 d AGO",
+    );
+  });
+
+  it("names one walk in the singular and gives a decimal under 10 km", () => {
+    expect(plain(describeTally({ name: "Brisk", walks: 1, meters: 2_460, last_end_ms: NOW - 90 * MIN }, NOW))).toBe(
+      "1 WALK · 2.5 km · LAST 1 h AGO",
+    );
+  });
+
+  it("counts minutes, then hours, then days", () => {
+    expect(plain(agoText(NOW - 20_000, NOW))).toBe("1 min");
+    expect(plain(agoText(NOW + 5 * MIN, NOW))).toBe("1 min");
+    expect(plain(agoText(NOW - 59 * MIN, NOW))).toBe("59 min");
+    expect(plain(agoText(NOW - 60 * MIN, NOW))).toBe("1 h");
+    expect(plain(agoText(NOW - (24 * 60 - 1) * MIN, NOW))).toBe("23 h");
+    expect(plain(agoText(NOW - 24 * 60 * MIN, NOW))).toBe("1 d");
+    expect(plain(agoText(NOW - 400 * 1440 * MIN, NOW))).toBe("400 d");
+  });
+
+  it("keeps the parts whole, so the line wraps only between them", () => {
+    const parts = describeTally({ name: "Workday", walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW).split(" · ");
+    expect(parts).toHaveLength(3);
+    for (const part of parts) expect(part).not.toContain(" ");
   });
 });

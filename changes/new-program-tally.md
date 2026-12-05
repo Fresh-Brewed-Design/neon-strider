@@ -1,0 +1,1 @@
+- Programs: PROGRAM_TALLY gives each program a line with how often it ran, its km and how long since its last walk, for example "12 WALKS · 31 km · LAST 3 d AGO". A program never run shows no line.
