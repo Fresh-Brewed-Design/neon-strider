@@ -445,6 +445,13 @@ plus the `.sig`: `release.yml` turns on `createUpdaterArtifacts` with
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets of the `release`
 environment (deployments limited to `main` and `v*` tags, so no other branch's workflow can read them). The public key is in `tauri.conf.json`
 (`plugins.updater.pubkey`); the private key never goes in the repo. Local builds need no key.
+The `android` job (#562) runs after the Windows job too, beside `macos`: it builds neon-core and
+the real flavor's release APK through `scripts/build-android-release.sh` (version `-PneonVersion`
+from the tag, versionCode major·1,000,000 + minor·1,000 + patch), signs it with the upload key
+from the `release` environment's `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`, and uploads `neon-strider-<version>.apk` to the release; the phone
+installs and updates it through Obtainium (docs/android.md). `android-core.yml` runs the same
+script with a throwaway key on every Android change, so a broken release build fails its PR.
 
 ## Voice
 
