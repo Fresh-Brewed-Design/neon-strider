@@ -41,6 +41,7 @@
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_ACTIVITY_INTENSITY" />
     <!-- Other apps' exercise sessions, so a walk a watch already sent is not sent twice. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
 

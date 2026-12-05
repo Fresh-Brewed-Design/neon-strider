@@ -137,6 +137,7 @@ internal fun WalkExport.toApp() = HealthWalk(
     steps = steps,
     calories = calories,
     heart = heart.map { HeartPoint(it.atMs, it.bpm.toLong()) },
+    active = active.map { ActiveSpan(it.startMs, it.endMs, it.vigorous) },
 )
 
 fun createHavenGateway(context: Context): HavenGateway = CoreHavenGateway(context)

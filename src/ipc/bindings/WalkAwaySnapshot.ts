@@ -9,13 +9,18 @@ export type WalkAwaySnapshot = { lock_enabled: boolean, idle_enabled: boolean,
  */
 idle_minutes: number, card: WalkAwayCard, 
 /**
- * While `card` is `warning`: whole seconds left before the pause.
+ * While `card` is `warning`: whole seconds left before the stop.
  */
-pause_in_s: number, 
+stop_in_s: number, 
 /**
- * While `card` is `warning` or `paused`: why.
+ * While `card` is `warning` or `stopped`: why.
  */
 reason: WalkAwayReason | null, 
+/**
+ * While `card` is `stopped`: the treadmill has reported the belt still
+ * since the stop went out (until then the stop is on its way).
+ */
+belt_stopped: boolean, 
 /**
  * FOOTFALL: the deck's steps count as input (the setting).
  */

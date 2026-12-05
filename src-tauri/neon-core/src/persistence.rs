@@ -40,7 +40,11 @@ pub const SESSION_COLS: &str = "id, start_time, end_time, duration_seconds, dist
      avg_heart_rate, max_heart_rate, program_name, estimated_steps, avg_cadence, climb_m, \
      cloud_synced_ms IS NOT NULL, \
      CASE WHEN source_device_id IS NULL THEN NULL ELSE COALESCE((SELECT name FROM cloud_devices \
-     WHERE cloud_devices.device_id = sessions.source_device_id), '') END";
+     WHERE cloud_devices.device_id = sessions.source_device_id), '') END, program_runs";
+
+/// How many columns `SESSION_COLS` reads: a query that selects more after
+/// them reads the first extra one at this index.
+pub const SESSION_COL_COUNT: usize = 26;
 
 /// Settings key: JSON array of the widgets pinned to the HUD.
 pub const KEY_PINNED_ELEMENTS: &str = "pinned_elements";
@@ -1070,8 +1074,8 @@ const OLD_AUTOMATION_STATE_V17: [&str; 7] = [
     "walkDuration",
 ];
 
-/// Migration 18: the belt's own share of a walk (#426). DUMP after a
-/// walk-away cuts the walk where the walk-away began (`cut_session`), but the
+/// Migration 18: the belt's own share of a walk (#426). A walk-away's stop
+/// cuts the walk where the walk-away began (`cut_session`), but the
 /// belt really ran those minutes: `belt_extra_meters` and
 /// `belt_extra_seconds` keep what was cut, so LIFETIME_ODOMETER and the
 /// belt-service count (`lifetime_totals`, `usage_since`) still add it. Zero
@@ -1361,7 +1365,58 @@ const MIGRATIONS: &[Migration] = &[
     migration_25_cloud_backup,
     migration_26_cloud_sync,
     migration_27_limits_per_treadmill,
+    migration_28_session_program_ids,
 ];
+
+/// Migration 28: the programs a walk ran by id (#603). Walks saved the
+/// program's name only, so a rename started its PROGRAM_TALLY over and took
+/// its walks out of History's filter, and two programs of one name shared a
+/// tally. `program_runs` holds each program's id with its name; every walk
+/// with a name gets the id of the program of that name now (the older of
+/// two), or no id for a program deleted since. Walks from another device
+/// match the same way: programs sync by name, and their ids are that
+/// device's own.
+///
+/// Frozen: the stored list is read field by field here and the names split
+/// on the join written out, not through `programs`.
+fn migration_28_session_program_ids(tx: &Transaction) -> rusqlite::Result<()> {
+    if !has_column(tx, "sessions", "program_runs")? {
+        tx.execute_batch("ALTER TABLE sessions ADD COLUMN program_runs TEXT DEFAULT NULL")?;
+    }
+    let programs: Vec<(u64, String)> = get_setting_str(tx, "programs")
+        .and_then(|raw| serde_json::from_str::<Vec<serde_json::Value>>(&raw).ok())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| Some((p["id"].as_u64()?, p["name"].as_str()?.trim().to_string())))
+        .collect();
+    let walks: Vec<(i64, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, program_name FROM sessions
+             WHERE program_name IS NOT NULL AND program_runs IS NULL",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut update = tx.prepare("UPDATE sessions SET program_runs = ?2 WHERE id = ?1")?;
+    for (id, names) in walks {
+        let mut runs: Vec<serde_json::Value> = Vec::new();
+        for name in names.split(" + ").map(str::trim).filter(|n| !n.is_empty()) {
+            let program = programs
+                .iter()
+                .filter(|(_, n)| n == name)
+                .map(|(id, _)| *id)
+                .min();
+            let run = serde_json::json!({ "id": program, "name": name });
+            if !runs.contains(&run) {
+                runs.push(run);
+            }
+        }
+        if !runs.is_empty() {
+            update.execute(params![id, serde_json::Value::Array(runs).to_string()])?;
+        }
+    }
+    Ok(())
+}
 
 /// Migration 27: the treadmill limits per treadmill (#578). `maxSpeed`,
 /// `minSpeed`, `maxIncline`, `tiltMultiplier` and `inclineOffset` were
@@ -2021,6 +2076,13 @@ pub struct Session {
     /// name, so a reconnect without the program never forgets it.
     #[serde(default)]
     pub program_name: Option<String>,
+    /// The programs run during the walk by id (#603), in run order, each
+    /// once (`programs::with_program_ran`); empty for a walk without one.
+    /// History's filter and PROGRAM_TALLY count by these, so a rename keeps a
+    /// program's walks. An update with none keeps the saved ones, as
+    /// `program_name` does. Stored as JSON (migration 28).
+    #[serde(default)]
+    pub program_runs: Vec<crate::programs::ProgramRan>,
     /// Average cadence in steps a minute over the samples that have one;
     /// `None` on a deck that counts nothing. Kept running like the heart
     /// rate ([`CadenceTotals`]) and written on each save.
@@ -2143,7 +2205,8 @@ pub fn update_session(
                 program_name = COALESCE(?16, program_name),
                 estimated_steps = ?19,
                 avg_cadence = ?20,
-                climb_m = ?21
+                climb_m = ?21,
+                program_runs = COALESCE(?22, program_runs)
              WHERE id = ?15",
         params![
             now,
@@ -2166,7 +2229,8 @@ pub fn update_session(
             data.max_heart_rate,
             data.estimated_steps,
             data.avg_cadence,
-            data.climb_m
+            data.climb_m,
+            program_runs_json(&data.program_runs)
         ],
     )
     .map(|_| ())
@@ -2306,7 +2370,19 @@ pub fn session_from_row(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         climb_m: row.get::<_, Option<f64>>(22)?.unwrap_or(0.0),
         backed_up: row.get::<_, Option<bool>>(23)?.unwrap_or(false),
         from_device: row.get(24)?,
+        program_runs: row
+            .get::<_, Option<String>>(25)?
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default(),
     })
+}
+
+/// `sessions.program_runs` as saved: JSON, or NULL for a walk without one.
+pub fn program_runs_json(runs: &[crate::programs::ProgramRan]) -> Option<String> {
+    if runs.is_empty() {
+        return None;
+    }
+    serde_json::to_string(runs).ok()
 }
 
 /// Sessions matching `filter` (an SQL tail such as `WHERE ... ORDER BY ...`).
@@ -2445,7 +2521,7 @@ pub struct CutTotals {
     pub distance_m: f64,
 }
 
-/// End walk `id` at `at_ms`: DUMP after a walk-away, where the belt ran with
+/// End walk `id` at `at_ms`: after a walk-away's stop, where the belt ran with
 /// nobody on it for its last `empty_s` seconds of running. The samples after
 /// `at_ms` go, distance and steps become the last kept sample's, the deck's
 /// time loses `empty_s`, calories and the raw distance shrink with the
@@ -3594,6 +3670,7 @@ mod db_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: false,
@@ -4707,6 +4784,9 @@ mod db_tests {
              INSERT INTO cloud_devices (device_id, name) VALUES ('phone-1', 'Pixel');",
         )
         .unwrap();
+        // `SESSION_COLS` reads columns later migrations add; none of them
+        // touches what migration 26 marked.
+        migrate(&mut conn).unwrap();
         let rows: Vec<Session> = {
             let mut stmt = conn
                 .prepare(&format!("SELECT {SESSION_COLS} FROM sessions ORDER BY id"))
@@ -4864,6 +4944,64 @@ mod db_tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn session_col_count_is_what_session_cols_reads() {
+        let conn = memory_db();
+        let stmt = conn
+            .prepare(&format!("SELECT {SESSION_COLS} FROM sessions"))
+            .unwrap();
+        assert_eq!(stmt.column_count(), SESSION_COL_COUNT);
+    }
+
+    /// #603: walks saved by name get the id of the program of that name
+    /// (the older of two), and a program deleted since keeps its name alone.
+    #[test]
+    fn migration_28_gives_walks_their_program_ids() {
+        use crate::programs::ProgramRan;
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_through(&mut conn, 27);
+        set(
+            &conn,
+            "programs",
+            r#"[{"id":2,"name":"Workday","steps":[]},{"id":8,"name":"Brisk","steps":[]},{"id":5,"name":"Brisk","steps":[]}]"#,
+        );
+        conn.execute_batch(
+            "INSERT INTO sessions (id, start_time, end_time, program_name) VALUES
+                 (1, 0, 0, 'Workday'), (2, 0, 0, 'Brisk + Gone + Workday'), (3, 0, 0, NULL);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), latest());
+        let ran = |id: Option<u32>, name: &str| ProgramRan {
+            id,
+            name: name.into(),
+        };
+        assert_eq!(
+            saved_session(&conn, 1).program_runs,
+            vec![ran(Some(2), "Workday")]
+        );
+        assert_eq!(
+            saved_session(&conn, 2).program_runs,
+            vec![
+                ran(Some(5), "Brisk"),
+                ran(None, "Gone"),
+                ran(Some(2), "Workday")
+            ]
+        );
+        assert!(saved_session(&conn, 3).program_runs.is_empty());
+        // A walk saved after keeps what the engine wrote.
+        let mut row = walk_row();
+        row.program_runs = vec![ran(Some(8), "Brisk")];
+        update_session(&conn, 3, &row, 1).unwrap();
+        row.program_runs = Vec::new();
+        update_session(&conn, 3, &row, 2).unwrap();
+        assert_eq!(
+            saved_session(&conn, 3).program_runs,
+            vec![ran(Some(8), "Brisk")],
+            "an update with none keeps the saved ones"
+        );
     }
 
     #[test]
@@ -5541,6 +5679,7 @@ mod averages_tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: false,

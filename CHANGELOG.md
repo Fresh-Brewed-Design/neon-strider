@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.26.0 (2026-12-05)
+
+### Changed
+
+- Walking away now ends your walk instead of pausing it. Locking your PC, or the idle time running out after the 30 s warning, stops your belt at once and ends any program. Your walk is saved without the minutes your belt ran empty.
+- The HUD then shows `WALK-AWAY // BELT STOPPED` with the reason and OK. To walk again, start as usual. Your belt never starts by itself.
+
+## 2.25.0 (2026-12-05)
+
+### New
+
+- Each release now carries a signed Android APK (`neon-strider-<version>.apk`) for the phone app. Install it with Obtainium, which also keeps it up to date; docs/android.md has the steps.
+
+## 2.24.1 (2026-12-05)
+
+### New
+
+- On your phone, BIO_FEED now also sends each walk's moderate and vigorous stretches to Health Connect as activity intensity, worked out from belt speed and incline. Apps like Cadence can then tell a hard incline or interval walk from an easy stroll. ALLOW asks for the extra permission where Health Connect supports it (Android 14 and later).
+
 ## 2.24.0 (2026-12-05)
 
 ### New

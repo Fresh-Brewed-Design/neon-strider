@@ -219,13 +219,13 @@ describe("PROGRAM_TALLY", () => {
   const plain = (text: string) => text.split(NBSP).join(" ");
 
   it("reads walks, km and the time since the last run", () => {
-    expect(plain(describeTally({ name: "Workday", walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW))).toBe(
+    expect(plain(describeTally({ program_id: 2, walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW))).toBe(
       "12 WALKS · 31 km · LAST 3 d AGO",
     );
   });
 
   it("names one walk in the singular and gives a decimal under 10 km", () => {
-    expect(plain(describeTally({ name: "Brisk", walks: 1, meters: 2_460, last_end_ms: NOW - 90 * MIN }, NOW))).toBe(
+    expect(plain(describeTally({ program_id: 5, walks: 1, meters: 2_460, last_end_ms: NOW - 90 * MIN }, NOW))).toBe(
       "1 WALK · 2.5 km · LAST 1 h AGO",
     );
   });
@@ -241,7 +241,7 @@ describe("PROGRAM_TALLY", () => {
   });
 
   it("keeps the parts whole, so the line wraps only between them", () => {
-    const parts = describeTally({ name: "Workday", walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW).split(" · ");
+    const parts = describeTally({ program_id: 2, walks: 12, meters: 31_400, last_end_ms: NOW - 3 * 1440 * MIN }, NOW).split(" · ");
     expect(parts).toHaveLength(3);
     for (const part of parts) expect(part).not.toContain(" ");
   });

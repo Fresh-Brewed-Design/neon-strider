@@ -3,7 +3,9 @@ package com.freshbreweddesign.neonstrider.bio
 import android.content.Context
 import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -33,8 +35,25 @@ object HealthPermissions {
     /** Exercise sessions only: whether another app (a watch) already has the walk ([SameWalk]). */
     val READ: Set<String> = setOf(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
 
-    /** What ALLOW asks for and what BIO_FEED needs before it sends. */
+    /** What BIO_FEED needs before it sends: [WRITE] and [READ]. */
     val NEEDED: Set<String> = WRITE + READ
+
+    /**
+     * Activity intensity, asked for with [NEEDED] where Health Connect has it
+     * (Android 14 and later with a recent Health Connect). Optional: BIO_FEED
+     * sends the rest without it.
+     */
+    val INTENSITY: String = HealthPermission.getWritePermission(ActivityIntensityRecord::class)
+
+    /** What ALLOW asks for: [NEEDED], and [INTENSITY] where this Health Connect has it. */
+    fun toAsk(context: Context): Set<String> {
+        val intensity = runCatching {
+            HealthConnectClient.getOrCreate(context.applicationContext).features
+                .getFeatureStatus(HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        }.getOrDefault(false)
+        return if (intensity) NEEDED + INTENSITY else NEEDED
+    }
 
     /** Health Connect's app, for the Play Store link on Android 13 and older. */
     const val PROVIDER = "com.google.android.apps.healthdata"
@@ -49,6 +68,9 @@ interface HealthStore {
 
     /** Every exercise session, from any app, that overlaps [from]..[to]. */
     suspend fun sessions(from: Instant, to: Instant): List<SessionSpan>
+
+    /** Whether activity intensity records can be written here: supported and allowed. */
+    suspend fun intensityAllowed(): Boolean = false
 }
 
 /** Health Connect could not be read, so BIO_FEED cannot tell whether a walk is already there. */
@@ -84,7 +106,7 @@ class BioFeedSender(private val store: HealthStore, private val zone: ZoneId) {
             delete(walk.cloudId)
             return false
         }
-        val records = HealthRecords.build(walk, zone)
+        val records = HealthRecords.build(walk, zone, intensity = store.intensityAllowed())
         if (records.isNotEmpty()) store.upsert(records)
         return true
     }
@@ -108,7 +130,8 @@ class BioFeedSender(private val store: HealthStore, private val zone: ZoneId) {
         }
 
     suspend fun delete(cloudId: String) {
-        HealthRecords.idsByType(cloudId).forEach { (type, ids) -> store.delete(type, ids) }
+        HealthRecords.idsByType(cloudId, intensity = store.intensityAllowed())
+            .forEach { (type, ids) -> store.delete(type, ids) }
     }
 }
 
@@ -166,5 +189,11 @@ class HealthConnectPort(context: Context) : HealthPort {
             } while (page != null)
             return out
         }
+
+        override suspend fun intensityAllowed(): Boolean = runCatching {
+            client().features.getFeatureStatus(HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE &&
+                HealthPermissions.INTENSITY in client().permissionController.getGrantedPermissions()
+        }.getOrDefault(false)
     }
 }

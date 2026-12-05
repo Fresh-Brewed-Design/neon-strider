@@ -146,7 +146,7 @@ describe("PROGRAM_TALLY", () => {
     const now = Date.now();
     vi.mocked(invoke).mockImplementation((cmd) =>
       Promise.resolve(
-        cmd === "program_tally" ? [{ name: "Workday", walks: 12, meters: 31_400, last_end_ms: now - 3 * 86_400_000 }] : null,
+        cmd === "program_tally" ? [{ program_id: 2, walks: 12, meters: 31_400, last_end_ms: now - 3 * 86_400_000 }] : null,
       ),
     );
     const s = structuredClone(mock);

@@ -264,6 +264,66 @@ pub struct HeartReading {
     pub bpm: u32,
 }
 
+/// A stretch of a walk at moderate (3+ METs) or vigorous (6+ METs) effort,
+/// whole minutes from the walk's start. Health Connect's activity intensity,
+/// which apps such as Cadence read to tell a hard walk from a stroll.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct IntensitySpan {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub vigorous: bool,
+}
+
+/// METs from which a minute is moderate, and vigorous (the WHO and ACSM bands).
+pub const MODERATE_METS: f64 = 3.0;
+pub const VIGOROUS_METS: f64 = 6.0;
+
+/// The walk's moderate and vigorous stretches: each whole minute from the
+/// start takes the mean METs of its samples (a still belt counts as 0), and
+/// neighbouring minutes of one band join into one span. A minute with no
+/// samples, or a last minute under 30 s, is left out.
+pub fn intensity_spans(samples: &[Sample], start_ms: i64, end_ms: i64) -> Vec<IntensitySpan> {
+    const MINUTE_MS: i64 = 60_000;
+    if end_ms <= start_ms {
+        return Vec::new();
+    }
+    let minutes = ((end_ms - start_ms) + MINUTE_MS - 1) / MINUTE_MS;
+    let mut sums = vec![(0.0f64, 0u32); minutes as usize];
+    for s in samples {
+        let Some(at) = s.timestamp else { continue };
+        if at < start_ms || at >= end_ms {
+            continue;
+        }
+        let i = ((at - start_ms) / MINUTE_MS) as usize;
+        let mets = crate::engine::walking_mets(s.speed as f64, s.incline as f64);
+        sums[i].0 += if mets.is_finite() { mets } else { 0.0 };
+        sums[i].1 += 1;
+    }
+    let mut spans: Vec<IntensitySpan> = Vec::new();
+    for (i, (sum, n)) in sums.iter().enumerate() {
+        let from = start_ms + i as i64 * MINUTE_MS;
+        let to = (from + MINUTE_MS).min(end_ms);
+        if *n == 0 || to - from < MINUTE_MS / 2 {
+            continue;
+        }
+        let mean = sum / *n as f64;
+        if mean < MODERATE_METS {
+            continue;
+        }
+        let vigorous = mean >= VIGOROUS_METS;
+        match spans.last_mut() {
+            Some(last) if last.end_ms == from && last.vigorous == vigorous => last.end_ms = to,
+            _ => spans.push(IntensitySpan {
+                start_ms: from,
+                end_ms: to,
+                vigorous,
+            }),
+        }
+    }
+    spans
+}
+
 /// A walk as BIO_FEED sends it to Health Connect.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -284,6 +344,8 @@ pub struct WalkExport {
     /// METABOLIC_BURN, kcal.
     pub calories: f64,
     pub heart: Vec<HeartReading>,
+    /// Its moderate and vigorous stretches ([`intensity_spans`]).
+    pub active: Vec<IntensitySpan>,
 }
 
 /// What BIO_FEED has to do.
@@ -1319,7 +1381,7 @@ pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
     let rows = stmt.query_map(params![limit], |r| {
         let s = persistence::session_from_row(r)?;
         Ok(WalkRow {
-            cloud_id: r.get(25)?,
+            cloud_id: r.get(persistence::SESSION_COL_COUNT)?,
             start_ms: s.start_time,
             duration_s: s.duration_seconds,
             distance_m: s.distance_meters,
@@ -1506,7 +1568,12 @@ pub fn walk_export(c: &Connection, cloud_id: &str) -> rusqlite::Result<Option<Wa
                  FROM sessions WHERE cloud_id = ?1"
             ),
             params![cloud_id],
-            |r| Ok((persistence::session_from_row(r)?, r.get::<_, i64>(25)?)),
+            |r| {
+                Ok((
+                    persistence::session_from_row(r)?,
+                    r.get::<_, i64>(persistence::SESSION_COL_COUNT)?,
+                ))
+            },
         )
         .optional()?;
     let Some((session, version)) = found else {
@@ -1553,6 +1620,7 @@ pub fn export_of(
             })
         })
         .collect();
+    let active = intensity_spans(&samples, start_ms, end_ms);
     let templates = Templates::from_stored(title_template, None, None);
     let (distance_m, steps, calories) = (
         session.distance_meters.max(0.0),
@@ -1571,6 +1639,7 @@ pub fn export_of(
         steps,
         calories,
         heart,
+        active,
     })
 }
 
@@ -2011,6 +2080,60 @@ mod tests {
     }
 
     #[test]
+    fn intensity_spans_follow_speed_and_incline_by_the_minute() {
+        let at = |ms: i64, speed: f32, incline: f32| Sample {
+            timestamp: Some(ms),
+            speed,
+            incline,
+            ..Sample::default()
+        };
+        let start = 1_000_000;
+        let mut samples = Vec::new();
+        // Minute by minute: easy 3 km/h, brisk 5 km/h flat (3.4 METs) twice,
+        // 5 km/h at 10 % (7.7 METs), easy again, then 4 km/h at 5 % (4.6).
+        for (m, (speed, incline)) in [
+            (3.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 10.0),
+            (3.0, 0.0),
+            (4.0, 5.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for s in 0..60 {
+                samples.push(at(start + m as i64 * 60_000 + s * 1000, speed, incline));
+            }
+        }
+        let spans = intensity_spans(&samples, start, start + 6 * 60_000 + 10_000);
+        assert_eq!(
+            spans,
+            vec![
+                IntensitySpan {
+                    start_ms: start + 60_000,
+                    end_ms: start + 180_000,
+                    vigorous: false
+                },
+                IntensitySpan {
+                    start_ms: start + 180_000,
+                    end_ms: start + 240_000,
+                    vigorous: true
+                },
+                IntensitySpan {
+                    start_ms: start + 300_000,
+                    end_ms: start + 360_000,
+                    vigorous: false
+                },
+            ]
+        );
+        assert!(intensity_spans(&samples, start, start).is_empty());
+        // A flat 4.0 km/h is about 2.9 METs: under moderate.
+        assert!(crate::engine::walking_mets(4.0, 0.0) < MODERATE_METS);
+        assert_eq!(crate::engine::walking_mets(0.0, 10.0), 0.0);
+    }
+
+    #[test]
     fn an_export_keeps_readings_inside_the_walk_and_needs_some_time() {
         let mut s = Session {
             start_time: 1_000_000,
@@ -2033,6 +2156,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: true,

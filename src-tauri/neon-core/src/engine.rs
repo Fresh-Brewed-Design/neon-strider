@@ -272,15 +272,15 @@ impl fmt::Display for TargetSource {
     }
 }
 
-/// DUMP on the walk-away card: the walk ends where the walk-away began. The
-/// stop that follows saves the walk, then `persistence::db_cut_session` takes
-/// off the time the belt ran with nobody on it.
+/// Walk-away's stop (#463): the walk ends where the walk-away began. The
+/// stop saves the walk, then `persistence::db_cut_session` takes off the time
+/// the belt ran with nobody on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionCut {
     pub session_id: i64,
     /// Epoch ms where the walk now ends.
     pub at_ms: i64,
-    /// Seconds the belt ran after it, until the walk-away pause.
+    /// Seconds the belt ran after it, until the walk-away stop.
     pub empty_s: i64,
 }
 
@@ -330,6 +330,9 @@ pub struct SessionState {
     pub climb_m: f64,
     /// The programs run during the session (`programs::with_program_name`).
     pub program_name: Option<String>,
+    /// The programs run during the session by id
+    /// (`programs::with_program_ran`, #603).
+    pub program_runs: Vec<crate::programs::ProgramRan>,
     /// Heart rate over the session's samples, kept as they are recorded so a
     /// flush writes the average and maximum without rescanning them. Seeded
     /// from the saved samples when a walk is resumed.
@@ -459,7 +462,7 @@ pub struct OrchestratorState {
     pub paused_since: Option<Instant>,
     /// The long-pause save already happened for this pause.
     pub pause_saved: bool,
-    /// DUMP after a walk-away: where the session's final save cuts it.
+    /// Walk-away's stop: where the session's final save cuts it.
     pub session_cut: Option<SessionCut>,
     /// A stop is in flight: the stop is repeated, and the automatic start,
     /// pause and adoption logic held off, until the deck reports the belt at rest.
@@ -761,6 +764,19 @@ pub fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -
     let g = (grade_pct / 100.0).max(0.0);
     let vo2 = 0.1 * s + 1.8 * s * g + 3.5;
     vo2 * body_mass_kg / 1000.0 * 5.0
+}
+
+/// METs of walking at a calibrated `speed_kmh` and `grade_pct`: the ACSM
+/// walking equation's VO2 over the resting 3.5 mL/kg/min. Needs no weight,
+/// so Health Connect's activity intensity (moderate 3+, vigorous 6+) comes
+/// from it. 0 when the belt isn't moving.
+pub fn walking_mets(speed_kmh: f64, grade_pct: f64) -> f64 {
+    if speed_kmh.is_nan() || speed_kmh <= 0.0 {
+        return 0.0;
+    }
+    let s = speed_kmh * 1000.0 / 60.0; // m/min
+    let g = (grade_pct / 100.0).max(0.0);
+    (0.1 * s + 1.8 * s * g + 3.5) / 3.5
 }
 
 /// Linear interpolation of `y` over calibration points ordered by `x`.
@@ -1436,6 +1452,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            program_runs: self.session.program_runs.clone(),
             climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
             backed_up: false,
@@ -1562,6 +1579,10 @@ impl OrchestratorState {
         // ALTITUDE_GAIN carries on from the saved walk.
         s.climb_m = resumed.as_ref().map_or(0.0, |r| r.climb_m.max(0.0));
         // A program run before the reconnect stays the walk's.
+        s.program_runs = resumed
+            .as_ref()
+            .map(|r| r.program_runs.clone())
+            .unwrap_or_default();
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
         s.cadence = cadence;
@@ -1898,7 +1919,7 @@ impl OrchestratorState {
     }
 
     /// The stop a safety rule makes by itself: the footfall stop
-    /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
+    /// (`footfall_stop.rs`), Lights out, and walk-away (#463).
     /// The deck's Stop at once, never eased by Easy stop; any program ends as
     /// END ends it and every intent clears (`do_stop`); the stop repeats while
     /// in flight (`STOP_REISSUE_INTERVAL`), past `STOP_TIMEOUT` for as long as
@@ -4278,6 +4299,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             climb_m: 0.0,
             avg_cadence: None,
             backed_up: false,
@@ -4426,6 +4448,10 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.program_runs = vec![crate::programs::ProgramRan {
+            id: Some(5),
+            name: "Brisk".to_string(),
+        }];
         prior.climb_m = 12.5;
         prior.steps = 410.0;
         prior.raw_steps = 440.0;
@@ -4444,6 +4470,7 @@ mod tests {
         assert_eq!(state.session.active_session_id, Some(5));
         assert_eq!(state.session.moving_seconds, 300.0);
         assert_eq!(state.session.program_name.as_deref(), Some("Brisk"));
+        assert_eq!(state.session.program_runs[0].id, Some(5));
         assert_eq!(
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"

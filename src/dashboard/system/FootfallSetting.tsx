@@ -8,10 +8,10 @@ import { deckStepsText } from "./deckSteps";
 import { Toggle } from "./fields";
 
 /**
- * System -> Desk, under the idle pause: FOOTFALL (Rust's `walkaway.rs`, on by
+ * System -> Desk, under the idle stop: FOOTFALL (Rust's `walkaway.rs`, on by
  * default). The treadmill's counted steps are input for walk-away's idle
  * timer, so a hands-free walk never sets off the warning. It sits with the
- * idle settings because it only changes when the idle pause comes; stepping
+ * idle settings because it only changes when the idle stop comes; stepping
  * off is DEADMAN_SWITCH's job, in System -> Treadmill.
  */
 export function FootfallSetting() {
@@ -26,7 +26,7 @@ export function FootfallSetting() {
     <div>
       <Toggle
         label={label}
-        description="Footsteps on your treadmill hold off the idle pause."
+        description="Footsteps on your treadmill hold off the idle stop."
         hint={[
           "Idle minutes count from your last footstep.",
           "FOOTFALL changes nothing on a treadmill with no step counter.",

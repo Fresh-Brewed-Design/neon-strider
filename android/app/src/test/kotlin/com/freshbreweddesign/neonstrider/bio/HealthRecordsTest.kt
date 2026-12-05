@@ -1,11 +1,13 @@
 package com.freshbreweddesign.neonstrider.bio
 
+import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import com.freshbreweddesign.neonstrider.haven.ActiveSpan
 import com.freshbreweddesign.neonstrider.haven.HeartPoint
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import kotlinx.coroutines.test.runTest
@@ -20,7 +22,9 @@ import kotlin.reflect.KClass
  * Health Connect stand-in: one record per clientRecordId, replaced only by a
  * higher clientRecordVersion, as Health Connect keeps them.
  */
-class FakeHealthStore : HealthStore {
+class FakeHealthStore(private val intensity: Boolean = false) : HealthStore {
+    override suspend fun intensityAllowed() = intensity
+
     val records = mutableMapOf<String, Record>()
     var writes = 0
 
@@ -151,5 +155,28 @@ class HealthRecordsTest {
         sender.delete("c1")
         assertTrue(store.records.keys.none { it.contains(":c1:") })
         assertEquals(5, store.records.size)
+    }
+
+    @Test
+    fun intensityStretchesGoInOnlyWhereHealthConnectTakesThem() = runTest {
+        val walk = SampleHaven.healthWalk("c1")
+        assertTrue(HealthRecords.build(walk, zone).none { it is ActivityIntensityRecord })
+        val active = HealthRecords.build(walk, zone, intensity = true).filterIsInstance<ActivityIntensityRecord>()
+        assertEquals(
+            listOf(ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_MODERATE, ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_VIGOROUS),
+            active.map { it.activityIntensityType },
+        )
+        assertEquals(listOf("neon-strider:c1:active:0", "neon-strider:c1:active:1"), active.map { it.metadata.clientRecordId })
+        assertEquals(walk.startMs + 60_000, active[0].startTime.toEpochMilli())
+        // A stretch outside the walk is never sent.
+        val stray = walk.copy(active = walk.active + ActiveSpan(walk.endMs, walk.endMs + 60_000, vigorous = true))
+        assertEquals(2, HealthRecords.build(stray, zone, intensity = true).count { it is ActivityIntensityRecord })
+
+        val store = FakeHealthStore(intensity = true)
+        val sender = BioFeedSender(store, zone)
+        sender.send(walk)
+        assertEquals(7, store.records.size)
+        sender.delete("c1")
+        assertTrue(store.records.isEmpty())
     }
 }

@@ -51,5 +51,9 @@ object SampleHaven {
         steps = 3_120,
         calories = 142.0,
         heart = (0 until 60).map { HeartPoint(BASE_MS + it * 1_000L, 110L + it % 5) },
+        active = listOf(
+            ActiveSpan(BASE_MS + 60_000, BASE_MS + 240_000, vigorous = false),
+            ActiveSpan(BASE_MS + 240_000, BASE_MS + 300_000, vigorous = true),
+        ),
     )
 }

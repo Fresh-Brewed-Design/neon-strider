@@ -15,17 +15,18 @@ const DAY = 1440 * MIN;
 function tallies(): ProgramTally[] {
   const now = Date.now();
   if (flag === "long") {
-    return ["Post-meal", "Workday", "Focus", "Brisk", "VO2 max", "Interval walk"].map((name, i) => ({
-      name,
+    // The mock programs' ids (`mockState`).
+    return [1, 2, 3, 5, 6, 7].map((program_id, i) => ({
+      program_id,
       walks: 1234 + i,
       meters: 9_876_000 + i,
       last_end_ms: now - (365 + i) * DAY,
     }));
   }
   return [
-    { name: "Workday", walks: 12, meters: 31_400, last_end_ms: now - 2 * 60 * MIN },
-    { name: "Brisk", walks: 3, meters: 14_200, last_end_ms: now - 3 * DAY },
-    { name: "VO2 max", walks: 1, meters: 2_460, last_end_ms: now - 41 * DAY },
+    { program_id: 2, walks: 12, meters: 31_400, last_end_ms: now - 2 * 60 * MIN },
+    { program_id: 5, walks: 3, meters: 14_200, last_end_ms: now - 3 * DAY },
+    { program_id: 6, walks: 1, meters: 2_460, last_end_ms: now - 41 * DAY },
   ];
 }
 

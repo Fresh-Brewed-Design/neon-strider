@@ -29,6 +29,8 @@ export const SessionSchema = z.object({
   max_heart_rate: z.number().nullable().default(null),
   /** The programs the walk ran, joined with " + "; null for a walk without one. */
   program_name: z.string().nullable().default(null),
+  /** The programs the walk ran by id (#603), in run order; History's filter and tags go by these. */
+  program_runs: z.array(z.object({ id: z.number().nullable(), name: z.string() })).default([]),
   /** Steps a minute from the deck's footfall sensor over the walk; null on a deck that counts nothing. */
   avg_cadence: z.number().nullable().default(null),
   /** ALTITUDE_GAIN: metres climbed on the walk; 0 for a flat one. */
@@ -86,7 +88,7 @@ export const WeekShapeSchema = z.object({
 
 /** PROGRAM_TALLY (Rust's `ProgramTally`), one row of what `program_tally` returns. */
 export const ProgramTallySchema = z.object({
-  name: z.string(),
+  program_id: z.number(),
   walks: z.number(),
   meters: z.number(),
   last_end_ms: z.number(),
