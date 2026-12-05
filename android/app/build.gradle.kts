@@ -25,6 +25,25 @@ fun buildValue(name: String): String =
         ?: providers.environmentVariable(name).orNull
         ?: ""
 
+// The release version (#562): release.yml passes -PneonVersion=<the tag without
+// its v>. versionCode is major * 1,000,000 + minor * 1,000 + patch, so each
+// release installs over the one before. Without it, local builds stay 0.1.0 (1).
+val neonVersion: String? = providers.gradleProperty("neonVersion").orNull
+val neonVersionCode: Int? = neonVersion?.let { version ->
+    val parts = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(version)?.destructured?.toList()?.map { it.toInt() }
+    if (parts == null || parts[0] > 2000 || parts[1] > 999 || parts[2] > 999) {
+        throw GradleException("neonVersion must be MAJOR.MINOR.PATCH (minor and patch under 1000), not '$version'")
+    }
+    parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
+}
+
+// The upload key that signs release APKs (#562), read like the build values
+// below: the keystore's path in NEON_STRIDER_KEYSTORE, its alias and password in
+// ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (ANDROID_KEYSTORE_PASSWORD only when
+// the store's password differs from the key's). Without a keystore a release
+// build comes out unsigned. Never committed.
+val releaseKeystore: String = buildValue("NEON_STRIDER_KEYSTORE")
+
 /** A Kotlin string literal for BuildConfig. */
 fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -41,8 +60,8 @@ android {
         // Health Connect, a later step, needs API 28 or later.
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = neonVersionCode ?: 1
+        versionName = neonVersion ?: "0.1.0"
 
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(buildValue("NEON_STRIDER_FIREBASE_PROJECT_ID")))
         buildConfigField("String", "FIREBASE_API_KEY", quoted(buildValue("NEON_STRIDER_FIREBASE_API_KEY")))
@@ -73,8 +92,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKeystore.isNotEmpty()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                keyAlias = buildValue("ANDROID_KEY_ALIAS")
+                keyPassword = buildValue("ANDROID_KEY_PASSWORD")
+                storePassword = buildValue("ANDROID_KEYSTORE_PASSWORD").ifEmpty { buildValue("ANDROID_KEY_PASSWORD") }
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -123,6 +154,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    // Raises the Fragment a dependency brings in to one the ActivityResult
+    // permission requests work with (lint's InvalidFragmentVersionForActivityResult).
+    implementation(libs.androidx.fragment)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

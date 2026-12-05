@@ -142,6 +142,9 @@ data class HavenTotals(
 
 data class HeartPoint(val atMs: Long, val bpm: Long)
 
+/** A moderate (3+ METs) or vigorous (6+) stretch of a walk: neon-core's `IntensitySpan`. */
+data class ActiveSpan(val startMs: Long, val endMs: Long, val vigorous: Boolean)
+
 /** A walk as BIO_FEED sends it: neon-core's `WalkExport`. */
 data class HealthWalk(
     val cloudId: String,
@@ -154,6 +157,8 @@ data class HealthWalk(
     val steps: Long,
     val calories: Double,
     val heart: List<HeartPoint>,
+    /** Its moderate and vigorous stretches, for Health Connect's activity intensity. */
+    val active: List<ActiveSpan> = emptyList(),
 )
 
 data class BioFeedWork(val send: List<HealthWalk>, val delete: List<String>)

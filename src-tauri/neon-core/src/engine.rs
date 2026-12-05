@@ -763,6 +763,19 @@ pub fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -
     vo2 * body_mass_kg / 1000.0 * 5.0
 }
 
+/// METs of walking at a calibrated `speed_kmh` and `grade_pct`: the ACSM
+/// walking equation's VO2 over the resting 3.5 mL/kg/min. Needs no weight,
+/// so Health Connect's activity intensity (moderate 3+, vigorous 6+) comes
+/// from it. 0 when the belt isn't moving.
+pub fn walking_mets(speed_kmh: f64, grade_pct: f64) -> f64 {
+    if speed_kmh.is_nan() || speed_kmh <= 0.0 {
+        return 0.0;
+    }
+    let s = speed_kmh * 1000.0 / 60.0; // m/min
+    let g = (grade_pct / 100.0).max(0.0);
+    (0.1 * s + 1.8 * s * g + 3.5) / 3.5
+}
+
 /// Linear interpolation of `y` over calibration points ordered by `x`.
 /// Beyond either end it holds the end point's value. `None` when `at` falls in
 /// no segment (no points, or NaN).
