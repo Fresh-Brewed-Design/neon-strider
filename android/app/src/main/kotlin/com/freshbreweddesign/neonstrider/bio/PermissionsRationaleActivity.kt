@@ -21,6 +21,7 @@ import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeSystemBars
 import com.freshbreweddesign.neonstrider.ui.theme.createThemeStore
 
 /**
@@ -32,7 +33,9 @@ class PermissionsRationaleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            NeonStriderTheme(choice = remember { createThemeStore(applicationContext).load() }) {
+            val choice = remember { createThemeStore(applicationContext).load() }
+            ThemeSystemBars(this, choice)
+            NeonStriderTheme(choice = choice) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier

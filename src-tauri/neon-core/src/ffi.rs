@@ -18,8 +18,12 @@
 //! engine: a new link holds the automatic start (`reset_connection`), and
 //! only a [`DeckCommand`] (a press) asks for a start.
 //!
-//! Kept small on purpose; it grows with the Android steps. The programs are
-//! the seeded ones. The phone's settings (the Labs switch, the remembered
+//! Kept small on purpose; it grows with the Android steps. The programs
+//! (#560) are the desktop's, kept in the phone's database: [`Deck::program`],
+//! [`Deck::save_program`] and [`Deck::delete_program`] edit them with the
+//! desktop's checks, [`Deck::fit_program_to_deck`] is FIT_TO_DECK, and
+//! [`Deck::program_editor`] gives what the editor needs (the speed range,
+//! STRIDE_FIT, the maximum heart rate, ZONE_TILT). The phone's settings (the Labs switch, the remembered
 //! treadmill) and its walks (#559, `pocket_walks.rs`) go in neon-core's
 //! database in the folder the app gives [`Deck::new`], the same schema as
 //! the desktop's; with no folder the walks stay in memory.
@@ -27,7 +31,8 @@
 //! HEART_LINK on the phone (#581) rides the same beat: [`TickPlan::heart`]
 //! says what to do with the heart rate sensor's link, and the `heart_*`
 //! calls feed back its scan, link and Heart Rate Measurement bytes
-//! (`pocket_heart.rs`). Its reading goes to the walk and the snapshot only.
+//! (`pocket_heart.rs`). Its reading goes to the walk and the snapshot, and
+//! to a running program's heart zone (#560), which only trims a moving belt.
 //!
 //! DATA_HAVEN and BIO_FEED on the phone (#556, #557) are [`Haven`]: the
 //! account, the pull of every device's walks into that database, History's
@@ -61,7 +66,9 @@ pub use crate::pocket_strava::{StravaView, WalkStrava};
 use crate::pocket_theme;
 pub use crate::pocket_theme::PhoneTheme;
 use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
+pub use crate::programs::fit_to_deck::FitToDeckOffer;
 use crate::programs::ProgramPhase;
+pub use crate::programs::{HeartZone, Program, ProgramStep, PulseEnd, StepKind, ZoneTrim};
 use crate::protocol::MachineStatus;
 use crate::util::now_ms;
 use rusqlite::Connection;
@@ -188,6 +195,53 @@ pub struct ProgramView {
     pub resting: bool,
     pub speed_kmh: f32,
     pub incline_pct: f32,
+    /// The walking step's kind and its count within that kind, as Rust
+    /// labels it for the desktop (`INTERVAL 3/5`); none for a step with no
+    /// kind and while resting.
+    pub kind_label: Option<String>,
+    /// 1-based.
+    pub cycle: u32,
+    /// The program repeats every few minutes.
+    pub repeats: bool,
+    /// Whole seconds until the whole run ends; none when it repeats or a
+    /// step still to come has no fixed end.
+    pub program_seconds_remaining: Option<u32>,
+    /// The step's heart zone or cool-down pulse target in Rust's words
+    /// (`ZONE // LOCKED`, `PULSE // HIGH`), with a sentence and the bpm.
+    pub heart: Option<ProgramHeart>,
+    /// PASS's note (`CYCLE 2 PASSED`) while the rest it began lasts.
+    pub pass_label: Option<String>,
+}
+
+/// A running step's heart zone or cool-down target, as the desktop's
+/// PULSE_RATE shows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProgramHeart {
+    pub label: String,
+    pub message: String,
+    /// The zone's bounds, or the cool-down's target twice.
+    pub low_bpm: u32,
+    pub high_bpm: u32,
+}
+
+/// What the program editor needs from the engine.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProgramEditorView {
+    /// A step's speed is 0 or from the floor to the top, calibrated km/h.
+    pub min_speed_kmh: f32,
+    pub max_speed_kmh: f32,
+    /// STRIDE_FIT, none while unset: the editor flags a step above it.
+    pub stride_fit_kmh: Option<f32>,
+    /// Zones are a share of this, bpm.
+    pub max_heart_rate_bpm: u32,
+    /// ZONE_TILT: each zone may trim incline too.
+    pub zone_tilt: bool,
+    pub max_steps: u32,
+    pub max_name_chars: u32,
+    /// A cool-down's pulse target, % of max: its range and the default.
+    pub pulse_min_pct: f32,
+    pub pulse_max_pct: f32,
+    pub pulse_default_pct: f32,
 }
 
 /// A program the user can run.
@@ -201,6 +255,8 @@ pub struct ProgramSummary {
     pub note: Option<String>,
     /// The program run last (the desktop's LAST_RUN tag).
     pub last_run: bool,
+    /// FIT_TO_DECK's offer, for an unedited seed with a step above STRIDE_FIT.
+    pub fit_to_deck: Option<FitToDeckOffer>,
 }
 
 /// What to show: a subset of the desktop's `AppSnapshot`.
@@ -214,6 +270,10 @@ pub struct CoreSnapshot {
     pub heart_rate: HeartLinkView,
     /// The program's last message (a rest ending soon, a wait for GO).
     pub program_message: Option<String>,
+    /// Bumped on each change to the program list: read [`Deck::programs`] again.
+    pub programs_version: u32,
+    /// ZONE_TILT (a Labs switch, off by default).
+    pub zone_tilt: bool,
 }
 
 /// One treadmill and the engine that drives it.
@@ -393,7 +453,9 @@ impl Deck {
 
     /// The programs the user can run.
     pub fn programs(&self) -> Vec<ProgramSummary> {
-        let inner = self.lock();
+        let mut inner = self.lock();
+        inner.programs();
+        let offers = inner.fit_to_deck_offers();
         let s = inner.state();
         s.programs
             .iter()
@@ -403,8 +465,54 @@ impl Deck {
                 detail: crate::programs::describe::describe(p),
                 note: p.note.clone(),
                 last_run: s.program_last_run_id == Some(p.id),
+                fit_to_deck: offers.iter().find(|o| o.program_id == p.id).cloned(),
             })
             .collect()
+    }
+
+    /// One program as saved, for the editor.
+    pub fn program(&self, id: u32) -> Option<Program> {
+        self.lock().programs().iter().find(|p| p.id == id).cloned()
+    }
+
+    /// Save a program from the editor (id 0 makes a new one), with the
+    /// desktop's checks; a refusal names the step ("Step 2: ..."). Returns
+    /// its id.
+    pub fn save_program(&self, program: Program) -> Result<u32, CoreError> {
+        Ok(self.lock().save_program(program)?)
+    }
+
+    /// Delete a program (a running one ends first).
+    pub fn delete_program(&self, id: u32) -> Result<(), CoreError> {
+        Ok(self.lock().delete_program(id, Instant::now())?)
+    }
+
+    /// FIT_TO_DECK, once the user confirmed its offer.
+    pub fn fit_program_to_deck(&self, id: u32) -> Result<(), CoreError> {
+        Ok(self.lock().fit_program_to_deck(id)?)
+    }
+
+    /// What the program editor needs.
+    pub fn program_editor(&self) -> ProgramEditorView {
+        let inner = self.lock();
+        let (min, max) = inner.speed_range();
+        ProgramEditorView {
+            min_speed_kmh: min,
+            max_speed_kmh: max,
+            stride_fit_kmh: inner.stride_fit_kmh(),
+            max_heart_rate_bpm: inner.max_heart_rate(),
+            zone_tilt: inner.zone_tilt(),
+            max_steps: crate::programs::MAX_STEPS as u32,
+            max_name_chars: crate::programs::MAX_NAME_CHARS as u32,
+            pulse_min_pct: crate::programs::PULSE_END_MIN_PCT,
+            pulse_max_pct: crate::programs::PULSE_END_MAX_PCT,
+            pulse_default_pct: crate::programs::PULSE_END_DEFAULT_PCT,
+        }
+    }
+
+    /// ZONE_TILT on the phone (a Labs switch, off by default).
+    pub fn set_zone_tilt(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.lock().set_zone_tilt(on)?)
     }
 
     /// What to show now.
@@ -423,6 +531,12 @@ impl Deck {
             resting: p.phase == ProgramPhase::Resting,
             speed_kmh: p.speed_kmh,
             incline_pct: p.incline_pct,
+            kind_label: p.kind.map(|k| k.label),
+            cycle: p.cycle,
+            repeats: p.repeat_every_minutes.is_some(),
+            program_seconds_remaining: p.program_seconds_remaining,
+            heart: program_heart(s),
+            pass_label: p.pass_note.map(|n| n.label),
         });
         let connected = inner.connected();
         CoreSnapshot {
@@ -454,8 +568,28 @@ impl Deck {
             program,
             heart_rate: inner.heart_view(now),
             program_message: inner.program_message().map(str::to_string),
+            programs_version: inner.programs_version(),
+            zone_tilt: inner.zone_tilt(),
         }
     }
+}
+
+/// The running step's zone or cool-down target from the engine's own bounds.
+fn program_heart(s: &crate::engine::OrchestratorState) -> Option<ProgramHeart> {
+    if let Some(z) = s.zone_band(s.heart_bpm) {
+        return Some(ProgramHeart {
+            label: z.label,
+            message: z.message,
+            low_bpm: z.low_bpm,
+            high_bpm: z.high_bpm,
+        });
+    }
+    s.pulse_target(s.heart_bpm).map(|t| ProgramHeart {
+        label: t.label,
+        message: t.message,
+        low_bpm: t.target_bpm,
+        high_bpm: t.target_bpm,
+    })
 }
 
 impl Deck {
@@ -515,6 +649,8 @@ pub struct SyncReport {
     pub bio_feed_waiting: bool,
     /// The phone's walks, edits and deletes that reached the cloud.
     pub uploaded: u32,
+    /// Programs another device changed came in ([`Deck::programs`] again).
+    pub programs_changed: bool,
 }
 
 /// The phone's HTTP client: rustls with ring and Mozilla's root
@@ -695,6 +831,7 @@ impl Haven {
                 changed: false,
                 bio_feed_waiting: false,
                 uploaded: 0,
+                programs_changed: false,
             });
         };
         self.lock().start_pass();
@@ -709,6 +846,7 @@ impl Haven {
             e.sentence()
         };
         let mut uploaded = 0;
+        let mut programs_changed = false;
         let result = self.id_token().and_then(|token| {
             uploaded = self
                 .runtime
@@ -720,7 +858,8 @@ impl Haven {
                     now_ms(),
                 ))
                 .map_err(failed)?;
-            self.runtime
+            let report = self
+                .runtime
                 .block_on(pocket_haven::pull_pass(
                     &self.http,
                     &self.db,
@@ -729,7 +868,19 @@ impl Haven {
                     &self.budget,
                     now_ms(),
                 ))
-                .map_err(failed)
+                .map_err(failed)?;
+            programs_changed = self
+                .runtime
+                .block_on(pocket_haven::programs_pass(
+                    &self.http,
+                    &self.db,
+                    &target,
+                    &token,
+                    &self.budget,
+                    now_ms(),
+                ))
+                .map_err(failed)?;
+            Ok(report)
         });
         let mut state = self.lock();
         state.finish_pass(&result, now_ms());
@@ -740,6 +891,7 @@ impl Haven {
             changed: report.changed() || uploaded > 0,
             bio_feed_waiting: waiting,
             uploaded,
+            programs_changed,
         })
     }
 

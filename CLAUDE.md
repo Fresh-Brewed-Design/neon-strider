@@ -47,7 +47,14 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   still belt). HEART_LINK on the phone (#581, Labs switch `labs_phone_heart`) is neon-core's
   `pocket_heart.rs` (the sensor's scan, find, link and backoff beside the treadmill's, one scan at
   a time, `TickPlan.heart`) driven by `link/HeartTransport.kt`; its reading saves with the samples
-  and never reaches the engine, and the max heart rate comes from the synced profile. Strava
+  and reaches the engine's `heart_bpm` once a second only for a running program's zone, and the
+  max heart rate comes from the synced profile. Programs on the phone (#560) are neon-core's:
+  `pocket.rs` keeps the list, last run and running program under the PC's keys (a killed process
+  carries on at the same step), `Deck::save_program`/`program_editor` back the editor
+  (`ui/ProgramDraft.kt` ports `draft.ts`; one step per row, a bottom sheet per step), ZONE_TILT is
+  the phone's Labs key `zone_incline_trim`, the notification carries HOLD or GO, NEXT and END while
+  a program runs, and `pocket_haven::programs_pass` syncs them both ways with the desktop's plan
+  and documents (`cloud/items.rs`, `cloud/programs.rs`, moved into neon-core). Strava
   from the phone (#582, Labs switch `labs_phone_strava`, its own auto-sync
   `phone_strava_auto_sync`) is neon-core's `pocket_strava.rs` (the desktop's `strava_plan` over
   the phone's own walks only, the PC's synced Strava settings, HTTP with rustls; `Strava` in
@@ -59,7 +66,7 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   the belt controls at the bottom for one thumb; LIGHTS_ON
   (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
   (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS
-  (HOLD for a walking program) and DUMP, never a start. DATA_HAVEN on the phone (#556, Labs switch
+  and DUMP, never a start on a manual walk. DATA_HAVEN on the phone (#556, Labs switch
   `labs_data_haven` in the phone's database) and BIO_FEED (#557, `bio_feed_enabled`, off by
   default) are neon-core's `pocket_haven.rs` (the account, the pull into the phone's database,
   History's totals, the Health Connect queue) exposed as `Haven`, with rustls for its TLS; Kotlin

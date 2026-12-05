@@ -36,6 +36,17 @@
 //! once the belt is still and no walk is open, so a sync never moves a
 //! running belt.
 //!
+//! Programs (#560) are the desktop's (`programs.rs`), saved in the phone's
+//! database under the desktop's keys: the list, the last run, and the
+//! running program each step and every few seconds, so a killed process
+//! carries on at the same step once the belt is found running (and waits
+//! for GO when it is found still, as after a desktop restart). A list
+//! DATA_HAVEN changed (`pocket_haven::programs_pass`) is read again. The
+//! heart rate reading, the maximum heart rate, STRIDE_FIT and the ZONE_TILT
+//! switch ([`KEY_ZONE_TILT`]) reach the engine each second as on the
+//! desktop, so heart zones trim a moving belt; nothing in them starts,
+//! resumes or stops it.
+//!
 //! Built for the Android library (`uniffi`) and for tests (`test-support`,
 //! so the desktop's `sim.rs` drives it against the simulated deck); the
 //! desktop app never uses it.
@@ -47,7 +58,7 @@ use crate::link::{self, LinkErrorKind, LinkWords};
 use crate::persistence::{self, AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
 use crate::pocket_heart::{Beat, HeartLink, HeartLinkView, HeartStep};
 use crate::pocket_walks::{MemoryWalks, WalkBook};
-use crate::programs;
+use crate::programs::{self, fit_to_deck::FitToDeckOffer, Program, SavedRun};
 use crate::protocol::{self, MachineStatus};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -66,6 +77,9 @@ pub const KEY_OPEN_WALK: &str = "pocket_open_walk";
 /// Settings key: keep the phone's screen on while the belt runs, "false"
 /// when switched off. On by default: Live is the phone's treadmill console.
 pub const KEY_KEEP_AWAKE: &str = "phone_keep_awake";
+/// Settings key: ZONE_TILT on the phone, "true" when on (the desktop's key;
+/// each device keeps its own). Off by default: heart zones trim speed only.
+pub const KEY_ZONE_TILT: &str = "zone_incline_trim";
 
 /// The engine's once-a-second work (programs, heart rate) runs this often,
 /// as the desktop worker's `SECOND_TICK` does.
@@ -255,6 +269,8 @@ pub enum DeckCommand {
     ProgramResume,
     ProgramSkip,
     ProgramEnd,
+    /// PASS: sit out one cycle of a repeating program.
+    ProgramPass,
 }
 
 impl DeckCommand {
@@ -263,6 +279,17 @@ impl DeckCommand {
     /// `takes_the_belt` lists them. Stop and END bring their own stop.
     fn takes_the_belt(&self) -> bool {
         !matches!(self, DeckCommand::Stop | DeckCommand::ProgramEnd)
+    }
+}
+
+/// Keep the program list in the phone's database under the desktop's keys.
+fn save_programs(store: &(dyn SettingsStore + Send), list: &[Program], next_id: u32) {
+    let saved = serde_json::to_string(list)
+        .map_err(|e| e.to_string())
+        .and_then(|json| store.put(programs::KEY_PROGRAMS, &json))
+        .and_then(|_| store.put(programs::KEY_NEXT_ID, &next_id.to_string()));
+    if let Err(e) = saved {
+        log::warn!("Programs not saved on the phone: {e}");
     }
 }
 
@@ -378,6 +405,18 @@ pub struct PocketDeck {
     /// The profile's revision the heart rate maximum was last read at
     /// (`pocket_haven::profile_rev`).
     profile_seen: u32,
+    /// The programs' revision DATA_HAVEN last left (`pocket_haven::programs_rev`).
+    programs_seen: u32,
+    /// Bumped on each change to the program list, so the app reads it again.
+    programs_version: u32,
+    /// The last run saved, so the next save waits for a change or 5 s.
+    run_saved: Option<(Option<SavedRun>, Instant)>,
+    /// The last run program as saved ([`programs::KEY_LAST_RUN`]).
+    last_run_saved: Option<u32>,
+    /// ZONE_TILT ([`KEY_ZONE_TILT`]).
+    zone_tilt: bool,
+    /// The running program DATA_HAVEN was last told of.
+    running_published: Option<u32>,
     store: Box<dyn SettingsStore + Send>,
 }
 
@@ -411,9 +450,32 @@ impl PocketDeck {
         let config = AppConfig::default();
         let mut state = OrchestratorState::default();
         state.sync_config(&config);
-        let loaded = programs::initial_programs(None, None);
+        let loaded = programs::initial_programs(
+            store.get(programs::KEY_PROGRAMS).as_deref(),
+            store.get(programs::KEY_NEXT_ID).as_deref(),
+        );
+        if loaded.seeded {
+            save_programs(store.as_ref(), &loaded.programs, loaded.next_id);
+        }
         state.programs = loaded.programs;
         state.program_next_id = loaded.next_id;
+        let last_run = store
+            .get(programs::KEY_LAST_RUN)
+            .and_then(|v| v.trim().trim_matches('"').parse::<u32>().ok());
+        state.program_last_run_id = last_run;
+        // The program a killed process was running: as after a desktop
+        // restart, a walking one carries on once the belt is found running,
+        // and waits for GO when it is found still.
+        if let Some(saved) = store
+            .get(programs::KEY_ACTIVE_RUN)
+            .and_then(|v| serde_json::from_str::<Option<SavedRun>>(&v).ok())
+            .flatten()
+        {
+            match state.restore_run(&saved, crate::util::now_ms(), now) {
+                Ok(()) => log::info!("Program {} carries on after a restart", saved.program_id),
+                Err(why) => log::info!("Program {} not carried on: {why}", saved.program_id),
+            }
+        }
         let labs_on = store.get(KEY_LABS_PHONE_LINK).as_deref() == Some("true");
         let remembered = store.get(KEY_LAST_DEVICE_ID).map(|id| FoundDeck {
             name: store
@@ -434,6 +496,12 @@ impl PocketDeck {
             program_message: None,
             heart: HeartLink::load(store.as_ref()),
             profile_seen: crate::pocket_haven::profile_rev(),
+            programs_seen: crate::pocket_haven::programs_rev(),
+            programs_version: 0,
+            run_saved: None,
+            last_run_saved: last_run,
+            zone_tilt: store.get(KEY_ZONE_TILT).as_deref() == Some("true"),
+            running_published: None,
             plan: Plan {
                 labs_on,
                 // Until the app says otherwise: nothing is tried before it
@@ -801,6 +869,7 @@ impl PocketDeck {
         if self.plan.connected.is_some() {
             if now.duration_since(self.last_second) >= SECOND_TICK {
                 self.last_second = now;
+                self.feed_program_inputs(now);
                 if let Some(toast) = self.state.tick_program(now) {
                     self.program_message = Some(toast.message().to_string());
                 }
@@ -826,6 +895,8 @@ impl PocketDeck {
                 self.load_treadmill(&id);
             }
         }
+        self.reload_programs_if_synced();
+        self.save_program_state(now);
         if self.profile_seen != crate::pocket_haven::profile_rev() {
             self.profile_seen = crate::pocket_haven::profile_rev();
             self.heart.reload_max(self.store.as_ref());
@@ -899,8 +970,187 @@ impl PocketDeck {
             DeckCommand::ProgramEnd => {
                 state.end_program(true, now);
             }
+            DeckCommand::ProgramPass => state.pass_program(now)?,
         }
+        // A program run, ended or moved on is kept at once, so a killed
+        // process carries on from it.
+        self.save_program_state(now);
         Ok(())
+    }
+
+    // ---- Programs (#560) ----
+
+    /// The programs, read again first when DATA_HAVEN changed them.
+    pub fn programs(&mut self) -> &[Program] {
+        self.reload_programs_if_synced();
+        &self.state.programs
+    }
+
+    /// Bumped on each change to the program list (an edit, a sync, the last
+    /// run), so the app knows to read it again.
+    pub fn programs_version(&self) -> u32 {
+        self.programs_version
+    }
+
+    /// Save a program: id 0 makes a new one. The desktop's checks and rules
+    /// (`OrchestratorState::save_program`); a running program keeps its own
+    /// copy until it ends. Returns its id.
+    pub fn save_program(&mut self, program: Program) -> Result<u32, String> {
+        self.reload_programs_if_synced();
+        let new = program.id == 0;
+        self.state.save_program(program.clone())?;
+        let id = if new {
+            self.state.program_next_id - 1
+        } else {
+            program.id
+        };
+        self.programs_changed();
+        Ok(id)
+    }
+
+    /// Delete a program, ending it first if it runs (as on the desktop).
+    pub fn delete_program(&mut self, id: u32, now: Instant) -> Result<(), String> {
+        self.set_now(now);
+        self.reload_programs_if_synced();
+        self.state.delete_program(id, now)?;
+        self.programs_changed();
+        Ok(())
+    }
+
+    /// FIT_TO_DECK, once the user confirmed. Changes only the saved steps.
+    pub fn fit_program_to_deck(&mut self, id: u32) -> Result<(), String> {
+        self.reload_programs_if_synced();
+        let fit = self.stride_fit_kmh();
+        self.state.fit_program_to_deck(id, fit)?;
+        self.programs_changed();
+        Ok(())
+    }
+
+    /// FIT_TO_DECK's offers, one per unedited seeded program with a step
+    /// above STRIDE_FIT.
+    pub fn fit_to_deck_offers(&self) -> Vec<FitToDeckOffer> {
+        self.state.fit_to_deck_offers(self.stride_fit_kmh())
+    }
+
+    /// STRIDE_FIT of the treadmill linked, or else the remembered one, held
+    /// to the deck's speed range. None while unset.
+    pub fn stride_fit_kmh(&self) -> Option<f32> {
+        let (min, max) = self.speed_range();
+        if self.connected() {
+            return calibration::stride_fit::kmh(min, max);
+        }
+        let id = self.plan.remembered.as_ref()?.id.clone();
+        let key = calibration::stride_fit::stride_fit_key_for(&deck_profile::device_key(&id));
+        self.store
+            .get(&key)
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| calibration::stride_fit::in_deck_range(v, min, max))
+    }
+
+    /// The speeds a program step may have besides 0: the deck's floor and top.
+    pub fn speed_range(&self) -> (f32, f32) {
+        let s = &self.state;
+        (
+            s.min_physical_speed(),
+            s.to_physical_speed(s.top_hw_speed()),
+        )
+    }
+
+    /// The maximum heart rate zones are a share of: the PC's, synced, or the
+    /// desktop's starting estimate until one is set there.
+    pub fn max_heart_rate(&self) -> u32 {
+        u32::from(
+            self.heart
+                .max_bpm()
+                .unwrap_or(crate::heart_rate::DEFAULT_MAX_BPM),
+        )
+    }
+
+    /// ZONE_TILT: heart zones may trim incline too.
+    pub fn zone_tilt(&self) -> bool {
+        self.zone_tilt
+    }
+
+    /// Switch ZONE_TILT, saved in the phone's database.
+    pub fn set_zone_tilt(&mut self, on: bool) -> Result<(), String> {
+        self.store
+            .put(KEY_ZONE_TILT, if on { "true" } else { "false" })?;
+        self.zone_tilt = on;
+        Ok(())
+    }
+
+    /// What the running program reads each second, as the desktop's worker
+    /// sets it: the fresh heart rate (zones and a cool-down's pulse target),
+    /// the maximum, ZONE_TILT and STRIDE_FIT. Only a zone trims, and only a
+    /// moving belt.
+    fn feed_program_inputs(&mut self, now: Instant) {
+        self.state.heart_bpm = self.heart.fresh_bpm(now).map(u32::from);
+        self.state.max_heart_rate = self.max_heart_rate();
+        self.state.zone_incline_trim = self.zone_tilt;
+        self.state.stride_fit_kmh = self.stride_fit_kmh();
+    }
+
+    fn programs_changed(&mut self) {
+        save_programs(
+            self.store.as_ref(),
+            &self.state.programs,
+            self.state.program_next_id,
+        );
+        self.programs_version = self.programs_version.wrapping_add(1);
+    }
+
+    /// DATA_HAVEN wrote the phone's programs: read them again. A running
+    /// program keeps its own copy until it ends.
+    fn reload_programs_if_synced(&mut self) {
+        let rev = crate::pocket_haven::programs_rev();
+        if rev == self.programs_seen {
+            return;
+        }
+        self.programs_seen = rev;
+        let loaded = programs::initial_programs(
+            self.store.get(programs::KEY_PROGRAMS).as_deref(),
+            self.store.get(programs::KEY_NEXT_ID).as_deref(),
+        );
+        self.state.programs = loaded.programs;
+        self.state.program_next_id = loaded.next_id;
+        if let Some(id) = self.state.program_last_run_id {
+            if !self.state.programs.iter().any(|p| p.id == id) {
+                self.state.program_last_run_id = None;
+            }
+        }
+        self.programs_version = self.programs_version.wrapping_add(1);
+        log::info!("Programs from DATA_HAVEN loaded.");
+    }
+
+    /// Keep the running program (each change of step, pause or wait, and
+    /// every few seconds) and the last run program in the phone's database.
+    fn save_program_state(&mut self, now: Instant) {
+        let running = self.state.program.as_ref().map(|r| r.program.id);
+        if running != self.running_published {
+            crate::pocket_haven::set_running_program(running);
+            self.running_published = running;
+        }
+        let current = self.state.saved_run(crate::util::now_ms());
+        if programs::active_run_save_due_at(self.run_saved.as_ref(), current.as_ref(), now) {
+            let value = match &current {
+                Some(run) => serde_json::to_string(run).unwrap_or_default(),
+                None => "null".to_string(),
+            };
+            if let Err(e) = self.store.put(programs::KEY_ACTIVE_RUN, &value) {
+                log::warn!("Could not save the running program: {e}");
+            }
+            self.run_saved = Some((current, now));
+        }
+        let last = self.state.program_last_run_id;
+        if last != self.last_run_saved {
+            let value = last.map(|i| i.to_string()).unwrap_or_default();
+            if let Err(e) = self.store.put(programs::KEY_LAST_RUN, &value) {
+                log::warn!("Could not save the last program: {e}");
+            }
+            self.last_run_saved = last;
+            self.programs_version = self.programs_version.wrapping_add(1);
+        }
     }
 
     /// The phone link for the screens.
@@ -1084,8 +1334,8 @@ impl PocketDeck {
         let Some(id) = self.state.session.active_session_id else {
             return;
         };
-        // Read only: the sensor's reading goes into the sample, never into
-        // the engine's `heart_bpm`, so it can't trim or move the belt.
+        // The sensor's reading as the sample saves it; the engine's
+        // `heart_bpm` is set once a second (`feed_program_inputs`).
         let heart_rate = self.heart.fresh_bpm(now);
         let s = &mut self.state;
         if let Some(run) = &s.program {
@@ -1662,12 +1912,7 @@ mod tests {
         d.heart_measurement(&[0x00, 120], t);
         d.tick(t);
         assert_eq!(d.heart_view(t).bpm, Some(120));
-        assert_eq!(
-            d.state().heart_bpm,
-            None,
-            "the engine never sees it, so zones can't trim the belt"
-        );
-        assert!(d.state().hold_auto_start);
+        assert!(d.state().hold_auto_start, "a reading starts nothing");
     }
 
     #[test]
@@ -1759,6 +2004,74 @@ mod tests {
         d.set_keep_awake(false).unwrap();
         assert!(!d.keep_screen_on());
         assert_eq!(d.store.get(KEY_KEEP_AWAKE).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn programs_are_seeded_once_and_edits_are_kept() {
+        let _globals = globals();
+        let t = Instant::now();
+        let store = MemoryStore::default();
+        let mut d = PocketDeck::new(Box::new(store.copy()), t);
+        assert!(!d.programs().is_empty(), "the desktop's seeds");
+        let before = d.programs_version();
+        let mut p = d.programs()[0].clone();
+        p.id = 0;
+        p.name = "Lunch loop".into();
+        let id = d.save_program(p).unwrap();
+        assert!(d.programs_version() != before, "the app reads them again");
+        assert!(id > 0);
+        let refused = d.save_program(Program {
+            id: 0,
+            name: "Too fast".into(),
+            steps: vec![programs::ProgramStep {
+                duration_minutes: Some(5.0),
+                speed_kmh: 99.0,
+                incline_pct: 0.0,
+                zone: None,
+                kind: None,
+                pulse_end: None,
+            }],
+            repeat_every_minutes: None,
+            note: None,
+        });
+        assert!(refused.unwrap_err().starts_with("Step 1"), "names the step");
+        // A new process reads the same list from the database.
+        let copy = d.store.get(programs::KEY_PROGRAMS).unwrap();
+        let again_store = MemoryStore::default();
+        again_store.put(programs::KEY_PROGRAMS, &copy).unwrap();
+        let mut again = PocketDeck::new(Box::new(again_store), t);
+        assert!(again
+            .programs()
+            .iter()
+            .any(|q| q.id == id && q.name == "Lunch loop"));
+        again.delete_program(id, t).unwrap();
+        assert!(!again.programs().iter().any(|q| q.id == id));
+    }
+
+    #[test]
+    fn zone_tilt_is_off_until_switched_on_and_kept() {
+        let _globals = globals();
+        let t = Instant::now();
+        let mut d = PocketDeck::new(Box::new(MemoryStore::default()), t);
+        assert!(!d.zone_tilt());
+        d.set_zone_tilt(true).unwrap();
+        assert!(d.zone_tilt());
+        assert_eq!(d.store.get(KEY_ZONE_TILT).as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn heart_rate_reaches_the_running_program_each_second() {
+        let _globals = globals();
+        let t = Instant::now();
+        let mut d = linked(t);
+        with_watch(&mut d, t);
+        d.heart_measurement(&[0x00, 128], t);
+        d.tick(t + Duration::from_secs(2));
+        assert_eq!(d.state.heart_bpm, Some(128), "zones read it");
+        assert_eq!(
+            d.state.max_heart_rate,
+            u32::from(crate::heart_rate::DEFAULT_MAX_BPM)
+        );
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! Two-way sync of small items (#553): programs, treadmill profiles and the
-//! personal settings. Pure: what to push, pull or delete from what this
-//! device holds, what it last synced, and what the cloud changed. The
-//! desktop's `data_haven/items.rs` reads the items and carries the steps out.
+//! personal settings. What to push, pull or delete from what this device
+//! holds, what it last synced, and what the cloud changed ([`plan`], pure),
+//! and the record of the last sync in `cloud_items` (migration 26). The
+//! desktop's `data_haven/items.rs` and the phone's `pocket_haven.rs` read the
+//! items and carry the steps out, so both devices decide the same way.
 //!
 //! **Last writer wins per item.** Each item's cloud copy carries
 //! `updatedAtMs`; a change made here is dated when the sync first saw it
@@ -12,6 +14,7 @@
 //! cloud's copy wins: it was there first, so a new device takes the
 //! settings, programs and calibration the others already share.
 
+use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 /// A short fingerprint of an item's content, to tell whether it changed
@@ -208,6 +211,66 @@ pub fn plan(local: &[Local], synced: &[Synced], remote: &[Remote], now_ms: i64) 
         }
     }
     steps
+}
+
+// ---- The record of the last sync (`cloud_items`, migration 26) ----
+
+/// What the last sync left for each cloud item of `kind`.
+pub fn synced_rows(conn: &Connection, kind: &str) -> rusqlite::Result<Vec<Synced>> {
+    let mut stmt = conn.prepare(
+        "SELECT cloud_id, local_key, hash, synced_ms, dirty_ms FROM cloud_items WHERE kind = ?1",
+    )?;
+    let rows = stmt.query_map(params![kind], |r| {
+        Ok(Synced {
+            cloud_id: r.get(0)?,
+            key: r.get(1)?,
+            hash: r.get(2)?,
+            synced_ms: r.get(3)?,
+            dirty_ms: r.get(4)?,
+        })
+    })?;
+    rows.collect()
+}
+
+/// Keep what a sync of one cloud item left.
+pub fn save_synced(conn: &Connection, kind: &str, s: &Synced) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO cloud_items (kind, cloud_id, local_key, hash, synced_ms, dirty_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![kind, s.cloud_id, s.key, s.hash, s.synced_ms, s.dirty_ms],
+    )?;
+    Ok(())
+}
+
+/// Date the changes [`newly_dirty`] found.
+pub fn mark_dirty(conn: &Connection, kind: &str, marks: &[(String, i64)]) -> rusqlite::Result<()> {
+    for (cloud_id, ms) in marks {
+        conn.execute(
+            "UPDATE cloud_items SET dirty_ms = ?3 WHERE kind = ?1 AND cloud_id = ?2",
+            params![kind, cloud_id, ms],
+        )?;
+    }
+    Ok(())
+}
+
+/// Another account's records mean nothing here: a new account starts over.
+pub fn switch_account(conn: &Connection, uid: &str) -> rusqlite::Result<()> {
+    const KEY_ACCOUNT: &str = "data_haven_items_uid";
+    let before: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![KEY_ACCOUNT],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if before.as_deref() != Some(uid) {
+        conn.execute("DELETE FROM cloud_items", [])?;
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            params![KEY_ACCOUNT, uid],
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

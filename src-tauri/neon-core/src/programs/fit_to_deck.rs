@@ -114,6 +114,7 @@ pub fn is_unedited_seed(program: &Program) -> bool {
 /// FIT_TO_DECK on the Programs page: one per unedited seeded program with a
 /// step above STRIDE_FIT. Rust writes the words so the dashboard only shows
 /// them.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct FitToDeckOffer {

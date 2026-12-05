@@ -1,7 +1,14 @@
 package com.freshbreweddesign.neonstrider.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import com.freshbreweddesign.neonstrider.deck.EditorLimits
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
+import com.freshbreweddesign.neonstrider.deck.SaveResult
+import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditor
+import com.freshbreweddesign.neonstrider.ui.screens.StepSheet
+import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assume.assumeTrue
@@ -87,6 +94,40 @@ class ThemeScreenshotTest {
     @Test
     @Config(qualifiers = PHONE, fontScale = 2f)
     fun phoneNeonFontScale2() = shoot("phone-neon-font-2", ThemeChoice.NEON, dark = true)
+
+    /** The program editor (#560) on VO2 max, with STRIDE_FIT flagging its climbs. */
+    private fun shootEditor(name: String, sheet: Boolean = false) {
+        val plan = SampleSnapshots.plans.first { it.name == "VO2 max" }
+        val limits = EditorLimits.DEFAULT.copy(strideFitKmh = 5.5f, zoneTilt = true)
+        captureRoboImage(File(dir, "$name.png").path) {
+            NeonStriderTheme(choice = ThemeChoice.NEON) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    if (sheet) {
+                        val draft = ProgramDrafts.of(plan)
+                        StepSheet(2, draft.steps[1], false, true, limits, StepErrors(), {}, {}, {})
+                    } else {
+                        ProgramEditor(ProgramDrafts.of(plan), limits, { SaveResult.Saved(it.id) }, { null }, {})
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phoneProgramEditorNeon() = shootEditor("phone-program-editor-neon")
+
+    @Test
+    @Config(qualifiers = PHONE_TALL)
+    fun phoneProgramStepNeon() = shootEditor("phone-program-step-neon", sheet = true)
+
+    @Test
+    @Config(qualifiers = PHONE_TALL, fontScale = 2f)
+    fun phoneProgramStepNeonFontScale2() = shootEditor("phone-program-step-neon-font-2", sheet = true)
+
+    @Test
+    @Config(qualifiers = PHONE, fontScale = 2f)
+    fun phoneProgramEditorNeonFontScale2() = shootEditor("phone-program-editor-neon-font-2")
 
     private companion object {
         const val PHONE = "w411dp-h914dp-port-xxhdpi"

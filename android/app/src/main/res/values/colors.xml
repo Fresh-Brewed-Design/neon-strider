@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colour under the splash screen and the window behind Compose, in
+         light mode: MATERIAL_YOU's light fallback surface. NEON never shows it,
+         because ThemeMode pins the app to night mode while NEON is picked. -->
+    <color name="launch_background">#FFFFFBFE</color>
+</resources>

@@ -127,6 +127,7 @@ const APP_START_IN_FLIGHT: Duration = crate::link::START_TIMEOUT;
 // Types
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct Program {
@@ -144,6 +145,7 @@ pub struct Program {
     pub note: Option<String>,
 }
 
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct ProgramStep {
@@ -175,6 +177,7 @@ pub struct ProgramStep {
 /// Where a cool-down step's pulse must get to before the step ends: under
 /// `below_pct` % of the maximum heart rate, the same maximum zones use.
 /// Stored as % (like `HeartZone`), so a new maximum moves the target with it.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct PulseEnd {
@@ -201,6 +204,7 @@ impl PulseEnd {
 
 /// What a program step is for (#235). Only a name: no kind changes how a
 /// step drives the belt.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
@@ -270,6 +274,7 @@ impl StepKindSpot {
 
 /// A heart rate zone as percentages of the maximum heart rate, e.g. VO2 max
 /// at 85 to 95.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct HeartZone {
@@ -283,6 +288,7 @@ pub struct HeartZone {
 }
 
 /// What a heart rate zone moves to hold the pulse in it.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
@@ -2482,11 +2488,21 @@ pub fn active_run_save_due(
     last: Option<&(Option<SavedRun>, Instant)>,
     current: Option<&SavedRun>,
 ) -> bool {
+    active_run_save_due_at(last, current, Instant::now())
+}
+
+/// [`active_run_save_due`] at `now`: the phone's deck (`pocket.rs`) runs on
+/// its own clock.
+pub fn active_run_save_due_at(
+    last: Option<&(Option<SavedRun>, Instant)>,
+    current: Option<&SavedRun>,
+    now: Instant,
+) -> bool {
     match (last, current) {
         (None, _) => true,
         (Some((None, _)), None) => false,
         (Some((Some(p), at)), Some(c)) => {
-            p.shape() != c.shape() || at.elapsed() >= ACTIVE_RUN_SAVE_EVERY
+            p.shape() != c.shape() || now.saturating_duration_since(*at) >= ACTIVE_RUN_SAVE_EVERY
         }
         _ => true,
     }

@@ -5,7 +5,9 @@
 //! documents a walk becomes with the REST reads and commits (`firestore`,
 //! #552), the outbox of walks waiting to reach the cloud (`outbox`, #552;
 //! the phone's walks too, #559), and what a walk pulled from the cloud does
-//! to the database (`pull`, #554).
+//! to the database (`pull`, #554), and the two-way sync of programs and
+//! other small items (`items`, `programs`, #553; the phone's programs too,
+//! #560).
 //!
 //! Nothing here touches Tauri, a window, an OS API or a credential store:
 //! the desktop's `data_haven.rs` opens the browser for Google's sign-in and
@@ -13,8 +15,8 @@
 //! Google ID token from Android's Credential Manager and keeps the refresh
 //! token in Android Keystore-backed storage. The request builders and reply
 //! parsers are pure, so the tests need no network. The desktop-only parts
-//! (the browser sign-in's PKCE and Google OAuth, TEST, the programs and
-//! settings sync) stay in the desktop crate's `cloud/`.
+//! (the browser sign-in's PKCE and Google OAuth, TEST, the settings sync)
+//! stay in the desktop crate's `cloud/`.
 //!
 //! The HTTP client's TLS is the app's choice, not this crate's: the desktop
 //! builds reqwest with native TLS, and the Android library hands
@@ -26,7 +28,9 @@
 pub mod config;
 pub mod firebase;
 pub mod firestore;
+pub mod items;
 pub mod outbox;
+pub mod programs;
 pub mod pull;
 pub mod treadmills;
 

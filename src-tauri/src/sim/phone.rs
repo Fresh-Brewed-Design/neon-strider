@@ -6,6 +6,8 @@
 //! the phone asleep, and a deck whose one link a PC holds. Its walks save to
 //! the phone's database and wait in DATA_HAVEN's outbox (#559). A watch
 //! broadcasting heart rate links beside the treadmill (HEART_LINK, #581).
+//! Programs run from the phone (#560) across a backgrounded app and a killed
+//! process, carrying on at the same step.
 //!
 //! Belt safety is the engine's: every new link holds the automatic start, so
 //! a moving belt is adopted and a still one stays still.
@@ -21,6 +23,7 @@ use neon_core::pocket::{
 use neon_core::pocket_haven::Store;
 use neon_core::pocket_heart::HeartStep;
 use neon_core::pocket_walks::StoreWalks;
+use neon_core::programs::{Program, ProgramStep, ProgramWait};
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -700,10 +703,11 @@ fn a_watch_links_beside_the_treadmill_and_its_heart_rate_saves_with_the_walk() {
     p.run(90.0);
     assert!(p.watch_links >= 2, "linked again with the screen off");
     assert_eq!(p.pocket.heart_view(p.t).bpm, Some(130));
+    // A pulse of 190 on a manual walk moves nothing: only a program's zone
+    // step trims, and only a moving belt (#560).
     assert_eq!(p.commands_since(mark), vec![], "only polls");
     assert!(p.walking_on());
     assert_eq!(p.walk(), Some(walk), "the same walk");
-    assert_eq!(p.pocket.state().heart_bpm, None, "the engine never sees it");
     p.press(DeckCommand::Stop);
     p.run(20.0);
     let with_hr = book.count("SELECT COUNT(*) FROM samples WHERE heart_rate IS NOT NULL");
@@ -911,4 +915,175 @@ fn a_phone_walk_goes_to_strava_once_and_a_pc_walk_never_from_the_phone() {
         book.count("SELECT COUNT(*) FROM sessions WHERE source_device_id IS NOT NULL AND strava_id IS NULL"),
         1
     );
+}
+
+// ---- Programs from the phone (#560) ----
+
+fn step(minutes: f32, kmh: f32) -> ProgramStep {
+    ProgramStep {
+        duration_minutes: Some(minutes),
+        speed_kmh: kmh,
+        incline_pct: 0.0,
+        zone: None,
+        kind: None,
+        pulse_end: None,
+    }
+}
+
+impl Phone {
+    /// Save a program from the phone's editor and RUN it.
+    fn run_program(&mut self, name: &str, steps: Vec<ProgramStep>) -> u32 {
+        let id = self
+            .pocket
+            .save_program(Program {
+                id: 0,
+                name: name.into(),
+                steps,
+                repeat_every_minutes: None,
+                note: None,
+            })
+            .unwrap();
+        self.press(DeckCommand::ProgramRun { id, minutes: None });
+        id
+    }
+
+    /// The running program's step (zero-based) and whether it waits for GO.
+    fn program_step(&self) -> Option<(u32, Option<ProgramWait>)> {
+        self.pocket
+            .state()
+            .active_program()
+            .map(|a| (a.step_index, a.wait))
+    }
+
+    fn starts_since(&self, mark: usize) -> bool {
+        self.commands_since(mark)
+            .iter()
+            .any(|k| matches!(k, PacketKind::HandshakeReady | PacketKind::HandshakeStart))
+    }
+}
+
+/// An interval program: 2 minutes at 3.0, 2 at 4.0, 2 at 3.0 km/h.
+fn intervals() -> Vec<ProgramStep> {
+    vec![step(2.0, 3.0), step(2.0, 4.0), step(2.0, 3.0)]
+}
+
+#[test]
+fn a_program_runs_its_steps_with_the_app_in_the_background() {
+    let mut p = Phone::linked();
+    p.run_program("Phone intervals", intervals());
+    p.run(60.0);
+    assert!(p.deck.running_at(3.0), "{} km/h", p.deck.speed_kmh());
+    let walk = p.walk();
+    p.pocket.set_foreground(false);
+    let mark = p.mark();
+    p.run(100.0);
+    assert_eq!(p.program_step(), Some((1, None)), "on to the second step");
+    assert!(p.deck.running_at(4.0), "{} km/h", p.deck.speed_kmh());
+    assert!(
+        !p.starts_since(mark),
+        "a step between moving speeds starts nothing"
+    );
+    assert_eq!(p.stops_since(mark), 0);
+    assert_eq!(p.walk(), walk, "the same walk");
+    assert_eq!(p.connects, 1, "the same link");
+}
+
+#[test]
+fn a_killed_process_carries_the_program_on_at_the_same_step() {
+    let mut p = Phone::linked();
+    let id = p.run_program("Phone intervals", intervals());
+    p.run(150.0);
+    assert_eq!(p.program_step(), Some((1, None)));
+    assert!(p.deck.running_at(4.0));
+    p.kill_and_reopen();
+    let mark = p.mark();
+    p.run(30.0);
+    assert_eq!(p.connects, 2, "reconnected");
+    let a = p
+        .pocket
+        .state()
+        .active_program()
+        .expect("the program carries on");
+    assert_eq!((a.program_id, a.step_index, a.paused), (id, 1, false));
+    assert!(p.deck.running_at(4.0), "{} km/h", p.deck.speed_kmh());
+    assert!(!p.starts_since(mark), "{:?}", p.commands_since(mark));
+    assert_eq!(p.stops_since(mark), 0);
+    // And on to its next step on time.
+    p.run(90.0);
+    assert_eq!(p.program_step(), Some((2, None)));
+    assert!(p.deck.running_at(3.0), "{} km/h", p.deck.speed_kmh());
+}
+
+#[test]
+fn a_program_whose_belt_stopped_while_the_process_was_dead_waits_for_go() {
+    let mut p = Phone::linked();
+    p.run_program("Phone intervals", intervals());
+    p.run(150.0);
+    p.deck.drop_link();
+    p.linked = false;
+    let t = p.t;
+    p.deck.press_stop(t);
+    p.kill_and_reopen();
+    let mark = p.mark();
+    p.run(60.0);
+    assert_eq!(p.program_step(), Some((1, Some(ProgramWait::BeltStill))));
+    assert!(p.deck.belt_still());
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    p.press(DeckCommand::ProgramResume);
+    p.run(40.0);
+    assert!(
+        p.deck.running_at(4.0),
+        "GO starts the step: {} km/h",
+        p.deck.speed_kmh()
+    );
+}
+
+#[test]
+fn a_rest_step_waits_for_go_and_go_walks_on() {
+    let mut p = Phone::linked();
+    p.run_program(
+        "Rest then walk",
+        vec![step(1.0, 3.0), step(1.0, 0.0), step(2.0, 3.0)],
+    );
+    p.run(70.0);
+    assert_eq!(p.program_step().map(|s| s.0), Some(1));
+    p.run(80.0);
+    assert_eq!(
+        p.program_step(),
+        Some((2, Some(ProgramWait::HoldComplete))),
+        "the walk after the rest waits"
+    );
+    let mark = p.mark();
+    p.run(60.0);
+    assert!(p.deck.belt_still());
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    p.press(DeckCommand::ProgramResume);
+    p.run(40.0);
+    assert!(p.deck.running_at(3.0), "{} km/h", p.deck.speed_kmh());
+    assert_eq!(p.program_step(), Some((2, None)));
+}
+
+#[test]
+fn a_heart_zone_on_the_phone_trims_a_moving_belt_and_never_starts_it() {
+    let mut p = Phone::linked();
+    p.with_watch(185);
+    let mut zoned = step(10.0, 4.0);
+    zoned.zone = Some(neon_core::programs::HeartZone {
+        low_pct: 60.0,
+        high_pct: 70.0,
+        trim: None,
+    });
+    p.run_program("Zone walk", vec![zoned]);
+    p.run(200.0);
+    assert!(
+        p.deck.speed_kmh() < 4.0 && p.deck.speed_kmh() >= 3.0,
+        "a pulse over the zone eases the belt: {} km/h",
+        p.deck.speed_kmh()
+    );
+    p.press(DeckCommand::ProgramPause);
+    p.run(20.0);
+    let mark = p.mark();
+    p.run(200.0);
+    assert!(p.deck.belt_still(), "a zone never resumes a paused belt");
+    assert!(!p.starts_since(mark));
 }
