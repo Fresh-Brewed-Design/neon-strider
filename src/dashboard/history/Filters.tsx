@@ -1,25 +1,27 @@
 // History's program filter over the session list.
 
+import type { ProgramPick } from "../../services/programRuns";
 import { cx } from "../util";
 
 /**
- * Narrows the session list to one program, picked from the names the walks saved. A compact
+ * Narrows the session list to one program, picked by id from the programs the walks ran. A compact
  * select, so any number of programs keeps it one row high.
  */
 export function ProgramFilter({
-  names,
+  picks,
   value,
   onChange,
 }: {
-  names: readonly string[];
-  /** The chosen program, or null for every walk. */
+  /** The programs to offer: each one's key (its id) and its name now. */
+  picks: readonly ProgramPick[];
+  /** The chosen program's key, or null for every walk. */
   value: string | null;
   onChange: (next: string | null) => void;
 }) {
   return (
     <select
       aria-label="Show walks of one program"
-      title={value ?? "Show walks of one program"}
+      title={picks.find((p) => p.key === value)?.label ?? "Show walks of one program"}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
       className={cx(
@@ -35,9 +37,9 @@ export function ProgramFilter({
       <option value="" className="bg-neutral-900 text-white">
         All walks
       </option>
-      {names.map((name) => (
-        <option key={name} value={name} className="bg-neutral-900 text-white">
-          {name}
+      {picks.map((p) => (
+        <option key={p.key} value={p.key} className="bg-neutral-900 text-white">
+          {p.label}
         </option>
       ))}
     </select>

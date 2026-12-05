@@ -330,6 +330,9 @@ pub struct SessionState {
     pub climb_m: f64,
     /// The programs run during the session (`programs::with_program_name`).
     pub program_name: Option<String>,
+    /// The programs run during the session by id
+    /// (`programs::with_program_ran`, #603).
+    pub program_runs: Vec<crate::programs::ProgramRan>,
     /// Heart rate over the session's samples, kept as they are recorded so a
     /// flush writes the average and maximum without rescanning them. Seeded
     /// from the saved samples when a walk is resumed.
@@ -1449,6 +1452,7 @@ impl OrchestratorState {
             avg_heart_rate: self.session.heart_rate.avg(),
             max_heart_rate: self.session.heart_rate.max,
             program_name: self.session.program_name.clone(),
+            program_runs: self.session.program_runs.clone(),
             climb_m: self.session.climb_m,
             avg_cadence: self.session.cadence.avg(),
             backed_up: false,
@@ -1575,6 +1579,10 @@ impl OrchestratorState {
         // ALTITUDE_GAIN carries on from the saved walk.
         s.climb_m = resumed.as_ref().map_or(0.0, |r| r.climb_m.max(0.0));
         // A program run before the reconnect stays the walk's.
+        s.program_runs = resumed
+            .as_ref()
+            .map(|r| r.program_runs.clone())
+            .unwrap_or_default();
         s.program_name = resumed.and_then(|r| r.program_name);
         s.heart_rate = heart_rate;
         s.cadence = cadence;
@@ -4291,6 +4299,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             climb_m: 0.0,
             avg_cadence: None,
             backed_up: false,
@@ -4439,6 +4448,10 @@ mod tests {
         prior.id = Some(5);
         prior.duration_seconds = 300;
         prior.program_name = Some("Brisk".to_string());
+        prior.program_runs = vec![crate::programs::ProgramRan {
+            id: Some(5),
+            name: "Brisk".to_string(),
+        }];
         prior.climb_m = 12.5;
         prior.steps = 410.0;
         prior.raw_steps = 440.0;
@@ -4457,6 +4470,7 @@ mod tests {
         assert_eq!(state.session.active_session_id, Some(5));
         assert_eq!(state.session.moving_seconds, 300.0);
         assert_eq!(state.session.program_name.as_deref(), Some("Brisk"));
+        assert_eq!(state.session.program_runs[0].id, Some(5));
         assert_eq!(
             state.session.heart_rate, HR_SO_FAR,
             "the saved heart rate carries on"

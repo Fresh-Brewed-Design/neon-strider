@@ -124,6 +124,8 @@ pub fn update_walk(conn: &Connection, id: i64, w: &CloudWalk) -> rusqlite::Resul
              distance_meters = ?5, raw_distance_meters = ?6, calories = ?7, steps = ?8,
              estimated_steps = ?8, avg_speed = ?9, avg_incline = ?10, climb_m = ?11,
              avg_heart_rate = ?12, max_heart_rate = ?13, avg_cadence = ?14,
+             program_runs = CASE WHEN program_name IS ?15 AND program_runs IS NOT NULL
+                                 THEN program_runs ELSE ?16 END,
              program_name = ?15
          WHERE id = ?1 AND source_device_id IS NOT NULL",
         params![
@@ -142,9 +144,28 @@ pub fn update_walk(conn: &Connection, id: i64, w: &CloudWalk) -> rusqlite::Resul
             t.max_hr,
             t.avg_cadence,
             t.program_name,
+            program_runs_here(conn, t.program_name.as_deref())?,
         ],
     )?;
     Ok(())
+}
+
+/// The programs a walk from another device ran, as this device numbers them
+/// (#603): its ids are the other device's own, so each name is matched to the
+/// program of that name here, as programs sync by name. Kept while the names
+/// stay the same, so a later rename here keeps the walk's ids.
+fn program_runs_here(conn: &Connection, names: Option<&str>) -> rusqlite::Result<Option<String>> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![crate::programs::KEY_PROGRAMS],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let programs = crate::programs::ids_and_names(stored.as_deref());
+    Ok(crate::persistence::program_runs_json(
+        &crate::programs::runs_by_name(names, &programs),
+    ))
 }
 
 /// Another device deleted the walk: it goes here too, samples first, with
@@ -319,6 +340,46 @@ mod tests {
         // Seen again: nothing to do.
         assert_eq!(plan_walk(&conn, &w, ME, None).unwrap(), Plan::Skip);
         assert_eq!(pulled_count(&conn).unwrap(), 1);
+    }
+
+    /// #603: a walk from another device ran that device's program ids, so it
+    /// takes the ids of the programs of its names here, and keeps them while
+    /// its names stay the same, through a rename here.
+    #[test]
+    fn a_pulled_walk_gets_this_devices_program_ids_by_name() {
+        use crate::programs::ProgramRan;
+        let mut conn = memory_db();
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('programs', ?1)",
+            params![r#"[{"id":4,"name":"Workday","steps":[]},{"id":9,"name":"Brisk","steps":[]}]"#],
+        )
+        .unwrap();
+        let mut w = cloud("c1", PHONE, 10);
+        w.totals.program_name = Some("Brisk + Gone".into());
+        let id = store_walk(&mut conn, &w, &[], 0, None, 99).unwrap();
+        let ran = |id: Option<u32>, name: &str| ProgramRan {
+            id,
+            name: name.into(),
+        };
+        let both = vec![ran(Some(9), "Brisk"), ran(None, "Gone")];
+        assert_eq!(session(&conn, id).program_runs, both);
+        // Brisk renamed here; a newer copy with the same names keeps the ids.
+        conn.execute(
+            "UPDATE settings SET value = ?1 WHERE key = 'programs'",
+            params![r#"[{"id":9,"name":"Brisk plus","steps":[]}]"#],
+        )
+        .unwrap();
+        w.updated_ms = 20;
+        update_walk(&conn, id, &w).unwrap();
+        assert_eq!(session(&conn, id).program_runs, both);
+        // New names are matched again.
+        w.updated_ms = 30;
+        w.totals.program_name = Some("Brisk plus".into());
+        update_walk(&conn, id, &w).unwrap();
+        assert_eq!(
+            session(&conn, id).program_runs,
+            vec![ran(Some(9), "Brisk plus")]
+        );
     }
 
     #[test]

@@ -1381,7 +1381,7 @@ pub fn walks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<WalkRow>> {
     let rows = stmt.query_map(params![limit], |r| {
         let s = persistence::session_from_row(r)?;
         Ok(WalkRow {
-            cloud_id: r.get(25)?,
+            cloud_id: r.get(persistence::SESSION_COL_COUNT)?,
             start_ms: s.start_time,
             duration_s: s.duration_seconds,
             distance_m: s.distance_meters,
@@ -1568,7 +1568,12 @@ pub fn walk_export(c: &Connection, cloud_id: &str) -> rusqlite::Result<Option<Wa
                  FROM sessions WHERE cloud_id = ?1"
             ),
             params![cloud_id],
-            |r| Ok((persistence::session_from_row(r)?, r.get::<_, i64>(25)?)),
+            |r| {
+                Ok((
+                    persistence::session_from_row(r)?,
+                    r.get::<_, i64>(persistence::SESSION_COL_COUNT)?,
+                ))
+            },
         )
         .optional()?;
     let Some((session, version)) = found else {
@@ -2151,6 +2156,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             avg_cadence: None,
             climb_m: 0.0,
             backed_up: true,

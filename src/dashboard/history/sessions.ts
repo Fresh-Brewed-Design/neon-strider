@@ -2,7 +2,8 @@
 // without the page.
 
 import type { MergedSession } from "../../services/sessionMerge";
-import { programNames } from "../../services/programNames";
+import type { Program } from "../../ipc";
+import { programPicks, ranProgram, type ProgramPick } from "../../services/programRuns";
 import { dayKey, formatDayHeading } from "../../format";
 import type { Totals } from "./Summary";
 
@@ -49,17 +50,21 @@ export function visibleSessions(
   return sessions.filter((s) => (from === null || s.start_time >= from) && (to === null || s.start_time < to));
 }
 
-/** Every program the walks ran, each name once, in name order. */
-export function programsIn(sessions: readonly MergedSession[]): string[] {
-  const names = new Set<string>();
-  for (const s of sessions) for (const name of programNames(s.program_name)) names.add(name);
-  return [...names].sort((a, b) => a.localeCompare(b));
+/**
+ * Every program the walks ran, each once by id, in name order, named as the program is now
+ * (`programs`), so a renamed program keeps its walks (#603).
+ */
+export function programsIn(
+  sessions: readonly MergedSession[],
+  programs: readonly Pick<Program, "id" | "name">[],
+): ProgramPick[] {
+  return programPicks(sessions, programs);
 }
 
-/** The walks that ran `program`, or every walk when no program is chosen. */
-export function withProgram(sessions: MergedSession[], program: string | null): MergedSession[] {
-  if (program === null) return sessions;
-  return sessions.filter((s) => programNames(s.program_name).includes(program));
+/** The walks that ran the program `key` picks, or every walk when no program is chosen. */
+export function withProgram(sessions: MergedSession[], key: string | null): MergedSession[] {
+  if (key === null) return sessions;
+  return sessions.filter((s) => ranProgram(s, key));
 }
 
 /** The totals of the walks given, as Rust sums a time frame's. */

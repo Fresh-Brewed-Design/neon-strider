@@ -2534,9 +2534,129 @@ pub fn with_program_name(names: Option<&str>, name: &str) -> Option<String> {
     (!list.is_empty()).then(|| list.join(PROGRAM_NAME_JOIN))
 }
 
+// The programs a walk ran by id (`sessions.program_runs`, #603).
+
+/// One program a walk ran: its id here and its name when it ran. The id is
+/// what History's filter and PROGRAM_TALLY count by, so a rename keeps the
+/// program's walks and two programs of one name stay apart; the name is for
+/// a program deleted since. `id` is `None` for a walk from another device
+/// whose program had no match here when it arrived.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct ProgramRan {
+    pub id: Option<u32>,
+    pub name: String,
+}
+
+/// `runs` with the program `id` added at the end, unless the walk already ran
+/// it or holds the most programs it keeps (as `with_program_name` does).
+pub fn with_program_ran(runs: &mut Vec<ProgramRan>, id: u32, name: &str) {
+    if runs.iter().any(|r| r.id == Some(id)) || runs.len() >= MAX_PROGRAMS_PER_WALK {
+        return;
+    }
+    runs.push(ProgramRan {
+        id: Some(id),
+        name: name.trim().to_string(),
+    });
+}
+
+/// The programs a walk ran from the names it saved (`program_name`), each
+/// matched to the program of that name in `programs` (id, name). For walks
+/// saved before ids were (migration 28) and walks from another device, whose
+/// ids are that device's own. A name two programs share goes to the older
+/// (lower id); a name with no program is kept with no id.
+pub fn runs_by_name(names: Option<&str>, programs: &[(u32, String)]) -> Vec<ProgramRan> {
+    let mut out: Vec<ProgramRan> = Vec::new();
+    for name in names
+        .unwrap_or_default()
+        .split(PROGRAM_NAME_JOIN)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        let id = programs
+            .iter()
+            .filter(|(_, n)| n.trim() == name)
+            .map(|(id, _)| *id)
+            .min();
+        let run = ProgramRan {
+            id,
+            name: name.to_string(),
+        };
+        if !out.contains(&run) && out.len() < MAX_PROGRAMS_PER_WALK {
+            out.push(run);
+        }
+    }
+    out
+}
+
+/// The id and name of each saved program, read from the stored list (the
+/// `programs` setting) field by field, so a list another build wrote still
+/// reads. Empty when there is none.
+pub fn ids_and_names(stored: Option<&str>) -> Vec<(u32, String)> {
+    let list: Vec<serde_json::Value> = stored
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_default();
+    list.iter()
+        .filter_map(|p| {
+            let id = u32::try_from(p["id"].as_u64()?).ok()?;
+            Some((id, p["name"].as_str()?.to_string()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ran(id: Option<u32>, name: &str) -> ProgramRan {
+        ProgramRan {
+            id,
+            name: name.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_walk_keeps_each_program_id_once_and_two_of_one_name_apart() {
+        let mut runs = Vec::new();
+        with_program_ran(&mut runs, 3, "Brisk");
+        with_program_ran(&mut runs, 3, "Brisk renamed");
+        with_program_ran(&mut runs, 9, " Brisk ");
+        assert_eq!(runs, vec![ran(Some(3), "Brisk"), ran(Some(9), "Brisk")]);
+        for id in 10..20 {
+            with_program_ran(&mut runs, id, "X");
+        }
+        assert_eq!(runs.len(), MAX_PROGRAMS_PER_WALK);
+    }
+
+    #[test]
+    fn saved_names_find_their_programs_and_the_older_of_two() {
+        let programs = vec![
+            (7, "Brisk".to_string()),
+            (2, "Brisk".to_string()),
+            (4, "VO2 max".to_string()),
+        ];
+        assert_eq!(
+            runs_by_name(Some("Brisk + Gone + VO2 max + Brisk"), &programs),
+            vec![
+                ran(Some(2), "Brisk"),
+                ran(None, "Gone"),
+                ran(Some(4), "VO2 max")
+            ]
+        );
+        assert!(runs_by_name(None, &programs).is_empty());
+        assert!(runs_by_name(Some(" + "), &programs).is_empty());
+    }
+
+    #[test]
+    fn the_stored_list_reads_field_by_field() {
+        let raw = r#"[{"id":1,"name":"Workday","steps":[]},{"name":"no id"},{"id":5,"name":"Brisk","new_field":true}]"#;
+        assert_eq!(
+            ids_and_names(Some(raw)),
+            vec![(1, "Workday".to_string()), (5, "Brisk".to_string())]
+        );
+        assert!(ids_and_names(Some("not json")).is_empty());
+        assert!(ids_and_names(None).is_empty());
+    }
 
     #[test]
     fn a_walk_lists_each_program_once_in_run_order() {

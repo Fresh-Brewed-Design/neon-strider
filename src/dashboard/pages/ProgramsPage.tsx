@@ -86,7 +86,7 @@ export function ProgramsPage() {
                     program={p}
                     running={running}
                     lastRun={p.id === s.program_last_run_id}
-                    tally={tally.byName.get(p.name.trim()) ?? null}
+                    tally={tally.byId.get(p.id) ?? null}
                     nowMs={tally.nowMs}
                     connected={s.connection.connected}
                     fitToDeck={s.fit_to_deck.find((o) => o.program_id === p.id) ?? null}

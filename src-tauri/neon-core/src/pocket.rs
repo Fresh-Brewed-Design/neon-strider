@@ -1341,6 +1341,11 @@ impl PocketDeck {
         if let Some(run) = &s.program {
             s.session.program_name =
                 programs::with_program_name(s.session.program_name.as_deref(), &run.program.name);
+            programs::with_program_ran(
+                &mut s.session.program_runs,
+                run.program.id,
+                &run.program.name,
+            );
         }
         let sample = Sample {
             timestamp: None,
