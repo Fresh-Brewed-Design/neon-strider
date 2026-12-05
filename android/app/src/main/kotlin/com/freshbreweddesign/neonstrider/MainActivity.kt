@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
             HavenAction.SignOut -> haven.signOut()
             HavenAction.Sync -> haven.syncNow()
             is HavenAction.BioFeed -> haven.setBioFeed(action.on)
-            HavenAction.AllowHealth -> if (haven.fake) haven.grantFake() else askHealth.launch(HealthPermissions.WRITE)
+            HavenAction.AllowHealth -> if (haven.fake) haven.grantFake() else askHealth.launch(HealthPermissions.toAsk(this))
             HavenAction.InstallHealth -> installHealthConnect()
             is HavenAction.SendHistory -> haven.sendHistory(action.fromMs, action.toMs)
         }

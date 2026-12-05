@@ -1,5 +1,6 @@
 package com.freshbreweddesign.neonstrider.bio
 
+import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -24,7 +25,9 @@ import kotlin.reflect.KClass
  * keeps one record per clientRecordId, so sending a walk again replaces its
  * records when the walk changed and adds nothing when it did not.
  *
- * No elevation: the deck's grade is not metres climbed.
+ * No elevation: the deck's grade is not metres climbed. The grade does reach
+ * Health Connect through activity intensity: each moderate (3+ METs) or
+ * vigorous (6+) stretch, from speed and incline by the ACSM equation.
  */
 object HealthRecords {
     private const val PREFIX = "neon-strider"
@@ -39,19 +42,31 @@ object HealthRecords {
     /** A walk is under a day (the Firestore rules), so 24 hourly parts at most. */
     const val MAX_HEART_PARTS = 24
 
+    /** Intensity stretches kept per walk: one every other minute for 8 hours. */
+    const val MAX_ACTIVE_PARTS = 240
+
     enum class Kind(val tag: String) {
         SESSION("session"),
         DISTANCE("distance"),
         STEPS("steps"),
         CALORIES("calories"),
         HEART("heart"),
+        ACTIVE("active"),
     }
 
     fun clientId(cloudId: String, kind: Kind, part: Int = 0): String =
-        if (kind == Kind.HEART) "$PREFIX:$cloudId:${kind.tag}:$part" else "$PREFIX:$cloudId:${kind.tag}"
+        if (kind == Kind.HEART || kind == Kind.ACTIVE) "$PREFIX:$cloudId:${kind.tag}:$part" else "$PREFIX:$cloudId:${kind.tag}"
 
-    /** Every clientRecordId a walk may have, by record type: what a delete removes. */
-    fun idsByType(cloudId: String): Map<KClass<out Record>, List<String>> = mapOf(
+    /**
+     * Every clientRecordId a walk may have, by record type: what a delete
+     * removes. Intensity only where it can be written (and so deleted).
+     */
+    fun idsByType(cloudId: String, intensity: Boolean = false): Map<KClass<out Record>, List<String>> = buildMap {
+        putAll(baseIds(cloudId))
+        if (intensity) put(ActivityIntensityRecord::class, (0 until MAX_ACTIVE_PARTS).map { clientId(cloudId, Kind.ACTIVE, it) })
+    }
+
+    private fun baseIds(cloudId: String): Map<KClass<out Record>, List<String>> = mapOf(
         ExerciseSessionRecord::class to listOf(clientId(cloudId, Kind.SESSION)),
         DistanceRecord::class to listOf(clientId(cloudId, Kind.DISTANCE)),
         StepsRecord::class to listOf(clientId(cloudId, Kind.STEPS)),
@@ -62,10 +77,11 @@ object HealthRecords {
     /**
      * The walk's records: the walking session titled from the Strava title
      * template, then distance, steps, METABOLIC_BURN as total calories and
-     * heart rate, each only when the walk has some. Empty when the walk has
-     * no time between its start and end.
+     * heart rate, each only when the walk has some, and with [intensity] its
+     * moderate and vigorous stretches. Empty when the walk has no time
+     * between its start and end.
      */
-    fun build(walk: HealthWalk, zone: ZoneId): List<Record> {
+    fun build(walk: HealthWalk, zone: ZoneId, intensity: Boolean = false): List<Record> {
         if (walk.endMs <= walk.startMs) return emptyList()
         val start = Instant.ofEpochMilli(walk.startMs)
         val end = Instant.ofEpochMilli(walk.endMs)
@@ -118,6 +134,27 @@ object HealthRecords {
                     metadata = meta(Kind.HEART, part),
                 )
             }
+        if (intensity) {
+            walk.active
+                .filter { it.startMs >= walk.startMs && it.endMs <= walk.endMs && it.endMs > it.startMs }
+                .take(MAX_ACTIVE_PARTS)
+                .forEachIndexed { part, span ->
+                    val from = Instant.ofEpochMilli(span.startMs)
+                    val to = Instant.ofEpochMilli(span.endMs)
+                    records += ActivityIntensityRecord(
+                        startTime = from,
+                        startZoneOffset = zone.rules.getOffset(from),
+                        endTime = to,
+                        endZoneOffset = zone.rules.getOffset(to),
+                        metadata = meta(Kind.ACTIVE, part),
+                        activityIntensityType = if (span.vigorous) {
+                            ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_VIGOROUS
+                        } else {
+                            ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_MODERATE
+                        },
+                    )
+                }
+        }
         return records
     }
 }
