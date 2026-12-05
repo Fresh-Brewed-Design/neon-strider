@@ -1,0 +1,2 @@
+- Renaming a program keeps its walks: PROGRAM_TALLY carries on counting, and History's program filter and the program tags on each walk use the new name. Two programs with the same name now each keep their own tally.
+- History's totals and PROGRAM_TALLY no longer join a walk from your phone with a walk on this PC that ran right before or after it, so they match the History list.

@@ -28,6 +28,7 @@ function walk(id: number, daysAgo: number, hour: number, meters: number): Merged
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    program_runs: [],
     avg_cadence: null,
     climb_m: 0,
     backed_up: false, from_device: null,
@@ -74,30 +75,47 @@ describe("groupByDay", () => {
 });
 
 describe("program filter", () => {
-  const ran = (s: MergedSession, program_name: string | null): MergedSession => ({ ...s, program_name });
+  // Workday is id 2 and Brisk id 5; "Old name" is a program deleted since, so its walk kept only
+  // the name. Walk 1 ran Workday (id 2) under its old name, before it was renamed.
+  const ran = (s: MergedSession, runs: { id: number | null; name: string }[]): MergedSession => ({
+    ...s,
+    program_name: runs.map((r) => r.name).join(" + ") || null,
+    program_runs: runs,
+  });
+  const PROGRAMS = [
+    { id: 2, name: "Workday" },
+    { id: 5, name: "Brisk" },
+    { id: 9, name: "Brisk" },
+  ];
   const WALKS = [
-    ran(walk(4, 0, 9, 1000), "Workday + Brisk"),
-    ran(walk(3, 0, 7, 500), null),
-    ran(walk(2, 6, 8, 2000), "Workday"),
-    ran(walk(1, 7, 8, 3000), "Old name"),
+    ran(walk(4, 0, 9, 1000), [{ id: 2, name: "Workday" }, { id: 5, name: "Brisk" }]),
+    ran(walk(3, 0, 7, 500), []),
+    ran(walk(2, 6, 8, 2000), [{ id: 9, name: "Brisk" }]),
+    ran(walk(1, 7, 8, 3000), [{ id: 2, name: "Work day" }, { id: null, name: "Old name" }]),
   ];
 
-  it("offers each program the walks ran once, in name order", () => {
-    expect(programsIn(WALKS)).toEqual(["Brisk", "Old name", "Workday"]);
-    expect(programsIn([walk(9, 0, 9, 100)])).toEqual([]);
+  it("offers each program the walks ran once by id, named as it is now, in name order", () => {
+    expect(programsIn(WALKS, PROGRAMS)).toEqual([
+      { key: "id:5", label: "Brisk" },
+      { key: "id:9", label: "Brisk" },
+      { key: "name:Old name", label: "Old name" },
+      { key: "id:2", label: "Workday" },
+    ]);
+    expect(programsIn([walk(9, 0, 9, 100)], PROGRAMS)).toEqual([]);
   });
 
-  it("keeps the walks that ran the program, and every walk with none chosen", () => {
-    expect(withProgram(WALKS, "Workday").map((s) => s.id)).toEqual([4, 2]);
-    expect(withProgram(WALKS, "Brisk").map((s) => s.id)).toEqual([4]);
-    expect(withProgram(WALKS, "Old name").map((s) => s.id)).toEqual([1]);
+  it("keeps the walks that ran the program, through a rename, and every walk with none chosen", () => {
+    expect(withProgram(WALKS, "id:2").map((s) => s.id)).toEqual([4, 1]);
+    expect(withProgram(WALKS, "id:5").map((s) => s.id)).toEqual([4]);
+    expect(withProgram(WALKS, "id:9").map((s) => s.id)).toEqual([2]);
+    expect(withProgram(WALKS, "name:Old name").map((s) => s.id)).toEqual([1]);
     expect(withProgram(WALKS, null)).toHaveLength(4);
   });
 
   it("combines with the day and time frame filters", () => {
-    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "Workday").map((s) => s.id)).toEqual([4, 2]);
-    expect(withProgram(visibleSessions(WALKS, "all", "2026-11-14", NOW), "Workday").map((s) => s.id)).toEqual([4]);
-    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "Old name")).toEqual([]);
+    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "id:2").map((s) => s.id)).toEqual([4]);
+    expect(withProgram(visibleSessions(WALKS, "all", "2026-11-14", NOW), "id:2").map((s) => s.id)).toEqual([4]);
+    expect(withProgram(visibleSessions(WALKS, "7d", null, NOW), "name:Old name")).toEqual([]);
   });
 
   it("totals the walks given", () => {

@@ -34,7 +34,7 @@ describe("mergeSessions and programs", () => {
     id, start_time: startMin * MIN, end_time: (startMin + 10) * MIN, duration_seconds: 600,
     distance_meters: 1000, raw_distance_meters: 1000, calories: 40, steps: 0, raw_steps: 0, estimated_steps: 0,
     avg_speed: 6, raw_avg_speed: 6, avg_incline: 0, strava_id: null, neural_heat: 0, neural_ticks: 0,
-    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name, avg_cadence: null, climb_m: 0, backed_up: false, from_device: null,
+    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name, program_runs: [], avg_cadence: null, climb_m: 0, backed_up: false, from_device: null,
   });
 
   it("gives a joined row every program its walks ran, each once", () => {

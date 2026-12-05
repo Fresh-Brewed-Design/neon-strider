@@ -17,12 +17,13 @@ import {
 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
-import type { EchoProgram, SavedFile } from "../../ipc";
+import type { EchoProgram, Program, SavedFile } from "../../ipc";
 import type { MergedSession } from "../../services/sessionMerge";
 import { GhostButton, Panel } from "../ui";
 import { cx, TONE_TEXT } from "../util";
 import { climbM, formatDuration, formatTimeOfDay, km } from "../../format";
-import { programNames } from "../../services/programNames";
+import { runKey, runLabel, runsOf } from "../../services/programRuns";
+import { useAppState } from "../../state/useAppState";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
@@ -107,6 +108,8 @@ function TextAction({
  * One (possibly merged) session: its totals, Strava upload and delete icons,
  * and when expanded, the speed and incline chart, details, and the save, preview and ECHO buttons.
  */
+const NO_PROGRAMS: Program[] = [];
+
 export function SessionRow({
   session: s,
   expanded,
@@ -186,7 +189,9 @@ export function SessionRow({
               : "Not uploaded. Click to upload to Strava.";
   const deleteLabel = live ? "Still recording. Delete once your walk has ended." : "Delete session";
   const markHere = expanded && save.done && showSavedLine;
-  const programs = programNames(s.program_name);
+  // Each program by id, named as it is now (#603), so a renamed program's walks carry its new name.
+  const savedPrograms = useAppState((st) => st.programs) ?? NO_PROGRAMS;
+  const programs = runsOf(s).map((run) => ({ key: runKey(run), name: runLabel(run, savedPrograms) }));
   const time = formatTimeOfDay(s.start_time);
   const wpm = s.neural_ticks > 0 ? Math.round((s.neural_heat / s.neural_ticks) * 2.4) : 0;
   const rawDelta =
@@ -261,8 +266,8 @@ export function SessionRow({
               one before it, and a long name wraps in its tag. */}
           {programs.length > 0 && (
             <span className="sr-tags flex min-w-0 flex-wrap items-baseline gap-1">
-              {programs.map((name) => (
-                <ProgramTag key={name} name={name} />
+              {programs.map((p) => (
+                <ProgramTag key={p.key} name={p.name} />
               ))}
             </span>
           )}

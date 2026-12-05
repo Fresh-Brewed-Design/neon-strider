@@ -21,7 +21,7 @@ function walk(id: number, start: number): Session {
     id, start_time: start, end_time: start + 1_800_000, duration_seconds: 1800,
     distance_meters: 2000, raw_distance_meters: 2000, calories: 100, steps: 0, raw_steps: 0, estimated_steps: 0,
     avg_speed: 4, raw_avg_speed: 4, avg_incline: 0, strava_id: null, neural_heat: 0, neural_ticks: 0,
-    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name: null, avg_cadence: null, climb_m: 0, backed_up: false, from_device: null,
+    last_hardware_time: 0, avg_heart_rate: null, max_heart_rate: null, program_name: null, program_runs: [], avg_cadence: null, climb_m: 0, backed_up: false, from_device: null,
   };
 }
 
@@ -162,9 +162,12 @@ describe("History program filter", () => {
     return show();
   }
   // Hours apart, so History never joins them into one row.
+  // The mock snapshot's programs: Workday is id 2, Brisk id 5.
+  const IDS: Record<string, number> = { Workday: 2, Brisk: 5 };
   const at = (id: number, daysAgo: number, program_name: string | null): Session => ({
     ...walk(id, now.getTime() - daysAgo * DAY - id * 3_600_000),
     program_name,
+    program_runs: (program_name?.split(" + ") ?? []).map((name) => ({ id: IDS[name] ?? null, name })),
   });
 
   it("is offered only while a walk in History ran a program", async () => {
@@ -180,7 +183,7 @@ describe("History program filter", () => {
     // Rust's totals until a program is chosen.
     expect(screen.getByText("1200")).toBeInTheDocument();
 
-    fireEvent.change(select, { target: { value: "Workday" } });
+    fireEvent.change(select, { target: { value: "id:2" } });
     // One walk of 2.0 km in 30 min: the totals are the listed Workday walks'.
     const distance = () => screen.getByText("Distance").parentElement?.textContent;
     await waitFor(() => expect(distance()).toBe("Distance2.0km"));
@@ -188,7 +191,7 @@ describe("History program filter", () => {
     expect(screen.getAllByTitle("Workday").length).toBeGreaterThan(1);
     expect(screen.queryAllByTitle("Brisk")).toHaveLength(1);
 
-    fireEvent.change(select, { target: { value: "Brisk" } });
+    fireEvent.change(select, { target: { value: "id:5" } });
     await waitFor(() => expect(distance()).toBe("Distance4.0km"));
 
     fireEvent.change(select, { target: { value: "" } });
@@ -198,8 +201,19 @@ describe("History program filter", () => {
   it("names the program when none of its walks fall in the time frame", async () => {
     programWalks([at(2, 1, null), at(1, 20, "Workday")]);
     fireEvent.change(await screen.findByRole("combobox", { name: "Show walks of one program" }), {
-      target: { value: "Workday" },
+      target: { value: "id:2" },
     });
     expect(await screen.findByText("No Workday walks in the chosen time frame.")).toBeInTheDocument();
+  });
+
+  it("keeps a renamed program's walks under its name now (#603)", async () => {
+    // Walk 1 ran Workday (id 2) before it was renamed from "Work day".
+    programWalks([{ ...at(2, 1, "Workday"), program_runs: [{ id: 2, name: "Workday" }] }, { ...at(1, 2, null), program_name: "Work day", program_runs: [{ id: 2, name: "Work day" }] }]);
+    const select = await screen.findByRole("combobox", { name: "Show walks of one program" });
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["All walks", "Workday"]);
+    fireEvent.change(select, { target: { value: "id:2" } });
+    const distance = () => screen.getByText("Distance").parentElement?.textContent;
+    await waitFor(() => expect(distance()).toBe("Distance4.0km"));
+    expect(screen.queryByTitle("Work day")).toBeNull();
   });
 });

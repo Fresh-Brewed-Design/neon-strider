@@ -1,5 +1,6 @@
 import type { Session } from "./db/schema";
 import { joinProgramNames } from "./programNames";
+import { joinProgramRuns } from "./programRuns";
 
 /** A run of adjacent sessions folded into one. `mergedIds` are the DB ids, oldest first. */
 export type MergedSession = Session & { mergedIds: number[] };
@@ -30,8 +31,8 @@ function mergedAvg(a: Session, b: Session, key: "avg_heart_rate" | "avg_cadence"
  * end into one. Rust applies the same rule when it groups walks for Strava.
  *
  * Counters are summed, averages are recomputed, and `strava_id` is kept if any
- * member has one, `backed_up` only if every member is; `program_name` lists
- * every member's programs, each once. Walks from different devices never
+ * member has one, `backed_up` only if every member is; `program_name` and
+ * `program_runs` list every member's programs, each once. Walks from different devices never
  * join (`from_device`), so each row says where it was recorded.
  * Input is not mutated. Output is oldest first.
  */
@@ -68,6 +69,7 @@ export function mergeSessions(sessions: readonly Session[], thresholdMinutes: nu
       last.strava_id = last.strava_id || curr.strava_id;
       // Backed up only when every part is.
       last.backed_up = last.backed_up && curr.backed_up;
+      last.program_runs = joinProgramRuns(last, curr);
       last.program_name = joinProgramNames(last.program_name, curr.program_name);
       last.mergedIds.push(...ids);
       last.avg_speed = hours > 0 ? last.distance_meters / 1000 / hours : 0;

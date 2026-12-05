@@ -3,7 +3,7 @@ import { Either } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ActionStatus } from "../../components/ActionStatus";
 import { errorText, useAction } from "../../components/useAction";
-import { dispatch, type EchoProgram, type SavedFile } from "../../ipc";
+import { dispatch, type EchoProgram, type Program, type SavedFile } from "../../ipc";
 import { SessionRepository } from "../../services/db/repositories/sessionRepository";
 import { mergeSessions, type MergedSession } from "../../services/sessionMerge";
 import { useAppState } from "../../state/useAppState";
@@ -37,6 +37,7 @@ const TOTALS_HEADING: Record<Range, string> = {
 
 /** Until the first snapshot: one constant, so it never reads as a change. */
 const NO_IDS: number[] = [];
+const NO_PROGRAMS: Program[] = [];
 
 export function HistoryPage() {
   const refreshTrigger = useTreadmillStore((s) => s.historyRefreshTrigger);
@@ -50,6 +51,7 @@ export function HistoryPage() {
   const wallClock = useAppState((s) => s.wall_clock);
   const todayTimeline = useAppState((s) => s.today_timeline);
   const savedIds = useAppState((s) => s.strava.saved_session_ids) ?? NO_IDS;
+  const savedPrograms = useAppState((s) => s.programs) ?? NO_PROGRAMS;
   const strava = useAppState((s) => s.strava);
   const uplink = useDailyUplink(strava);
 
@@ -70,9 +72,11 @@ export function HistoryPage() {
   // Newest first.
   const sessions = useMemo(() => (raw ? mergeSessions(raw, thresholdMinutes).reverse() : null), [raw, thresholdMinutes]);
   const byDay = useMemo(() => new Map((stats?.meters_by_day ?? []).map((d) => [d.day, d.meters])), [stats]);
-  // The programs the listed walks ran; a name stays offered while any walk still holds it.
-  const programs = useMemo(() => programsIn(sessions ?? []), [sessions]);
-  const program = pickedProgram !== null && programs.includes(pickedProgram) ? pickedProgram : null;
+  // The programs the listed walks ran, by id and named as they are now (#603); one stays offered
+  // while any walk still holds it.
+  const programs = useMemo(() => programsIn(sessions ?? [], savedPrograms), [sessions, savedPrograms]);
+  const picked = programs.find((p) => p.key === pickedProgram) ?? null;
+  const program = picked?.key ?? null;
   const visible = useMemo(
     () => withProgram(visibleSessions(sessions ?? [], range, day), program),
     [sessions, range, day, program],
@@ -192,7 +196,7 @@ export function HistoryPage() {
         )}
 
         {!nothingYet && (
-          <TotalsPanel heading={totalsHeading} totals={totals} picker={picker} program={program} note={totalsNote} />
+          <TotalsPanel heading={totalsHeading} totals={totals} picker={picker} program={picked?.label ?? null} note={totalsNote} />
         )}
 
         {!nothingYet && (
@@ -208,7 +212,7 @@ export function HistoryPage() {
                 </GhostButton>
               )}
               {/* "All walks", the select's first option, clears the program filter. */}
-              {programs.length > 0 && <ProgramFilter names={programs} value={program} onChange={setProgram} />}
+              {programs.length > 0 && <ProgramFilter picks={programs} value={program} onChange={setProgram} />}
             </div>
           )}
         </div>
@@ -220,7 +224,7 @@ export function HistoryPage() {
           <p className="py-6 text-center font-mono text-xs text-white/60">Loading sessions…</p>
         ) : nothingYet ? null : groups.length === 0 ? (
           <p className="py-6 text-center font-mono text-xs text-white/60">
-            {program ? `No ${program} walks in the chosen time frame.` : "No sessions in the chosen time frame."}
+            {picked ? `No ${picked.label} walks in the chosen time frame.` : "No sessions in the chosen time frame."}
           </p>
         ) : (
           // One grid for every day's rows (history/session-list.css): their columns are shared.

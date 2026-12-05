@@ -877,7 +877,7 @@ fn load_walks(c: &Connection, ids: &[i64]) -> rusqlite::Result<WalkData> {
                 |r| {
                     Ok((
                         persistence::session_from_row(r)?,
-                        r.get::<_, Option<String>>(25)?,
+                        r.get::<_, Option<String>>(persistence::SESSION_COL_COUNT)?,
                     ))
                 },
             )
