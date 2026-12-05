@@ -154,6 +154,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    // Raises the Fragment a dependency brings in to one the ActivityResult
+    // permission requests work with (lint's InvalidFragmentVersionForActivityResult).
+    implementation(libs.androidx.fragment)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
