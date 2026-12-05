@@ -94,6 +94,8 @@ jobs:
           echo "Token: ${#t} characters."
           out=$("$CLAUDE_EXE" -p "Reply with the single word ok." --output-format json --max-turns 1 2>&1) || true
           printf '%s' "$out" > "$RUNNER_TEMP/claude-check.json"
+          # The script is JavaScript, so its ${...} are meant for node, not bash.
+          # shellcheck disable=SC2016
           node -e '
             const fs = require("fs");
             const raw = fs.readFileSync(process.argv[1], "utf8");
@@ -179,6 +181,8 @@ jobs:
           fi
           echo "::error::Claude finished without opening a pull request for issue #$ISSUE."
           body="$RUNNER_TEMP/explain-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.md"
+          # The script is JavaScript, so its ${...} are meant for node, not bash.
+          # shellcheck disable=SC2016
           node -e '
             const fs = require("fs");
             const [file, out, url] = process.argv.slice(1);
