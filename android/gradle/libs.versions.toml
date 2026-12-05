@@ -19,7 +19,7 @@ googleid = "1.2.1"
 # QR in a Play services screen, so the app needs no camera permission.
 codeScanner = "16.1.0"
 # BIO_FEED (#557): Health Connect, the newest stable release.
-healthConnect = "1.1.0"
+healthConnect = "1.2.0-alpha06"
 # POCKET_DECK's native feel (#563): the Android 12 splash screen API back to
 # API 23, and Robolectric with Roborazzi to render the Compose previews to PNG
 # in a JVM test (test-only, never in the app).
