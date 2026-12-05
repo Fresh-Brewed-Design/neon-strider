@@ -60,7 +60,7 @@ class PermissionsRationaleActivity : ComponentActivity() {
         val RATIONALE = listOf(
             "BIO_FEED writes your walks to Health Connect.",
             "Each walk sends its time, distance, steps, calories and heart rate.",
-            "Neon Strider reads nothing from Health Connect.",
+            "It reads only workouts, to skip a walk another app such as your watch already sent.",
             "The walks come from your DATA_HAVEN account.",
             "Switch BIO_FEED off in System to stop sending.",
         )

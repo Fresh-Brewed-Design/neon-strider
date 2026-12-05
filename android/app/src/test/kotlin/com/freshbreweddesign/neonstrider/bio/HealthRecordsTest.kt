@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
@@ -36,6 +37,20 @@ class FakeHealthStore : HealthStore {
 
     override suspend fun delete(type: KClass<out Record>, clientIds: List<String>) {
         clientIds.forEach { id -> if (records[id]?.let { type.isInstance(it) } == true) records.remove(id) }
+    }
+
+    /** Other apps' sessions (a watch's), beside our own records. */
+    val others = mutableListOf<SessionSpan>()
+
+    /** Set to make reading fail, as Health Connect does with the app off screen. */
+    var readFails = false
+
+    override suspend fun sessions(from: Instant, to: Instant): List<SessionSpan> {
+        if (readFails) throw SecurityException("background read")
+        val ours = records.values.filterIsInstance<ExerciseSessionRecord>().map {
+            SessionSpan(it.startTime, it.endTime, it.exerciseType, ours = true, clientId = it.metadata.clientRecordId)
+        }
+        return (ours + others).filter { it.end > from && it.start < to }
     }
 }
 

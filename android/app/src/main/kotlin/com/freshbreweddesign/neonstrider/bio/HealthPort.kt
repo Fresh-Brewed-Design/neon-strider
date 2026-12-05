@@ -10,14 +10,17 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import com.freshbreweddesign.neonstrider.haven.HealthWalk
+import java.time.Instant
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
 /** Where Health Connect stands on the phone. */
 enum class HealthAvailability { AVAILABLE, NOT_INSTALLED, UPDATE_NEEDED, NOT_SUPPORTED }
 
-/** The records BIO_FEED writes. It reads nothing. */
+/** The records BIO_FEED writes, and the one it reads. */
 object HealthPermissions {
     val WRITE: Set<String> = setOf(
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
@@ -26,6 +29,12 @@ object HealthPermissions {
         HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getWritePermission(HeartRateRecord::class),
     )
+
+    /** Exercise sessions only: whether another app (a watch) already has the walk ([SameWalk]). */
+    val READ: Set<String> = setOf(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
+
+    /** What ALLOW asks for and what BIO_FEED needs before it sends. */
+    val NEEDED: Set<String> = WRITE + READ
 
     /** Health Connect's app, for the Play Store link on Android 13 and older. */
     const val PROVIDER = "com.google.android.apps.healthdata"
@@ -37,7 +46,13 @@ interface HealthStore {
     suspend fun upsert(records: List<Record>)
 
     suspend fun delete(type: KClass<out Record>, clientIds: List<String>)
+
+    /** Every exercise session, from any app, that overlaps [from]..[to]. */
+    suspend fun sessions(from: Instant, to: Instant): List<SessionSpan>
 }
+
+/** Health Connect could not be read, so BIO_FEED cannot tell whether a walk is already there. */
+class SameWalkCheckFailed(cause: Throwable) : Exception(cause)
 
 /** Health Connect for BIO_FEED: availability, the permissions held, and the store. */
 interface HealthPort {
@@ -56,10 +71,41 @@ interface HealthPort {
 
 /** Sends a walk's records, or deletes them all. */
 class BioFeedSender(private val store: HealthStore, private val zone: ZoneId) {
-    suspend fun send(walk: HealthWalk) {
+    /**
+     * Sends the walk, unless another app already put it in Health Connect
+     * ([SameWalk]): then any copy of ours goes and nothing is added. True when
+     * the walk was sent.
+     */
+    suspend fun send(walk: HealthWalk): Boolean {
+        val start = Instant.ofEpochMilli(walk.startMs)
+        val end = Instant.ofEpochMilli(walk.endMs)
+        val around = read(start.minus(SameWalk.READ_PAD), end.plus(SameWalk.READ_PAD))
+        if (SameWalk.recordedElsewhere(start, end, around) != null) {
+            delete(walk.cloudId)
+            return false
+        }
         val records = HealthRecords.build(walk, zone)
         if (records.isNotEmpty()) store.upsert(records)
+        return true
     }
+
+    /**
+     * Takes back the walks BIO_FEED sent from [from] up to [to] that another
+     * app has sent since (a watch that synced after BIO_FEED's pass). The
+     * number taken back.
+     */
+    suspend fun takeBack(from: Instant, to: Instant): Int {
+        val ids = SameWalk.walksToTakeBack(read(from.minus(SameWalk.READ_PAD), to))
+        ids.forEach { delete(it) }
+        return ids.size
+    }
+
+    private suspend fun read(from: Instant, to: Instant): List<SessionSpan> =
+        try {
+            store.sessions(from, to)
+        } catch (e: Exception) {
+            throw SameWalkCheckFailed(e)
+        }
 
     suspend fun delete(cloudId: String) {
         HealthRecords.idsByType(cloudId).forEach { (type, ids) -> store.delete(type, ids) }
@@ -94,6 +140,31 @@ class HealthConnectPort(context: Context) : HealthPort {
 
         override suspend fun delete(type: KClass<out Record>, clientIds: List<String>) {
             client().deleteRecords(type, emptyList(), clientIds)
+        }
+
+        override suspend fun sessions(from: Instant, to: Instant): List<SessionSpan> {
+            val out = mutableListOf<SessionSpan>()
+            var page: String? = null
+            do {
+                val reply = client().readRecords(
+                    ReadRecordsRequest(
+                        ExerciseSessionRecord::class,
+                        TimeRangeFilter.between(from, to),
+                        pageToken = page,
+                    ),
+                )
+                reply.records.mapTo(out) {
+                    SessionSpan(
+                        start = it.startTime,
+                        end = it.endTime,
+                        exerciseType = it.exerciseType,
+                        ours = it.metadata.dataOrigin.packageName == app.packageName,
+                        clientId = it.metadata.clientRecordId,
+                    )
+                }
+                page = reply.pageToken
+            } while (page != null)
+            return out
         }
     }
 }
