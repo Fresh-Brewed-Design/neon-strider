@@ -5,6 +5,9 @@ name: Android core
 # the Kotlin bindings (scripts/build-android-core.sh). Then the Android app
 # (android/): the committed bindings must match fresh ones, both flavors build
 # as debug APKs with their unit tests, and the APKs are kept as artifacts.
+# Then the release APK's path (release.yml's `android` job, #562) as a dry run,
+# signed with a throwaway key: R8, the release signing, the version and the
+# checks in scripts/build-android-release.sh.
 # Runs only when the core, the app, the workspace's manifests or this workflow
 # change; the desktop checks stay in ci.yml.
 on:
@@ -17,6 +20,7 @@ on:
       - "rust-toolchain.toml"
       - ".cargo/config.toml"
       - "scripts/build-android-core.sh"
+      - "scripts/build-android-release.sh"
       - ".github/workflows/android-core.yml"
   push:
     branches: [main]
@@ -28,6 +32,7 @@ on:
       - "rust-toolchain.toml"
       - ".cargo/config.toml"
       - "scripts/build-android-core.sh"
+      - "scripts/build-android-release.sh"
       - ".github/workflows/android-core.yml"
   workflow_dispatch:
 
@@ -117,4 +122,27 @@ jobs:
         with:
           name: neon-strider-android-debug
           path: android/app/build/outputs/apk/*/debug/*.apk
+          retention-days: 7
+
+      # release.yml's `android` job with a key made here and thrown away, so a
+      # change that breaks the release build (R8, signing, the version) fails on
+      # its PR instead of at the next release. Not the upload key: this APK
+      # can't update an installed release.
+      - name: Release APK dry run (throwaway key)
+        env:
+          NEON_STRIDER_KEYSTORE: ${{ runner.temp }}/dry-run.jks
+          ANDROID_KEY_ALIAS: dry-run
+        run: |
+          ANDROID_KEY_PASSWORD="$(openssl rand -hex 16)"
+          export ANDROID_KEY_PASSWORD
+          keytool -genkeypair -keystore "$NEON_STRIDER_KEYSTORE" -storetype PKCS12 \
+            -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 7 \
+            -storepass "$ANDROID_KEY_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" \
+            -dname "CN=Neon Strider dry run"
+          bash scripts/build-android-release.sh 0.0.1 "$RUNNER_TEMP/android-core/jniLibs" "$RUNNER_TEMP/apk"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neon-strider-android-release-dry-run
+          path: ${{ runner.temp }}/apk/*.apk
           retention-days: 7
