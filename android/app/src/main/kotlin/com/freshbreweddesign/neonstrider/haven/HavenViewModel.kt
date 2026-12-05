@@ -6,6 +6,8 @@ import com.freshbreweddesign.neonstrider.bio.BioFeedSender
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.bio.HealthPort
+import com.freshbreweddesign.neonstrider.bio.SameWalk
+import com.freshbreweddesign.neonstrider.bio.SameWalkCheckFailed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.ZoneId
 
 /** What the System and History tabs show of DATA_HAVEN and BIO_FEED. */
@@ -160,7 +163,7 @@ class HavenViewModel(
         viewModelScope.launch {
             val availability = health.availability()
             val granted = availability == HealthAvailability.AVAILABLE &&
-                runCatching { health.granted().containsAll(HealthPermissions.WRITE) }.getOrDefault(false)
+                runCatching { health.granted().containsAll(HealthPermissions.NEEDED) }.getOrDefault(false)
             state.update {
                 it.copy(health = availability, healthGranted = granted, healthNote = healthProblem(availability, granted, it.healthNote))
             }
@@ -169,7 +172,7 @@ class HavenViewModel(
 
     /** Android answered the permission request. */
     fun permissionsAnswered(granted: Set<String>) {
-        state.update { it.copy(healthGranted = granted.containsAll(HealthPermissions.WRITE)) }
+        state.update { it.copy(healthGranted = granted.containsAll(HealthPermissions.NEEDED)) }
         checkHealth()
         if (state.value.haven.bioFeedOn) viewModelScope.launch { feed() }
     }
@@ -177,14 +180,14 @@ class HavenViewModel(
     /** The mock's ALLOW: its fake Health Connect grants at once. */
     fun grantFake() {
         health.grantAll()
-        permissionsAnswered(HealthPermissions.WRITE)
+        permissionsAnswered(HealthPermissions.NEEDED)
     }
 
     /** True when Health Connect can take records now; else the reason shows under BIO_FEED. */
     private suspend fun healthReady(): Boolean {
         val availability = health.availability()
         val granted = availability == HealthAvailability.AVAILABLE &&
-            runCatching { health.granted().containsAll(HealthPermissions.WRITE) }.getOrDefault(false)
+            runCatching { health.granted().containsAll(HealthPermissions.NEEDED) }.getOrDefault(false)
         state.update { it.copy(health = availability, healthGranted = granted) }
         val problem = healthProblem(availability, granted, null)
         if (problem != null) state.update { it.copy(healthNote = problem) }
@@ -201,6 +204,7 @@ class HavenViewModel(
                     val work = withContext(io) { gateway.bioFeedWork(BATCH) }
                     if (work.send.isEmpty() && work.delete.isEmpty()) break
                     work.send.forEach { walk ->
+                        // A walk another app (a watch) already sent is left to it: done all the same.
                         sender.send(walk)
                         withContext(io) { gateway.bioFeedDone(listOf(walk.cloudId), emptyList()) }
                     }
@@ -209,7 +213,12 @@ class HavenViewModel(
                         withContext(io) { gateway.bioFeedDone(emptyList(), listOf(id)) }
                     }
                 }
+                // A watch that synced after BIO_FEED sent the same walk: take ours back.
+                val now = Instant.now()
+                sender.takeBack(now.minus(SameWalk.LOOK_BACK), now)
                 state.update { it.copy(healthNote = null) }
+            } catch (e: SameWalkCheckFailed) {
+                state.update { it.copy(healthNote = CHECK_FAILED) }
             } catch (e: Exception) {
                 // The message may name a record; the line stays one plain sentence.
                 state.update { it.copy(healthNote = SEND_FAILED) }
@@ -230,16 +239,18 @@ class HavenViewModel(
                 val ids = withContext(io) { gateway.bioFeedRange(fromMs, toMs) }
                 val sender = BioFeedSender(health.store(), ZoneId.systemDefault())
                 var sent = 0
+                var elsewhere = 0
                 val note = try {
                     ids.forEachIndexed { i, id ->
                         state.update { it.copy(sendNote = HavenWords.sending(i + 1, ids.size)) }
                         withContext(io) { gateway.bioFeedWalk(id) }?.let { walk ->
-                            sender.send(walk)
+                            if (sender.send(walk)) sent++ else elsewhere++
                             withContext(io) { gateway.bioFeedDone(listOf(id), emptyList()) }
-                            sent++
                         }
                     }
-                    HavenWords.sent(sent)
+                    HavenWords.sent(sent, elsewhere)
+                } catch (e: SameWalkCheckFailed) {
+                    CHECK_FAILED
                 } catch (e: Exception) {
                     SEND_FAILED
                 }
@@ -255,8 +266,8 @@ class HavenViewModel(
             availability == HealthAvailability.NOT_INSTALLED -> "Health Connect is not installed."
             availability == HealthAvailability.UPDATE_NEEDED -> "Health Connect needs an update."
             availability == HealthAvailability.NOT_SUPPORTED -> "Health Connect does not run on the phone."
-            !granted -> "Allow Health Connect to take walks."
-            else -> keep?.takeIf { it == SEND_FAILED }
+            !granted -> "Allow Health Connect to take walks and read workouts."
+            else -> keep?.takeIf { it == SEND_FAILED || it == CHECK_FAILED }
         }
 
     override fun onCleared() {
@@ -275,6 +286,9 @@ class HavenViewModel(
         const val BATCH = 50
 
         const val SEND_FAILED = "Health Connect did not take a walk, so sending stopped."
+
+        /** Reading other apps' workouts failed (Health Connect refuses it with the app off screen). */
+        const val CHECK_FAILED = "Health Connect could not be checked for the same walk from your watch, so sending waits."
     }
 }
 
@@ -289,9 +303,18 @@ object HavenWords {
 
     fun sending(n: Int, of: Int) = "Sending walk $n of $of."
 
-    fun sent(n: Int) = when (n) {
-        0 -> "No walks between the picked dates."
-        1 -> "Sent 1 walk to Health Connect."
-        else -> "Sent $n walks to Health Connect."
+    /** SEND HISTORY's result: [n] walks sent, [elsewhere] left to the app that already sent them. */
+    fun sent(n: Int, elsewhere: Int = 0): String {
+        val sent = when {
+            n == 0 && elsewhere == 0 -> return "No walks between the picked dates."
+            n == 0 -> "Sent no walks."
+            n == 1 -> "Sent 1 walk to Health Connect."
+            else -> "Sent $n walks to Health Connect."
+        }
+        return when (elsewhere) {
+            0 -> sent
+            1 -> "$sent 1 was already there from another app."
+            else -> "$sent $elsewhere were already there from another app."
+        }
     }
 }

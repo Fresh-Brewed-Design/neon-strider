@@ -24,6 +24,8 @@ class HistoryWordsTest {
         assertEquals("Sending walk 3 of 40.", HavenWords.sending(3, 40))
         assertEquals("Sent 1 walk to Health Connect.", HavenWords.sent(1))
         assertEquals("No walks between the picked dates.", HavenWords.sent(0))
+        assertEquals("Sent 3 walks to Health Connect. 1 was already there from another app.", HavenWords.sent(3, 1))
+        assertEquals("Sent no walks. 2 were already there from another app.", HavenWords.sent(0, 2))
     }
 
     @Test

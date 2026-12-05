@@ -73,7 +73,8 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   gets the Google ID token from Credential Manager, reads the PC's SHOW QR with Google's code
   scanner, keeps the sign-in in `KeystoreSecrets` and writes Health Connect's records
   (`bio/HealthRecords.kt`, a pure function; ids `neon-strider:<cloud_id>:<kind>`, version the
-  walk's `updatedAtMs`). The built-in project comes from Gradle build config, never committed.
+  walk's `updatedAtMs`), leaving a walk to another app that already has it (`bio/SameWalk.kt`,
+  half its time covered by a watch's session, the rule of `strava_plan::find_duplicate`). The built-in project comes from Gradle build config, never committed.
   The UniFFI Kotlin bindings are committed in `app/src/real/kotlin/.../core/neon_core.kt`;
   regenerate them after an `ffi.rs` change (`android/README.md`), never hand-edit. The same
   workflow also checks the bindings match, builds both debug APKs with their unit tests and

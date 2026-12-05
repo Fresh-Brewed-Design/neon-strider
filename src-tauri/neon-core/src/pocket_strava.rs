@@ -383,7 +383,9 @@ impl PocketStrava {
             error: self.error.clone(),
             retry,
             waiting,
-            merge_minutes: merge,
+            // The whole wait, the watch grace included (the name predates it;
+            // renaming it would change the Kotlin bindings).
+            merge_minutes: plan::upload_wait_minutes(merge),
         }
     }
 
@@ -947,9 +949,11 @@ async fn upload_one(
             "{API}/athlete/activities?after={after}&before={before}&per_page={LIST_PAGE_SIZE}"
         );
         let rows = call(http, store, secrets, &Request::get(url), now_s()).await?;
-        if let Some(existing) =
-            plan::find_duplicate(&plan::parse_activities(&rows), activity.start_ms)
-        {
+        if let Some(existing) = plan::find_duplicate(
+            &plan::parse_activities(&rows),
+            activity.start_ms,
+            activity.end_ms,
+        ) {
             let id = existing.id.clone();
             store.db(|c| mark_uploaded(c, &work.ids, &id, now_ms()))?;
             return Ok(Done {

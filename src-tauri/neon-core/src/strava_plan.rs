@@ -62,6 +62,18 @@ const DUPLICATE_TOLERANCE_MS: i64 = 5 * MINUTE_MS;
 /// The list request looks this far past each end of our walk.
 /// Twice the tolerance, so a match at its edge is still in the list.
 const DUPLICATE_WINDOW_PAD_S: i64 = 10 * 60;
+/// How far before our walk's start the list request looks, for a watch
+/// recording that began well before the belt and covers most of it.
+const DUPLICATE_LOOKBACK_S: i64 = 4 * 60 * 60;
+/// Another app's activity that covers at least this share of our walk's time
+/// is the same walk, wherever it starts: a watch started well before the belt,
+/// or stopped well after it. Half, so two walks back to back stay two.
+const DUPLICATE_OVERLAP: f64 = 0.5;
+/// Auto-sync waits at least this long after a walk ends, so a watch that
+/// recorded it too (Garmin Connect sends it on to Strava once the phone
+/// syncs) gets there first and the duplicate check links to it instead of
+/// leaving Strava with two. Strava's API cannot delete the second copy.
+pub const WATCH_GRACE_MINUTES: u32 = 15;
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -329,10 +341,17 @@ fn candidates(sessions: &[Session], active: Option<i64>, since_ms: i64) -> Vec<S
         .collect()
 }
 
+/// Minutes auto-sync waits after a walk ends: the merge threshold (a short
+/// break and resume joins first), and never under `WATCH_GRACE_MINUTES`.
+pub fn upload_wait_minutes(threshold_minutes: u32) -> u32 {
+    threshold_minutes.max(WATCH_GRACE_MINUTES)
+}
+
 /// Walks to upload one by one (daily rollup off), oldest first: merged groups
 /// that ended after `since_ms`, are not on Strava, do not contain the live
-/// session, have been quiet for the merge threshold (so a short break-and-resume
-/// merges first) and cover at least `MIN_WALK_DISTANCE_M`.
+/// session, have been quiet for `upload_wait_minutes` (so a short
+/// break-and-resume merges first, and a watch's copy of the walk reaches Strava
+/// first) and cover at least `MIN_WALK_DISTANCE_M`.
 pub fn select_walks(
     sessions: &[Session],
     active: Option<i64>,
@@ -340,12 +359,12 @@ pub fn select_walks(
     threshold_minutes: u32,
     now_ms: i64,
 ) -> Vec<MergedSession> {
-    let threshold_ms = threshold_minutes as i64 * MINUTE_MS;
+    let wait_ms = upload_wait_minutes(threshold_minutes) as i64 * MINUTE_MS;
     merge_sessions(&candidates(sessions, active, since_ms), threshold_minutes)
         .into_iter()
         .filter(|g| {
             !g.ids.iter().any(|id| Some(*id) == active)
-                && now_ms - g.end_time >= threshold_ms
+                && now_ms - g.end_time >= wait_ms
                 && g.distance_meters >= MIN_WALK_DISTANCE_M
         })
         .collect()
@@ -1035,10 +1054,13 @@ pub fn activity_update(gear_id: Option<&str>, hide_from_home: bool) -> Option<se
 }
 
 /// `after`/`before` (epoch seconds) for the list call that looks for the same
-/// walk uploaded by another app.
+/// walk uploaded by another app. Strava filters on the start, and a watch
+/// that covers our walk may have started long before it, so the window
+/// reaches back `DUPLICATE_LOOKBACK_S` (or our walk's own length, if longer).
 pub fn duplicate_window(start_ms: i64, end_ms: i64) -> (i64, i64) {
+    let length_s = (end_ms - start_ms).max(0).div_euclid(1000);
     (
-        start_ms.div_euclid(1000) - DUPLICATE_WINDOW_PAD_S,
+        start_ms.div_euclid(1000) - DUPLICATE_LOOKBACK_S.max(length_s),
         end_ms.max(start_ms).div_euclid(1000) + DUPLICATE_WINDOW_PAD_S,
     )
 }
@@ -1048,6 +1070,8 @@ pub fn duplicate_window(start_ms: i64, end_ms: i64) -> (i64, i64) {
 pub struct Existing {
     pub id: String,
     pub start_ms: i64,
+    /// `start_ms` plus `elapsed_time`; `start_ms` when Strava sent none.
+    pub end_ms: i64,
     /// `sport_type`, else `type`.
     pub kind: String,
     pub trainer: bool,
@@ -1064,6 +1088,7 @@ pub fn parse_activities(list: &serde_json::Value) -> Vec<Existing> {
                     let start_ms = DateTime::parse_from_rfc3339(a["start_date"].as_str()?)
                         .ok()?
                         .timestamp_millis();
+                    let elapsed_s = a["elapsed_time"].as_i64().unwrap_or(0).max(0);
                     let kind = a["sport_type"]
                         .as_str()
                         .or_else(|| a["type"].as_str())
@@ -1072,6 +1097,7 @@ pub fn parse_activities(list: &serde_json::Value) -> Vec<Existing> {
                     Some(Existing {
                         id,
                         start_ms,
+                        end_ms: start_ms + elapsed_s * 1000,
                         kind,
                         trainer: a["trainer"].as_bool().unwrap_or(false),
                     })
@@ -1087,15 +1113,28 @@ fn is_on_foot(kind: &str) -> bool {
         .any(|k| kind.eq_ignore_ascii_case(k))
 }
 
-/// The existing activity that is the same walk: it starts within
-/// `DUPLICATE_TOLERANCE_MS` of ours and is a walk, run or hike, or is marked as
-/// a trainer activity. The closest start wins.
-pub fn find_duplicate(existing: &[Existing], start_ms: i64) -> Option<&Existing> {
+/// The share of `start_ms..end_ms` that `e` covers, 0 to 1. A walk with no
+/// length is covered by nothing.
+fn covered_share(e: &Existing, start_ms: i64, end_ms: i64) -> f64 {
+    if end_ms <= start_ms {
+        return 0.0;
+    }
+    let overlap = e.end_ms.min(end_ms) - e.start_ms.max(start_ms);
+    overlap.max(0) as f64 / (end_ms - start_ms) as f64
+}
+
+/// The existing activity that is the same walk: a walk, run or hike, or any
+/// activity marked as a trainer one, that starts within
+/// `DUPLICATE_TOLERANCE_MS` of ours or covers at least `DUPLICATE_OVERLAP` of
+/// our walk's time (a watch started early or stopped late). The closest start
+/// wins.
+pub fn find_duplicate(existing: &[Existing], start_ms: i64, end_ms: i64) -> Option<&Existing> {
     existing
         .iter()
         .filter(|e| {
-            (e.start_ms - start_ms).abs() <= DUPLICATE_TOLERANCE_MS
-                && (is_on_foot(&e.kind) || e.trainer)
+            (is_on_foot(&e.kind) || e.trainer)
+                && ((e.start_ms - start_ms).abs() <= DUPLICATE_TOLERANCE_MS
+                    || covered_share(e, start_ms, end_ms) >= DUPLICATE_OVERLAP)
         })
         .min_by_key(|e| (e.start_ms - start_ms).abs())
 }
@@ -1299,10 +1338,16 @@ mod tests {
     }
 
     #[test]
-    fn walks_wait_for_the_merge_window_to_elapse() {
+    fn walks_wait_for_the_merge_window_and_the_watch_grace() {
         let s = [session(1, 0, 10)]; // ends at minute 10
-        assert!(select_walks(&s, None, -1, 10, 19 * MIN).is_empty());
-        assert_eq!(select_walks(&s, None, -1, 10, 20 * MIN).len(), 1);
+                                     // A 10 minute merge window still waits the 15 minute watch grace.
+        assert!(select_walks(&s, None, -1, 10, 24 * MIN).is_empty());
+        assert_eq!(select_walks(&s, None, -1, 10, 25 * MIN).len(), 1);
+        // A longer merge window is the wait.
+        assert!(select_walks(&s, None, -1, 30, 39 * MIN).is_empty());
+        assert_eq!(select_walks(&s, None, -1, 30, 40 * MIN).len(), 1);
+        assert_eq!(upload_wait_minutes(1), WATCH_GRACE_MINUTES);
+        assert_eq!(upload_wait_minutes(45), 45);
     }
 
     #[test]
@@ -2242,39 +2287,98 @@ mod tests {
 
     // ---- duplicates ---------------------------------------------------------
 
+    /// A five-minute activity: short enough that only the start rule finds it.
     fn existing(id: &str, start_min: i64, kind: &str, trainer: bool) -> Existing {
+        spanning(id, start_min, 5, kind, trainer)
+    }
+
+    fn spanning(id: &str, start_min: i64, minutes: i64, kind: &str, trainer: bool) -> Existing {
         Existing {
             id: id.to_string(),
             start_ms: start_min * MIN,
+            end_ms: (start_min + minutes) * MIN,
             kind: kind.to_string(),
             trainer,
         }
     }
 
     #[test]
-    fn duplicate_window_is_ten_minutes_each_side_in_seconds() {
+    fn duplicate_window_reaches_back_four_hours_and_ten_minutes_past_the_end() {
         assert_eq!(
-            duplicate_window(100 * MIN, 130 * MIN),
-            (100 * 60 - 600, 130 * 60 + 600)
+            duplicate_window(300 * MIN, 330 * MIN),
+            (300 * 60 - 4 * 3600, 330 * 60 + 600)
+        );
+        // A walk longer than that reaches back its own length.
+        assert_eq!(
+            duplicate_window(600 * MIN, 900 * MIN),
+            (600 * 60 - 300 * 60, 900 * 60 + 600)
         );
         // An end before the start (bad data) still gives a sane window.
         assert_eq!(
-            duplicate_window(100 * MIN, 0),
-            (100 * 60 - 600, 100 * 60 + 600)
+            duplicate_window(300 * MIN, 0),
+            (300 * 60 - 4 * 3600, 300 * 60 + 600)
         );
+    }
+
+    #[test]
+    fn a_watch_recording_that_covers_half_the_walk_is_a_duplicate() {
+        // Our walk: minutes 100 to 140. The watch started 20 minutes early.
+        let early = [spanning("w", 80, 45, "Walk", false)];
+        assert_eq!(
+            find_duplicate(&early, 100 * MIN, 140 * MIN).map(|e| e.id.as_str()),
+            Some("w")
+        );
+        // Started 15 minutes late and ran past the end: 25 of 40 minutes.
+        assert!(find_duplicate(
+            &[spanning("w", 115, 60, "Walk", false)],
+            100 * MIN,
+            140 * MIN
+        )
+        .is_some());
+        // Exactly half counts; under half is another walk.
+        assert!(find_duplicate(
+            &[spanning("w", 120, 30, "Run", false)],
+            100 * MIN,
+            140 * MIN
+        )
+        .is_some());
+        assert!(find_duplicate(
+            &[spanning("w", 121, 30, "Run", false)],
+            100 * MIN,
+            140 * MIN
+        )
+        .is_none());
+        // A long ride over the walk is still not a walk.
+        assert!(find_duplicate(
+            &[spanning("r", 60, 120, "Ride", false)],
+            100 * MIN,
+            140 * MIN
+        )
+        .is_none());
+        // One watch walk over two of ours, back to back: each is covered.
+        let long = [spanning("w", 100, 60, "Walk", true)];
+        assert!(find_duplicate(&long, 100 * MIN, 125 * MIN).is_some());
+        assert!(find_duplicate(&long, 130 * MIN, 160 * MIN).is_some());
+    }
+
+    #[test]
+    fn a_walk_with_no_length_is_only_matched_by_its_start() {
+        let list = [spanning("w", 80, 60, "Walk", false)];
+        assert!(find_duplicate(&list, 100 * MIN, 100 * MIN).is_none());
+        assert!(find_duplicate(&list, 84 * MIN, 84 * MIN).is_some());
     }
 
     #[test]
     fn a_walk_starting_within_five_minutes_is_a_duplicate() {
         let list = [existing("1", 100, "Walk", false)];
         assert_eq!(
-            find_duplicate(&list, 100 * MIN).map(|e| e.id.as_str()),
+            find_duplicate(&list, 100 * MIN, 100 * MIN).map(|e| e.id.as_str()),
             Some("1")
         );
-        assert!(find_duplicate(&list, 105 * MIN).is_some());
-        assert!(find_duplicate(&list, 95 * MIN).is_some());
-        assert!(find_duplicate(&list, 105 * MIN + 1).is_none());
-        assert!(find_duplicate(&list, 94 * MIN).is_none());
+        assert!(find_duplicate(&list, 105 * MIN, 105 * MIN).is_some());
+        assert!(find_duplicate(&list, 95 * MIN, 95 * MIN).is_some());
+        assert!(find_duplicate(&list, 105 * MIN + 1, 105 * MIN + 1).is_none());
+        assert!(find_duplicate(&list, 94 * MIN, 94 * MIN).is_none());
     }
 
     #[test]
@@ -2282,15 +2386,17 @@ mod tests {
         let start = 100 * MIN;
         for kind in ["Walk", "walk", "Run", "TrailRun", "VirtualRun", "Hike"] {
             assert!(
-                find_duplicate(&[existing("1", 100, kind, false)], start).is_some(),
+                find_duplicate(&[existing("1", 100, kind, false)], start, start).is_some(),
                 "{kind}"
             );
         }
-        assert!(find_duplicate(&[existing("1", 100, "Ride", false)], start).is_none());
-        assert!(find_duplicate(&[existing("1", 100, "WeightTraining", false)], start).is_none());
+        assert!(find_duplicate(&[existing("1", 100, "Ride", false)], start, start).is_none());
+        assert!(
+            find_duplicate(&[existing("1", 100, "WeightTraining", false)], start, start).is_none()
+        );
         // Any sport marked trainer counts, whatever its type.
-        assert!(find_duplicate(&[existing("1", 100, "Workout", true)], start).is_some());
-        assert!(find_duplicate(&[], start).is_none());
+        assert!(find_duplicate(&[existing("1", 100, "Workout", true)], start, start).is_some());
+        assert!(find_duplicate(&[], start, start).is_none());
     }
 
     #[test]
@@ -2299,13 +2405,16 @@ mod tests {
             existing("far", 103, "Walk", false),
             existing("near", 101, "Run", false),
         ];
-        assert_eq!(find_duplicate(&list, 100 * MIN).unwrap().id, "near");
+        assert_eq!(
+            find_duplicate(&list, 100 * MIN, 100 * MIN).unwrap().id,
+            "near"
+        );
     }
 
     #[test]
     fn activity_rows_parse_and_bad_rows_are_dropped() {
         let rows = json!([
-            {"id": 11, "type": "Walk", "sport_type": "Walk", "trainer": true, "start_date": "2026-11-13T12:00:00Z", "start_date_local": "2026-11-13T07:00:00Z"},
+            {"id": 11, "type": "Walk", "sport_type": "Walk", "trainer": true, "elapsed_time": 2400, "start_date": "2026-11-13T12:00:00Z", "start_date_local": "2026-11-13T07:00:00Z"},
             {"id": "12", "type": "Run", "start_date": "2026-11-13T12:30:00+00:00"},
             {"id": 13, "type": "Walk", "start_date": "yesterday"},
             {"type": "Walk", "start_date": "2026-11-13T12:00:00Z"}
@@ -2315,6 +2424,9 @@ mod tests {
         assert_eq!(parsed[0].id, "11");
         assert!(parsed[0].trainer);
         assert_eq!(parsed[0].start_ms, 1_794_571_200_000);
+        assert_eq!(parsed[0].end_ms, 1_794_571_200_000 + 40 * MIN);
+        // No elapsed_time: the activity ends where it starts.
+        assert_eq!(parsed[1].end_ms, parsed[1].start_ms);
         assert_eq!(parsed[1].kind, "Run");
         assert_eq!(parsed[1].start_ms - parsed[0].start_ms, 30 * MIN);
         assert!(parse_activities(&json!({"message": "Authorization Error"})).is_empty());
