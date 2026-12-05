@@ -2844,6 +2844,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "ts-rs",
  "uniffi",
@@ -2854,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "neon-strider"
-version = "2.23.3"
+version = "2.23.4"
 dependencies = [
  "base64 0.23.1",
  "block2 0.6.2",

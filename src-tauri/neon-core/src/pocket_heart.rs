@@ -363,6 +363,11 @@ impl HeartLink {
         self.bpm_at = self.bpm.map(|_| now);
     }
 
+    /// The maximum heart rate the PC syncs, none until set there.
+    pub fn max_bpm(&self) -> Option<u16> {
+        self.max_bpm
+    }
+
     /// The latest reading while it is fresh, in beats per minute.
     pub fn fresh_bpm(&self, now: Instant) -> Option<u16> {
         self.bpm

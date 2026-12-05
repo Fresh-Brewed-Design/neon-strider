@@ -23,6 +23,7 @@
     "allow-history-stats",
     "allow-open-log-folder",
     "allow-program-from-session",
+    "allow-program-tally",
     "allow-scan-bluetooth-devices",
     "allow-send-bluetooth-command",
     "allow-set-db-setting",

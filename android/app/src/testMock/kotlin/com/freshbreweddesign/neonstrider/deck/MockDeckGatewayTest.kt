@@ -197,4 +197,53 @@ class MockDeckGatewayTest {
         gateway.advance(5)
         assertEquals(before + 5, gateway.snapshot.value.heartBpm)
     }
+
+    @Test
+    fun aProgramRunsItsStepsAgainstTheSampleDeck() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle.copy(link = SampleSnapshots.walking.link))
+        val plan = ProgramPlan(0, "Two steps", listOf(PlanStep(1f, 3.0f, 0f), PlanStep(1f, 4.0f, 2f)))
+        val id = (gateway.saveProgram(plan) as SaveResult.Saved).id
+        assertNull(gateway.press(DeckPress.ProgramRun(id)))
+        var s = gateway.snapshot.value
+        assertEquals(BeltStatus.RUNNING, s.belt.status)
+        assertEquals(3.0f, s.belt.speedKmh)
+        gateway.advance(61)
+        s = gateway.snapshot.value
+        assertEquals(1, s.program?.stepIndex)
+        assertEquals(4.0f, s.belt.speedKmh)
+        gateway.advance(61)
+        assertNull("the program ends after its last step", gateway.snapshot.value.program)
+        assertEquals("the belt keeps going", BeltStatus.RUNNING, gateway.snapshot.value.belt.status)
+    }
+
+    @Test
+    fun aWalkAfterARestStepWaitsForGo() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle.copy(link = SampleSnapshots.walking.link))
+        val plan = ProgramPlan(0, "Rest", listOf(PlanStep(1f, 3.0f, 0f), PlanStep(1f, 0f, 0f), PlanStep(1f, 3.0f, 0f)))
+        val id = (gateway.saveProgram(plan) as SaveResult.Saved).id
+        gateway.press(DeckPress.ProgramRun(id))
+        gateway.advance(61)
+        assertEquals(BeltStatus.PAUSED, gateway.snapshot.value.belt.status)
+        gateway.advance(61)
+        val waiting = gateway.snapshot.value
+        assertEquals(2, waiting.program?.stepIndex)
+        assertTrue(waiting.program?.waiting == true)
+        gateway.advance(120)
+        assertFalse("nothing starts the belt by itself", gateway.snapshot.value.belt.status.moving)
+        gateway.press(DeckPress.ToggleStart)
+        assertEquals(BeltStatus.RUNNING, gateway.snapshot.value.belt.status)
+    }
+
+    @Test
+    fun editsAreKeptAndBumpTheList() {
+        val gateway = MockDeckGateway()
+        val before = gateway.snapshot.value.programsVersion
+        val brisk = gateway.program(5)!!
+        assertEquals(SaveResult.Saved(5), gateway.saveProgram(brisk.copy(name = "Brisker")))
+        assertEquals("Brisker", gateway.programs().first { it.id == 5 }.name)
+        assertTrue(gateway.snapshot.value.programsVersion > before)
+        assertTrue(gateway.saveProgram(brisk.copy(steps = listOf(PlanStep(5f, 9f, 0f)))) is SaveResult.Refused)
+        assertNull(gateway.deleteProgram(5))
+        assertNull(gateway.program(5))
+    }
 }

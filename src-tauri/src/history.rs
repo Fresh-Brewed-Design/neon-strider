@@ -219,6 +219,102 @@ pub fn older_walks<Tz: TimeZone>(
     })
 }
 
+/// PROGRAM_TALLY (#583): how often one program ran, for its Programs row.
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct ProgramTally {
+    /// The program's name as the walks saved it (`sessions.program_name`).
+    pub name: String,
+    /// Joined walks that ran the program, counted as History counts them.
+    pub walks: u32,
+    /// Metres of those joined walks, whole walks as History's program filter totals them.
+    pub meters: f64,
+    /// End of the newest of those walks.
+    #[ts(type = "number")]
+    pub last_end_ms: i64,
+}
+
+/// One saved session as PROGRAM_TALLY reads it: start, end, metres and the
+/// programs it ran (joined with `programs::PROGRAM_NAME_JOIN`).
+type TallyRow = (i64, i64, f64, Option<String>);
+
+/// Tallies per program name from sessions in `(start_time, id)` order,
+/// folded into joined walks by `GROUPS_SQL`'s rule (a session starting within
+/// `merge` ms of the previous one's end joins its walk). A joined walk counts
+/// once for each program any of its parts ran. Newest last run first. Pure.
+pub fn tally_programs(rows: &[TallyRow], merge: i64) -> Vec<ProgramTally> {
+    let mut out: Vec<ProgramTally> = Vec::new();
+    let mut walk: (Vec<String>, f64, i64) = (Vec::new(), 0.0, i64::MIN);
+    let mut prev_end: Option<i64> = None;
+    let close = |walk: &mut (Vec<String>, f64, i64), out: &mut Vec<ProgramTally>| {
+        for name in walk.0.drain(..) {
+            match out.iter_mut().find(|t| t.name == name) {
+                Some(t) => {
+                    t.walks += 1;
+                    t.meters += walk.1;
+                    t.last_end_ms = t.last_end_ms.max(walk.2);
+                }
+                None => out.push(ProgramTally {
+                    name,
+                    walks: 1,
+                    meters: walk.1,
+                    last_end_ms: walk.2,
+                }),
+            }
+        }
+        *walk = (Vec::new(), 0.0, i64::MIN);
+    };
+    for (start, end, meters, names) in rows {
+        if prev_end.is_some_and(|p| start - p >= merge) {
+            close(&mut walk, &mut out);
+        }
+        prev_end = Some(*end);
+        walk.1 += meters;
+        walk.2 = walk.2.max(*end);
+        for name in names
+            .as_deref()
+            .unwrap_or_default()
+            .split(crate::programs::PROGRAM_NAME_JOIN)
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        {
+            if !walk.0.iter().any(|n| n == name) {
+                walk.0.push(name.to_string());
+            }
+        }
+    }
+    close(&mut walk, &mut out);
+    out.sort_by(|a, b| b.last_end_ms.cmp(&a.last_end_ms).then(a.name.cmp(&b.name)));
+    out
+}
+
+/// PROGRAM_TALLY over every saved walk. It reads four columns of the whole
+/// table, as the History totals do; the page asks once per History refresh.
+pub fn program_tallies(
+    conn: &Connection,
+    merge_minutes: u32,
+) -> rusqlite::Result<Vec<ProgramTally>> {
+    let mut stmt = conn.prepare(
+        "SELECT start_time, end_time, distance_meters, program_name FROM sessions
+         ORDER BY start_time, id",
+    )?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<TallyRow>>>()?;
+    Ok(tally_programs(&rows, merge_ms(merge_minutes)))
+}
+
+/// PROGRAM_TALLY for the Programs page: walks, metres and the last run of
+/// every program the saved walks ran. Only reads the database.
+#[tauri::command]
+pub async fn program_tally(app: AppHandle) -> Result<Vec<ProgramTally>, String> {
+    blocking(move || {
+        let minutes = crate::strava::merge_minutes(&app);
+        persistence::with_conn(&app, |conn| program_tallies(conn, minutes))
+    })
+    .await
+}
+
 /// Walks starting at or after `from_ms` (and before `before_ms`, when given),
 /// newest first.
 #[tauri::command]
@@ -429,5 +525,62 @@ mod tests {
         // November, December and January: the month of the walk and two before.
         assert_eq!(page.from_ms, Some(T0 - 61 * DAY));
         assert!(older_walks(&conn, T0, 10, &Utc).unwrap().from_ms.is_none());
+    }
+
+    fn add_program(
+        conn: &Connection,
+        start: i64,
+        minutes: i64,
+        meters: f64,
+        program: Option<&str>,
+    ) {
+        add(conn, start, minutes, meters);
+        conn.execute(
+            "UPDATE sessions SET program_name = ?1 WHERE id = last_insert_rowid()",
+            params![program],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn program_tally_counts_joined_walks_their_km_and_last_run() {
+        let conn = persistence::memory_db();
+        add_program(&conn, T0, 30, 2000.0, Some("Workday"));
+        add_program(&conn, T0 + DAY, 30, 2500.0, Some("Workday + Brisk"));
+        // 5 min after Brisk's walk ends: the same walk, so Brisk counts it once and
+        // Workday's tally takes its metres too.
+        add_program(&conn, T0 + DAY + 35 * MIN, 10, 500.0, Some("Brisk"));
+        add_program(&conn, T0 + 2 * DAY, 30, 3000.0, None);
+        add_program(&conn, T0 + 3 * DAY, 20, 1500.0, Some("Workday"));
+        let tally = program_tallies(&conn, 10).unwrap();
+        assert_eq!(
+            tally,
+            vec![
+                ProgramTally {
+                    name: "Workday".into(),
+                    walks: 3,
+                    meters: 6500.0,
+                    last_end_ms: T0 + 3 * DAY + 20 * MIN,
+                },
+                ProgramTally {
+                    name: "Brisk".into(),
+                    walks: 1,
+                    meters: 3000.0,
+                    last_end_ms: T0 + DAY + 45 * MIN,
+                },
+            ]
+        );
+        // With a 2-minute threshold the walks stay apart: Brisk ran in two.
+        let apart = program_tallies(&conn, 2).unwrap();
+        let brisk = apart.iter().find(|t| t.name == "Brisk").unwrap();
+        assert_eq!((brisk.walks, brisk.meters), (2, 3000.0));
+    }
+
+    #[test]
+    fn program_tally_is_empty_without_program_walks() {
+        let conn = persistence::memory_db();
+        assert!(program_tallies(&conn, 10).unwrap().is_empty());
+        add(&conn, T0, 30, 2000.0);
+        assert!(program_tallies(&conn, 10).unwrap().is_empty());
     }
 }

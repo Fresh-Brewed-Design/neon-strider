@@ -87,6 +87,7 @@ export type { Program } from "./bindings/Program";
 export type { ProgramCue } from "./bindings/ProgramCue";
 export type { ProgramPhase } from "./bindings/ProgramPhase";
 export type { ProgramStep } from "./bindings/ProgramStep";
+export type { ProgramTally } from "./bindings/ProgramTally";
 export type { ProgramTonesSnapshot } from "./bindings/ProgramTonesSnapshot";
 export type { ProgramWait } from "./bindings/ProgramWait";
 export type { PulseEnd } from "./bindings/PulseEnd";

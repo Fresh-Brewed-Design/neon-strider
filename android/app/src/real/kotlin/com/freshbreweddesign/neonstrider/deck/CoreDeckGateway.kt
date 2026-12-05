@@ -23,6 +23,26 @@ class CoreDeckGateway(context: Context) : DeckGateway {
 
     override fun programs(): List<ProgramEntry> = runtime.deck.programs().map { it.toApp() }
 
+    override fun program(id: Int): ProgramPlan? =
+        if (id <= 0) null else runtime.deck.program(id.toUInt())?.toApp()
+
+    override fun saveProgram(plan: ProgramPlan): SaveResult =
+        try {
+            SaveResult.Saved(runtime.deck.saveProgram(plan.toCore()).toInt())
+        } catch (e: CoreException.Refused) {
+            SaveResult.Refused(e.reason)
+        } finally {
+            runtime.refresh()
+        }
+
+    override fun deleteProgram(id: Int): String? = act { runtime.deck.deleteProgram(id.coerceAtLeast(0).toUInt()) }
+
+    override fun fitToDeck(id: Int): String? = act { runtime.deck.fitProgramToDeck(id.coerceAtLeast(0).toUInt()) }
+
+    override fun editorLimits(): EditorLimits = runtime.deck.programEditor().toApp()
+
+    override fun setZoneTilt(on: Boolean): String? = act { runtime.deck.setZoneTilt(on) }
+
     override fun press(press: DeckPress): String? = act { runtime.deck.dispatch(press.toCore()) }
 
     override fun setPhoneLinkLab(on: Boolean): String? = act { runtime.deck.setLabsPhoneLink(on) }

@@ -4,19 +4,14 @@ import android.bluetooth.BluetoothManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -49,15 +44,17 @@ import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
+import com.freshbreweddesign.neonstrider.ui.theme.ThemeSystemBars
 import com.freshbreweddesign.neonstrider.ui.theme.ThemeViewModel
+import com.freshbreweddesign.neonstrider.ui.theme.applyNightMode
 import com.freshbreweddesign.neonstrider.ui.theme.createThemeStore
-import com.freshbreweddesign.neonstrider.ui.theme.isDark
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -81,6 +78,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
+
+    /** The Programs screen's editor, onto the deck. */
+    private val programEditing by lazy {
+        ProgramEditing(
+            load = deck::program,
+            limits = deck::editorLimits,
+            save = deck::saveProgram,
+            delete = deck::deleteProgram,
+            fitToDeck = deck::fitToDeck,
+        )
+    }
 
     /** Health Connect's own permission screen for BIO_FEED's write permissions. */
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -115,22 +123,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val choice by theme.choice.collectAsStateWithLifecycle()
             val themeRefusal by theme.refusal.collectAsStateWithLifecycle()
-            // Edge to edge, with system bar icons that read on the theme: NEON
-            // is always dark; MATERIAL_YOU follows the phone's light or dark.
-            val dark = isDark(choice, isSystemInDarkTheme())
-            DisposableEffect(dark) {
-                val bars = if (dark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-                onDispose {}
-            }
+            ThemeSystemBars(this, choice)
+            LaunchedEffect(choice) { applyNightMode(applicationContext, choice) }
             val snapshot by deck.snapshot.collectAsStateWithLifecycle()
             val refusal by deck.refusal.collectAsStateWithLifecycle()
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
             val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
+            val programs by deck.programs.collectAsStateWithLifecycle()
+            val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
             val stravaUi by strava.ui.collectAsStateWithLifecycle()
@@ -151,10 +151,14 @@ class MainActivity : ComponentActivity() {
                     strava.walkSaved()
                 }
             }
+            // A sync pass may have brought programs from the PC: the deck reads them again.
+            LaunchedEffect(havenUi.busy) {
+                if (!havenUi.busy) deck.refreshPrograms()
+            }
             NeonStriderTheme(choice = choice) {
                 NeonStriderApp(
                     snapshot = snapshot,
-                    programs = deck.programs,
+                    programs = programs,
                     engine = deck.engine,
                     refusal = refusal,
                     onPress = deck::press,
@@ -170,6 +174,8 @@ class MainActivity : ComponentActivity() {
                     theme = choice,
                     themeRefusal = themeRefusal,
                     onTheme = theme::pick,
+                    editing = programEditing,
+                    zoneTiltRefusal = zoneTiltRefusal,
                 )
             }
         }
@@ -217,6 +223,7 @@ class MainActivity : ComponentActivity() {
             LinkAction.HeartScan -> deck.heartScan()
             is LinkAction.HeartPick -> deck.heartPick(action.id)
             LinkAction.HeartForget -> deck.heartForget()
+            is LinkAction.ZoneTilt -> deck.setZoneTilt(action.on)
         }
     }
 

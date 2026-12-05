@@ -1,4 +1,4 @@
-import type { ActiveProgram, Program, ProgramWait, StepKind } from "../../ipc";
+import type { ActiveProgram, Program, ProgramTally, ProgramWait, StepKind } from "../../ipc";
 import { formatClock } from "../../format";
 
 const num = (v: number) => (Number.isInteger(v) ? v.toString() : v.toFixed(1));
@@ -271,4 +271,32 @@ export function doneForms(a: ActiveProgram, now: Date = new Date(), locale?: str
 /** The DONE row whole, for the Live card; null when the program has no end to name. */
 export function describeTimeLeft(a: ActiveProgram, now: Date = new Date(), locale?: string): string | null {
   return doneForms(a, now, locale)[0] ?? null;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * How long ago `thenMs` was, in the largest whole unit: "5 min", "3 h", "12 d". Days stay days
+ * however many, so the codes keep one shape. Under a minute (or a clock that runs behind a
+ * walk's end) reads as 1 min.
+ */
+export function agoText(thenMs: number, nowMs: number): string {
+  const ms = Math.max(0, nowMs - thenMs);
+  if (ms < HOUR_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))}${NBSP}min`;
+  if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)}${NBSP}h`;
+  return `${Math.floor(ms / DAY_MS)}${NBSP}d`;
+}
+
+/** Kilometres for the tally: one decimal under 10 km, whole kilometres from there. */
+function tallyKm(meters: number): string {
+  const km = meters / 1000;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km).toString()}${NBSP}km`;
+}
+
+/** PROGRAM_TALLY's line on a Programs row (#583): `12 WALKS · 31 km · LAST 3 d AGO`. */
+export function describeTally(t: ProgramTally, nowMs: number): string {
+  const walks = `${t.walks}${NBSP}${t.walks === 1 ? "WALK" : "WALKS"}`;
+  return [walks, tallyKm(t.meters), `LAST${NBSP}${agoText(t.last_end_ms, nowMs)}${NBSP}AGO`].join(" · ");
 }

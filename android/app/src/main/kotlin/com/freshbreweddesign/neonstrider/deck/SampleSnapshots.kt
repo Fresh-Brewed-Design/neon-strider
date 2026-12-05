@@ -201,4 +201,32 @@ object SampleSnapshots {
             "Five rounds alternate three brisk minutes with three easy ones.",
         ),
     )
+
+    /** The desktop's seeded programs as saved (`seed_programs`), for the mock's editor. */
+    val plans: List<ProgramPlan> = run {
+        val walk = { minutes: Float?, kmh: Float, pct: Float -> PlanStep(minutes, kmh, pct, kind = StepKind.WALK) }
+        val climbZone = HeartZone(85f, 95f)
+        val vo2 = buildList {
+            add(PlanStep(5f, 4.5f, 0f, kind = StepKind.WARM_UP))
+            repeat(4) {
+                add(PlanStep(4f, 6.0f, 10f, zone = climbZone, kind = StepKind.INTERVAL))
+                add(PlanStep(3f, 4.0f, 0f, kind = StepKind.REST))
+            }
+            add(PlanStep(3f, 3.0f, 0f, kind = StepKind.COOL_DOWN, pulseEndPct = 60f))
+        }
+        val interval = buildList {
+            add(PlanStep(5f, 4.0f, 0f, kind = StepKind.WARM_UP))
+            repeat(5) {
+                add(PlanStep(3f, 6.0f, 5f, kind = StepKind.INTERVAL))
+                add(PlanStep(3f, 3.5f, 0f, kind = StepKind.REST))
+            }
+        }
+        listOf(
+            ProgramPlan(1, "Workday", listOf(walk(5f, 3.0f, 5f)), 20f, programs[0].note),
+            ProgramPlan(3, "Focus", listOf(walk(null, 2.0f, 0f)), null, programs[1].note),
+            ProgramPlan(5, "Brisk", listOf(walk(30f, 5.0f, 0f)), null, programs[2].note),
+            ProgramPlan(6, "VO2 max", vo2, null, programs[3].note),
+            ProgramPlan(7, "Interval walk", interval, null, programs[4].note),
+        )
+    }
 }

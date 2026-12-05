@@ -1,9 +1,12 @@
 package com.freshbreweddesign.neonstrider.deck
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.launch
 
 /** A refused press and the control group it came from, so its words show beside that control. */
 data class Refusal(val source: String, val message: String)
@@ -15,7 +18,10 @@ data class Refusal(val source: String, val message: String)
 class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
     val snapshot: StateFlow<DeckSnapshot> = gateway.snapshot
     val engine: EngineKind = gateway.engine
-    val programs: List<ProgramEntry> = gateway.programs()
+    private val programsState = MutableStateFlow(gateway.programs())
+
+    /** The programs, read again whenever the engine's list changes (an edit, a sync, the last run). */
+    val programs: StateFlow<List<ProgramEntry>> = programsState.asStateFlow()
     val needsRadioPermissions: Boolean = gateway.needsRadioPermissions
 
     private val refusalState = MutableStateFlow<Refusal?>(null)
@@ -76,6 +82,41 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
     fun setRadio(radio: Radio) = gateway.setRadio(radio)
 
     fun setForeground(visible: Boolean) = gateway.setForeground(visible)
+
+    init {
+        viewModelScope.launch {
+            snapshot.distinctUntilChangedBy { it.programsVersion }.collect { refreshPrograms() }
+        }
+    }
+
+    /** Read the program list again (after DATA_HAVEN's sync, which the deck reads lazily). */
+    fun refreshPrograms() {
+        programsState.value = gateway.programs()
+    }
+
+    /** One program for the editor. */
+    fun program(id: Int): ProgramPlan? = gateway.program(id)
+
+    /** What the editor needs, read as it opens. */
+    fun editorLimits(): EditorLimits = gateway.editorLimits()
+
+    /** SAVE in the editor. */
+    fun saveProgram(plan: ProgramPlan): SaveResult = gateway.saveProgram(plan).also { refreshPrograms() }
+
+    /** DELETE in the editor: null when done, else why not. */
+    fun deleteProgram(id: Int): String? = gateway.deleteProgram(id).also { refreshPrograms() }
+
+    /** FIT_TO_DECK on a program, once confirmed: null when done, else why not. */
+    fun fitToDeck(id: Int): String? = gateway.fitToDeck(id).also { refreshPrograms() }
+
+    private val zoneTiltRefusalState = MutableStateFlow<String?>(null)
+
+    /** A refused ZONE_TILT switch, under it. */
+    val zoneTiltRefusal: StateFlow<String?> = zoneTiltRefusalState.asStateFlow()
+
+    fun setZoneTilt(on: Boolean) {
+        zoneTiltRefusalState.value = gateway.setZoneTilt(on)
+    }
 
     override fun onCleared() {
         gateway.close()

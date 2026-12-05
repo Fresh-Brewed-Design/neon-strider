@@ -43,6 +43,7 @@ import com.freshbreweddesign.neonstrider.ui.components.LinesText
 import com.freshbreweddesign.neonstrider.ui.components.NeonButton
 import com.freshbreweddesign.neonstrider.ui.components.Panel
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
+import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
@@ -80,6 +81,9 @@ sealed interface LinkAction {
 
     /** HEART_LINK's Labs switch. */
     data class HeartLabs(val on: Boolean) : LinkAction
+
+    /** ZONE_TILT's Labs switch: heart zones may trim incline too. */
+    data class ZoneTilt(val on: Boolean) : LinkAction
     data object HeartScan : LinkAction
     data class HeartPick(val id: String) : LinkAction
     data object HeartForget : LinkAction
@@ -109,6 +113,8 @@ fun SystemScreen(
     heartRefusal: String? = null,
     strava: StravaUi = StravaUi(),
     onStrava: (StravaAction) -> Unit = {},
+    zoneTilt: Boolean = false,
+    zoneTiltRefusal: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -125,7 +131,7 @@ fun SystemScreen(
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
         if (strava.state.labsOn) StravaPanel(strava, onStrava)
         ThemePanel(theme, themeRefusal, onTheme)
-        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava)
+        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava, zoneTilt, zoneTiltRefusal)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")
@@ -386,6 +392,8 @@ private fun Labs(
     onHaven: (HavenAction) -> Unit,
     stravaOn: Boolean,
     onStrava: (StravaAction) -> Unit,
+    zoneTilt: Boolean,
+    zoneTiltRefusal: String?,
 ) {
     Panel {
         Text(text = "LABS", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
@@ -417,6 +425,21 @@ private fun Labs(
             )
         }
         PlainText("Reads heart rate from your watch over Bluetooth.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CodenameLabel("ZONE_TILT", "incline heart zones", NeonCyan)
+            Switch(
+                checked = zoneTilt,
+                onCheckedChange = { onLink(LinkAction.ZoneTilt(it)) },
+                modifier = Modifier.semantics { contentDescription = "ZONE_TILT" },
+                colors = deckSwitchColors(),
+            )
+        }
+        PlainText("Lets a program's heart zone trim incline as well as speed.")
+        RefusalLine(zoneTiltRefusal)
         DataHavenLab(havenOn, onHaven)
         StravaLab(stravaOn, onStrava)
     }

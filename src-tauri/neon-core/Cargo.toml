@@ -53,6 +53,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "for
 url = "2.2"
 # A walk's cloud id when the database has none (`cloud::outbox`).
 uuid = { version = "1.0", features = ["v4"] }
+# A synced item's content fingerprint (`cloud::items::hash`).
+sha2 = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 webpki-root-certs = { version = "1", optional = true }
 

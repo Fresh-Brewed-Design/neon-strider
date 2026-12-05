@@ -423,6 +423,7 @@ pub fn run() {
             history::history_sessions,
             history::history_older,
             history::history_stats,
+            history::program_tally,
             persistence::get_samples,
             persistence::delete_session,
             persistence::get_db_setting,

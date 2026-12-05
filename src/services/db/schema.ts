@@ -84,5 +84,13 @@ export const WeekShapeSchema = z.object({
   weeks: z.number(),
 });
 
+/** PROGRAM_TALLY (Rust's `ProgramTally`), one row of what `program_tally` returns. */
+export const ProgramTallySchema = z.object({
+  name: z.string(),
+  walks: z.number(),
+  meters: z.number(),
+  last_end_ms: z.number(),
+});
+
 export type Session = z.infer<typeof SessionSchema>;
 export type Sample = z.infer<typeof SampleSchema>;
