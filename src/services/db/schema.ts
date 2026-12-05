@@ -71,5 +71,18 @@ export const DayTimelineSchema = z.object({
   ),
 });
 
+/** WEEK_SHAPE (Rust's `WeekShape`), as `week_shape` returns it: Monday to Friday. */
+export const WeekShapeSchema = z.object({
+  days: z.array(
+    z.object({
+      weekday: z.number(),
+      avg_km: z.number(),
+      desk_days: z.number(),
+    }),
+  ),
+  desk_days: z.number(),
+  weeks: z.number(),
+});
+
 export type Session = z.infer<typeof SessionSchema>;
 export type Sample = z.infer<typeof SampleSchema>;

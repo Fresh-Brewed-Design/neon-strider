@@ -59,6 +59,7 @@ import { typingSpeed } from "./typingspeed";
 import { update } from "./update";
 import { walkaway } from "./walkaway";
 import { wallClock } from "./wallclock";
+import { weekShape } from "./weekshape";
 import { weekly } from "./weekly";
 
 export const SCENARIOS: Scenario[] = [
@@ -124,6 +125,7 @@ export const SCENARIOS: Scenario[] = [
   stepMap,
   dataHaven,
   dayStrip,
+  weekShape,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

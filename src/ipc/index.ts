@@ -41,6 +41,8 @@ export type { DeskDay } from "./bindings/DeskDay";
 export type { DeskSync } from "./bindings/DeskSync";
 export type { EchoProgram } from "./bindings/EchoProgram";
 export type { WallClock } from "./bindings/WallClock";
+export type { WeekdayShape } from "./bindings/WeekdayShape";
+export type { WeekShape } from "./bindings/WeekShape";
 export type { EyeBreakSnapshot } from "./bindings/EyeBreakSnapshot";
 export type { FitToDeckOffer } from "./bindings/FitToDeckOffer";
 export type { FitToTimeOption } from "./bindings/FitToTimeOption";

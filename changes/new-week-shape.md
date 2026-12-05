@@ -1,0 +1,1 @@
+- WEEK_SHAPE on the History page shows your usual km for each weekday, Monday to Friday. Each bar averages a weekday's km over your desk days in the last 8 weeks, and the number of desk days shows under each bar. Days you didn't use your PC are left out.

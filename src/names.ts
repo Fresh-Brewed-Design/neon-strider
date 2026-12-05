@@ -21,6 +21,7 @@ export const PLAIN = {
   OCULAR_IMPLANT: "eye break",
   DESK_SYNC: "desk days walked",
   WALL_CLOCK: "walks by hour",
+  WEEK_SHAPE: "km by weekday",
   GROUND_TRUTH: "belt calibration",
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",

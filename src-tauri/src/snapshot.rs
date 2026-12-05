@@ -13,7 +13,7 @@
 //! The feature modules that contribute a part of the snapshot or act on it
 //! (calls, card_queue, desk, desk_sync, eyebreak, hud_drag, lights_out, maintenance, mark_stop, odometer, pc_walk_share, presenting,
 //! program_tones, seated, speed_trace, tray, tray_menu,
-//! walkaway, wall_clock, weekly) are declared here rather than in `lib.rs`, so this module owns
+//! walkaway, wall_clock, week_shape, weekly) are declared here rather than in `lib.rs`, so this module owns
 //! their wiring.
 
 #[path = "calls.rs"]
@@ -56,6 +56,8 @@ pub mod tray_menu;
 pub mod walkaway;
 #[path = "wall_clock.rs"]
 pub mod wall_clock;
+#[path = "week_shape.rs"]
+pub mod week_shape;
 #[path = "weekly.rs"]
 pub mod weekly;
 

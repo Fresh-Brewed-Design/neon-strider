@@ -21,6 +21,7 @@ import { TodayPanel } from "../history/Today";
 import { monthName, useHistoryWalks } from "../history/useHistoryWalks";
 import { useSessionUploads } from "../history/useSessionUploads";
 import { WallClockPanel } from "../history/WallClock";
+import { WeekShapePanel } from "../history/WeekShape";
 import { SIDE_TEXT, SideRow } from "../lineup";
 import { GhostButton, Label, NeonButton, OptionPicker, Page, Panel } from "../ui";
 import { cx } from "../util";
@@ -122,7 +123,7 @@ export function HistoryPage() {
   const totalsHeading = day ? formatDate(new Date(`${day}T00:00:00`).getTime()) : (TOTALS_HEADING[range] ?? "");
 
   // The time frame tabs change the totals and the session list, so they sit on the totals, right
-  // over the list; the weeks, DESK_SYNC, WALL_CLOCK and the calendar never change with them.
+  // over the list; the weeks, DESK_SYNC, WALL_CLOCK, WEEK_SHAPE and the calendar never change with them.
   const picker = (
     <OptionPicker
       label="Time frame"
@@ -177,6 +178,8 @@ export function HistoryPage() {
         {/* Today's strip from the snapshot, or the strip of the day picked in the calendar. */}
         <TodayPanel timeline={todayTimeline} day={day} />
         {wallClock && (!nothingYet || wallClock.desk_days > 0) && <WallClockPanel clock={wallClock} />}
+        {/* Beside WALL_CLOCK's hours: the usual km by weekday, read again when a walk is saved or deleted. */}
+        <WeekShapePanel refresh={String(refreshTrigger)} hideEmpty={nothingYet} />
 
         {!nothingYet && (
           <Panel className="p-3">
