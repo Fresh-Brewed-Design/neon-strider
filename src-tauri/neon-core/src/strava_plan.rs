@@ -1131,6 +1131,7 @@ mod tests {
             avg_heart_rate: None,
             max_heart_rate: None,
             program_name: None,
+            program_runs: Vec::new(),
             climb_m: 0.0,
             avg_cadence: None,
             backed_up: false,

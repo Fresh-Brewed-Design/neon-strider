@@ -5,6 +5,8 @@
 // ?longhistory: three walks a day for 14 months, so History lists the newest
 // months and offers Load older walks.
 import { dayKey } from "../../format";
+import type { ProgramRan } from "../../ipc";
+import { programNames } from "../../services/programNames";
 import { mergeSessions } from "../../services/sessionMerge";
 import type { Session } from "../../services/db/schema";
 import { params, snapshot } from "../mockState";
@@ -37,6 +39,7 @@ function mockSessions(): MockSession[] {
         avg_heart_rate: heartWalks && d % 2 === 0 ? 104 + (d % 9) : null,
         max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
         program_name: mockProgram(d),
+        program_runs: mockRuns(mockProgram(d)),
         avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
         // ALTITUDE_GAIN at the walk's 4 % average incline.
         climb_m: dist * 0.04,
@@ -52,7 +55,7 @@ function mockSessions(): MockSession[] {
   const first = out.find((s) => s.program_name === "Workday" && Date.now() - s.start_time < 3 * day);
   if (first) {
     const start = first.end_time + 5 * 60_000;
-    out.push({ ...first, id: id++, start_time: start, end_time: start + 600_000, duration_seconds: 600, program_name: "Brisk" });
+    out.push({ ...first, id: id++, start_time: start, end_time: start + 600_000, duration_seconds: 600, program_name: "Brisk", program_runs: mockRuns("Brisk") });
   }
   return out.sort((a, b) => a.start_time - b.start_time);
 }
@@ -63,6 +66,13 @@ function mockProgram(d: number): string | null {
   if (d % 6 === 3) return "Brisk + VO2 max";
   if (d % 3 === 2) return "Workday";
   return null;
+}
+
+/** The mock programs' ids (`mockState`); the long name is a program deleted since, so it has none. */
+const MOCK_IDS: Record<string, number> = { Workday: 2, Brisk: 5, "VO2 max": 6 };
+
+function mockRuns(names: string | null): ProgramRan[] {
+  return programNames(names).map((name) => ({ id: MOCK_IDS[name] ?? null, name }));
 }
 
 /** A program name at the 40-character limit (`SETTING_LIMITS.program_name_chars`). */

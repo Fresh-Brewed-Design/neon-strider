@@ -5,9 +5,10 @@
  */
 export type ProgramTally = { 
 /**
- * The program's name as the walks saved it (`sessions.program_name`).
+ * The program's id (`sessions.program_runs`, #603), so a renamed program
+ * keeps its tally and two programs of one name have one each.
  */
-name: string, 
+program_id: number, 
 /**
  * Joined walks that ran the program, counted as History counts them.
  */

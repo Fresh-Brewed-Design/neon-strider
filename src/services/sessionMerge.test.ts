@@ -26,6 +26,7 @@ function session(id: number, startMin: number, durationMin: number, extra: Parti
     avg_heart_rate: null,
     max_heart_rate: null,
     program_name: null,
+    program_runs: [],
     avg_cadence: null,
     climb_m: 0,
     backed_up: false, from_device: null,

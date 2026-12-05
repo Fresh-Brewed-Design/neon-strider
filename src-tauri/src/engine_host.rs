@@ -113,6 +113,11 @@ impl SessionLifecycle for OrchestratorState {
                 self.session.program_name.as_deref(),
                 &run.program.name,
             );
+            crate::programs::with_program_ran(
+                &mut self.session.program_runs,
+                run.program.id,
+                &run.program.name,
+            );
         }
         let sample = persistence::Sample {
             timestamp: None,
