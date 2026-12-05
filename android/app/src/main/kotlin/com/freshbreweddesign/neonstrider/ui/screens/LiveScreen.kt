@@ -228,7 +228,7 @@ private fun LinkPanel(s: DeckSnapshot) {
  * own at full width, so a button never breaks inside a word.
  */
 @Composable
-private fun ButtonRow(weights: List<Float>, content: @Composable () -> Unit) {
+internal fun ButtonRow(weights: List<Float>, content: @Composable () -> Unit) {
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = PanelGap.roundToPx()
         val width = constraints.maxWidth
@@ -275,14 +275,27 @@ private fun ProgramCard(
             Text(text = LiveWords.step(program), style = NeonType.label, color = NeonYellow)
             LiveWords.timeLeft(program)?.let { Text(text = it, style = NeonType.plain) }
         }
+        Text(text = wholeParts(LiveWords.progress(program)), style = NeonType.plain)
+        LiveWords.runLeft(program)?.let { Text(text = it, style = NeonType.plain) }
+        LiveWords.heart(program)?.let { Text(text = wholeParts(it), style = NeonType.label, color = NeonYellow) }
+        program.heart?.let { Text(text = it.message, style = NeonType.body, color = PlainGrey) }
+        program.passLabel?.let { Text(text = it, style = NeonType.label, color = NeonYellow) }
         if (message != null) Text(text = message, style = NeonType.label, color = NeonYellow)
-        ButtonRow(listOf(1f, 1f)) {
+        ButtonRow(if (program.repeats) listOf(1f, 1f, 1f) else listOf(1f, 1f)) {
             PressButton(
                 words = LiveWords.next,
                 accent = NeonYellow,
                 enabled = linked,
                 onClick = { onPress(LiveWords.next.press) },
             )
+            if (program.repeats) {
+                PressButton(
+                    words = LiveWords.pass,
+                    accent = NeonYellow,
+                    enabled = linked,
+                    onClick = { onPress(LiveWords.pass.press) },
+                )
+            }
             // END works with the link down: the engine ends the program either way.
             PressButton(
                 words = LiveWords.end,

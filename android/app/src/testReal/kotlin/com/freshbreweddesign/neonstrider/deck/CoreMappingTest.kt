@@ -70,6 +70,12 @@ class CoreMappingTest {
             resting = false,
             speedKmh = 5.0f,
             inclinePct = 0f,
+            kindLabel = "WALK",
+            cycle = 1u,
+            repeats = false,
+            programSecondsRemaining = 1392u,
+            heart = null,
+            passLabel = null,
         ),
         heartRate = HeartLinkView(
             labsOn = true,
@@ -88,6 +94,8 @@ class CoreMappingTest {
             maxBpm = 185u,
         ),
         programMessage = "REST COMPLETE // PRESS GO",
+        programsVersion = 3u,
+        zoneTilt = true,
     )
 
     @Test
@@ -104,7 +112,10 @@ class CoreMappingTest {
         assertEquals(96.0, app.walk.calories, 0.0)
         assertEquals(102, app.walk.cadenceSpm)
         assertEquals(true, app.belt.keepScreenOn)
-        assertEquals(ProgramState(5, "Brisk", 1, 3, 192, false, false, false, 5.0f, 0f), app.program)
+        assertEquals(
+            ProgramState(5, "Brisk", 1, 3, 192, false, false, false, 5.0f, 0f, kindLabel = "WALK", programSecondsRemaining = 1392),
+            app.program,
+        )
         assertEquals(121, app.heartBpm)
         assertEquals(SampleSnapshots.Hearts.reading(121), app.heart)
         assertEquals("REST COMPLETE // PRESS GO", app.programMessage)
@@ -143,5 +154,24 @@ class CoreMappingTest {
             listOf(HeartStatus.OFF, HeartStatus.SEARCHING, HeartStatus.WAITING, HeartStatus.CONNECTED, HeartStatus.ERROR)
                 .map { it.toApp() },
         )
+    }
+
+    @Test
+    fun aProgramGoesToTheEngineAndComesBackTheSame() {
+        for (plan in SampleSnapshots.plans) {
+            assertEquals(plan, plan.toCore().toApp())
+        }
+        val zoned = PlanStep(4f, 6f, 10f, HeartZone(85f, 95f, ZoneTrim.BOTH), StepKind.INTERVAL)
+        assertEquals(zoned, zoned.toCore().toApp())
+        assertEquals(DeckCommand.ProgramPass, DeckPress.ProgramPass.toCore())
+    }
+
+    @Test
+    fun theSnapshotCarriesTheProgramsVersionAndZoneTilt() {
+        val app = core.toApp()
+        assertEquals(3, app.programsVersion)
+        assertEquals(true, app.zoneTilt)
+        assertEquals("WALK", app.program?.kindLabel)
+        assertEquals(1392, app.program?.programSecondsRemaining)
     }
 }

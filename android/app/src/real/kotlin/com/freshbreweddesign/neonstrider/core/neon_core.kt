@@ -795,7 +795,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_connect(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_delete_program(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_dispatch(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_fit_program_to_deck(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_forget(
     ): Int
@@ -821,7 +825,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_on_notification(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_program(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_program_editor(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_programs(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_save_program(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_scan(
     ): Int
@@ -838,6 +848,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_link(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_radio(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_set_zone_tilt(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_snapshot(
     ): Int
@@ -936,7 +948,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_neon_core_fn_method_deck_connect(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_neon_core_fn_method_deck_delete_program(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_dispatch(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_fit_program_to_deck(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_forget(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -962,8 +978,14 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_on_notification(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_neon_core_fn_method_deck_program(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_deck_program_editor(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_deck_programs(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_deck_save_program(`ptr`: Long,`program`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_neon_core_fn_method_deck_scan(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_scan_finished(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -979,6 +1001,8 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_deck_set_labs_phone_link(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_radio(`ptr`: Long,`radio`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_set_zone_tilt(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1180,7 +1204,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_deck_delete_program() and 0xFFFF) != 2547) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deck_dispatch() and 0xFFFF) != 19775) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_fit_program_to_deck() and 0xFFFF) != 33053) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_forget() and 0xFFFF) != 36124) {
@@ -1219,7 +1249,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_on_notification() and 0xFFFF) != 22019) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_deck_program() and 0xFFFF) != 18938) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_program_editor() and 0xFFFF) != 37350) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deck_programs() and 0xFFFF) != 36452) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_save_program() and 0xFFFF) != 40456) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_scan() and 0xFFFF) != 37944) {
@@ -1244,6 +1283,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_set_radio() and 0xFFFF) != 32653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_set_zone_tilt() and 0xFFFF) != 15930) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_snapshot() and 0xFFFF) != 62050) {
@@ -1881,9 +1923,19 @@ public interface DeckInterface {
     fun `connect`(`id`: kotlin.String)
     
     /**
+     * Delete a program (a running one ends first).
+     */
+    fun `deleteProgram`(`id`: kotlin.UInt)
+    
+    /**
      * A press. Runs what the desktop's belt and program commands run.
      */
     fun `dispatch`(`command`: DeckCommand)
+    
+    /**
+     * FIT_TO_DECK, once the user confirmed its offer.
+     */
+    fun `fitProgramToDeck`(`id`: kotlin.UInt)
     
     /**
      * FORGET pressed: let the remembered treadmill go.
@@ -1949,9 +2001,26 @@ public interface DeckInterface {
     fun `onNotification`(`bytes`: kotlin.ByteArray)
     
     /**
+     * One program as saved, for the editor.
+     */
+    fun `program`(`id`: kotlin.UInt): Program?
+    
+    /**
+     * What the program editor needs.
+     */
+    fun `programEditor`(): ProgramEditorView
+    
+    /**
      * The programs the user can run.
      */
     fun `programs`(): List<ProgramSummary>
+    
+    /**
+     * Save a program from the editor (id 0 makes a new one), with the
+     * desktop's checks; a refusal names the step ("Step 2: ..."). Returns
+     * its id.
+     */
+    fun `saveProgram`(`program`: Program): kotlin.UInt
     
     /**
      * SCAN pressed.
@@ -1992,6 +2061,11 @@ public interface DeckInterface {
      * Whether the radio can be used (permissions, Bluetooth on).
      */
     fun `setRadio`(`radio`: RadioState)
+    
+    /**
+     * ZONE_TILT on the phone (a Labs switch, off by default).
+     */
+    fun `setZoneTilt`(`on`: kotlin.Boolean)
     
     /**
      * What to show now.
@@ -2151,6 +2225,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * Delete a program (a running one ends first).
+     */
+    @Throws(CoreException::class)override fun `deleteProgram`(`id`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_delete_program(
+        it,
+        
+        FfiConverterUInt.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * A press. Runs what the desktop's belt and program commands run.
      */
     @Throws(CoreException::class)override fun `dispatch`(`command`: DeckCommand)
@@ -2161,6 +2252,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         it,
         
         FfiConverterTypeDeckCommand.lower(`command`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * FIT_TO_DECK, once the user confirmed its offer.
+     */
+    @Throws(CoreException::class)override fun `fitProgramToDeck`(`id`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_fit_program_to_deck(
+        it,
+        
+        FfiConverterUInt.lower(`id`),_status)
 }
     }
     
@@ -2366,6 +2474,39 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
+     * One program as saved, for the editor.
+     */override fun `program`(`id`: kotlin.UInt): Program? {
+            return FfiConverterOptionalTypeProgram.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_program(
+        it,
+        
+        FfiConverterUInt.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What the program editor needs.
+     */override fun `programEditor`(): ProgramEditorView {
+            return FfiConverterTypeProgramEditorView.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_program_editor(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The programs the user can run.
      */override fun `programs`(): List<ProgramSummary> {
             return FfiConverterSequenceTypeProgramSummary.lift(
@@ -2374,6 +2515,26 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
     UniffiLib.uniffi_neon_core_fn_method_deck_programs(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Save a program from the editor (id 0 makes a new one), with the
+     * desktop's checks; a refusal names the step ("Step 2: ..."). Returns
+     * its id.
+     */
+    @Throws(CoreException::class)override fun `saveProgram`(`program`: Program): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_save_program(
+        it,
+        
+        FfiConverterTypeProgram.lower(`program`),_status)
 }
     }
     )
@@ -2506,6 +2667,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         it,
         
         FfiConverterTypeRadioState.lower(`radio`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * ZONE_TILT on the phone (a Labs switch, off by default).
+     */
+    @Throws(CoreException::class)override fun `setZoneTilt`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_set_zone_tilt(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
 }
     }
     
@@ -3751,6 +3929,16 @@ data class CoreSnapshot (
      * The program's last message (a rest ending soon, a wait for GO).
      */
     var `programMessage`: kotlin.String?
+    , 
+    /**
+     * Bumped on each change to the program list: read [`Deck::programs`] again.
+     */
+    var `programsVersion`: kotlin.UInt
+    , 
+    /**
+     * ZONE_TILT (a Labs switch, off by default).
+     */
+    var `zoneTilt`: kotlin.Boolean
     
 ){
     
@@ -3773,6 +3961,8 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterOptionalTypeProgramView.read(buf),
             FfiConverterTypeHeartLinkView.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -3782,7 +3972,9 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeSessionView.allocationSize(value.`session`) +
             FfiConverterOptionalTypeProgramView.allocationSize(value.`program`) +
             FfiConverterTypeHeartLinkView.allocationSize(value.`heartRate`) +
-            FfiConverterOptionalString.allocationSize(value.`programMessage`)
+            FfiConverterOptionalString.allocationSize(value.`programMessage`) +
+            FfiConverterUInt.allocationSize(value.`programsVersion`) +
+            FfiConverterBoolean.allocationSize(value.`zoneTilt`)
     )
 
     override fun write(value: CoreSnapshot, buf: ByteBuffer) {
@@ -3792,6 +3984,8 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterOptionalTypeProgramView.write(value.`program`, buf)
             FfiConverterTypeHeartLinkView.write(value.`heartRate`, buf)
             FfiConverterOptionalString.write(value.`programMessage`, buf)
+            FfiConverterUInt.write(value.`programsVersion`, buf)
+            FfiConverterBoolean.write(value.`zoneTilt`, buf)
     }
 }
 
@@ -3882,6 +4076,76 @@ public object FfiConverterTypeDeckView: FfiConverterRustBuffer<DeckView> {
             FfiConverterOptionalString.write(value.`startRefusal`, buf)
             FfiConverterBoolean.write(value.`keepAwake`, buf)
             FfiConverterBoolean.write(value.`keepScreenOn`, buf)
+    }
+}
+
+
+
+/**
+ * FIT_TO_DECK on the Programs page: one per unedited seeded program with a
+ * step above STRIDE_FIT. Rust writes the words so the dashboard only shows
+ * them.
+ */
+data class FitToDeckOffer (
+    var `programId`: kotlin.UInt
+    , 
+    /**
+     * One line on the program's card, beside the button.
+     */
+    var `summary`: kotlin.String
+    , 
+    /**
+     * The confirm dialog's lines, one sentence each.
+     */
+    var `message`: kotlin.String
+    , 
+    /**
+     * The confirm dialog's detail lines: whether the effort holds.
+     */
+    var `hint`: kotlin.String
+    , 
+    /**
+     * The line under the button once saved.
+     */
+    var `done`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFitToDeckOffer: FfiConverterRustBuffer<FitToDeckOffer> {
+    override fun read(buf: ByteBuffer): FitToDeckOffer {
+        return FitToDeckOffer(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FitToDeckOffer) = (
+            FfiConverterUInt.allocationSize(value.`programId`) +
+            FfiConverterString.allocationSize(value.`summary`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterString.allocationSize(value.`hint`) +
+            FfiConverterString.allocationSize(value.`done`)
+    )
+
+    override fun write(value: FitToDeckOffer, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`programId`, buf)
+            FfiConverterString.write(value.`summary`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterString.write(value.`hint`, buf)
+            FfiConverterString.write(value.`done`, buf)
     }
 }
 
@@ -4336,6 +4600,57 @@ public object FfiConverterTypeHeartReading: FfiConverterRustBuffer<HeartReading>
 
 
 /**
+ * A heart rate zone as percentages of the maximum heart rate, e.g. VO2 max
+ * at 85 to 95.
+ */
+data class HeartZone (
+    var `lowPct`: kotlin.Float
+    , 
+    var `highPct`: kotlin.Float
+    , 
+    /**
+     * What the zone trims while the Labs switch ZONE_TILT is on. None (every
+     * zone saved before #126, and what a save stores for speed) trims speed.
+     */
+    var `trim`: ZoneTrim?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartZone: FfiConverterRustBuffer<HeartZone> {
+    override fun read(buf: ByteBuffer): HeartZone {
+        return HeartZone(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalTypeZoneTrim.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HeartZone) = (
+            FfiConverterFloat.allocationSize(value.`lowPct`) +
+            FfiConverterFloat.allocationSize(value.`highPct`) +
+            FfiConverterOptionalTypeZoneTrim.allocationSize(value.`trim`)
+    )
+
+    override fun write(value: HeartZone, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`lowPct`, buf)
+            FfiConverterFloat.write(value.`highPct`, buf)
+            FfiConverterOptionalTypeZoneTrim.write(value.`trim`, buf)
+    }
+}
+
+
+
+/**
  * The link as the core sees it.
  */
 data class LinkView (
@@ -4492,6 +4807,302 @@ public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkVie
 
 
 
+data class Program (
+    /**
+     * 0 when creating (ProgramSave assigns the real id).
+     */
+    var `id`: kotlin.UInt
+    , 
+    var `name`: kotlin.String
+    , 
+    var `steps`: List<ProgramStep>
+    , 
+    /**
+     * Start a new cycle this many minutes after the previous one started.
+     */
+    var `repeatEveryMinutes`: kotlin.Float?
+    , 
+    /**
+     * One sentence on why the program is built this way (docs/research.md).
+     * Set by Rust for the seeded programs only; a save that changes the steps
+     * or the repeat drops it, since it no longer describes the program.
+     */
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgram: FfiConverterRustBuffer<Program> {
+    override fun read(buf: ByteBuffer): Program {
+        return Program(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeProgramStep.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Program) = (
+            FfiConverterUInt.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceTypeProgramStep.allocationSize(value.`steps`) +
+            FfiConverterOptionalFloat.allocationSize(value.`repeatEveryMinutes`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: Program, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceTypeProgramStep.write(value.`steps`, buf)
+            FfiConverterOptionalFloat.write(value.`repeatEveryMinutes`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
+/**
+ * What the program editor needs from the engine.
+ */
+data class ProgramEditorView (
+    /**
+     * A step's speed is 0 or from the floor to the top, calibrated km/h.
+     */
+    var `minSpeedKmh`: kotlin.Float
+    , 
+    var `maxSpeedKmh`: kotlin.Float
+    , 
+    /**
+     * STRIDE_FIT, none while unset: the editor flags a step above it.
+     */
+    var `strideFitKmh`: kotlin.Float?
+    , 
+    /**
+     * Zones are a share of this, bpm.
+     */
+    var `maxHeartRateBpm`: kotlin.UInt
+    , 
+    /**
+     * ZONE_TILT: each zone may trim incline too.
+     */
+    var `zoneTilt`: kotlin.Boolean
+    , 
+    var `maxSteps`: kotlin.UInt
+    , 
+    var `maxNameChars`: kotlin.UInt
+    , 
+    /**
+     * A cool-down's pulse target, % of max: its range and the default.
+     */
+    var `pulseMinPct`: kotlin.Float
+    , 
+    var `pulseMaxPct`: kotlin.Float
+    , 
+    var `pulseDefaultPct`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgramEditorView: FfiConverterRustBuffer<ProgramEditorView> {
+    override fun read(buf: ByteBuffer): ProgramEditorView {
+        return ProgramEditorView(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProgramEditorView) = (
+            FfiConverterFloat.allocationSize(value.`minSpeedKmh`) +
+            FfiConverterFloat.allocationSize(value.`maxSpeedKmh`) +
+            FfiConverterOptionalFloat.allocationSize(value.`strideFitKmh`) +
+            FfiConverterUInt.allocationSize(value.`maxHeartRateBpm`) +
+            FfiConverterBoolean.allocationSize(value.`zoneTilt`) +
+            FfiConverterUInt.allocationSize(value.`maxSteps`) +
+            FfiConverterUInt.allocationSize(value.`maxNameChars`) +
+            FfiConverterFloat.allocationSize(value.`pulseMinPct`) +
+            FfiConverterFloat.allocationSize(value.`pulseMaxPct`) +
+            FfiConverterFloat.allocationSize(value.`pulseDefaultPct`)
+    )
+
+    override fun write(value: ProgramEditorView, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`minSpeedKmh`, buf)
+            FfiConverterFloat.write(value.`maxSpeedKmh`, buf)
+            FfiConverterOptionalFloat.write(value.`strideFitKmh`, buf)
+            FfiConverterUInt.write(value.`maxHeartRateBpm`, buf)
+            FfiConverterBoolean.write(value.`zoneTilt`, buf)
+            FfiConverterUInt.write(value.`maxSteps`, buf)
+            FfiConverterUInt.write(value.`maxNameChars`, buf)
+            FfiConverterFloat.write(value.`pulseMinPct`, buf)
+            FfiConverterFloat.write(value.`pulseMaxPct`, buf)
+            FfiConverterFloat.write(value.`pulseDefaultPct`, buf)
+    }
+}
+
+
+
+/**
+ * A running step's heart zone or cool-down target, as the desktop's
+ * PULSE_RATE shows it.
+ */
+data class ProgramHeart (
+    var `label`: kotlin.String
+    , 
+    var `message`: kotlin.String
+    , 
+    /**
+     * The zone's bounds, or the cool-down's target twice.
+     */
+    var `lowBpm`: kotlin.UInt
+    , 
+    var `highBpm`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgramHeart: FfiConverterRustBuffer<ProgramHeart> {
+    override fun read(buf: ByteBuffer): ProgramHeart {
+        return ProgramHeart(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProgramHeart) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterUInt.allocationSize(value.`lowBpm`) +
+            FfiConverterUInt.allocationSize(value.`highBpm`)
+    )
+
+    override fun write(value: ProgramHeart, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterUInt.write(value.`lowBpm`, buf)
+            FfiConverterUInt.write(value.`highBpm`, buf)
+    }
+}
+
+
+
+data class ProgramStep (
+    /**
+     * None = runs until ended; only valid as the last step.
+     */
+    var `durationMinutes`: kotlin.Float?
+    , 
+    /**
+     * Calibrated (physical) speed; 0 holds the belt still.
+     */
+    var `speedKmh`: kotlin.Float
+    , 
+    /**
+     * Calibrated incline percentage as shown to the user.
+     */
+    var `inclinePct`: kotlin.Float
+    , 
+    /**
+     * Hold this heart rate zone while the step walks: the speed is trimmed
+     * around `speed_kmh` to keep the pulse inside it. None = plain step.
+     */
+    var `zone`: HeartZone?
+    , 
+    /**
+     * What the step is for, shown on the HUD, the Live page and the tray as
+     * `INTERVAL 3/5`. None (every step saved before #235) shows the step
+     * number only, as before. A name: changing it keeps the program's note.
+     */
+    var `kind`: StepKind?
+    , 
+    /**
+     * A COOL_DOWN step only (#233): once its minutes are done it walks on
+     * until the pulse has stayed under this for `PULSE_END_HOLD`. With no
+     * heart rate reading it ends on its minutes. None = a timed step.
+     */
+    var `pulseEnd`: PulseEnd?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgramStep: FfiConverterRustBuffer<ProgramStep> {
+    override fun read(buf: ByteBuffer): ProgramStep {
+        return ProgramStep(
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalTypeHeartZone.read(buf),
+            FfiConverterOptionalTypeStepKind.read(buf),
+            FfiConverterOptionalTypePulseEnd.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProgramStep) = (
+            FfiConverterOptionalFloat.allocationSize(value.`durationMinutes`) +
+            FfiConverterFloat.allocationSize(value.`speedKmh`) +
+            FfiConverterFloat.allocationSize(value.`inclinePct`) +
+            FfiConverterOptionalTypeHeartZone.allocationSize(value.`zone`) +
+            FfiConverterOptionalTypeStepKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalTypePulseEnd.allocationSize(value.`pulseEnd`)
+    )
+
+    override fun write(value: ProgramStep, buf: ByteBuffer) {
+            FfiConverterOptionalFloat.write(value.`durationMinutes`, buf)
+            FfiConverterFloat.write(value.`speedKmh`, buf)
+            FfiConverterFloat.write(value.`inclinePct`, buf)
+            FfiConverterOptionalTypeHeartZone.write(value.`zone`, buf)
+            FfiConverterOptionalTypeStepKind.write(value.`kind`, buf)
+            FfiConverterOptionalTypePulseEnd.write(value.`pulseEnd`, buf)
+    }
+}
+
+
+
 /**
  * A program the user can run.
  */
@@ -4514,6 +5125,11 @@ data class ProgramSummary (
      * The program run last (the desktop's LAST_RUN tag).
      */
     var `lastRun`: kotlin.Boolean
+    , 
+    /**
+     * FIT_TO_DECK's offer, for an unedited seed with a step above STRIDE_FIT.
+     */
+    var `fitToDeck`: FitToDeckOffer?
     
 ){
     
@@ -4535,6 +5151,7 @@ public object FfiConverterTypeProgramSummary: FfiConverterRustBuffer<ProgramSumm
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeFitToDeckOffer.read(buf),
         )
     }
 
@@ -4543,7 +5160,8 @@ public object FfiConverterTypeProgramSummary: FfiConverterRustBuffer<ProgramSumm
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterString.allocationSize(value.`detail`) +
             FfiConverterOptionalString.allocationSize(value.`note`) +
-            FfiConverterBoolean.allocationSize(value.`lastRun`)
+            FfiConverterBoolean.allocationSize(value.`lastRun`) +
+            FfiConverterOptionalTypeFitToDeckOffer.allocationSize(value.`fitToDeck`)
     )
 
     override fun write(value: ProgramSummary, buf: ByteBuffer) {
@@ -4552,6 +5170,7 @@ public object FfiConverterTypeProgramSummary: FfiConverterRustBuffer<ProgramSumm
             FfiConverterString.write(value.`detail`, buf)
             FfiConverterOptionalString.write(value.`note`, buf)
             FfiConverterBoolean.write(value.`lastRun`, buf)
+            FfiConverterOptionalTypeFitToDeckOffer.write(value.`fitToDeck`, buf)
     }
 }
 
@@ -4586,6 +5205,40 @@ data class ProgramView (
     var `speedKmh`: kotlin.Float
     , 
     var `inclinePct`: kotlin.Float
+    , 
+    /**
+     * The walking step's kind and its count within that kind, as Rust
+     * labels it for the desktop (`INTERVAL 3/5`); none for a step with no
+     * kind and while resting.
+     */
+    var `kindLabel`: kotlin.String?
+    , 
+    /**
+     * 1-based.
+     */
+    var `cycle`: kotlin.UInt
+    , 
+    /**
+     * The program repeats every few minutes.
+     */
+    var `repeats`: kotlin.Boolean
+    , 
+    /**
+     * Whole seconds until the whole run ends; none when it repeats or a
+     * step still to come has no fixed end.
+     */
+    var `programSecondsRemaining`: kotlin.UInt?
+    , 
+    /**
+     * The step's heart zone or cool-down pulse target in Rust's words
+     * (`ZONE // LOCKED`, `PULSE // HIGH`), with a sentence and the bpm.
+     */
+    var `heart`: ProgramHeart?
+    , 
+    /**
+     * PASS's note (`CYCLE 2 PASSED`) while the rest it began lasts.
+     */
+    var `passLabel`: kotlin.String?
     
 ){
     
@@ -4612,6 +5265,12 @@ public object FfiConverterTypeProgramView: FfiConverterRustBuffer<ProgramView> {
             FfiConverterBoolean.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalTypeProgramHeart.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -4625,7 +5284,13 @@ public object FfiConverterTypeProgramView: FfiConverterRustBuffer<ProgramView> {
             FfiConverterBoolean.allocationSize(value.`waiting`) +
             FfiConverterBoolean.allocationSize(value.`resting`) +
             FfiConverterFloat.allocationSize(value.`speedKmh`) +
-            FfiConverterFloat.allocationSize(value.`inclinePct`)
+            FfiConverterFloat.allocationSize(value.`inclinePct`) +
+            FfiConverterOptionalString.allocationSize(value.`kindLabel`) +
+            FfiConverterUInt.allocationSize(value.`cycle`) +
+            FfiConverterBoolean.allocationSize(value.`repeats`) +
+            FfiConverterOptionalUInt.allocationSize(value.`programSecondsRemaining`) +
+            FfiConverterOptionalTypeProgramHeart.allocationSize(value.`heart`) +
+            FfiConverterOptionalString.allocationSize(value.`passLabel`)
     )
 
     override fun write(value: ProgramView, buf: ByteBuffer) {
@@ -4639,6 +5304,50 @@ public object FfiConverterTypeProgramView: FfiConverterRustBuffer<ProgramView> {
             FfiConverterBoolean.write(value.`resting`, buf)
             FfiConverterFloat.write(value.`speedKmh`, buf)
             FfiConverterFloat.write(value.`inclinePct`, buf)
+            FfiConverterOptionalString.write(value.`kindLabel`, buf)
+            FfiConverterUInt.write(value.`cycle`, buf)
+            FfiConverterBoolean.write(value.`repeats`, buf)
+            FfiConverterOptionalUInt.write(value.`programSecondsRemaining`, buf)
+            FfiConverterOptionalTypeProgramHeart.write(value.`heart`, buf)
+            FfiConverterOptionalString.write(value.`passLabel`, buf)
+    }
+}
+
+
+
+/**
+ * Where a cool-down step's pulse must get to before the step ends: under
+ * `below_pct` % of the maximum heart rate, the same maximum zones use.
+ * Stored as % (like `HeartZone`), so a new maximum moves the target with it.
+ */
+data class PulseEnd (
+    var `belowPct`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePulseEnd: FfiConverterRustBuffer<PulseEnd> {
+    override fun read(buf: ByteBuffer): PulseEnd {
+        return PulseEnd(
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PulseEnd) = (
+            FfiConverterFloat.allocationSize(value.`belowPct`)
+    )
+
+    override fun write(value: PulseEnd, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`belowPct`, buf)
     }
 }
 
@@ -4869,6 +5578,11 @@ data class SyncReport (
      * The phone's walks, edits and deletes that reached the cloud.
      */
     var `uploaded`: kotlin.UInt
+    , 
+    /**
+     * Programs another device changed came in ([`Deck::programs`] again).
+     */
+    var `programsChanged`: kotlin.Boolean
     
 ){
     
@@ -4888,19 +5602,22 @@ public object FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: SyncReport) = (
             FfiConverterBoolean.allocationSize(value.`changed`) +
             FfiConverterBoolean.allocationSize(value.`bioFeedWaiting`) +
-            FfiConverterUInt.allocationSize(value.`uploaded`)
+            FfiConverterUInt.allocationSize(value.`uploaded`) +
+            FfiConverterBoolean.allocationSize(value.`programsChanged`)
     )
 
     override fun write(value: SyncReport, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`changed`, buf)
             FfiConverterBoolean.write(value.`bioFeedWaiting`, buf)
             FfiConverterUInt.write(value.`uploaded`, buf)
+            FfiConverterBoolean.write(value.`programsChanged`, buf)
     }
 }
 
@@ -5314,6 +6031,12 @@ sealed class DeckCommand {
     object ProgramEnd : DeckCommand()
     
     
+    /**
+     * PASS: sit out one cycle of a repeating program.
+     */
+    object ProgramPass : DeckCommand()
+    
+    
 
     
 
@@ -5354,6 +6077,7 @@ public object FfiConverterTypeDeckCommand : FfiConverterRustBuffer<DeckCommand>{
             11 -> DeckCommand.ProgramResume
             12 -> DeckCommand.ProgramSkip
             13 -> DeckCommand.ProgramEnd
+            14 -> DeckCommand.ProgramPass
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -5443,6 +6167,12 @@ public object FfiConverterTypeDeckCommand : FfiConverterRustBuffer<DeckCommand>{
                 4UL
             )
         }
+        is DeckCommand.ProgramPass -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
     }
 
     override fun write(value: DeckCommand, buf: ByteBuffer) {
@@ -5503,6 +6233,10 @@ public object FfiConverterTypeDeckCommand : FfiConverterRustBuffer<DeckCommand>{
             }
             is DeckCommand.ProgramEnd -> {
                 buf.putInt(13)
+                Unit
+            }
+            is DeckCommand.ProgramPass -> {
+                buf.putInt(14)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -6157,6 +6891,47 @@ public object FfiConverterTypeRadioState: FfiConverterRustBuffer<RadioState> {
 
 
 /**
+ * What a program step is for (#235). Only a name: no kind changes how a
+ * step drives the belt.
+ */
+
+enum class StepKind {
+    
+    WARM_UP,
+    WALK,
+    INTERVAL,
+    REST,
+    COOL_DOWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStepKind: FfiConverterRustBuffer<StepKind> {
+    override fun read(buf: ByteBuffer) = try {
+        StepKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: StepKind) = 4UL
+
+    override fun write(value: StepKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * A walk's Strava state, for the phone's History.
  */
 
@@ -6196,6 +6971,53 @@ public object FfiConverterTypeWalkStrava: FfiConverterRustBuffer<WalkStrava> {
     override fun allocationSize(value: WalkStrava) = 4UL
 
     override fun write(value: WalkStrava, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a heart rate zone moves to hold the pulse in it.
+ */
+
+enum class ZoneTrim {
+    
+    /**
+     * Speed only, within 1 km/h of the step's speed (the default).
+     */
+    SPEED,
+    /**
+     * Incline only, within 2 % of the step's incline; the speed stays put.
+     */
+    INCLINE,
+    /**
+     * Incline first, then speed once the incline is at its limit.
+     */
+    BOTH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeZoneTrim: FfiConverterRustBuffer<ZoneTrim> {
+    override fun read(buf: ByteBuffer) = try {
+        ZoneTrim.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ZoneTrim) = 4UL
+
+    override fun write(value: ZoneTrim, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -6406,6 +7228,38 @@ public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
+    override fun read(buf: ByteBuffer): kotlin.Float? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterFloat.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Float?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterFloat.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Float?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterFloat.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -6460,6 +7314,38 @@ public object FfiConverterOptionalTypeBuiltInProject: FfiConverterRustBuffer<Bui
         } else {
             buf.put(1)
             FfiConverterTypeBuiltInProject.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFitToDeckOffer: FfiConverterRustBuffer<FitToDeckOffer?> {
+    override fun read(buf: ByteBuffer): FitToDeckOffer? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFitToDeckOffer.read(buf)
+    }
+
+    override fun allocationSize(value: FitToDeckOffer?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFitToDeckOffer.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FitToDeckOffer?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFitToDeckOffer.write(value, buf)
         }
     }
 }
@@ -6534,6 +7420,102 @@ public object FfiConverterOptionalTypeHeartRateSensor: FfiConverterRustBuffer<He
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeHeartZone: FfiConverterRustBuffer<HeartZone?> {
+    override fun read(buf: ByteBuffer): HeartZone? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeHeartZone.read(buf)
+    }
+
+    override fun allocationSize(value: HeartZone?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeHeartZone.allocationSize(value)
+        }
+    }
+
+    override fun write(value: HeartZone?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeHeartZone.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeProgram: FfiConverterRustBuffer<Program?> {
+    override fun read(buf: ByteBuffer): Program? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeProgram.read(buf)
+    }
+
+    override fun allocationSize(value: Program?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeProgram.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Program?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeProgram.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeProgramHeart: FfiConverterRustBuffer<ProgramHeart?> {
+    override fun read(buf: ByteBuffer): ProgramHeart? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeProgramHeart.read(buf)
+    }
+
+    override fun allocationSize(value: ProgramHeart?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeProgramHeart.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ProgramHeart?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeProgramHeart.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeProgramView: FfiConverterRustBuffer<ProgramView?> {
     override fun read(buf: ByteBuffer): ProgramView? {
         if (buf.get().toInt() == 0) {
@@ -6556,6 +7538,38 @@ public object FfiConverterOptionalTypeProgramView: FfiConverterRustBuffer<Progra
         } else {
             buf.put(1)
             FfiConverterTypeProgramView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePulseEnd: FfiConverterRustBuffer<PulseEnd?> {
+    override fun read(buf: ByteBuffer): PulseEnd? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePulseEnd.read(buf)
+    }
+
+    override fun allocationSize(value: PulseEnd?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePulseEnd.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PulseEnd?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePulseEnd.write(value, buf)
         }
     }
 }
@@ -6620,6 +7634,70 @@ public object FfiConverterOptionalTypeLinkFailure: FfiConverterRustBuffer<LinkFa
         } else {
             buf.put(1)
             FfiConverterTypeLinkFailure.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeStepKind: FfiConverterRustBuffer<StepKind?> {
+    override fun read(buf: ByteBuffer): StepKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStepKind.read(buf)
+    }
+
+    override fun allocationSize(value: StepKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStepKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StepKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStepKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeZoneTrim: FfiConverterRustBuffer<ZoneTrim?> {
+    override fun read(buf: ByteBuffer): ZoneTrim? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeZoneTrim.read(buf)
+    }
+
+    override fun allocationSize(value: ZoneTrim?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeZoneTrim.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ZoneTrim?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeZoneTrim.write(value, buf)
         }
     }
 }
@@ -6732,6 +7810,34 @@ public object FfiConverterSequenceTypeHeartReading: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHeartReading.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeProgramStep: FfiConverterRustBuffer<List<ProgramStep>> {
+    override fun read(buf: ByteBuffer): List<ProgramStep> {
+        val len = buf.getInt()
+        return List<ProgramStep>(len) {
+            FfiConverterTypeProgramStep.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ProgramStep>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeProgramStep.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ProgramStep>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeProgramStep.write(it, buf)
         }
     }
 }

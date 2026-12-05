@@ -44,8 +44,10 @@ import kotlinx.coroutines.launch
  * [HeartTransport].
  *
  * Its notification shows the link and, during a walk, the time and
- * distance. Its buttons only pause or stop the belt ([NotificationWords]):
- * nothing here starts it.
+ * distance, or the running program's step. Its buttons ([NotificationWords])
+ * pause or stop the belt on a manual walk; while a program runs they are
+ * HOLD or GO, NEXT and END (#560), and GO is the user's own tap. Programs
+ * keep running with the screen off because the engine ticks on this beat.
  */
 class LinkService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -144,6 +146,9 @@ class LinkService : Service() {
             ACTION_PAUSE -> DeckPress.Pause
             ACTION_HOLD -> DeckPress.ProgramPause
             ACTION_DUMP -> DeckPress.Stop
+            ACTION_GO -> DeckPress.ToggleStart
+            ACTION_NEXT -> DeckPress.ProgramSkip
+            ACTION_END -> DeckPress.ProgramEnd
             else -> return
         }
         try {
@@ -208,7 +213,11 @@ class LinkService : Service() {
                 DeckPress.Pause -> ACTION_PAUSE
                 DeckPress.ProgramPause -> ACTION_HOLD
                 DeckPress.Stop -> ACTION_DUMP
-                // NotificationWords offers no other press; a start never reaches here.
+                // GO on a paused or waiting program: the user's tap, as GO on Live.
+                DeckPress.ToggleStart -> ACTION_GO
+                DeckPress.ProgramSkip -> ACTION_NEXT
+                DeckPress.ProgramEnd -> ACTION_END
+                // NotificationWords offers no other press.
                 else -> return@forEachIndexed
             }
             val pending = PendingIntent.getService(
@@ -230,6 +239,9 @@ class LinkService : Service() {
         private const val ACTION_PAUSE = "com.freshbreweddesign.neonstrider.link.PAUSE"
         private const val ACTION_HOLD = "com.freshbreweddesign.neonstrider.link.HOLD"
         private const val ACTION_DUMP = "com.freshbreweddesign.neonstrider.link.DUMP"
+        private const val ACTION_GO = "com.freshbreweddesign.neonstrider.link.GO"
+        private const val ACTION_NEXT = "com.freshbreweddesign.neonstrider.link.NEXT"
+        private const val ACTION_END = "com.freshbreweddesign.neonstrider.link.END"
 
         /**
          * How long one renewal of the wake lock lasts. Beats come every 50 to

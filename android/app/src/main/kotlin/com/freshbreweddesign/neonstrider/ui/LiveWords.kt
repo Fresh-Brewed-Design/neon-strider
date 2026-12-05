@@ -81,9 +81,33 @@ object LiveWords {
     val next = PressWords("NEXT", "skip step", DeckPress.ProgramSkip)
     val end = PressWords("END", "end program", DeckPress.ProgramEnd)
 
-    /** The program's step: "STEP 2/3", or CYCLE_REST between cycles. */
-    fun step(p: ProgramState): String =
-        if (p.resting) "CYCLE_REST" else "STEP ${p.stepIndex + 1}/${p.stepCount}"
+    /** PASS, on a repeating program: sit out one cycle. */
+    val pass = PressWords("PASS", "skip cycle", DeckPress.ProgramPass)
+
+    /**
+     * The program's step: the engine's kind label ("INTERVAL 3/5"), else
+     * "STEP 2/3", or CYCLE_REST between cycles.
+     */
+    fun step(p: ProgramState): String = when {
+        p.resting -> "CYCLE_REST"
+        p.kindLabel != null -> p.kindLabel
+        else -> "STEP ${p.stepIndex + 1}/${p.stepCount}"
+    }
+
+    /** The progress line: "step 2 of 5", with the cycle on a repeating program. */
+    fun progress(p: ProgramState): String {
+        val step = "step ${p.stepIndex + 1} of ${p.stepCount}"
+        return if (p.repeats) "$step · cycle ${p.cycle}" else step
+    }
+
+    /** The whole run's time left ("program ends in 24:10"), or null when it repeats or has an open step. */
+    fun runLeft(p: ProgramState): String? =
+        p.programSecondsRemaining?.let { "program ends in ${Format.clock(it.toLong())}" }
+
+    /** The step's heart zone or pulse target: the engine's label and its bpm. */
+    fun heart(p: ProgramState): String? = p.heart?.let { h ->
+        if (h.lowBpm == h.highBpm) "${h.label} · ${h.lowBpm} bpm" else "${h.label} · ${h.lowBpm} to ${h.highBpm} bpm"
+    }
 
     /** Time left in the step ("3:12 left"), or null for an open-ended step. */
     fun timeLeft(p: ProgramState): String? = p.secondsRemaining?.let { "${Format.clock(it.toLong())} left" }
