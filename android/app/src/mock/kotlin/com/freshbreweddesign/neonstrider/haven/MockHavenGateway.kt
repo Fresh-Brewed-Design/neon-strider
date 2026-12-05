@@ -6,14 +6,16 @@ import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.bio.HealthPort
 import com.freshbreweddesign.neonstrider.bio.HealthStore
+import com.freshbreweddesign.neonstrider.strava.MockStravaUploads
 import kotlin.reflect.KClass
 
 /**
  * DATA_HAVEN with no native library and no network: the Labs switch, a fake
  * Google sign-in, a scanned project and email sign-in (`wrong@example.com`
- * is refused), and [SampleHaven]'s walks after the first sync.
+ * is refused), and [SampleHaven]'s walks after the first sync, marked on
+ * Strava once the mock Strava has sent them.
  */
-class MockHavenGateway : HavenGateway {
+class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUploads()) : HavenGateway {
     override val fake = true
     override val googleClientId: String = "mock"
 
@@ -74,7 +76,7 @@ class MockHavenGateway : HavenGateway {
         return null
     }
 
-    override fun walks(): List<WalkEntry> = if (synced) SampleHaven.walks else emptyList()
+    override fun walks(): List<WalkEntry> = if (synced) uploads.mark(SampleHaven.walks) else emptyList()
 
     override fun totals(): HavenTotals = if (synced) SampleHaven.totals else HavenTotals()
 
@@ -126,7 +128,7 @@ class FakeHealthPort : HealthPort {
 }
 
 @Suppress("UNUSED_PARAMETER")
-fun createHavenGateway(context: Context? = null): HavenGateway = MockHavenGateway()
+fun createHavenGateway(context: Context? = null): HavenGateway = MockHavenGateway(MockStravaUploads.app)
 
 @Suppress("UNUSED_PARAMETER")
 fun createHealthPort(context: Context? = null): HealthPort = FakeHealthPort()
