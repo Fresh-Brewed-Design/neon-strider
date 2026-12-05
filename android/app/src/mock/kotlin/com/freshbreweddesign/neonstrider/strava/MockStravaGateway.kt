@@ -4,9 +4,10 @@ import android.content.Context
 
 /**
  * Strava faked in Kotlin: CONNECT signs in at once as a sample athlete, and
- * a pass sends the one phone walk the sample History shows waiting.
+ * a pass sends the one phone walk the sample History shows waiting, and
+ * [MockStravaUploads] marks it on Strava there.
  */
-class MockStravaGateway : StravaGateway {
+class MockStravaGateway(private val uploads: MockStravaUploads = MockStravaUploads()) : StravaGateway {
     private var s = StravaState()
 
     override val fake = true
@@ -57,6 +58,7 @@ class MockStravaGateway : StravaGateway {
             if (manual) s = s.copy(result = "No phone walk waits for Strava.")
             return null
         }
+        uploads.sendWaiting()
         s = s.copy(waiting = 0, result = "Uploaded 1.16 km to Strava.", error = null, retry = null)
         return null
     }
@@ -64,4 +66,4 @@ class MockStravaGateway : StravaGateway {
     override fun scheduleAfterWalk(mergeMinutes: Int) = Unit
 }
 
-fun createStravaGateway(context: Context? = null): StravaGateway = MockStravaGateway()
+fun createStravaGateway(context: Context? = null): StravaGateway = MockStravaGateway(MockStravaUploads.app)
