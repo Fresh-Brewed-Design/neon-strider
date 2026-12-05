@@ -52,6 +52,7 @@ import { stepMap } from "./stepmap";
 import { strava } from "./strava";
 import { stravaToday } from "./stravatoday";
 import { strideFit } from "./stridefit";
+import { tally } from "./tally";
 import { today } from "./today";
 import { traffic } from "./traffic";
 import type { Scenario } from "./types";
@@ -124,6 +125,7 @@ export const SCENARIOS: Scenario[] = [
   stepMap,
   dataHaven,
   dayStrip,
+  tally,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

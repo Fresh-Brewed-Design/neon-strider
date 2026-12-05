@@ -87,6 +87,7 @@ const APP_COMMANDS: &[&str] = &[
     "history_sessions",
     "history_older",
     "history_stats",
+    "program_tally",
     "get_samples",
     "delete_session",
     "get_db_setting",

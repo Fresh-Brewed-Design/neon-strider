@@ -2,13 +2,13 @@ import { useState, type ButtonHTMLAttributes } from "react";
 import { Copy, Pencil, Play, Trash2 } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
-import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program } from "../../ipc";
+import { dispatch, type Command, type FitToDeckOffer, type FitToTimeOption, type Program, type ProgramTally } from "../../ipc";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WRAP_ITEM, WrapRow } from "../lineup";
 import { Joined, NeonButton, Panel } from "../ui";
 import { cx, post } from "../util";
 import { FitToDeckSummary } from "./FitToDeck";
 import { useFitToDeck } from "./useFitToDeck";
-import { describePlan, describeProgram } from "./format";
+import { describePlan, describeProgram, describeTally } from "./format";
 
 /**
  * A program's own action, named beside its icon: outlined grey, or magenta for Delete, which
@@ -52,6 +52,8 @@ export function ProgramRow({
   program: p,
   running,
   lastRun,
+  tally,
+  nowMs,
   connected,
   fitToDeck,
   fitToTime,
@@ -63,6 +65,10 @@ export function ProgramRow({
   running: boolean;
   /** Rust's `snapshot.program_last_run_id` names this program (#336). */
   lastRun: boolean;
+  /** PROGRAM_TALLY (#583): the saved walks that ran the program; null for one never run. */
+  tally: ProgramTally | null;
+  /** The clock the tally's time since the last run is read against. */
+  nowMs: number;
   connected: boolean;
   fitToDeck: FitToDeckOffer | null;
   fitToTime: FitToTimeOption | null;
@@ -98,6 +104,11 @@ export function ProgramRow({
             )}
           </div>
           <Joined className="font-mono text-xs text-white/60" text={describeProgram(p)} />
+          {tally && (
+            <div data-testid="program-tally" title={`PROGRAM_TALLY: how often ${p.name} ran, its km and how long since its last walk.`}>
+              <Joined className="font-mono text-xs text-white/60" text={describeTally(tally, nowMs)} />
+            </div>
+          )}
           {p.note && <div className="text-pretty text-xs leading-snug text-white/60">{p.note}</div>}
           <FitToDeckSummary offer={fitToDeck} />
         </div>

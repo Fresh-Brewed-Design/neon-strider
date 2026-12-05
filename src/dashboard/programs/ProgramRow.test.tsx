@@ -138,3 +138,26 @@ describe("program actions", () => {
     expect(edit.children).toHaveLength(1);
   });
 });
+
+describe("PROGRAM_TALLY", () => {
+  const rowOf = (name: string) => screen.getByLabelText(`Edit ${name}`).closest("li")!;
+
+  it("gives a line to each program the saved walks ran, and none to the rest", async () => {
+    const now = Date.now();
+    vi.mocked(invoke).mockImplementation((cmd) =>
+      Promise.resolve(
+        cmd === "program_tally" ? [{ name: "Workday", walks: 12, meters: 31_400, last_end_ms: now - 3 * 86_400_000 }] : null,
+      ),
+    );
+    const s = structuredClone(mock);
+    s.active_program = null;
+    current = s;
+    render(<ProgramsPage />);
+    const line = await within(rowOf("Workday")).findByTestId("program-tally");
+    const text = (line.textContent ?? "").split(String.fromCharCode(160)).join(" ");
+    expect(text).toContain("12 WALKS");
+    expect(text).toContain("LAST 3 d AGO");
+    expect(within(rowOf("Post-meal")).queryByTestId("program-tally")).toBeNull();
+    vi.mocked(invoke).mockImplementation(() => Promise.resolve());
+  });
+});

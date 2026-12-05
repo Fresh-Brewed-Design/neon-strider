@@ -36,6 +36,7 @@ VIEWS = [
     ("live-stats-warning", "Live", "stepmap=closed&program=interval&neural=active&hrspark=steady&quota=5&cadence&pcwalk&quietnow", None),
     ("programs", "Programs", "stridefit=4.5", None),
     ("programs-lastrun", "Programs", "noprogram", None),
+    ("programs-tally", "Programs", "noprogram&tally=long", None),
     ("programs-editor", "Programs", "", "New"),
     ("history", "History", "", None),
     ("history-walk", "History", "heart=on", "expand"),
