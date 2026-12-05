@@ -768,7 +768,7 @@ pub fn walking_kcal_per_min(speed_kmh: f64, grade_pct: f64, body_mass_kg: f64) -
 /// so Health Connect's activity intensity (moderate 3+, vigorous 6+) comes
 /// from it. 0 when the belt isn't moving.
 pub fn walking_mets(speed_kmh: f64, grade_pct: f64) -> f64 {
-    if !(speed_kmh > 0.0) {
+    if speed_kmh.is_nan() || speed_kmh <= 0.0 {
         return 0.0;
     }
     let s = speed_kmh * 1000.0 / 60.0; // m/min
