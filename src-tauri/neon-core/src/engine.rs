@@ -272,15 +272,15 @@ impl fmt::Display for TargetSource {
     }
 }
 
-/// DUMP on the walk-away card: the walk ends where the walk-away began. The
-/// stop that follows saves the walk, then `persistence::db_cut_session` takes
-/// off the time the belt ran with nobody on it.
+/// Walk-away's stop (#463): the walk ends where the walk-away began. The
+/// stop saves the walk, then `persistence::db_cut_session` takes off the time
+/// the belt ran with nobody on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionCut {
     pub session_id: i64,
     /// Epoch ms where the walk now ends.
     pub at_ms: i64,
-    /// Seconds the belt ran after it, until the walk-away pause.
+    /// Seconds the belt ran after it, until the walk-away stop.
     pub empty_s: i64,
 }
 
@@ -459,7 +459,7 @@ pub struct OrchestratorState {
     pub paused_since: Option<Instant>,
     /// The long-pause save already happened for this pause.
     pub pause_saved: bool,
-    /// DUMP after a walk-away: where the session's final save cuts it.
+    /// Walk-away's stop: where the session's final save cuts it.
     pub session_cut: Option<SessionCut>,
     /// A stop is in flight: the stop is repeated, and the automatic start,
     /// pause and adoption logic held off, until the deck reports the belt at rest.
@@ -1898,7 +1898,7 @@ impl OrchestratorState {
     }
 
     /// The stop a safety rule makes by itself: the footfall stop
-    /// (`footfall_stop.rs`), Lights out, and walk-away's planned stop (#463).
+    /// (`footfall_stop.rs`), Lights out, and walk-away (#463).
     /// The deck's Stop at once, never eased by Easy stop; any program ends as
     /// END ends it and every intent clears (`do_stop`); the stop repeats while
     /// in flight (`STOP_REISSUE_INTERVAL`), past `STOP_TIMEOUT` for as long as

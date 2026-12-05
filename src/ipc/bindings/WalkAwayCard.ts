@@ -3,4 +3,4 @@
 /**
  * Which HUD card shows.
  */
-export type WalkAwayCard = "none" | "warning" | "paused";
+export type WalkAwayCard = "none" | "warning" | "stopped";

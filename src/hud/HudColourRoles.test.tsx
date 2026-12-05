@@ -47,20 +47,18 @@ describe("HUD colour roles", () => {
     expect(dump.querySelector(".hud-dump-glyph")).not.toBeNull();
   });
 
-  it("draws the walk-away card as a warning with the panel's outlined cyan RE-JACK beside DUMP", () => {
+  it("draws the walk-away card as a warning with OK only", () => {
     const { container } = render(
       <WalkAwayCard
         snapshot={walking((s) => {
-          s.deck = { ...s.deck, status: "Paused", speed_kmh: 0 };
-          s.walkaway = { ...s.walkaway, card: "paused", reason: "idle", idle_minutes: 10 };
+          s.deck = { ...s.deck, status: "Stopped", speed_kmh: 0 };
+          s.walkaway = { ...s.walkaway, card: "stopped", reason: "idle", idle_minutes: 10, belt_stopped: true };
         })}
       />,
     );
     expect(container.firstElementChild).toHaveClass("accent-yellow");
-    const rejack = screen.getByRole("button", { name: "RE-JACK resume belt" });
-    expect(rejack).toHaveClass("accent-cyan");
-    expect(rejack).not.toHaveClass("hud-btn-primary");
-    expect(screen.getByRole("button", { name: "DUMP end walk" })).toHaveClass("hud-btn-dump");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["OK"]);
+    expect(screen.queryByRole("button", { name: /DUMP/ })).toBeNull();
   });
 
   it("draws the belt service card as a warning", () => {

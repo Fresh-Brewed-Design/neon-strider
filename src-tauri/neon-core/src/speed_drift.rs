@@ -6,7 +6,7 @@
 //! user set; it never starts, resumes or stops the belt. Anything else that
 //! owns the speed wins: a program (any phase), a pause or stop, a call's quiet
 //! speed, Neural flow easing off, DECK_SWEEP, a GROUND_TRUTH run, walk-away
-//! (which pauses). A speed set by hand, in the app or on the deck's remote,
+//! (which stops). A speed set by hand, in the app or on the deck's remote,
 //! while drift has the belt ends drift for that walk; the belt goes to the
 //! speed set. The next walk (after a stop) starts drift again.
 //!

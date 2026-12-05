@@ -74,7 +74,7 @@ pub enum HudCard {
     None,
     /// `footfall_stop.card`: DEADMAN_SWITCH stopped the belt.
     FootfallStop,
-    /// `walkaway.card`: the warning or the paused card.
+    /// `walkaway.card`: the warning or the stopped card.
     WalkAway,
     /// `eye_break.phase`: the heads-up, the break or the resume card.
     EyeBreak,

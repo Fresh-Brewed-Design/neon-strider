@@ -339,7 +339,7 @@ pub fn refresh_daily_base(app: &AppHandle, exclude: Option<i64>) {
     };
 }
 
-/// A saved walk changed (cut after a walk-away): re-read every cached total
+/// A saved walk changed (cut by a walk-away stop): re-read every cached total
 /// that sums saved walks. Blocking.
 pub fn refresh_after_session_edit(app: &AppHandle) {
     weekly::refresh(app, None);

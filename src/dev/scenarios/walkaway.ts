@@ -1,31 +1,40 @@
 // ?walkaway=warning: the idle warning counting down (STAY cancels it, reaching 0
-// pauses). ?walkaway=paused (or =lock): the belt was paused because the PC was
-// locked; ?walkaway=idle: paused after no input. With ?footfall the idle
-// cards name the deck's steps too.
+// stops the belt). ?walkaway=stopped (or =lock): the belt was stopped and the
+// walk ended because the PC was locked; ?walkaway=idle: stopped after no input;
+// ?walkaway=stopping: the idle stop on its way, the treadmill not yet still.
+// The stopped card has OK only. With ?footfall the idle cards name the deck's
+// steps too.
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
 
-const endWalkaway = { card: "none", reason: null } as const;
+/** Walk-away's stop (Rust's `safety_stop`): the belt stops and any program ends. */
+function stop(reason: "lock" | "idle", stopped: boolean) {
+  Object.assign(snapshot.walkaway, { card: "stopped", reason, stop_in_s: 0, belt_stopped: stopped });
+  snapshot.deck.status = stopped ? "Stopped" : "Stopping";
+  snapshot.active_program = null;
+}
 
 export const walkaway: Scenario = {
   apply() {
     const walkawayFlag = params.get("walkaway");
     if (walkawayFlag === "warning") {
-      Object.assign(snapshot.walkaway, { card: "warning", pause_in_s: 30, reason: "idle" });
-    } else if (walkawayFlag === "paused" || walkawayFlag === "lock" || walkawayFlag === "idle") {
-      Object.assign(snapshot.walkaway, { card: "paused", reason: walkawayFlag === "idle" ? "idle" : "lock" });
-      snapshot.deck.status = "Paused";
+      Object.assign(snapshot.walkaway, { card: "warning", stop_in_s: 30, reason: "idle" });
+    } else if (walkawayFlag === "stopped" || walkawayFlag === "paused" || walkawayFlag === "lock") {
+      stop("lock", true);
+    } else if (walkawayFlag === "idle") {
+      stop("idle", true);
+    } else if (walkawayFlag === "stopping") {
+      stop("idle", false);
     }
   },
-  /** One second of the walk-away warning (Rust recomputes `pause_in_s` each snapshot). */
+  /** One second of the walk-away warning (Rust recomputes `stop_in_s` each snapshot). */
   tick() {
     const w = snapshot.walkaway;
     if (w.card !== "warning") return false;
-    if (w.pause_in_s > 1) {
-      w.pause_in_s -= 1;
+    if (w.stop_in_s > 1) {
+      w.stop_in_s -= 1;
     } else {
-      Object.assign(w, { card: "paused", reason: w.reason ?? "idle", pause_in_s: 0 });
-      snapshot.deck.status = "Paused";
+      stop(w.reason ?? "idle", true);
     }
     return true;
   },
@@ -35,16 +44,9 @@ export const walkaway: Scenario = {
       Object.assign(snapshot.walkaway, { lock_enabled: c.lock_enabled, idle_enabled: c.idle_enabled, idle_minutes: c.idle_minutes });
       if (!c.idle_enabled && snapshot.walkaway.card === "warning") snapshot.walkaway.card = "none";
     },
-    walkaway_stay: () => Object.assign(snapshot.walkaway, { card: "none", pause_in_s: 0 }),
-    walkaway_resume: () => {
-      if (!snapshot.connection.connected) throw "The treadmill is offline";
-      Object.assign(snapshot.walkaway, endWalkaway);
-      snapshot.deck.status = "Running";
-    },
-    walkaway_end: () => {
-      Object.assign(snapshot.walkaway, endWalkaway);
-      snapshot.deck.status = "Stopped";
-      snapshot.active_program = null;
+    walkaway_stay: () => Object.assign(snapshot.walkaway, { card: "none", stop_in_s: 0 }),
+    walkaway_ok: () => {
+      if (snapshot.walkaway.card === "stopped") Object.assign(snapshot.walkaway, { card: "none", reason: null, belt_stopped: false });
     },
   },
 };

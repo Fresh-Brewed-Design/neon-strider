@@ -72,7 +72,6 @@ pub(crate) fn takes_the_belt(command: &Command) -> bool {
             | Command::SeatedStart { .. }
             | Command::EyeBreakResume
             | Command::QuietNow
-            | Command::WalkawayResume
             | Command::CalibrationRunStart { .. }
             | Command::CalibrationSweepRun
             | Command::CalibrationGuideRun
@@ -310,8 +309,10 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             desk::walkaway_stay();
             Ok(())
         }
-        Command::WalkawayResume => desk::walkaway_resume().await,
-        Command::WalkawayEnd => desk::walkaway_end().await,
+        Command::WalkawayOk => {
+            desk::walkaway_ok();
+            Ok(())
+        }
         Command::WalkawayStepsInputSet { on } => {
             blocking(move || walkaway::set_steps_input(&app, on)).await
         }
@@ -645,7 +646,7 @@ mod tests {
         for c in [
             Command::Stop,
             Command::ProgramEnd,
-            Command::WalkawayEnd,
+            Command::WalkawayOk,
             Command::FootfallStopOk,
             Command::MarkStopNudge { up: true },
             Command::MarkStopNudge { up: false },
@@ -661,7 +662,6 @@ mod tests {
             Command::NudgeSpeed { up: true },
             Command::ProgramResume,
             Command::SeatedEngage,
-            Command::WalkawayResume,
         ] {
             assert!(takes_the_belt(&c), "{c:?}");
         }

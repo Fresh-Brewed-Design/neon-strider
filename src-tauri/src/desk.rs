@@ -7,8 +7,8 @@
 //! short lock of the orchestrator, runs the pure state machines (`seated.rs`,
 //! `eyebreak.rs`, `calls.rs`, `walkaway.rs`, `lights_out.rs`) and applies what
 //! they decide: start a remembered program, pause the belt for an eye break,
-//! ease the belt to the quiet speed and back, or pause it when the user walks
-//! away. The microphone is polled on its own thread (`calls::mic`), the
+//! ease the belt to the quiet speed and back, or stop it and end the walk
+//! when the user walks away. The microphone is polled on its own thread (`calls::mic`), the
 //! session lock is watched on another (`platform::spawn_session_lock_watcher`).
 //!
 //! This file is declared from `snapshot.rs` (`#[path]`), not `lib.rs`.
@@ -59,9 +59,9 @@ fn seated_tick(ready: bool, state: &OrchestratorState, idle_ms: Option<u64>) -> 
     }
 }
 
-/// The belt is walking and walk-away may pause it: running, no stop in flight,
+/// The belt is walking and walk-away may stop it: running, no stop in flight,
 /// and either manual or a program's walking phase that is not already paused.
-fn belt_walking(state: &OrchestratorState) -> bool {
+pub(crate) fn belt_walking(state: &OrchestratorState) -> bool {
     belt_running(state)
         && !state.stop_requested
         && state
@@ -76,7 +76,7 @@ fn belt_walking(state: &OrchestratorState) -> bool {
 /// which are the distance/stride estimate on a deck that counts nothing and
 /// would then move with the belt. `now_ms` is the epoch time the newest
 /// step's frame is placed against.
-fn deck_footfall(state: &OrchestratorState, now_ms: u64) -> walkaway::DeckSteps {
+pub(crate) fn deck_footfall(state: &OrchestratorState, now_ms: u64) -> walkaway::DeckSteps {
     let f = &state.footfall;
     let fresh =
         !state.awaiting_first_packet && fresh_frame(state.last_frame_at.map(|t| t.elapsed()));
@@ -99,23 +99,31 @@ fn fresh_frame(frame_age: Option<Duration>) -> bool {
     frame_age.is_some_and(|age| age < super::stasis::SILENCE)
 }
 
-/// Pause the belt for walk-away: the program's pause while one is walking (so
-/// it resumes at the same step), otherwise the treadmill's own pause. Never a
-/// stop, so the session carries on.
-fn walkaway_pause(state: &mut OrchestratorState, reason: walkaway::WalkAwayReason) {
+/// Stop the belt for walk-away (#463): the safety stop (the deck's Stop at
+/// once, never eased, any program ended as END ends it, repeated while in
+/// flight, no automatic start afterwards), with the walk cut where the
+/// walk-away began (`stretch`, `walkaway::WalkAway::empty_stretch`), so the
+/// minutes the belt ran with nobody on it are not in it.
+pub(crate) fn walkaway_stop(
+    state: &mut OrchestratorState,
+    reason: walkaway::WalkAwayReason,
+    stretch: Option<(u64, u64)>,
+) {
     let why = match reason {
         walkaway::WalkAwayReason::Lock => "the PC was locked",
         walkaway::WalkAwayReason::Idle => "no keyboard or mouse input or counted steps",
     };
-    if state.program_walking() {
-        log::info!("Walk-away: pausing the program ({})", why);
-        if let Err(e) = state.pause_program(std::time::Instant::now()) {
-            log::warn!("Walk-away: could not pause the program: {}", e);
-        }
-    } else {
-        log::info!("Walk-away: pausing the belt ({})", why);
-        state.trigger_action(DeckAction::Pause);
+    match state.program.as_ref() {
+        Some(run) => log::info!(
+            "Walk-away: stopping the belt and ending program {} ({})",
+            run.program.id,
+            why
+        ),
+        None => log::info!("Walk-away: stopping the belt ({})", why),
     }
+    state.session_cut = walkaway_cut(stretch, state.session.active_session_id);
+    let now = state.now();
+    state.safety_stop(now);
 }
 
 /// The belt as the eye-break machine sees it: walking (and how it would be
@@ -366,14 +374,19 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
     let input = walkaway::Input {
         connected: treadmill_ready(connected, state),
         walking: belt_walking(state),
+        stop_in_flight: state.stop_requested,
         locked,
         idle_ms,
         call_active: input.mic_in_use,
         deck: deck_footfall(state, now),
     };
-    let effect = walkaway::with(|rt| rt.machine.tick(&rt.cfg, now, &input));
-    if let Some(walkaway::Effect::Pause(reason)) = effect {
-        walkaway_pause(state, reason);
+    let effect = walkaway::with(|rt| {
+        rt.machine
+            .tick(&rt.cfg, now, &input)
+            .map(|e| (e, rt.machine.empty_stretch()))
+    });
+    if let Some((walkaway::Effect::Stop(reason), stretch)) = effect {
+        walkaway_stop(state, reason, stretch);
     }
 
     // MARK_STOP: the walk's distance mark. It only ever stops, through DUMP's path.
@@ -387,10 +400,6 @@ async fn step(connected: bool, now: u64, idle_ms: Option<u64>) -> Outcome {
     };
     if let Some(effect) = lights_out::with(|rt| rt.machine.tick(rt.enabled, &input)) {
         lights_out::apply(state, effect);
-        if effect != lights_out::Effect::Back {
-            // A walk-away card on the stopped belt has nothing left to resume.
-            walkaway::with(|rt| rt.machine.acknowledge(now));
-        }
         if let Some(text) = lights_out::toast(effect) {
             out.toast = Some((lights_out::TOAST_KIND, text));
         }
@@ -545,31 +554,9 @@ pub fn walkaway_stay() {
     walkaway::with(|rt| rt.machine.stay(now_ms()));
 }
 
-/// RESUME on the walk-away paused card: resume the program, or start the belt
-/// again at the speed it had (the treadmill's pause keeps the manual target).
-pub async fn walkaway_resume() -> Result<(), String> {
-    let connected = bluetooth::is_bluetooth_connected().await;
-    let mut state = ORCHESTRATOR.lock().await;
-    if !treadmill_ready(connected, &state) {
-        return Err("Your treadmill is offline".to_string());
-    }
-    walkaway::with(|rt| rt.machine.acknowledge(now_ms()));
-    let program_paused = state
-        .program
-        .as_ref()
-        .is_some_and(|r| r.phase == ProgramPhase::Walking && r.paused);
-    if program_paused {
-        log::info!("Walk-away: resuming the program");
-        state.resume_program(std::time::Instant::now())
-    } else {
-        log::info!("Walk-away: resuming the belt");
-        state.trigger_action(DeckAction::Start);
-        Ok(())
-    }
-}
-
-/// Where DUMP cuts the open walk: at the start of the stretch the belt ran
-/// empty (`walkaway::WalkAway::empty_stretch`), taking off its running time.
+/// Where walk-away's stop cuts the open walk: at the start of the stretch the
+/// belt ran empty (`walkaway::WalkAway::empty_stretch`), taking off its
+/// running time.
 fn walkaway_cut(stretch: Option<(u64, u64)>, session_id: Option<i64>) -> Option<SessionCut> {
     let (from_ms, paused_ms) = stretch?;
     Some(SessionCut {
@@ -579,20 +566,11 @@ fn walkaway_cut(stretch: Option<(u64, u64)>, session_id: Option<i64>) -> Option<
     })
 }
 
-/// DUMP on the walk-away paused card: stop, which ends the session (and any
-/// program). The walk ends where the walk-away began, so the minutes the
-/// belt ran with nobody on it are not in it.
-pub async fn walkaway_end() -> Result<(), String> {
-    let stretch = walkaway::with(|rt| {
-        let s = rt.machine.empty_stretch();
-        rt.machine.acknowledge(now_ms());
-        s
-    });
-    log::info!("Walk-away: ending the session");
-    let mut state = ORCHESTRATOR.lock().await;
-    state.session_cut = walkaway_cut(stretch, state.session.active_session_id);
-    state.trigger_action(DeckAction::Stop);
-    Ok(())
+/// OK on the walk-away stopped card: the card goes. Sends nothing.
+pub fn walkaway_ok() {
+    if walkaway::with(|rt| rt.machine.ok(now_ms())) {
+        log::info!("Walk-away: OK on the stopped card");
+    }
 }
 
 /// RESUME on the eye-break card.
@@ -769,6 +747,7 @@ mod tests {
                 let input = walkaway::Input {
                     connected: true,
                     walking: true,
+                    stop_in_flight: false,
                     locked: false,
                     idle_ms: Some(ms),
                     call_active: false,
@@ -871,11 +850,11 @@ mod tests {
     }
 
     #[test]
-    fn dump_cuts_the_walk_where_the_walk_away_began() {
+    fn the_stop_cuts_the_walk_where_the_walk_away_began() {
         let from = T0;
-        let paused = T0 + 10 * MIN + 30_000;
+        let stopped = T0 + 10 * MIN + 30_000;
         assert_eq!(
-            walkaway_cut(Some((from, paused)), Some(7)),
+            walkaway_cut(Some((from, stopped)), Some(7)),
             Some(SessionCut {
                 session_id: 7,
                 at_ms: T0 as i64,
@@ -888,10 +867,41 @@ mod tests {
             "a lock: nothing ran empty"
         );
         assert_eq!(
-            walkaway_cut(Some((from, paused)), None),
+            walkaway_cut(Some((from, stopped)), None),
             None,
             "no walk open"
         );
+    }
+
+    /// #463: walk-away is the safety stop, never a pause: the Stop goes out
+    /// at once, any program ends, nothing starts the belt afterwards, and the
+    /// walk's final save cuts it where the walk-away began.
+    #[test]
+    fn walk_away_stops_the_belt_and_ends_the_walk() {
+        let t0 = std::time::Instant::now();
+        let mut state = OrchestratorState::default();
+        state.set_test_now(t0);
+        bluetooth::apply_telemetry(&mut state, &running_frame(100));
+        state.session.active_session_id = Some(7);
+        let stopped = T0 + 10 * MIN + 30_000;
+        walkaway_stop(
+            &mut state,
+            walkaway::WalkAwayReason::Idle,
+            Some((T0, stopped)),
+        );
+        assert!(state.stop_requested && state.safety_stop_in_flight);
+        assert_eq!(state.pending_control, Some(crate::protocol::Control::Stop));
+        assert!(state.hold_auto_start, "no automatic start afterwards");
+        assert!(state.program.is_none());
+        assert_eq!(
+            state.session_cut,
+            Some(SessionCut {
+                session_id: 7,
+                at_ms: T0 as i64,
+                empty_s: 630,
+            })
+        );
+        assert!(!belt_walking(&state), "walk-away sees the stop in flight");
     }
 
     #[test]
