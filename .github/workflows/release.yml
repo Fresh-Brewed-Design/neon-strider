@@ -22,6 +22,15 @@ name: Release
 # could lose one platform's entry. It passes the same body on, since
 # `latest.json`'s notes are the body. A failed Mac build leaves the Windows
 # release as it is.
+#
+# The `android` job (#562) also runs after the Windows one, beside the Mac job:
+# it builds neon-core for Android and the phone app's release APK, signs it
+# with the upload key (the ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and
+# ANDROID_KEY_PASSWORD secrets, read only in the `release` environment) and
+# adds `neon-strider-<version>.apk` to the release. The APK's version is the
+# tag's. scripts/build-android-release.sh builds and checks it; android-core.yml
+# runs the same script with a throwaway key on every Android change. A failed
+# Android build leaves the desktop release as it is. See docs/android.md.
 on:
   push:
     tags: ["v*"]
@@ -99,6 +108,10 @@ jobs:
             echo "Security, and choose Open Anyway."
             echo
             echo "Installed copies update themselves."
+            echo
+            echo "**Android** (9 or later): \`neon-strider-${TAG#v}.apk\` below, signed with the"
+            echo "same key each release. Install it with Obtainium, which also updates it; see"
+            echo "[docs/android.md](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/android.md#release-apk)."
             echo "$delim"
           } >> "$GITHUB_OUTPUT"
 
@@ -174,3 +187,84 @@ jobs:
           prerelease: false
           args: --target universal-apple-darwin --config src-tauri/tauri.release.conf.json
           includeUpdaterJson: true
+
+  android:
+    # After the Windows job, onto its release (see the top of this file).
+    needs: release
+    runs-on: ubuntu-latest
+    # The upload key's secrets live in this environment, as the updater key's do.
+    environment: release
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      # android-core.yml's cache from main; a tag never saves one.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: android-core
+          save-if: false
+
+      - name: Point cargo-ndk at the runner's NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build the Android library
+        run: bash scripts/build-android-core.sh "$RUNNER_TEMP/android-core"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Version from the tag
+        id: version
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::The ANDROID_KEYSTORE_BASE64 secret is not set (docs/android.md)."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+
+      - name: Build and sign the release APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NEON_STRIDER_KEYSTORE: ${{ runner.temp }}/upload.jks
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # DATA_HAVEN's built-in project, the phone's build values (docs/android.md).
+          NEON_STRIDER_FIREBASE_PROJECT_ID: ${{ vars.NEON_STRIDER_FIREBASE_PROJECT_ID }}
+          NEON_STRIDER_FIREBASE_API_KEY: ${{ vars.NEON_STRIDER_FIREBASE_API_KEY }}
+          NEON_STRIDER_FIRESTORE_DATABASE_ID: ${{ vars.NEON_STRIDER_FIRESTORE_DATABASE_ID }}
+          NEON_STRIDER_GOOGLE_WEB_CLIENT_ID: ${{ vars.NEON_STRIDER_GOOGLE_WEB_CLIENT_ID }}
+        run: bash scripts/build-android-release.sh "$VERSION" "$RUNNER_TEMP/android-core/jniLibs" "$RUNNER_TEMP/apk"
+
+      - name: Remove the upload keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Add the APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/apk/neon-strider-$VERSION.apk" --clobber --repo "$GITHUB_REPOSITORY"
