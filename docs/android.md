@@ -382,6 +382,12 @@ redirect error, set the callback domain to `localhost`.
   `ffi.rs`); the mock keeps it in memory. NEON is always dark. MATERIAL_YOU takes Android's
   wallpaper scheme (`dynamicLightColorScheme` and `dynamicDarkColorScheme`, Android 12 and later,
   a cyan-led Material scheme before that) and follows the system's light or dark.
+- **Splash screen.** Android draws it before any app code runs, from the app's night mode as last
+  set, so `applyNightMode` (`ThemeChrome.kt`) pins night for NEON and follows the phone for
+  MATERIAL_YOU (Android 12 and later; older versions follow the phone). `launch_background` in
+  `values`, `values-v31` and `values-night` colours the splash and the window behind Compose. The
+  activities share `ThemeSystemBars` for the system bar icons. The splash follows a new THEME from
+  the next launch.
 - **Colour roles.** Cyan (on, selected, speed), magenta (incline, destructive) and yellow
   (programs, warnings) keep their meaning in both themes. In MATERIAL_YOU they are fixed hues at a
   fixed tone (about 35 in light, 80 in dark), never the wallpaper's. `ThemeContrastTest` checks
