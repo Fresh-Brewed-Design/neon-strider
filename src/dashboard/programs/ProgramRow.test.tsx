@@ -154,8 +154,9 @@ describe("PROGRAM_TALLY", () => {
     current = s;
     render(<ProgramsPage />);
     const line = await within(rowOf("Workday")).findByTestId("program-tally");
-    expect(line.textContent?.replace(/ /g, " ")).toContain("12 WALKS");
-    expect(line.textContent?.replace(/ /g, " ")).toContain("LAST 3 d AGO");
+    const text = (line.textContent ?? "").split(String.fromCharCode(160)).join(" ");
+    expect(text).toContain("12 WALKS");
+    expect(text).toContain("LAST 3 d AGO");
     expect(within(rowOf("Post-meal")).queryByTestId("program-tally")).toBeNull();
     vi.mocked(invoke).mockImplementation(() => Promise.resolve());
   });
