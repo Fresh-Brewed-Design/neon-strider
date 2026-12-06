@@ -225,8 +225,8 @@ object ProgramDrafts {
     fun strideFitLine(steps: List<Int>, fitKmh: Float?): String? {
         if (fitKmh == null || steps.isEmpty()) return null
         val fit = "STRIDE_FIT ${String.format(java.util.Locale.ROOT, "%.1f", fitKmh)} km/h"
-        if (steps.size == 1) return "Program step ${steps[0]} is faster than $fit."
-        return "Program steps ${steps.dropLast(1).joinToString(", ")} and ${steps.last()} are faster than $fit."
+        if (steps.size == 1) return "Program step ${steps[0]} is faster than $fit. It runs at STRIDE_FIT with more incline."
+        return "Program steps ${steps.dropLast(1).joinToString(", ")} and ${steps.last()} are faster than $fit. They run at STRIDE_FIT with more incline."
     }
 
     /** The 1-based steps above STRIDE_FIT. */

@@ -210,7 +210,8 @@ export function fromDraft(d: Draft, maxBpm: number): Program | string {
  * speed the stride still fits the deck (`snapshot.deck.stride_fit_kmh`).
  * Compared in tenths, the step the deck runs and the editor shows, so a step
  * at the fit speed is not flagged. False while STRIDE_FIT is unset or the
- * speed isn't a number yet. Only a flag: nothing changes the step.
+ * speed isn't a number yet. Only a flag: the saved step keeps its speed, and a
+ * running program runs it at STRIDE_FIT with more incline.
  */
 export function aboveStrideFit(speedText: string, fitKmh: number | null): boolean {
   if (fitKmh === null || speedText.trim() === "") return false;
@@ -220,6 +221,10 @@ export function aboveStrideFit(speedText: string, fitKmh: number | null): boolea
   return tenths(v) > tenths(fitKmh);
 }
 
+/** What a running program does with a step above STRIDE_FIT (Rust's `fit_to_stride`). */
+const ONE_RUNS_AT_FIT = "It runs at STRIDE_FIT with more incline.";
+const MANY_RUN_AT_FIT = "They run at STRIDE_FIT with more incline.";
+
 /**
  * The editor's one STRIDE_FIT line under the step list, naming the flagged steps (1-based),
  * so the words show once however many steps are above it. None when no step is.
@@ -227,8 +232,8 @@ export function aboveStrideFit(speedText: string, fitKmh: number | null): boolea
 export function strideFitLine(steps: number[], fitKmh: number | null): string | null {
   if (fitKmh === null || steps.length === 0) return null;
   const fit = `STRIDE_FIT ${fitKmh.toFixed(1)} km/h`;
-  if (steps.length === 1) return `Program step ${steps[0]} is faster than ${fit}.`;
-  return `Program steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]} are faster than ${fit}.`;
+  if (steps.length === 1) return `Program step ${steps[0]} is faster than ${fit}. ${ONE_RUNS_AT_FIT}`;
+  return `Program steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]} are faster than ${fit}. ${MANY_RUN_AT_FIT}`;
 }
 
 /**
