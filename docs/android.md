@@ -559,8 +559,10 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
   (`HavenTotals.days_m`). A tap opens History.
 - **LIVE** (medium): during a walk TIME, DIST, VEL and TILT (VEL and TILT once it is wide enough)
   with the link notification's buttons: STASIS and DUMP, or a program's HOLD or GO, NEXT and END.
-  With no walk, the link and ENGAGE; on a paused manual walk, RE-JACK. ENGAGE and RE-JACK open Live:
-  the belt only starts from inside the app. A press goes to the deck's `dispatch`, and a refusal
+  A running program adds a bar of its steps done and `step 2 of 5 · program ends in 24:10`.
+  With no walk, the link, today's km and the program run last, with ENGAGE and that program's name;
+  on a paused manual walk, RE-JACK. ENGAGE and RE-JACK open Live and the program's button opens
+  Programs with it PICKED: the belt only starts from inside the app. A press goes to the deck's `dispatch`, and a refusal
   shows on the widget.
 - **ROUTINE_LIBRARY** (program quick start): up to three programs, the one run last first
   (`Haven::program_picks`). A tap opens Programs with that program outlined and PICKED; RUN there
@@ -579,6 +581,7 @@ layout in the picker (`res/layout/widget_preview_*.xml`).
 
 - [ ] Add the four widgets.
 - [ ] Walk 5 minutes: LIVE updates and STASIS works; DUMP ends the walk.
+- [ ] Run a program: LIVE shows its step bar and `step 1 of N`; with no walk, LIVE shows today's km and the last program, whose button opens Programs with it PICKED.
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
