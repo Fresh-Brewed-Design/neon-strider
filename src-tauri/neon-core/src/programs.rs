@@ -112,6 +112,26 @@ pub const PULSE_END_MAX_PCT: f32 = 76.0;
 /// program makes the fall slower, not its end higher (docs/research.md).
 /// 114 bpm at the default 190 bpm max.
 pub const PULSE_END_DEFAULT_PCT: f32 = 60.0;
+/// The longest a cool-down walks on past its minutes waiting for the pulse:
+/// then it ends as if the pulse were down. After hard intervals in a warm
+/// room the pulse can stay over the target for half an hour or more on a
+/// slow walk (Macartney et al. 2020, Romero et al. 2017), and the ACSM's
+/// 5 to 10 minutes of easy walking are done well before that
+/// (docs/research.md).
+pub const PULSE_END_MAX_EXTRA: Duration = Duration::from_secs(10 * 60);
+/// Past its minutes, a cool-down whose pulse is still over the target looks
+/// this often at whether it is falling: two of the pulse's 58 s time
+/// constants (Hunt et al. 2015), the same wait `ZONE_SETTLE` gives a new
+/// effort, so a pulse still on its way down has shown it.
+pub const PULSE_EASE_EVERY: Duration = Duration::from_secs(120);
+/// A pulse that fell less than this over `PULSE_EASE_EVERY` has levelled off
+/// at the step's pace: the cool-down eases the belt. A pulse truly on its way
+/// down falls far more (from 20 bpm over the target, one time constant takes
+/// off 13); wrist sensors wander a few bpm (Thiebaud et al. 2018).
+pub const PULSE_EASE_FALL_BPM: u32 = 5;
+/// How much one ease takes off the speed, down to the deck's slowest. The
+/// same ease also takes the incline one level down, to the deck's lowest.
+pub const PULSE_EASE_KMH: f32 = 0.5;
 /// A start at the treadmill counts once the deck has reported the belt moving
 /// (Starting or Running) for this long without a break, after reporting it
 /// still. The deck answers a status poll every 150 ms while the belt moves (600 ms
@@ -553,6 +573,11 @@ pub struct ProgramRun {
     /// The step's minutes are done and the pulse is keeping it going: when it
     /// ends, no time carries into the next step. Not saved.
     pub pulse_held: bool,
+    /// Seconds past the step's minutes when the cool-down last looked at
+    /// whether the pulse is falling, and the reading then
+    /// (`PULSE_EASE_EVERY`). Not saved.
+    pub pulse_ease_at_s: f64,
+    pub pulse_ease_bpm: Option<u32>,
     /// FIT_TO_TIME (#258): the whole minutes this run was fitted to, so a
     /// restored run fits the saved program again. None runs it as saved.
     pub fit_minutes: Option<u32>,
@@ -1435,6 +1460,8 @@ impl OrchestratorState {
             zone_settle_s: 0.0,
             pulse_under_s: 0.0,
             pulse_held: false,
+            pulse_ease_at_s: 0.0,
+            pulse_ease_bpm: None,
             fit_minutes: minutes,
             cycle_s: 0.0,
             passed: None,
@@ -1644,6 +1671,8 @@ impl OrchestratorState {
         run.zone_settle_s = 0.0;
         run.pulse_under_s = 0.0;
         run.pulse_held = false;
+        run.pulse_ease_at_s = 0.0;
+        run.pulse_ease_bpm = None;
         match run.phase {
             ProgramPhase::Walking => {
                 if run.step_index + 1 < run.program.steps.len() {
@@ -1676,6 +1705,16 @@ impl OrchestratorState {
                 } else if run.program.repeat_every_minutes.is_some() {
                     self.enter_rest(&mut run, leftover, still, now);
                     Some(run)
+                } else if run.previous.moving.is_none() && !still {
+                    // Started from a still belt, so there is no walk to go
+                    // back to: the program's end is the walk's end. The
+                    // belt stops (eased when Easy stop is on, as DUMP) and
+                    // the walk saves, rather than pausing with the walk
+                    // left open.
+                    log::info!("Program complete: stopping the belt to end the walk");
+                    self.program_intent = None;
+                    self.stop_pressed(now);
+                    None
                 } else {
                     self.restore_previous(run.previous, still, now);
                     log::info!("Program complete");
@@ -1806,12 +1845,21 @@ impl OrchestratorState {
             if run.elapsed_s < len {
                 break;
             }
-            if self.pulse_keeps_step(&run) {
+            let past = run.elapsed_s - len;
+            if self.pulse_keeps_step(&run) && past < PULSE_END_MAX_EXTRA.as_secs_f64() {
                 if !run.pulse_held {
                     log::info!("Cool-down minutes done: walking on until heart rate is down");
+                    run.pulse_ease_at_s = past;
+                    run.pulse_ease_bpm = self.heart_bpm;
                 }
                 run.pulse_held = true;
                 break;
+            }
+            if run.pulse_held && self.pulse_keeps_step(&run) {
+                log::info!(
+                    "Cool-down {} min past its minutes: ending it without the pulse down",
+                    PULSE_END_MAX_EXTRA.as_secs() / 60
+                );
             }
             // A step the pulse kept going ends now, not at its minutes: none
             // of the extra time belongs to the next step.
@@ -1829,6 +1877,7 @@ impl OrchestratorState {
         }
 
         self.trim_speed_to_zone(&mut run, now);
+        self.ease_cool_down(&mut run);
 
         let mut warning = None;
         if run.phase == ProgramPhase::Resting && !run.rest_warned {
@@ -1881,7 +1930,8 @@ impl OrchestratorState {
     /// has it paused (GO carries on with it), or while a fresh reading says
     /// the pulse has not yet stayed down for `PULSE_END_HOLD`. With no reading
     /// (no sensor, or one that dropped out) the minutes end it, as before.
-    /// No upper limit: SKIP and END end it at any time.
+    /// `tick_program` ends it `PULSE_END_MAX_EXTRA` past its minutes; SKIP
+    /// and END end it at any time.
     fn pulse_keeps_step(&self, run: &ProgramRun) -> bool {
         if self.pulse_end_bpm(run).is_none() {
             return false;
@@ -1890,6 +1940,69 @@ impl OrchestratorState {
             return true;
         }
         self.heart_bpm.is_some() && run.pulse_under_s < PULSE_END_HOLD.as_secs_f64()
+    }
+
+    /// A cool-down walking on past its minutes with the pulse still over the
+    /// target: every `PULSE_EASE_EVERY` of that, if the pulse fell less than
+    /// `PULSE_EASE_FALL_BPM`, the speed comes down `PULSE_EASE_KMH`, never
+    /// under the deck's slowest, and the incline one level the deck runs,
+    /// never under its lowest. It only ever lowers the speed and incline of a
+    /// belt that is running: it never starts, resumes or stops it.
+    fn ease_cool_down(&mut self, run: &mut ProgramRun) {
+        if !run.pulse_held
+            || run.paused
+            || run.wait.is_some()
+            || self.last_status != MachineStatus::Running
+        {
+            return;
+        }
+        let (Some(target), Some(bpm), Some(len)) =
+            (self.pulse_end_bpm(run), self.heart_bpm, run.phase_len_s())
+        else {
+            return;
+        };
+        let past = run.elapsed_s - len;
+        if past - run.pulse_ease_at_s < PULSE_EASE_EVERY.as_secs_f64() {
+            return;
+        }
+        let before = run.pulse_ease_bpm.replace(bpm);
+        run.pulse_ease_at_s = past;
+        let fell = before.map_or(0, |b| b.saturating_sub(bpm));
+        if bpm <= target || fell >= PULSE_EASE_FALL_BPM {
+            return;
+        }
+        let floor = self.min_physical_speed();
+        let current = run.target.speed;
+        let kmh = (current > floor + 0.001).then(|| (current - PULSE_EASE_KMH).max(floor));
+        let level = self.level_below(run.target.incline);
+        if kmh.is_none() && level.is_none() {
+            return;
+        }
+        if let Some(kmh) = kmh {
+            run.target.speed = kmh;
+        }
+        if let Some(level) = level {
+            run.target.incline = level;
+        }
+        log::info!(
+            "Cool-down: {} bpm, down {} in {} s, speed {:.1} km/h, incline level {}",
+            bpm,
+            fell,
+            PULSE_EASE_EVERY.as_secs(),
+            run.target.speed,
+            run.target.incline
+        );
+        self.set_program_intent_from(run);
+    }
+
+    /// The next incline level under `current` that the deck runs
+    /// (DECK_PROFILE, else every level), or None at the deck's lowest.
+    fn level_below(&self, current: u8) -> Option<u8> {
+        let levels = self.deck_incline_levels();
+        if levels.is_empty() {
+            return current.checked_sub(1);
+        }
+        levels.into_iter().filter(|l| *l < current).max()
     }
 
     /// PULSE_RATE's cool-down target while a walking step has one (its
@@ -2529,6 +2642,8 @@ impl OrchestratorState {
             zone_settle_s: 0.0,
             pulse_under_s: 0.0,
             pulse_held: false,
+            pulse_ease_at_s: 0.0,
+            pulse_ease_bpm: None,
             fit_minutes: saved.fit_minutes,
             // The time the app was closed is wall-clock time too.
             cycle_s: saved.cycle_s + age as f64 / 1000.0,
@@ -2832,25 +2947,23 @@ mod tests {
         assert_eq!(s.active_program().unwrap().end_back_kmh, None);
     }
 
+    /// A program started from a still belt has no walk to go back to: when
+    /// it completes, the belt stops and the walk ends, rather than pausing.
     #[test]
-    fn post_meal_from_stopped_deck_restores_speed_zero() {
-        let mut s = state();
-        s.last_status = MachineStatus::Stopped;
-        let t0 = Instant::now();
-        s.run_program(1, t0).unwrap();
-        s.last_status = MachineStatus::Running;
-        run_ticks(&mut s, t0, 0, 600);
-        assert!(s.program.is_none());
-        assert_eq!(s.program_intent, None);
-        assert_eq!(manual(&s).speed, 0.0);
-
-        // A previously paused deck restores the same way.
-        let mut s = state();
-        s.last_status = MachineStatus::Paused;
-        s.run_program(1, t0).unwrap();
-        s.last_status = MachineStatus::Running;
-        run_ticks(&mut s, t0, 0, 600);
-        assert_eq!(manual(&s).speed, 0.0);
+    fn post_meal_from_stopped_deck_stops_the_belt_at_its_end() {
+        for before in [MachineStatus::Stopped, MachineStatus::Paused] {
+            let mut s = state();
+            s.last_status = before;
+            let t0 = Instant::now();
+            s.run_program(1, t0).unwrap();
+            s.last_status = MachineStatus::Running;
+            run_ticks(&mut s, t0, 0, 600);
+            assert!(s.program.is_none());
+            assert_eq!(s.program_intent, None);
+            assert_eq!(s.manual_intent, None);
+            assert!(s.stop_requested, "{before:?}");
+            assert_eq!(s.pending_control, Some(crate::protocol::Control::Stop));
+        }
     }
 
     #[test]
@@ -5970,8 +6083,8 @@ mod tests {
         let t0 = Instant::now();
         let mut s = cool_down_state(t0, None);
         s.heart_bpm = Some(140);
-        // No upper cap: well past its minutes it still walks, at its speed.
-        run_ticks(&mut s, t0, 0, 1800);
+        // Past its minutes it walks on; the first ease waits 2 minutes.
+        run_ticks(&mut s, t0, 0, 700);
         let a = s.active_program().unwrap();
         assert_eq!(a.step_index, 1);
         assert_eq!((a.pulse_to_bpm, a.seconds_remaining), (Some(120), None));
@@ -5981,10 +6094,110 @@ mod tests {
 
         // At the target counts as down; 30 s of it ends the step.
         s.heart_bpm = Some(120);
-        run_ticks(&mut s, t0, 1800, 1829);
+        run_ticks(&mut s, t0, 700, 729);
         assert!(s.program.is_some());
         assert_eq!(s.pulse_target(Some(120)).unwrap().hold_s, Some(1));
-        run_ticks(&mut s, t0, 1829, 1830);
+        run_ticks(&mut s, t0, 729, 730);
+        assert!(s.program.is_none());
+        assert_eq!(manual(&s).speed, 3.0);
+    }
+
+    /// A pulse that levels off over the target: every 2 minutes past the
+    /// step's minutes the belt eases 0.5 km/h and one incline level, down to
+    /// the deck's slowest speed and lowest level, and never stops.
+    #[test]
+    fn a_pulse_that_levels_off_eases_the_cool_down_to_the_decks_lowest() {
+        let t0 = Instant::now();
+        let mut s = cool_down_state(t0, None);
+        s.heart_bpm = Some(140);
+        run_ticks(&mut s, t0, 0, 600);
+        // As if the step sat two levels up (the deck's lowest is level 0).
+        let mut run = s.program.take().unwrap();
+        run.target.incline = 2;
+        s.set_program_intent_from(&run);
+        s.program = Some(run);
+        run_ticks(&mut s, t0, 600, 719);
+        assert_eq!(
+            s.program_intent.map(|i| (i.speed, i.incline)),
+            Some((3.0, 2))
+        );
+        run_ticks(&mut s, t0, 719, 720);
+        assert_eq!(
+            s.program_intent.map(|i| (i.speed, i.incline)),
+            Some((2.5, 1))
+        );
+        run_ticks(&mut s, t0, 720, 840);
+        assert_eq!(
+            s.program_intent.map(|i| (i.speed, i.incline)),
+            Some((2.0, 0))
+        );
+        run_ticks(&mut s, t0, 840, 1140);
+        assert_eq!(
+            s.program_intent.map(|i| (i.speed, i.incline)),
+            Some((1.0, 0))
+        );
+        assert_eq!(s.last_status, MachineStatus::Running);
+
+        // Never under the deck's slowest speed.
+        let mut s = cool_down_state(t0, None);
+        s.heart_bpm = Some(140);
+        run_ticks(&mut s, t0, 0, 600);
+        let floor = s.min_physical_speed();
+        let mut run = s.program.take().unwrap();
+        run.target.speed = floor + 0.2;
+        s.set_program_intent_from(&run);
+        s.program = Some(run);
+        run_ticks(&mut s, t0, 600, 1000);
+        let i = s.program_intent.unwrap();
+        assert!(
+            (i.speed - floor).abs() < 0.001,
+            "{} at the floor {}",
+            i.speed,
+            floor
+        );
+        assert_eq!(i.incline, 0);
+    }
+
+    /// A pulse still on its way down (5 bpm or more in 2 minutes) keeps the
+    /// step's own speed.
+    #[test]
+    fn a_falling_pulse_keeps_the_cool_down_at_its_speed() {
+        let t0 = Instant::now();
+        let mut s = cool_down_state(t0, None);
+        for t in 0..900u64 {
+            s.heart_bpm = Some(160 - (t.saturating_sub(600) / 20) as u32);
+            run_ticks(&mut s, t0, t, t + 1);
+        }
+        assert_eq!(step_now(&s), Some(1));
+        assert_eq!(s.program_intent.map(|i| i.speed), Some(3.0));
+    }
+
+    /// However high the pulse stays, the step ends 10 minutes past its
+    /// minutes, and the step after it gets its full minutes.
+    #[test]
+    fn a_cool_down_ends_ten_minutes_past_its_minutes() {
+        let t0 = Instant::now();
+        let after = ProgramStep {
+            duration_minutes: Some(2.0),
+            speed_kmh: 4.0,
+            incline_pct: 0.0,
+            zone: None,
+            kind: None,
+            pulse_end: None,
+        };
+        let mut s = cool_down_state(t0, Some(after));
+        s.heart_bpm = Some(150);
+        run_ticks(&mut s, t0, 0, 1199);
+        assert_eq!(step_now(&s), Some(1));
+        run_ticks(&mut s, t0, 1199, 1200);
+        let a = s.active_program().unwrap();
+        assert_eq!((a.step_index, a.seconds_remaining), (2, Some(120)));
+        assert_eq!(s.program_intent.map(|i| i.speed), Some(4.0));
+
+        // The last step: the program ends.
+        let mut s = cool_down_state(t0, None);
+        s.heart_bpm = Some(150);
+        run_ticks(&mut s, t0, 0, 1200);
         assert!(s.program.is_none());
         assert_eq!(manual(&s).speed, 3.0);
     }

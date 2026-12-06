@@ -1,0 +1,2 @@
+- A COOL_DOWN that walks on until your pulse is down now eases the belt when your pulse stops falling: every 2 minutes it drops 0.5 km/h and one incline level, down to the deck's slowest speed and lowest incline. It ends at most 10 minutes past its minutes, even if your pulse never reaches the target.
+- A program started from a still belt now stops the belt when it finishes, so the walk ends and saves, instead of leaving the belt paused.
