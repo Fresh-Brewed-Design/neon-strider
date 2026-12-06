@@ -386,12 +386,51 @@ fn local_day(ms: i64) -> Option<NaiveDate> {
         .map(|d| d.date_naive())
 }
 
+/// A day's roll-up candidates: [`candidates`] with the walks DATA_HAVEN
+/// pulled from another device too, for the day this device owns.
+fn rollup_candidates(sessions: &[Session], active: Option<i64>, since_ms: i64) -> Vec<Session> {
+    sessions
+        .iter()
+        .filter(|s| {
+            (active.is_some() && s.id == active)
+                || (s.end_time > since_ms && !is_uploaded(&s.strava_id))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The days whose first walk this device recorded (#593): a day with walks
+/// on the PC and the phone gets one roll-up, from the device that recorded
+/// its first walk, with the other device's walks that DATA_HAVEN pulled.
+/// Every walk counts here, uploaded or not, so both devices agree.
+fn days_owned_here(sessions: &[Session]) -> BTreeMap<NaiveDate, bool> {
+    let mut first: BTreeMap<NaiveDate, (i64, bool)> = BTreeMap::new();
+    for s in sessions {
+        let Some(day) = local_day(s.start_time) else {
+            continue;
+        };
+        let here = s.from_device.is_none();
+        first
+            .entry(day)
+            .and_modify(|f| {
+                if s.start_time < f.0 {
+                    *f = (s.start_time, here);
+                }
+            })
+            .or_insert((s.start_time, here));
+    }
+    first.into_iter().map(|(d, (_, here))| (d, here)).collect()
+}
+
 /// Days to roll up, oldest first (daily rollup on). A day qualifies once its
 /// local shift end has passed, so a day missed while the app was closed is
 /// picked up at the next pass. A day waits while the live session started on it
 /// or while its last session is inside the merge threshold, and is skipped when
 /// the day's total distance is junk. Sessions are assigned to the local day they
-/// started on.
+/// started on. `sessions` holds every walk, other devices' (`from_device`)
+/// and uploaded ones too: a day whose first walk another device recorded is
+/// that device's to roll up, and a day this device owns takes the other
+/// device's walks not on Strava yet (#593).
 pub fn select_rollup_days(
     sessions: &[Session],
     active: Option<i64>,
@@ -403,8 +442,9 @@ pub fn select_rollup_days(
     let threshold_ms = threshold_minutes as i64 * MINUTE_MS;
     let now_ms = now.timestamp_millis();
 
+    let owned = days_owned_here(sessions);
     let mut by_day: BTreeMap<NaiveDate, Vec<Session>> = BTreeMap::new();
-    for s in candidates(sessions, active, since_ms) {
+    for s in rollup_candidates(sessions, active, since_ms) {
         if let Some(day) = local_day(s.start_time) {
             by_day.entry(day).or_default().push(s);
         }
@@ -412,6 +452,9 @@ pub fn select_rollup_days(
 
     let mut out = Vec::new();
     for (day, mut list) in by_day {
+        if owned.get(&day) != Some(&true) {
+            continue;
+        }
         // Compared as wall-clock time so DST gaps cannot make a day vanish.
         if now.naive_local() < day.and_time(shift_end) {
             continue;
@@ -1469,6 +1512,48 @@ mod tests {
             select_rollup_days(&s, None, -1, six(), 10, at(10, 18, 30)).len(),
             1
         );
+    }
+
+    fn pulled(mut s: Session) -> Session {
+        s.from_device = Some("PIXEL-8".into());
+        s
+    }
+
+    #[test]
+    fn rollup_belongs_to_the_device_that_recorded_the_days_first_walk() {
+        // Nov 10: the phone walked first (pulled here), then the PC.
+        // Nov 11: the PC walked first, then the phone.
+        let s = [
+            pulled(walk_at(1, 10, 8, 0, 20)),
+            walk_at(2, 10, 12, 0, 20),
+            walk_at(3, 11, 9, 0, 20),
+            pulled(walk_at(4, 11, 13, 0, 20)),
+        ];
+        let days = select_rollup_days(&s, None, -1, six(), 10, at(12, 9, 0));
+        assert_eq!(days.len(), 1, "Nov 10 is the phone's");
+        assert_eq!(days[0].day, NaiveDate::from_ymd_opt(2026, 11, 11).unwrap());
+        assert_eq!(days[0].ids, vec![3, 4], "with the phone's walk");
+        assert_eq!(days[0].walks, 2);
+    }
+
+    #[test]
+    fn rollup_ownership_counts_walks_already_on_strava() {
+        // The PC's first walk went up by hand (UPLINK TODAY): the day is still the PC's.
+        let mut first = walk_at(1, 10, 8, 0, 20);
+        first.strava_id = Some("9".into());
+        let s = [first, pulled(walk_at(2, 10, 12, 0, 20))];
+        let days = select_rollup_days(&s, None, -1, six(), 10, at(10, 19, 0));
+        assert_eq!(days.len(), 1);
+        assert_eq!(days[0].ids, vec![2]);
+    }
+
+    #[test]
+    fn a_day_of_only_another_devices_walks_is_never_rolled_up_here() {
+        let s = [
+            pulled(walk_at(1, 10, 8, 0, 20)),
+            pulled(walk_at(2, 10, 12, 0, 20)),
+        ];
+        assert!(select_rollup_days(&s, None, -1, six(), 10, at(10, 19, 0)).is_empty());
     }
 
     // ---- DAILY_UPLINK (upload today now) ----------------------------------

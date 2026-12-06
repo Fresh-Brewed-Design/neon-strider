@@ -7,7 +7,10 @@
 //! its Strava id comes with it in the pull. The PC leaves the phone's walks
 //! out the same way (`strava_plan::candidates`). A phone walk uploaded here
 //! gets its Strava id, and the outbox sends the new totals with it, so the
-//! PC's History shows it uploaded and never sends it again.
+//! PC's History shows it uploaded and never sends it again. The one
+//! exception is the daily roll-up (#593): a day with walks on both devices
+//! is rolled up once, by the device that recorded its first walk, with the
+//! other device's walks in it (`strava_plan::select_rollup_days`).
 //!
 //! **The desktop's rules.** Which walks go (`strava_plan::select_walks`, or
 //! `select_rollup_days` with the daily roll-up on), how an activity is built
@@ -564,6 +567,16 @@ impl PocketStrava {
 }
 
 /// The phone's walks not on Strava, oldest first.
+/// Every walk on the phone that ended after `since_ms`, pulled ones and ones
+/// already on Strava too, oldest first: the daily roll-up's input.
+fn walks_ended_after(c: &Connection, since_ms: i64) -> rusqlite::Result<Vec<Session>> {
+    let mut stmt = c.prepare(&format!(
+        "SELECT {SESSION_COLS} FROM sessions WHERE end_time > ?1 ORDER BY start_time ASC"
+    ))?;
+    let rows = stmt.query_map(params![since_ms], persistence::session_from_row)?;
+    rows.collect()
+}
+
 fn recorded_here_not_uploaded(c: &Connection) -> rusqlite::Result<Vec<Session>> {
     let mut stmt = c.prepare(&format!(
         "SELECT {SESSION_COLS} FROM sessions
@@ -833,10 +846,11 @@ fn find_work(
     now: DateTime<Local>,
 ) -> rusqlite::Result<Vec<Work>> {
     let active = get(c, KEY_OPEN_WALK)?.and_then(|v| v.trim().parse::<i64>().ok());
-    let sessions = recorded_here_not_uploaded(c)?;
     Ok(if prefs.rollup {
+        // Every walk, the PC's too: the day's first walk says which device
+        // rolls it up, and the owner takes the other's walks (#593).
         plan::select_rollup_days(
-            &sessions,
+            &walks_ended_after(c, since_ms)?,
             active,
             since_ms,
             prefs.shift_end,
@@ -851,7 +865,7 @@ fn find_work(
         .collect()
     } else {
         plan::select_walks(
-            &sessions,
+            &recorded_here_not_uploaded(c)?,
             active,
             since_ms,
             prefs.merge_minutes,
@@ -928,11 +942,13 @@ async fn upload_one(
     if data.len() != work.ids.len() {
         return Err("A walk to upload is gone from the phone.".to_string());
     }
-    // One upload per walk: never one already on Strava or recorded elsewhere.
-    if data
-        .iter()
-        .any(|(s, _, _)| plan::is_uploaded(&s.strava_id) || s.from_device.is_some())
-    {
+    // One upload per walk: never one already on Strava, and one recorded
+    // elsewhere only in a roll-up of a day this phone owns (#593).
+    let rollup = matches!(work.naming, Naming::Rollup { .. });
+    let recorded_here = data.iter().any(|(s, _, _)| s.from_device.is_none());
+    if data.iter().any(|(s, _, _)| {
+        plan::is_uploaded(&s.strava_id) || (s.from_device.is_some() && !(rollup && recorded_here))
+    }) {
         return Err("Session already uploaded".to_string());
     }
     let cloud_ids: Vec<String> = data.iter().map(|(_, _, c)| c.clone()).collect();
@@ -1375,6 +1391,66 @@ mod tests {
         let rule = store.db(|c| WaitRule::read(c)).unwrap();
         let walks = store.db(|c| load_walks(c, &[pc])).unwrap();
         assert_eq!(rule.state(&walks[0].0), WalkStrava::None);
+    }
+
+    /// Move a walk to start `start_ms`, 20 minutes long.
+    fn move_walk(store: &Mem, id: i64, start_ms: i64) {
+        store
+            .db(|c| {
+                c.execute(
+                    "UPDATE sessions SET start_time = ?2, end_time = ?3 WHERE id = ?1",
+                    params![id, start_ms, start_ms + 20 * 60_000],
+                )
+            })
+            .unwrap();
+    }
+
+    /// Daily roll-up on, its day over at midnight, auto-sync on for 3 days.
+    fn rolling_phone() -> (Mem, Keys) {
+        let (store, keys) = phone();
+        set(&store, KEY_SINCE, &(NOW_MS - 3 * 86_400_000).to_string());
+        set(&store, "strava_daily_rollup_enabled", "true");
+        set(&store, "shift_end_time", "00:00");
+        (store, keys)
+    }
+
+    #[test]
+    fn the_phone_rolls_up_a_day_it_walked_first_with_the_pcs_walks() {
+        let (store, keys) = rolling_phone();
+        let mine = walk(&store, 1.0, None);
+        let pc = walk(&store, 2.0, Some("pc-device"));
+        move_walk(&store, mine, NOW_MS - 26 * 3_600_000);
+        move_walk(&store, pc, NOW_MS - 26 * 3_600_000 + 30 * 60_000);
+        let live = Mutex::new(PocketStrava::default());
+        let fake = FakeStrava::default();
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            1
+        );
+        assert_eq!(
+            fake.uploads.load(Ordering::Relaxed),
+            1,
+            "one activity for the day"
+        );
+        assert_eq!(strava_id(&store, mine).as_deref(), Some("4242"));
+        assert_eq!(strava_id(&store, pc).as_deref(), Some("4242"));
+    }
+
+    #[test]
+    fn a_day_the_pc_walked_first_is_left_to_the_pc() {
+        let (store, keys) = rolling_phone();
+        let pc = walk(&store, 2.0, Some("pc-device"));
+        let mine = walk(&store, 1.0, None);
+        move_walk(&store, pc, NOW_MS - 26 * 3_600_000);
+        move_walk(&store, mine, NOW_MS - 26 * 3_600_000 + 30 * 60_000);
+        let live = Mutex::new(PocketStrava::default());
+        let fake = FakeStrava::default();
+        assert_eq!(
+            run(pass(&fake, &live, &store, &keys, false, now)).unwrap(),
+            0
+        );
+        assert_eq!(fake.uploads.load(Ordering::Relaxed), 0);
+        assert_eq!(strava_id(&store, mine), None);
     }
 
     #[test]

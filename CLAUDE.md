@@ -60,7 +60,8 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   the phone's own walks only, the PC's synced Strava settings, HTTP with rustls; `Strava` in
   `ffi.rs`); the OAuth pieces and `strava_status` are neon-core's, shared with the PC. The device
   that recorded a walk uploads it: the PC refuses a walk from another device and the phone never
-  sends a pulled one. Kotlin opens Strava's mobile sign-in, gets the redirect
+  sends a pulled one, except in the daily roll-up of a day whose first walk it recorded, which
+  takes the other device's walks of that day (#593, `strava_plan::select_rollup_days`). Kotlin opens Strava's mobile sign-in, gets the redirect
   (`StravaCallbackActivity`), keeps the client secret and tokens in `KeystoreSecrets` and runs a
   pass each minute on screen and once after a walk through WorkManager. Live docks
   the belt controls at the bottom for one thumb; LIGHTS_ON
