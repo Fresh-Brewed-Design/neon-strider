@@ -43,6 +43,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.material3.ColorProviders
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -383,21 +385,36 @@ private fun WeekContent(v: WeekView) {
                 )
             }
             Spacer(GlanceModifier.height(6.dp))
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                v.bars.forEachIndexed { i, share ->
-                    Column(
-                        modifier = GlanceModifier.defaultWeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val today = i == v.bars.lastIndex
-                        Box(
-                            modifier = GlanceModifier
-                                .width(14.dp)
-                                .height((tallest * share).coerceAtLeast(2.dp))
-                                .cornerRadius(3.dp)
-                                .background(if (today) GlanceTheme.colors.primary else GlanceTheme.colors.secondary),
-                        ) {}
-                        Plain(v.days[i])
+            Box(modifier = GlanceModifier.fillMaxWidth().height(tallest)) {
+                Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                    v.bars.forEachIndexed { i, share ->
+                        Column(
+                            modifier = GlanceModifier.defaultWeight().semantics { contentDescription = v.spoken.getOrElse(i) { "" } },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val today = i == v.bars.lastIndex
+                            Box(
+                                modifier = GlanceModifier
+                                    .width(14.dp)
+                                    .height((tallest * share).coerceAtLeast(2.dp))
+                                    .cornerRadius(3.dp)
+                                    .background(if (today) GlanceTheme.colors.primary else GlanceTheme.colors.secondary),
+                            ) {}
+                        }
+                    }
+                }
+                // DAILY_QUOTA's target across the bars, drawn over them.
+                if (v.quota != null) {
+                    Column(modifier = GlanceModifier.fillMaxSize()) {
+                        Spacer(GlanceModifier.height((tallest * (1f - v.quota)).coerceAtLeast(0.dp)))
+                        Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(GlanceTheme.colors.onSurfaceVariant)) {}
+                    }
+                }
+            }
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                v.days.forEach { day ->
+                    Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Plain(day)
                     }
                 }
             }

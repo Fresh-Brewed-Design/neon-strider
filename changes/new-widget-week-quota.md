@@ -1,0 +1,1 @@
+- Phone: the LAST 7 DAYS widget draws your DAILY_QUOTA target across the bars, and a screen reader reads each day's km.
