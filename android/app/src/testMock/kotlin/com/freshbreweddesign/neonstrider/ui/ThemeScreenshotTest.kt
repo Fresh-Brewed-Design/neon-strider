@@ -95,6 +95,23 @@ class ThemeScreenshotTest {
     @Config(qualifiers = PHONE, fontScale = 2f)
     fun phoneNeonFontScale2() = shoot("phone-neon-font-2", ThemeChoice.NEON, dark = true)
 
+    /** Each tab from top to bottom, for reviewing a whole screen's layout and words. */
+    @Test
+    @Config(qualifiers = PHONE_FULL)
+    fun phoneLiveFull() = shoot("full-live", ThemeChoice.NEON, dark = true)
+
+    @Test
+    @Config(qualifiers = PHONE_FULL)
+    fun phoneProgramsFull() = shoot("full-programs", ThemeChoice.NEON, dark = true, tab = Tab.PROGRAMS)
+
+    @Test
+    @Config(qualifiers = PHONE_FULL)
+    fun phoneHistoryFull() = shoot("full-history", ThemeChoice.NEON, dark = true, tab = Tab.HISTORY)
+
+    @Test
+    @Config(qualifiers = PHONE_FULL)
+    fun phoneSystemFull() = shoot("full-system", ThemeChoice.NEON, dark = true, tab = Tab.SYSTEM)
+
     /** The program editor (#560) on VO2 max, with STRIDE_FIT flagging its climbs. */
     private fun shootEditor(name: String, sheet: Boolean = false) {
         val plan = SampleSnapshots.plans.first { it.name == "VO2 max" }
@@ -132,6 +149,7 @@ class ThemeScreenshotTest {
     private companion object {
         const val PHONE = "w411dp-h914dp-port-xxhdpi"
         const val PHONE_TALL = "w411dp-h1800dp-port-xxhdpi"
+        const val PHONE_FULL = "w411dp-h4000dp-port-hdpi"
         const val TABLET = "w1280dp-h800dp-land-xhdpi"
         const val PHONE_NIGHT = "w411dp-h914dp-port-night-xxhdpi"
         const val TABLET_NIGHT = "w1280dp-h800dp-land-night-xhdpi"

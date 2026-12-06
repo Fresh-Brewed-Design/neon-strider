@@ -118,6 +118,22 @@ jobs:
           testRealDebugUnitTest testMockDebugUnitTest
           -PneonCoreJniLibs="$RUNNER_TEMP/android-core/jniLibs"
 
+      # The screens as PNGs (ThemeScreenshotTest), to look at a UI change
+      # without a phone. A failure here never fails the job.
+      - name: Render the screenshots
+        working-directory: android
+        continue-on-error: true
+        run: >-
+          ./gradlew --console=plain testMockDebugUnitTest -Pscreenshots
+          --tests '*ThemeScreenshotTest*'
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neon-strider-android-screenshots
+          path: android/app/build/screenshots
+          retention-days: 7
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: neon-strider-android-debug

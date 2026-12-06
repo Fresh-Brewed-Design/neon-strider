@@ -140,7 +140,7 @@ export function StepMap({ a, readout, offline = false }: { a: ActiveProgram; rea
     <Panel className="flex flex-auto flex-col gap-1.5 px-3 py-2">
       <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 font-mono text-2xs">
         <Label className={offline ? "text-white/60" : "text-neon-yellow/80"}>{offline ? "STEP_MAP // OFFLINE" : "STEP_MAP"}</Label>
-        {repeat != null && <Joined className={cx("text-white/60", offline && "opacity-45")} text={`Cycle ${a.cycle} · repeats every ${num(repeat)} min`} />}
+        {repeat != null && <Joined className={cx("text-white/60", offline && "opacity-45")} text={`Repeats every ${num(repeat)} min`} />}
         {readout}
       </div>
       <div className={cx("relative shrink-0", offline && "opacity-45")}>

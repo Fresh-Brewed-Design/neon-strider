@@ -103,7 +103,8 @@ export function DashboardApp() {
     [],
   );
 
-  // A link inside a page that opens another page (System, Desk's link to the HUD page's programs).
+  // A link inside a page that opens another page (System, Desk's link to the HUD page's programs, the HUD
+  // page's link to System's Shortcuts). A System section opens on its tab.
   useEffect(
     () =>
       subscribePageJump((id, partId) =>
@@ -111,7 +112,8 @@ export function DashboardApp() {
           useTreadmillStore.getState().clearProgramRequest();
           writePref(PAGE_KEY, id);
           setPage(id);
-          if (partId) scrollToPart(partId);
+          if (partId && id === "system") showSystemSection(partId);
+          else if (partId) scrollToPart(partId);
         }),
       ),
     [],

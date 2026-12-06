@@ -23,7 +23,7 @@ describe("HUD page minify shortcut", () => {
   it("names the minify shortcut and where to change it", () => {
     render(<HudPage />);
     expect(screen.getByText("Alt+Insert shrinks the HUD to a strip and back.")).toBeInTheDocument();
-    expect(screen.getByText("Set the key in System, CORE, Shortcuts.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change the key" })).toBeInTheDocument();
   });
 
   it("says Off while it has no key", () => {
@@ -112,7 +112,7 @@ describe("HUD page quick programs", () => {
     render(<HudPage />);
     const picked = chips().filter((b) => b.getAttribute("aria-pressed") === "true");
     expect(picked.map((b) => b.textContent)).toEqual(["2Post-meal", "1Focus"]);
-    expect(screen.getByText("The HUD lists your picks in the order of their numbers.")).toBeInTheDocument();
+    expect(screen.getByText(/show up to 3 picks, in the order of their numbers\. Programs you delete drop off the HUD\./)).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use the first three" })));
     expect(seatedSent()).toEqual([
       { type: "seated_set_config", enabled: current!.seated.enabled, minutes: current!.seated.minutes, program_ids: null },
@@ -130,7 +130,7 @@ describe("HUD page quick programs", () => {
     render(<HudPage />);
     expect(screen.getByRole("button", { name: "Brisk" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Use the first three" })).toBeNull();
-    expect(screen.getByText("Up to 3. Until you pick some, the HUD shows your first three.")).toBeInTheDocument();
+    expect(screen.getByText(/Until you pick some, they show your first three\./)).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: /Workday/ })));
     expect(seatedSent().slice(-1)[0]).toMatchObject({ program_ids: [1, 3] });
   });

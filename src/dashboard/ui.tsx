@@ -154,6 +154,19 @@ export function Hint({ className, ...rest }: HTMLAttributes<HTMLParagraphElement
   return <p className={cx("font-mono text-xs leading-relaxed text-white/60", className)} {...rest} />;
 }
 
+/** A link inside a line of text that opens another page or section. */
+export function TextLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="font-bold text-neon-cyan underline decoration-neon-cyan/50 underline-offset-2 hover:decoration-neon-cyan"
+    >
+      {children}
+    </button>
+  );
+}
+
 export function NeonButton({
   tone = "cyan",
   className,
