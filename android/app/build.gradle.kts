@@ -178,6 +178,9 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.play.services.code.scanner)
     implementation(libs.androidx.health.connect)
+    // The home screen widgets (#564).
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
     // Strava's pass after a walk with the app closed (#582); the mock fakes it.
     "realImplementation"(libs.androidx.work.runtime)
 

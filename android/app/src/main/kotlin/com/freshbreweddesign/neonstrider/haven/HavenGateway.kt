@@ -45,6 +45,9 @@ interface HavenGateway {
 
     fun totals(): HavenTotals
 
+    /** The quick start widget's programs: the one run last first, at most [limit]. */
+    fun programPicks(limit: Int): List<QuickProgram>
+
     /** The PC's belt reminder over every walk here (#561), or null until DATA_HAVEN brought its service date. */
     fun beltService(): BeltService?
 
@@ -144,7 +147,14 @@ data class HavenTotals(
     val weekWalks: Int = 0,
     /** LIFETIME_ODOMETER: every walk here, metres. */
     val lifetimeM: Double = 0.0,
+    /** The last 7 local days, oldest first and today last, metres each (the week widget, #564). */
+    val daysM: List<Double> = emptyList(),
+    /** DAILY_QUOTA's km target from the PC, null while off. */
+    val quotaKm: Double? = null,
 )
+
+/** A program on the quick start widget (#564): neon-core's `ProgramPick`. */
+data class QuickProgram(val id: Int, val name: String, val lastRun: Boolean)
 
 /** BELT_SERVICE: neon-core's `BeltReminder`, the PC's belt reminder. */
 data class BeltService(

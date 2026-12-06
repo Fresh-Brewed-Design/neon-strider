@@ -1,0 +1,140 @@
+package com.freshbreweddesign.neonstrider.widget
+
+import com.freshbreweddesign.neonstrider.deck.BeltStatus
+import com.freshbreweddesign.neonstrider.deck.DeckPress
+import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import com.freshbreweddesign.neonstrider.haven.HavenTotals
+import com.freshbreweddesign.neonstrider.haven.QuickProgram
+import com.freshbreweddesign.neonstrider.ui.Format
+import com.freshbreweddesign.neonstrider.ui.LiveWords
+import com.freshbreweddesign.neonstrider.ui.NotificationWords
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * A press a widget button sends, by name, so it survives the trip through
+ * an Android action. The same presses as the link notification's: only
+ * STASIS, DUMP and a program's HOLD, GO, NEXT and END. Nothing here starts
+ * a manual walk: ENGAGE and RE-JACK open Live instead.
+ */
+enum class WidgetPress(val press: DeckPress) {
+    PAUSE(DeckPress.Pause),
+    HOLD(DeckPress.ProgramPause),
+    DUMP(DeckPress.Stop),
+    GO(DeckPress.ToggleStart),
+    NEXT(DeckPress.ProgramSkip),
+    END(DeckPress.ProgramEnd),
+    ;
+
+    companion object {
+        fun of(press: DeckPress): WidgetPress? = entries.firstOrNull { it.press == press }
+    }
+}
+
+/** A widget button: its codename, and the press it sends, or null to open Live. */
+data class WidgetButton(val word: String, val press: WidgetPress?)
+
+/** DAILY_TOTAL's widget: today's km and walking time, and the bar against DAILY_QUOTA. */
+data class DailyView(
+    val km: String,
+    val time: String,
+    /** The share of the target walked, 0 to 1; null with no target. */
+    val share: Float?,
+    /** "/ 5.0 km", or null with no target. */
+    val target: String?,
+)
+
+/** The week widget: the last 7 days as bars, today last. */
+data class WeekView(
+    /** Each day's km against the longest day, 0 to 1. */
+    val bars: List<Float>,
+    /** Each day's initial ("M"), under its bar. */
+    val days: List<String>,
+    val totalKm: String,
+)
+
+/** The Live widget: the link or the walk, with its buttons. */
+data class LiveView(
+    /** The link's codename with its plain line or the treadmill's name. */
+    val title: String,
+    /** A walk or a program is under way. */
+    val walking: Boolean,
+    /** Label and value pairs: TIME, DIST, VEL, TILT. */
+    val readings: List<Pair<String, String>>,
+    /** The running program's name and step, or null. */
+    val program: String?,
+    val buttons: List<WidgetButton>,
+    /** The last refused press, in the engine's words. */
+    val note: String?,
+)
+
+/** The home screen widgets' words (#564): pure, so the rules run on the JVM. */
+object WidgetWords {
+    fun daily(t: HavenTotals): DailyView {
+        val quota = t.quotaKm?.takeIf { it > 0 }
+        return DailyView(
+            km = Format.km(t.todayM),
+            time = Format.duration(t.todayS),
+            share = quota?.let { (t.todayM / 1000.0 / it).toFloat().coerceIn(0f, 1f) },
+            target = quota?.let { "/ ${Format.speed(it.toFloat())} km" },
+        )
+    }
+
+    /** [today] is the last bar; days with no data read as 0. */
+    fun week(t: HavenTotals, today: LocalDate, locale: Locale = Locale.getDefault()): WeekView {
+        val metres = List(7) { i -> t.daysM.getOrNull(t.daysM.size - 7 + i) ?: 0.0 }
+        val top = metres.maxOrNull()?.takeIf { it > 0 }
+        return WeekView(
+            bars = metres.map { m -> if (top == null) 0f else (m / top).toFloat() },
+            days = (6 downTo 0).map { back -> initial(today.minusDays(back.toLong()).dayOfWeek, locale) },
+            totalKm = Format.km(metres.sum()),
+        )
+    }
+
+    private fun initial(day: DayOfWeek, locale: Locale): String =
+        day.getDisplayName(TextStyle.NARROW, locale)
+
+    /**
+     * During a walk: TIME, DIST, VEL and TILT, the program's step, and the
+     * notification's buttons, with RE-JACK on a paused manual walk opening
+     * Live. Otherwise the link, and ENGAGE opening Live: the belt only
+     * starts from inside the app.
+     */
+    fun live(s: DeckSnapshot?, note: String? = null): LiveView {
+        if (s == null) return LiveView("NO_CARRIER // treadmill offline", false, emptyList(), null, listOf(ENGAGE), note)
+        val title = NotificationWords.title(s)
+        val walking = s.link.connected && (s.walk.active || s.program != null)
+        if (!walking) return LiveView(title, false, emptyList(), null, listOf(ENGAGE), note)
+        val readings = listOf(
+            "TIME" to Format.clock(s.walk.durationS),
+            "DIST" to "${Format.km(s.walk.distanceM)} km",
+            "VEL" to "${Format.speed(s.belt.speedKmh)} km/h",
+            "TILT" to "${Format.grade(s.belt.inclinePct)} %",
+        )
+        val program = s.program?.let { p ->
+            val left = LiveWords.timeLeft(p)?.let { " $it" } ?: ""
+            "${p.name.uppercase()} // ${LiveWords.step(p)}$left"
+        }
+        val pressed = NotificationWords.actions(s).mapNotNull { a ->
+            WidgetPress.of(a.press)?.let { WidgetButton(a.word, it) }
+        }
+        val rejack = s.program == null && s.belt.status == BeltStatus.PAUSED
+        val buttons = (if (rejack) listOf(REJACK) else emptyList()) + pressed
+        return LiveView(title, true, readings, program, buttons.take(3), note)
+    }
+
+    /** ENGAGE on the widget opens Live; the belt starts there. */
+    val ENGAGE = WidgetButton("ENGAGE", null)
+
+    /** RE-JACK on a paused walk opens Live, as ENGAGE does. */
+    val REJACK = WidgetButton("RE-JACK", null)
+
+    /** The quick start widget's rows: the one run last first, tagged. */
+    fun programs(list: List<QuickProgram>): List<Pair<Int, String>> =
+        list.map { it.id to if (it.lastRun) "${it.name} // LAST_RUN" else it.name }
+
+    /** The quick start widget with no programs. */
+    const val NO_PROGRAMS = "No programs yet."
+}

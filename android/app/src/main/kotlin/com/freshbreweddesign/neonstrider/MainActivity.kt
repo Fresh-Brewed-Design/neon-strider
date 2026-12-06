@@ -42,6 +42,9 @@ import com.freshbreweddesign.neonstrider.strava.StravaRedirects
 import com.freshbreweddesign.neonstrider.strava.StravaViewModel
 import com.freshbreweddesign.neonstrider.strava.createStravaGateway
 import com.freshbreweddesign.neonstrider.ui.NeonStriderApp
+import com.freshbreweddesign.neonstrider.ui.Tab
+import com.freshbreweddesign.neonstrider.ui.WidgetJump
+import com.freshbreweddesign.neonstrider.widget.Widgets
 import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
 import com.freshbreweddesign.neonstrider.ui.screens.DiagnosticsAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
@@ -96,6 +99,9 @@ class MainActivity : ComponentActivity() {
 
     private val permissions = MutableStateFlow(LinkPermissionsUi.NONE_NEEDED)
 
+    /** Where a home screen widget's tap asked to go (#564). */
+    private val jump = MutableStateFlow<WidgetJump?>(null)
+
     /** The Programs screen's editor, onto the deck. */
     private val programEditing by lazy {
         ProgramEditing(
@@ -133,6 +139,7 @@ class MainActivity : ComponentActivity() {
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) ?: false
         // A walk on Strava: History shows it, and DATA_HAVEN sends its Strava id to the PC.
         strava.onUploaded = { haven.walkSaved() }
+        if (savedInstanceState == null) takeWidgetJump(intent)
         // Strava's redirect, while the app is open.
         lifecycleScope.launch {
             StravaRedirects.next.collect { if (it != null) StravaRedirects.take()?.let(strava::redirect) }
@@ -154,6 +161,7 @@ class MainActivity : ComponentActivity() {
             val updateUi by updates.ui.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
             val stravaUi by strava.ui.collectAsStateWithLifecycle()
+            val widgetJump by jump.collectAsStateWithLifecycle()
             // LIGHTS_ON: neon-core says when the screen stays on (the setting on and the belt running).
             val screenOn = snapshot.belt.keepScreenOn
             LaunchedEffect(screenOn) {
@@ -171,6 +179,9 @@ class MainActivity : ComponentActivity() {
                     strava.walkSaved()
                 }
             }
+            // The home screen widgets (#564) redraw when what they show changed: today's and
+            // the week's km, the program list or the theme.
+            LaunchedEffect(havenUi.totals, programs, choice) { Widgets.refreshSoon(applicationContext) }
             // A sync pass may have brought programs from the PC: the deck reads them again.
             LaunchedEffect(havenUi.busy) {
                 if (!havenUi.busy) deck.refreshPrograms()
@@ -202,6 +213,7 @@ class MainActivity : ComponentActivity() {
                     onCalibrate = deck::calibrate,
                     diagnosticsRefusal = diagnosticsRefusal,
                     onDiagnostics = ::onDiagnostics,
+                    jump = widgetJump,
                 )
             }
         }
@@ -242,6 +254,23 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Permissions or Bluetooth may have changed in Android settings meanwhile.
         checkRadio()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeWidgetJump(intent)
+    }
+
+    /** A widget's tap: the tab it names, and on Programs the picked program. */
+    private fun takeWidgetJump(intent: Intent?) {
+        if (intent?.action != Widgets.ACTION_OPEN) return
+        val tab = when (intent.getStringExtra(Widgets.EXTRA_TAB)) {
+            Widgets.TAB_PROGRAMS -> Tab.PROGRAMS
+            Widgets.TAB_HISTORY -> Tab.HISTORY
+            else -> Tab.LIVE
+        }
+        val program = intent.getIntExtra(Widgets.EXTRA_PROGRAM, -1).takeIf { it >= 0 }
+        jump.value = WidgetJump(tab, program, System.nanoTime())
     }
 
     override fun onStop() {
