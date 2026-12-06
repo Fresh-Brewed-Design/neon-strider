@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.36.1 (2026-12-06)
+
+### Fixed
+
+- Phone: the DAILY_TOTAL and LAST 7 DAYS widgets start the new day at 0 just after midnight, and redraw after a background Health Connect send.
+
+## 2.36.0 (2026-12-06)
+
+### Changed
+
+- DATA_HAVEN, DECK_SWEEP and ZONE_TILT are out of Labs: DATA_HAVEN's section is always on System's LINKS tab, DECK_SWEEP's buttons are always in Diagnostics, and every heart zone step offers SPEED, INCLINE or BOTH. If you had DATA_HAVEN switched off, its kept sign-in is dropped, so nothing uploads until you sign in.
+- New heart zone steps start on BOTH, and the built-in VO2 max (if you haven't edited it) now trims incline and speed on its four climbs, so the climb eases first instead of the belt slowing.
+- POCKET_DECK has no Labs switches: HARDWARE_LINK, HEART_LINK, DATA_HAVEN, STRAVA and ZONE_TILT are always on the phone. A switch you had off also forgets what it would have linked or signed in to by itself (the remembered treadmill, the picked sensor, the cloud sign-in or the Strava login).
+- GHOST_POD, its power switch and typing by speed stay in Labs.
+
 ## 2.35.0 (2026-12-06)
 
 ### New

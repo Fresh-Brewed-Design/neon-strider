@@ -77,6 +77,17 @@
                 android:resource="@xml/widget_programs" />
         </receiver>
 
+        <!-- Redraws the widgets just after local midnight, and when the clock or
+             time zone changes (widget/MidnightRedraw.kt). -->
+        <receiver
+            android:name=".widget.MidnightRedrawReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- The Quick Settings tile (#565): the link and the walk's km; a tap
              pauses a moving belt or opens Live. -->
         <service

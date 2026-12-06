@@ -565,8 +565,10 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
   starts it. Nothing runs from the home screen.
 
 None runs on a timer. DAILY_TOTAL, the week and the programs redraw when the app's totals, program
-list or theme change, after a sync in the background (`BioFeedWorker`) and when the link service
-sees a walk saved; LIVE redraws when its words change on the link service's beat (about once a
+list or theme change, after a sync in the background and again after its BIO_FEED round
+(`BioFeedWorker`), when the link service sees a walk saved, and a minute past local midnight or when
+the clock or time zone changes (`widget/MidnightRedraw.kt`: one inexact alarm, set again by each
+widget load, so the new day starts at 0); LIVE redraws when its words change on the link service's beat (about once a
 second during a walk). The widgets read the app's deck only once the app made it
 (`CoreRuntime.current`), so a widget never opens a Bluetooth link. Each is resizable, with a preview
 layout in the picker (`res/layout/widget_preview_*.xml`).
@@ -578,6 +580,7 @@ layout in the picker (`res/layout/widget_preview_*.xml`).
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
+- [ ] After midnight, with no walk yet, DAILY_TOTAL reads 0 and LAST 7 DAYS has moved on a day (within a few minutes).
 
 ## Tile, shortcuts and the Live Update (#565)
 

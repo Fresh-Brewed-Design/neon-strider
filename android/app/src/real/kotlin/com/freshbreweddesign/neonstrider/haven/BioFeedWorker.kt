@@ -69,6 +69,8 @@ class BioFeedWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 Log.i(TAG, "Background BIO_FEED round stopped; the walks wait for the next pass.")
             }
         }
+        // Again after the round, so the widgets show what it sent.
+        runCatching { Widgets.refresh(applicationContext) }
         return Result.success()
     }
 
