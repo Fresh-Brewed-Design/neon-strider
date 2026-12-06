@@ -6051,6 +6051,26 @@ data class ProgramPick (
      * The program run last (LAST_RUN).
      */
     var `lastRun`: kotlin.Boolean
+    , 
+    /**
+     * The Programs row's line: "10 min · 4.0 km/h · 5.0% · ≈0.7 km".
+     */
+    var `detail`: kotlin.String
+    , 
+    /**
+     * PROGRAM_TALLY (#583), counted as the PC counts it: joined walks that ran it.
+     */
+    var `walks`: kotlin.UInt
+    , 
+    /**
+     * Metres of those walks.
+     */
+    var `meters`: kotlin.Double
+    , 
+    /**
+     * End of the newest of them; none for a program never run.
+     */
+    var `lastEndMs`: kotlin.Long?
     
 ){
     
@@ -6070,19 +6090,31 @@ public object FfiConverterTypeProgramPick: FfiConverterRustBuffer<ProgramPick> {
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterOptionalLong.read(buf),
         )
     }
 
     override fun allocationSize(value: ProgramPick) = (
             FfiConverterUInt.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`lastRun`)
+            FfiConverterBoolean.allocationSize(value.`lastRun`) +
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterUInt.allocationSize(value.`walks`) +
+            FfiConverterDouble.allocationSize(value.`meters`) +
+            FfiConverterOptionalLong.allocationSize(value.`lastEndMs`)
     )
 
     override fun write(value: ProgramPick, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`lastRun`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+            FfiConverterUInt.write(value.`walks`, buf)
+            FfiConverterDouble.write(value.`meters`, buf)
+            FfiConverterOptionalLong.write(value.`lastEndMs`, buf)
     }
 }
 
@@ -8911,6 +8943,38 @@ public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
         } else {
             buf.put(1)
             FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
         }
     }
 }

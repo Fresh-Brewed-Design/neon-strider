@@ -9,7 +9,10 @@ import com.freshbreweddesign.neonstrider.ui.Format
 import com.freshbreweddesign.neonstrider.ui.LiveWords
 import com.freshbreweddesign.neonstrider.ui.NotificationWords
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -80,6 +83,9 @@ data class LiveView(
     /** Under the bar: "step 2 of 5 · program ends in 24:10". */
     val stepLine: String? = null,
 )
+
+/** A quick start row: the program, its name (LAST_RUN tagged) and its length and tally line. */
+data class ProgramRow(val id: Int, val name: String, val line: String?)
 
 /** The home screen widgets' words (#564): pure, so the rules run on the JVM. */
 object WidgetWords {
@@ -182,9 +188,33 @@ object WidgetWords {
     /** RE-JACK on a paused walk opens Live, as ENGAGE does. */
     val REJACK = WidgetButton("RE-JACK", null)
 
-    /** The quick start widget's rows: the one run last first, tagged. */
-    fun programs(list: List<QuickProgram>): List<Pair<Int, String>> =
-        list.map { it.id to if (it.lastRun) "${it.name} // LAST_RUN" else it.name }
+    /**
+     * The quick start widget's rows: the one run last first, tagged, each
+     * with its length and PROGRAM_TALLY. [today] dates the last run in whole
+     * days, which the midnight redraw keeps true.
+     */
+    fun programs(list: List<QuickProgram>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<ProgramRow> =
+        list.map {
+            ProgramRow(
+                id = it.id,
+                name = if (it.lastRun) "${it.name} // LAST_RUN" else it.name,
+                line = listOfNotNull(it.detail.substringBefore(" · ").takeIf { d -> d.isNotEmpty() }, tally(it, today, zone))
+                    .joinToString(" · ")
+                    .takeIf { l -> l.isNotEmpty() },
+            )
+        }
+
+    /** "12 WALKS · LAST 3 d AGO", or LAST TODAY; null for a program never run. */
+    fun tally(p: QuickProgram, today: LocalDate, zone: ZoneId): String? {
+        val end = p.lastEndMs ?: return null
+        if (p.walks <= 0) return null
+        val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(end).atZone(zone).toLocalDate(), today).coerceAtLeast(0)
+        val walks = "${p.walks}${NBSP}${if (p.walks == 1) "WALK" else "WALKS"}"
+        val last = if (days == 0L) "LAST${NBSP}TODAY" else "LAST${NBSP}$days${NBSP}d${NBSP}AGO"
+        return "$walks · $last"
+    }
+
+    private const val NBSP = '\u00A0'
 
     /** A GO or NEXT pressed on the lock screen: only an unlocked phone starts the belt. */
     const val UNLOCK_FIRST = "Unlock the phone to press GO or NEXT."

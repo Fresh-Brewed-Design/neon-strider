@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 class WidgetWordsTest {
@@ -131,7 +132,29 @@ class WidgetWordsTest {
     @Test
     fun theQuickStartListsTheLastRunFirstTagged() {
         val rows = WidgetWords.programs(listOf(QuickProgram(2, "Workday", true), QuickProgram(1, "Brisk", false)))
-        assertEquals(listOf(2 to "Workday // LAST_RUN", 1 to "Brisk"), rows)
+        assertEquals(listOf(ProgramRow(2, "Workday // LAST_RUN", null), ProgramRow(1, "Brisk", null)), rows)
+    }
+
+    @Test
+    fun aQuickStartRowCarriesItsLengthAndTally() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 6)
+        val at = { day: Int, hour: Int -> LocalDate.of(2026, 12, day).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli() }
+        val nb = '\u00A0'
+        val rows = WidgetWords.programs(
+            listOf(
+                QuickProgram(2, "Workday", true, "5 min every 30 min · 3.0 km/h", walks = 12, meters = 31_000.0, lastEndMs = at(6, 9)),
+                QuickProgram(1, "Brisk", false, "30 min · 3 steps · ≈2.3 km", walks = 1, meters = 2_300.0, lastEndMs = at(3, 23)),
+                QuickProgram(3, "VO2 max", false, "32 min · 9 steps"),
+            ),
+            today,
+            zone,
+        )
+        assertEquals("5 min every 30 min · 12${nb}WALKS · LAST${nb}TODAY", rows[0].line)
+        // Days count by the calendar: a walk late on the 3rd is 3 days ago on the 6th.
+        assertEquals("30 min · 1${nb}WALK · LAST${nb}3${nb}d${nb}AGO", rows[1].line)
+        // Never run: its length alone.
+        assertEquals("32 min", rows[2].line)
     }
 
     @Test

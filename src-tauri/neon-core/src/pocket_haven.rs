@@ -321,6 +321,14 @@ pub struct ProgramPick {
     pub name: String,
     /// The program run last (LAST_RUN).
     pub last_run: bool,
+    /// The Programs row's line: "10 min · 4.0 km/h · 5.0% · ≈0.7 km".
+    pub detail: String,
+    /// PROGRAM_TALLY (#583), counted as the PC counts it: joined walks that ran it.
+    pub walks: u32,
+    /// Metres of those walks.
+    pub meters: f64,
+    /// End of the newest of them; none for a program never run.
+    pub last_end_ms: Option<i64>,
 }
 
 /// One heart rate reading of a walk.
@@ -2034,12 +2042,24 @@ fn day_start_ms(d: chrono::NaiveDate) -> Option<i64> {
 pub fn program_picks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<ProgramPick>> {
     let (list, _) = stored_programs(c)?;
     let last = get_setting(c, programs::KEY_LAST_RUN)?.and_then(|v| v.trim().parse::<u32>().ok());
+    // The PC's merge threshold, synced with its Strava settings, so walks join as History joins them.
+    let merge = strava_plan::parse_merge_minutes(
+        get_setting(c, "session_merge_threshold_minutes")?.as_deref(),
+    );
+    let tallies = crate::program_tally::program_tallies(c, merge)?;
     let mut picks: Vec<ProgramPick> = list
         .iter()
-        .map(|p| ProgramPick {
-            id: p.id,
-            name: p.name.clone(),
-            last_run: last == Some(p.id),
+        .map(|p| {
+            let tally = tallies.iter().find(|t| t.program_id == p.id);
+            ProgramPick {
+                id: p.id,
+                name: p.name.clone(),
+                last_run: last == Some(p.id),
+                detail: programs::describe::describe(p),
+                walks: tally.map_or(0, |t| t.walks),
+                meters: tally.map_or(0.0, |t| t.meters),
+                last_end_ms: tally.map(|t| t.last_end_ms),
+            }
         })
         .collect();
     picks.sort_by_key(|p| !p.last_run);
@@ -3017,6 +3037,46 @@ mod tests {
         assert_eq!(picks[0].id, last);
         assert!(picks[0].last_run);
         assert_eq!(picks.len(), 3);
+        assert!(
+            picks.iter().all(|p| !p.detail.is_empty()),
+            "each has its Programs line"
+        );
+    }
+
+    #[test]
+    fn the_quick_start_widget_carries_each_programs_tally() {
+        let store = Mem::new();
+        let id = store.db(|c| program_picks(c, 1)).unwrap()[0].id;
+        let runs = format!(r#"[{{"id":{id},"name":"Any"}}]"#);
+        store
+            .db(|c| {
+                // Two parts of one walk (a minute apart) and a walk an hour later.
+                c.execute(
+                    "INSERT INTO sessions (start_time, end_time, distance_meters, duration_seconds, program_runs)
+                     VALUES (0, 600000, 1000, 600, ?1), (660000, 1200000, 500, 540, ?1),
+                            (4800000, 5400000, 800, 600, ?1)",
+                    params![runs],
+                )
+                .map(|_| ())
+            })
+            .unwrap();
+        let pick = store
+            .db(|c| program_picks(c, 99))
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert_eq!(
+            (pick.walks, pick.meters, pick.last_end_ms),
+            (2, 2300.0, Some(5_400_000))
+        );
+        let never = store
+            .db(|c| program_picks(c, 99))
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id != id)
+            .unwrap();
+        assert_eq!((never.walks, never.last_end_ms), (0, None));
     }
 
     #[test]
