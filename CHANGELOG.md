@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.2 (2026-12-06)
+
+### Changed
+
+- The desktop app's icon, tray icon and installer now use the phone's logo: the two neon slashes of NEON STRIDER //, cyan and magenta, on black.
+
 ## 2.41.1 (2026-12-06)
 
 ### Changed
