@@ -59,7 +59,7 @@ class PermissionsRationaleActivity : ComponentActivity() {
         /** One sentence a line. */
         val RATIONALE = listOf(
             "BIO_FEED writes your walks to Health Connect.",
-            "Each walk sends its time, distance, steps, calories and heart rate.",
+            "Each walk sends its time, distance, steps, calories and heart rate, and if you allow them its speed, climb and effort.",
             "It reads only workouts, to skip a walk another app such as your watch already sent.",
             "With the app closed it checks every 15 minutes, so a walk from your PC arrives the same day.",
             "The walks come from your DATA_HAVEN account.",

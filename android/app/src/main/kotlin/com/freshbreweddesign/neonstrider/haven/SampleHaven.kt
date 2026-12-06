@@ -63,5 +63,12 @@ object SampleHaven {
             ActiveSpan(BASE_MS + 60_000, BASE_MS + 240_000, vigorous = false),
             ActiveSpan(BASE_MS + 240_000, BASE_MS + 300_000, vigorous = true),
         ),
+        speed = (0 until 60).map { SpeedPoint(BASE_MS + it * 1_000L, if (it < 50) 4.5 else 0.0) },
+        climbs = listOf(ClimbSpan(BASE_MS + 240_000, BASE_MS + 300_000, metres = 6.5)),
+        parts = listOf(
+            WalkPart(BASE_MS, BASE_MS + 1_900_000, paused = false),
+            WalkPart(BASE_MS + 1_900_000, BASE_MS + 1_930_000, paused = true),
+        ),
+        notes = "Treadmill walk recorded by Neon Strider. Program: VO2 max.",
     )
 }

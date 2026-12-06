@@ -173,18 +173,29 @@ phone's database (`bio_feed_enabled`), off by default.
   INSTALL (the Play Store, Android 13 and older); Android 14 and later carry Health Connect.
 - **Permissions.** Write exercise sessions, distance, steps, total calories and heart rate, and
   read exercise sessions (`HealthPermissions.NEEDED`; the read is only for the same-walk check
-  below). Where Health Connect has them, ALLOW also asks for activity intensity and for reading in
-  the background (`HealthPermissions.toAsk`); both are optional. ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what
+  below). ALLOW also asks for the optional kinds (`HealthExtra`: speed, elevation gained, and
+  activity intensity where Health Connect has it) and for reading in the background where it has
+  that (`HealthPermissions.toAsk`). BIO_FEED sends the rest without them; while one is not held,
+  ALLOW MORE offers them again (`HealthPort.optionalMissing`). ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what
   BIO_FEED writes and reads; the real flavor's manifest offers it for `ACTION_SHOW_PERMISSIONS_RATIONALE` and, on
   Android 14 and later, as `VIEW_PERMISSION_USAGE` (the privacy policy Health Connect links).
-- **Per walk** (`HealthRecords.build`): an `ExerciseSessionRecord` (walking, titled from the
-  Strava title template through neon-core's `strava_plan`, the template the PC syncs to the
-  profile), `DistanceRecord`, `StepsRecord`, `TotalCaloriesBurnedRecord` (METABOLIC_BURN) and
-  `HeartRateRecord`s from the samples with a reading, an hour to a record. No elevation: the deck's
-  grade is not metres climbed. A value the walk lacks makes no record.
-- **IDs.** Every record's clientRecordId is `neon-strider:<cloud_id>:<kind>` (the heart rate's
-  `:heart:<hour>`), and its clientRecordVersion the walk's `updatedAtMs` in the cloud. Sending a
-  walk again replaces it when it changed and adds nothing when it did not.
+- **Per walk** (`HealthRecords.build`, from neon-core's `WalkExport`): an `ExerciseSessionRecord`
+  (walking: Health Connect has no treadmill walking type, and a treadmill run would be wrong;
+  titled from the Strava title template through neon-core's `strava_plan`, the template the PC
+  syncs to the profile; notes naming the programs run and the climb, `pocket_haven::walk_notes`;
+  walking and pause segments, a pause being the belt still for 10 s or more,
+  `pocket_haven::walk_segments`), `DistanceRecord`, `StepsRecord`, `TotalCaloriesBurnedRecord`
+  (METABOLIC_BURN) and `HeartRateRecord`s from the samples with a reading, an hour to a record.
+  Where allowed: `ActivityIntensityRecord`s (each moderate or vigorous stretch by the ACSM
+  equation), `SpeedRecord`s (the calibrated belt speed each second, an hour to a record) and
+  `ElevationGainedRecord`s (ALTITUDE_GAIN's metres for each run of climbing minutes,
+  `pocket_haven::climb_spans`), so an app such as Cadence can work out each minute's effort from
+  speed and grade. A value the walk lacks makes no record.
+- **IDs.** Every record's clientRecordId is `neon-strider:<cloud_id>:<kind>` (the parted kinds'
+  `:heart:<hour>`, `:speed:<hour>`, `:active:<n>`, `:climb:<n>`), and its clientRecordVersion the
+  walk's `updatedAtMs` in the cloud plus `HealthRecords.RECORD_FORMAT` (raised when unchanged walks
+  gain records, so SEND HISTORY replaces them). Sending a walk again replaces it when it changed and
+  adds nothing when it did not.
 - **When.** After each pass that brought new or changed walks (neon-core queues them while
   BIO_FEED is on, `bio_feed_queue`), and SEND HISTORY for a date range, with its progress under the
   button. A walk another device deleted is deleted from Health Connect too.
@@ -206,9 +217,11 @@ phone's database (`bio_feed_enabled`), off by default.
   Connect writes its activities to Health Connect) would make two sessions of the same minutes.
   Before each send, BIO_FEED reads the exercise sessions around the walk; another app's walking,
   running, treadmill, hiking or other-workout session covering at least half the walk's time
-  means the walk is left to that app (any copy of ours is deleted, and the walk counts as done).
-  After each pass, walks BIO_FEED sent in the last 3 days that another app has sent since are
-  taken back the same way. Health Connect refuses reading other apps' data with the app off
+  means the walk is left to that app (our session, totals, heart rate and intensity are deleted,
+  and the walk counts as done). The belt's speed and climb still go in beside the other app's
+  session (`HealthRecords.details`), since a watch on a treadmill records neither and neither adds
+  to a daily total the watch counts. After each pass, walks BIO_FEED sent in the last 3 days that
+  another app has sent since are taken back the same way. Health Connect refuses reading other apps' data with the app off
   screen; then nothing is sent and the walk waits for the next pass, with its sentence under the
   switch. The Strava side has the same rule (`strava_plan::find_duplicate`).
 - **Status.** The last walk sent, and any problem in one sentence under the switch.

@@ -37,13 +37,15 @@
     <!-- DATA_HAVEN (#556) and Strava (#582): Firebase and Strava over HTTPS. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- BIO_FEED (#557): write only. Neon Strider reads nothing from Health Connect. -->
+    <!-- BIO_FEED (#557): the walk's records. Speed, elevation gained and activity intensity are optional. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
     <uses-permission android:name="android.permission.health.WRITE_ACTIVITY_INTENSITY" />
+    <uses-permission android:name="android.permission.health.WRITE_SPEED" />
+    <uses-permission android:name="android.permission.health.WRITE_ELEVATION_GAINED" />
     <!-- BIO_FEED's background pass (#614): the same-walk check reads other apps' workouts with the app closed. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <!-- Other apps' exercise sessions, so a walk a watch already sent is not sent twice. -->

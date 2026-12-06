@@ -206,6 +206,10 @@ fun BioFeedPanel(ui: HavenUi, onHaven: (HavenAction) -> Unit) {
                 NeonButton("INSTALL", "open Play Store", NeonCyan, enabled = true, onClick = { onHaven(HavenAction.InstallHealth) })
             ui.health == HealthAvailability.AVAILABLE && !ui.healthGranted ->
                 NeonButton("ALLOW", "ask Health Connect", NeonCyan, enabled = true, onClick = { onHaven(HavenAction.AllowHealth) })
+            ui.health == HealthAvailability.AVAILABLE && ui.healthMore -> {
+                PlainText("Allow speed and climb too, so apps like Cadence can tell a hard walk from a stroll.")
+                NeonButton("ALLOW MORE", "ask Health Connect", NeonCyan, enabled = true, onClick = { onHaven(HavenAction.AllowHealth) })
+            }
             else -> Unit
         }
         h.bioFeedLast?.let { PlainText(it) }
