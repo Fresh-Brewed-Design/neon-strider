@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.38.0 (2026-12-06)
+
+### New
+
+- Phone: the LIVE widget shows a running program's step bar and how far it has to go, and with no walk, today's km and a button for the program you ran last.
+
 ## 2.37.0 (2026-12-06)
 
 ### New
