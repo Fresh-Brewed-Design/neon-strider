@@ -253,7 +253,10 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
   belt loop, GROUND_TRUTH's points, STRIDE_FIT, DECK_PROFILE and the limits set in System ->
   Treadmill (#578), kept by the treadmill's Bluetooth
   address (`deck_profile::device_key`, the same on both). Each link loads them; a copy that arrives
-  during a walk waits until the belt is still. The phone only takes them: it sends none back.
+  during a walk waits until the belt is still. Since #561 they sync both ways with the desktop's
+  plan (`cloud::items`, newest change kept), so a point GROUND_TRUTH saves on the phone reaches
+  the PC. A phone that only took them before reads every profile again once and takes the PC's
+  copy before it sends anything.
 - **LIGHTS_ON.** On System with HARDWARE_LINK on, a setting in the phone's database
   (`phone_keep_awake`), on by default: the screen stays on while the belt runs, and may sleep while
   it is paused or still.
@@ -378,9 +381,9 @@ panel (`GroundTruthPanel.kt`) only draws it.
   aside for a new walk; RESTORE and KEEP NEW settle them. Walks on the phone teach DECK_GAIT as
   on the PC (`calibration::learn_after_walk` after each walk).
 - **Where it saves.** The phone's database, under the treadmill's keys (`beltLoop:<id>`,
-  `calibrationPoints:<id>`, `calibrationPointsAside:<id>`, `strideTally:<id>`). DATA_HAVEN still
-  only takes the PC's treadmill profile, so a calibration made on the phone stays on the phone,
-  and the PC's copy wins at its next change; sending the phone's up is the next part of #561.
+  `calibrationPoints:<id>`, `calibrationPointsAside:<id>`, `strideTally:<id>`). DATA_HAVEN sends
+  the treadmill's profile up at the next pass (`pocket_haven::treadmills_pass`), so the PC gets the
+  points; DECK_GAIT's walks (`strideTally`) stay on the phone, as they stay on the PC.
 
 ### Try on hardware: #561
 
@@ -388,6 +391,8 @@ panel (`GroundTruthPanel.kt`) only draws it.
       measures and saves.
 - [ ] Tap a run with volume down only.
 - [ ] COUNT STEPS on a measured run: the stride saves about a minute in.
+- [ ] With DATA_HAVEN on, save a point on the phone: within 5 minutes it shows in the PC's
+      GROUND_TRUTH, and one saved on the PC reaches the phone once its belt is still.
 - [ ] END WALK mid-walk: the belt keeps its speed.
 
 ## Strava from the phone (#582)

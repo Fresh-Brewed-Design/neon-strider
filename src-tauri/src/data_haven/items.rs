@@ -32,20 +32,20 @@ use neon_core::cloud::programs::{
     program_content, program_fields, program_from_doc, program_tombstone,
 };
 pub use neon_core::cloud::treadmills::apply_treadmill;
-use neon_core::cloud::treadmills::{valid_id, KEY_TREADMILLS_CURSOR};
+use neon_core::cloud::treadmills::{
+    treadmill_content, treadmill_fields, treadmill_ids, valid_id, KEY_TREADMILLS_CURSOR,
+    KIND_TREADMILL,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use tauri::AppHandle;
 
 const KIND_PROFILE: &str = "profile";
-const KIND_TREADMILL: &str = "treadmill";
 /// The profile's one item: its cloud id and its key here.
 const PROFILE: &str = "profile";
 /// The same clock slack as the walks (`sync.rs`), for the same reason.
 const CLOCK_SLACK_MS: i64 = 10 * 60 * 1000;
-/// GROUND_TRUTH keeps about a dozen points; the rules allow 32 a list.
-const MAX_POINTS: usize = 32;
 
 fn raw(conn: &Connection, key: &str) -> Option<String> {
     conn.query_row(
@@ -243,81 +243,6 @@ async fn sync_profile(r: &Reader<'_>) -> Result<(), String> {
 }
 
 // ---- Treadmills: users/{uid}/treadmills/{id} ----
-
-/// The treadmills with anything synced stored here.
-fn treadmill_ids(conn: &Connection) -> rusqlite::Result<Vec<String>> {
-    let mut stmt = conn.prepare("SELECT key FROM settings")?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    let mut ids: Vec<String> = Vec::new();
-    for key in rows {
-        let key = key?;
-        for (prefix, _) in keys::TREADMILL_SYNCED {
-            if let Some(id) = key.strip_prefix(prefix) {
-                if valid_id(id) && !ids.iter().any(|i| i == id) {
-                    ids.push(id.to_string());
-                }
-            }
-        }
-    }
-    ids.sort();
-    Ok(ids)
-}
-
-/// A treadmill's synced settings as its document's fields.
-pub fn treadmill_content(read: impl Fn(&str) -> Option<String>, id: &str) -> Map<String, Value> {
-    let mut f = Map::new();
-    for (prefix, field) in keys::TREADMILL_SYNCED {
-        let Some(stored) = read(&format!("{prefix}{id}")) else {
-            continue;
-        };
-        if let Some(conv) = keys::treadmill_limit(field) {
-            if let Some(v) = keys::to_field(conv, Some(&stored)) {
-                f.insert(field.to_string(), v);
-            }
-            continue;
-        }
-        let value = match *field {
-            "beltLoopCm" | "strideFitKmh" => stored
-                .trim()
-                .trim_matches('"')
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite())
-                .map(|v| json!(v)),
-            _ => serde_json::from_str::<Value>(&stored).ok(),
-        };
-        let value = match (value, *field) {
-            (Some(Value::Array(mut points)), "calibrationPoints" | "calibrationPointsAside") => {
-                points.truncate(MAX_POINTS);
-                Some(Value::Array(points))
-            }
-            (Some(Value::Object(p)), "deckProfile") => Some(Value::Object(p)),
-            (Some(v @ Value::Number(_)), _) => Some(v),
-            _ => None,
-        };
-        if let Some(v) = value {
-            f.insert(field.to_string(), v);
-        }
-    }
-    f
-}
-
-/// `users/{uid}/treadmills/{id}`.
-pub fn treadmill_fields(
-    uid: &str,
-    id: &str,
-    content: &Map<String, Value>,
-    now: i64,
-) -> BTreeMap<String, Value> {
-    let mut f = content.clone();
-    f.insert("ownerUid".into(), json!(uid));
-    f.insert("treadmillKey".into(), json!(id));
-    // A name for the treadmill; the app knows it by its id.
-    f.insert("label".into(), json!(id));
-    f.entry("calibrationPoints").or_insert_with(|| json!([]));
-    f.insert("updatedAtMs".into(), json!(now));
-    owned(f)
-}
 
 /// Another device's copy of treadmill `cloud_id` waits when it is the one in
 /// use (`in_use`) and that one is busy (`bluetooth::treadmill_busy`: the belt

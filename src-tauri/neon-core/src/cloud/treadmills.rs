@@ -4,14 +4,22 @@
 //! and the set START FRESH put aside, DECK_PROFILE, STRIDE_FIT and the
 //! limits set in System -> Treadmill (#578).
 //!
-//! The desktop syncs these both ways (`data_haven/items.rs` there); the
-//! phone takes them (#559), so its engine walks with the calibration,
-//! DECK_PROFILE and limits the PC keeps. Both write a cloud copy into the settings
+//! Both the desktop (`data_haven/items.rs` there) and the phone
+//! (`pocket_haven::treadmills_pass`, #561) sync these both ways, with the
+//! document built here, so either one's engine walks with the calibration,
+//! DECK_PROFILE and limits the other keeps. Both write a cloud copy into the settings
 //! table with [`apply_treadmill`], so the same keys hold it on either.
 
-use crate::cloud::firestore::Doc;
+use crate::cloud::firestore::{self, Doc};
 use rusqlite::{params, Connection};
-use serde_json::Value;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+
+/// `cloud_items.kind` for a treadmill (`cloud::items`).
+pub const KIND_TREADMILL: &str = "treadmill";
+
+/// GROUND_TRUTH keeps about a dozen points; the rules allow 32 a list.
+pub const MAX_POINTS: usize = 32;
 
 /// Settings key: the newest `updatedAtMs` of the treadmills read so far.
 pub const KEY_TREADMILLS_CURSOR: &str = "data_haven_pull_treadmills";
@@ -95,6 +103,19 @@ fn limit_value(limit: Limit, v: Option<&Value>) -> Option<String> {
     }
 }
 
+/// A limit's stored value as its field, or none when it is absent or outside
+/// its range (left out rather than refused by the rules).
+fn limit_field(limit: Limit, stored: &str) -> Option<Value> {
+    let v = stored.trim().trim_matches('"').parse::<f64>().ok()?;
+    match limit {
+        Limit::Int { min, max } => (v.fract() == 0.0)
+            .then_some(v as i64)
+            .filter(|v| (min..=max).contains(v))
+            .map(|v| json!(v)),
+        Limit::Number { min, max } => (v.is_finite() && (min..=max).contains(&v)).then(|| json!(v)),
+    }
+}
+
 /// A treadmill id the rules take as a document id.
 pub fn valid_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
@@ -138,4 +159,79 @@ pub fn apply_treadmill(conn: &Connection, id: &str, doc: &Doc) -> rusqlite::Resu
         };
     }
     Ok(())
+}
+
+/// The treadmills with anything synced stored here, by id.
+pub fn treadmill_ids(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT key FROM settings")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut ids: Vec<String> = Vec::new();
+    for key in rows {
+        let key = key?;
+        for (prefix, _) in TREADMILL_SYNCED {
+            if let Some(id) = key.strip_prefix(prefix) {
+                if valid_id(id) && !ids.iter().any(|i| i == id) {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+    }
+    ids.sort();
+    Ok(ids)
+}
+
+/// A treadmill's synced settings as its document's fields.
+pub fn treadmill_content(read: impl Fn(&str) -> Option<String>, id: &str) -> Map<String, Value> {
+    let mut f = Map::new();
+    for (prefix, field) in TREADMILL_SYNCED {
+        let Some(stored) = read(&format!("{prefix}{id}")) else {
+            continue;
+        };
+        if let Some(limit) = treadmill_limit(field) {
+            if let Some(v) = limit_field(limit, &stored) {
+                f.insert(field.to_string(), v);
+            }
+            continue;
+        }
+        let value = match *field {
+            "beltLoopCm" | "strideFitKmh" => stored
+                .trim()
+                .trim_matches('"')
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(|v| json!(v)),
+            _ => serde_json::from_str::<Value>(&stored).ok(),
+        };
+        let value = match (value, *field) {
+            (Some(Value::Array(mut points)), "calibrationPoints" | "calibrationPointsAside") => {
+                points.truncate(MAX_POINTS);
+                Some(Value::Array(points))
+            }
+            (Some(Value::Object(p)), "deckProfile") => Some(Value::Object(p)),
+            (Some(v @ Value::Number(_)), _) => Some(v),
+            _ => None,
+        };
+        if let Some(v) = value {
+            f.insert(field.to_string(), v);
+        }
+    }
+    f
+}
+
+/// `users/{uid}/treadmills/{id}`.
+pub fn treadmill_fields(
+    uid: &str,
+    id: &str,
+    content: &Map<String, Value>,
+    now: i64,
+) -> BTreeMap<String, Value> {
+    let mut f = content.clone();
+    f.insert("ownerUid".into(), json!(uid));
+    f.insert("treadmillKey".into(), json!(id));
+    // A name for the treadmill; the app knows it by its id.
+    f.insert("label".into(), json!(id));
+    f.entry("calibrationPoints").or_insert_with(|| json!([]));
+    f.insert("updatedAtMs".into(), json!(now));
+    firestore::fields_of(&f)
 }

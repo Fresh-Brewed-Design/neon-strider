@@ -282,7 +282,9 @@ deleted.
   belt runs, a walk is open or GROUND_TRUTH measures, so a sync never moves a running belt or
   changes its limits under it; once it is taken the engine keeps the deck's
   byte (`CurveHold`) until the next speed change. DECK_PROFILE is saved first, so the cloud gets
-  what the deck taught on this connection.
+  what the deck taught on this connection. The phone syncs them the same way (#561,
+  `pocket_haven::treadmills_pass`, the same documents and plan), so GROUND_TRUTH's points from
+  either reach the other.
 - **Personal settings** go to `users/{uid}`, one field each. Another device's copy writes the
   settings table and reloads each feature as its own setter would (Strava's auto-sync switched
   on that way only uploads walks that end from then on).
