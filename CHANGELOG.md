@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.39.0 (2026-12-06)
+
+### New
+
+- Phone: the ROUTINE_LIBRARY widget shows each program's length and how often it ran (PROGRAM_TALLY), counted as on the PC.
+- Phone: DAILY_TOTAL shrinks to a single cell showing just the km, and on Android 15 and later the widget picker previews show your own numbers.
+
 ## 2.38.0 (2026-12-06)
 
 ### New
