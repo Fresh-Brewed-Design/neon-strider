@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.29.0 (2026-12-06)
+
+### New
+
+- POCKET_DECK: GROUND_TRUTH on the phone. Calibrate your belt from System at the treadmill: the guided walk, tap runs with a big TAP target or volume down, GAIT_SYNC and START FRESH, run by the same engine as the PC.
+
 ## 2.28.1 (2026-12-06)
 
 ### Fixed
