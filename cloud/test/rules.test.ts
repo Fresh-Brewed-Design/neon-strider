@@ -276,6 +276,14 @@ describe("settings and treadmill profiles (#553)", () => {
     await assertFails(me.doc(`users/${ALICE}`).set(profile(ALICE, { beltReminderBasis: "weeks" })));
   });
 
+  it("takes the belt reminder's service date from 2020 on and refuses an earlier one (#561)", async () => {
+    const me = db(ALICE);
+    await assertSucceeds(me.doc(`users/${ALICE}`).set(profile(ALICE, { beltServiceAtMs: 1_577_836_800_000 })));
+    await assertSucceeds(me.doc(`users/${ALICE}`).update({ beltServiceAtMs: NOW, updatedAtMs: NOW + 1 }));
+    await assertFails(me.doc(`users/${ALICE}`).update({ beltServiceAtMs: 1_577_836_799_999, updatedAtMs: NOW + 2 }));
+    await assertFails(me.doc(`users/${ALICE}`).update({ beltServiceAtMs: "2026-12-06", updatedAtMs: NOW + 2 }));
+  });
+
   it("takes the body mass at the app's limits and refuses it outside them (#578)", async () => {
     const me = db(ALICE);
     await assertSucceeds(
