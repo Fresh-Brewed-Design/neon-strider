@@ -175,8 +175,14 @@ async fn run_pass(app: &AppHandle, manual: Option<Pending>) {
 
     for item in work {
         let _pending = Pending::new();
-        let result =
-            upload::upload_sessions(app, item.ids(), |walks| item.naming(walks), false).await;
+        let result = upload::upload_sessions(
+            app,
+            item.ids(),
+            |walks| item.naming(walks),
+            false,
+            matches!(item, Work::Day(_)),
+        )
+        .await;
         match result {
             Ok(done) => {
                 live::clear_upload_errors(item.ids());

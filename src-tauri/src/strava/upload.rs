@@ -105,7 +105,7 @@ pub fn upload_manual(app: &AppHandle, session_ids: Vec<i64>) -> Result<(), Strin
     tauri::async_runtime::spawn(async move {
         let _pending = pending;
         let _lock = UPLOAD_LOCK.lock().await;
-        match upload_sessions(&app, &session_ids, |_| Naming::Walk, true).await {
+        match upload_sessions(&app, &session_ids, |_| Naming::Walk, true, false).await {
             Ok(done) => {
                 live::clear_upload_errors(&session_ids);
                 live::record(true, done.message());
@@ -128,13 +128,16 @@ pub fn upload_manual(app: &AppHandle, session_ids: Vec<i64>) -> Result<(), Strin
 
 /// Upload these sessions as one activity and mark each with its Strava id.
 /// The caller holds `UPLOAD_LOCK`. `name` picks the activity name from the
-/// number of merged walks; `explicit` is a manual request (so a session already
+/// number of merged walks; `owned_rollup` is the roll-up of a day whose first
+/// walk was recorded here, which may take other devices' walks (#593);
+/// `explicit` is a manual request (so a session already
 /// on Strava or still running is an error rather than a silent skip).
 pub(super) async fn upload_sessions(
     app: &AppHandle,
     ids: &[i64],
     name: impl Fn(usize) -> Naming,
     explicit: bool,
+    owned_rollup: bool,
 ) -> Result<Done, String> {
     let _active = UploadActive::new(ids, format!("{} session{}", ids.len(), plural(ids.len())));
     let data = load_data(app, ids.to_vec()).await?;
@@ -143,8 +146,14 @@ pub(super) async fn upload_sessions(
         return Err("Your walk is still running".to_string());
     }
     // One upload per walk (#582): a walk DATA_HAVEN pulled from another
-    // device goes to Strava from that device, which syncs its Strava id here.
-    if data.iter().any(|(s, _)| s.from_device.is_some()) {
+    // device goes to Strava from that device, which syncs its Strava id here,
+    // except in the roll-up of a day this PC owns (#593: its first walk was
+    // recorded here), which takes the other device's walks of the day.
+    let recorded_here = data.iter().any(|(s, _)| s.from_device.is_none());
+    if data
+        .iter()
+        .any(|(s, _)| s.from_device.is_some() && !(owned_rollup && recorded_here))
+    {
         return Err(FROM_ANOTHER_DEVICE.to_string());
     }
     if data.iter().any(|(s, _)| plan::is_uploaded(&s.strava_id)) {

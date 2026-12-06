@@ -370,6 +370,15 @@ database), off by default, and uploads only while its AUTO_SYNC switch is on
   from another device out of its auto-sync, UPLINK TODAY and its upload button (History says
   the device that recorded the walk sends it). No Firestore rules change: the session document
   already carries `sourceDeviceId`, `stravaUploadState` and `stravaActivityId`.
+- **One roll-up a day** (#593). With the daily roll-up on, a day with walks on both devices goes
+  to Strava once, from the device that recorded the day's first walk (`strava_plan::
+  select_rollup_days`, which counts every walk of the day, pulled and already uploaded ones
+  too, so both devices agree). That device's roll-up takes the other device's walks of the day
+  that aren't on Strava yet, and marks them uploaded, so the outbox sends their Strava id back.
+  The other device skips the day. A walk the other device records after the owner's roll-up went
+  up stays out of Strava; a walk that reaches the owner only after its roll-up (DATA_HAVEN was
+  off on one side, say) can make a second activity. UPLINK TODAY still sends only the PC's own
+  walks.
 - **The PC's rules.** neon-core's `pocket_strava.rs` runs the desktop's plan: `strava_plan`'s
   walk selection (or the daily roll-up), the merge window, the TCX, the duplicate check, the
   shoe and the mute, with Strava's errors in `strava_status`'s sentences. The phone takes the

@@ -134,6 +134,7 @@ pub async fn upload_today(app: &AppHandle) -> Result<(), String> {
                     &day.ids,
                     |walks| Naming::Rollup { walks },
                     true,
+                    false,
                 )
                 .await
                 {
