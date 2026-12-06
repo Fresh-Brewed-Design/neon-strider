@@ -28,7 +28,7 @@
 use crate::heart_rate::{
     self, parse_measurement, retry_after, sensor_name, status_label, status_message,
     HeartRateSensor, HeartStatus, FIND_TIME, KEY_SENSOR_ID, KEY_SENSOR_NAME, PAIR_HINT,
-    REFUSED_MESSAGE, SCAN_TIME, STALE_AFTER, WAITING_MESSAGE,
+    REFUSED_MESSAGE, SCAN_TIME, STALE_AFTER,
 };
 use crate::persistence::SettingsStore;
 use crate::pocket::{failure_lines, sentences, LinkFailure, RadioState};
@@ -546,6 +546,7 @@ impl HeartLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::heart_rate::WAITING_MESSAGE;
     use crate::pocket::MemoryStore;
 
     const WATCH: &str = "D1:5E:A5:E0:00:01";
