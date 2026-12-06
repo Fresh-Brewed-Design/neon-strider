@@ -1,0 +1,1 @@
+- POCKET_DECK keeps an open program editor and its unsaved changes when the phone rotates.

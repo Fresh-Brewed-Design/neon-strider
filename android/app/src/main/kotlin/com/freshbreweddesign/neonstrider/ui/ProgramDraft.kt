@@ -290,3 +290,58 @@ object ProgramDrafts {
         return m.groupValues[1].toInt() to "${text.replaceFirstChar { it.uppercase() }}."
     }
 }
+
+/**
+ * An open draft as values a saved instance state holds (strings, numbers,
+ * booleans and lists of them), so the editor and its unsaved changes outlive
+ * a rotation or a process the system recreates (#609). Pure, for the JVM tests.
+ */
+object DraftSaving {
+    fun save(d: ProgramDraft): ArrayList<Any?> = arrayListOf(
+        d.id,
+        d.name,
+        d.repeat,
+        d.repeatMinutes,
+        ArrayList(d.steps.map(::saveStep)),
+    )
+
+    /** The draft [save] made; null for anything else, so a stale or foreign value opens nothing. */
+    fun restore(saved: Any?): ProgramDraft? = runCatching {
+        val v = saved as List<*>
+        ProgramDraft(
+            id = v[0] as Int,
+            name = v[1] as String,
+            repeat = v[2] as Boolean,
+            repeatMinutes = v[3] as String,
+            steps = (v[4] as List<*>).map { restoreStep(it as List<*>) },
+        )
+    }.getOrNull()
+
+    private fun saveStep(s: StepDraft): ArrayList<Any?> = arrayListOf(
+        s.minutes,
+        s.open,
+        s.speed,
+        s.incline,
+        s.zone,
+        s.zoneLow,
+        s.zoneHigh,
+        s.zoneTrim.name,
+        s.kind?.name,
+        s.pulse,
+        s.pulseTarget,
+    )
+
+    private fun restoreStep(v: List<*>): StepDraft = StepDraft(
+        minutes = v[0] as String,
+        open = v[1] as Boolean,
+        speed = v[2] as String,
+        incline = v[3] as String,
+        zone = v[4] as Boolean,
+        zoneLow = v[5] as String,
+        zoneHigh = v[6] as String,
+        zoneTrim = ZoneTrim.valueOf(v[7] as String),
+        kind = (v[8] as String?)?.let { StepKind.valueOf(it) },
+        pulse = v[9] as Boolean,
+        pulseTarget = v[10] as String,
+    )
+}
