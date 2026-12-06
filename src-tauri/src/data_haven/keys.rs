@@ -59,7 +59,16 @@ pub const SYNCED: &[Synced] = &[
         conv: Conv::Int { min: 120, max: 230 },
     },
     // The belt reminder's intervals: maintenance.rs, 50 to 5000 km, 0 to 730 days,
-    // 5 to 1000 hours. The service date and the odometer stay per treadmill.
+    // 5 to 1000 hours, and its service date (#561): one belt, so MARK SERVICED
+    // on any device resets it on all of them. From 2020 on, as the app takes it.
+    Synced {
+        key: "maintenance_last_service_ms",
+        field: "beltServiceAtMs",
+        conv: Conv::Int {
+            min: neon_core::maintenance::MIN_LAST_SERVICE_MS,
+            max: i64::MAX,
+        },
+    },
     Synced {
         key: "maintenance_interval_km",
         field: "beltReminderKm",
@@ -258,7 +267,6 @@ pub const LOCAL: &[&str] = &[
     "phone_strava_auto_sync",
     "phone_strava_since",
     "footfall_stop",
-    "maintenance_last_service_ms",
     "heart_rate_sensor_id",
     "heart_rate_sensor_name",
     // The old app-wide keys the first treadmill adopts.
@@ -299,6 +307,8 @@ pub const LOCAL: &[&str] = &[
     // A maximum heart rate set on the phone waiting to go up (#561); the
     // value itself syncs as `maxHeartRate`.
     "phone_max_heart_rate_dirty",
+    // MARK SERVICED on the phone waiting to go up; the date syncs as `beltServiceAtMs`.
+    "phone_belt_service_dirty",
     // One-time markers.
     "session_averages_backfill_v1",
 ];

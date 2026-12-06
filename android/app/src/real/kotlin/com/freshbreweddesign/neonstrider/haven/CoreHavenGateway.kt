@@ -69,6 +69,12 @@ class CoreHavenGateway(context: Context) : HavenGateway {
         HavenTotals(it.todayM, it.todayS, it.weekM, it.weekS, it.weekWalks.toInt(), it.lifetimeM)
     }
 
+    override fun beltService(): BeltService? = haven.beltReminder()?.let {
+        BeltService(due = it.due, progress = it.progress, line = it.line, waiting = it.waiting)
+    }
+
+    override fun markServiced(): String? = act { haven.beltMarkServiced() }
+
     override fun setBioFeed(on: Boolean): String? = act { haven.setBioFeed(on) }
 
     override fun bioFeedWork(limit: Int): BioFeedWork = haven.bioFeedWork(limit.toUInt()).let { w ->

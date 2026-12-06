@@ -169,7 +169,7 @@ fun NeonStriderApp(
             when (shown) {
                 Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide, totals = haven.totals)
                 Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, editing = editing)
-                Tab.HISTORY -> HistoryScreen(haven)
+                Tab.HISTORY -> HistoryScreen(haven, onHaven = onHaven)
                 Tab.SYSTEM -> SystemScreen(
                     engine,
                     snapshot.link.phone,

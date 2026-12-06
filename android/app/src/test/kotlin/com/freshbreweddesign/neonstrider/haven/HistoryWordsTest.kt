@@ -14,6 +14,13 @@ class HistoryWordsTest {
     }
 
     @Test
+    fun beltServiceReadsAsAWholePercent() {
+        assertEquals("73", HistoryWords.beltShare(SampleHaven.belt.progress))
+        assertEquals("104", HistoryWords.beltShare(SampleHaven.beltDue.progress))
+        assertEquals("0", HistoryWords.beltShare(0f))
+    }
+
+    @Test
     fun theWeekCountsItsWalks() {
         assertEquals("11.84 km in 2:37:10 over 4 walks.", HistoryWords.week(SampleHaven.totals))
         assertEquals("1.00 km in 10:00 over 1 walk.", HistoryWords.week(HavenTotals(weekM = 1000.0, weekS = 600, weekWalks = 1)))

@@ -139,6 +139,8 @@ pub const PROFILE_FIELDS: &[(&str, &str, FieldKind)] = &[
 pub enum FieldKind {
     Text,
     Int,
+    /// A number, stored as Rust prints it.
+    Number,
     Bool,
     /// Seconds in the cloud, whole minutes stored.
     MinutesAsSeconds,
@@ -149,6 +151,7 @@ pub fn profile_value(doc: &Doc, field: &str, kind: FieldKind) -> Option<String> 
     match kind {
         FieldKind::Text => doc.text(field).map(str::to_string),
         FieldKind::Int => doc.int(field).map(|n| n.to_string()),
+        FieldKind::Number => doc.number(field).map(|n| n.to_string()),
         FieldKind::Bool => doc
             .fields
             .get(field)

@@ -36,6 +36,7 @@ use neon_core::cloud::treadmills::{
     treadmill_content, treadmill_fields, treadmill_ids, valid_id, KEY_TREADMILLS_CURSOR,
     KIND_TREADMILL,
 };
+use neon_core::maintenance;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -106,6 +107,12 @@ pub fn apply_profile(conn: &Connection, doc: &Doc) -> rusqlite::Result<Vec<&'sta
     for s in keys::SYNCED {
         let want = keys::from_field(s.conv, doc.fields.get(s.field));
         let have = raw(conn, s.key);
+        // A profile from a build before #561 has no service date: the one
+        // here stays (absent would read as never serviced, which resets it
+        // to now) and goes up with the next push.
+        if want.is_none() && s.key == maintenance::KEY_LAST_SERVICE_MS {
+            continue;
+        }
         // Compare as the cloud sees them, so "true" and "\"true\"" are the same.
         if keys::to_field(s.conv, want.as_deref()) != keys::to_field(s.conv, have.as_deref()) {
             put(conn, s.key, want)?;
@@ -631,6 +638,7 @@ mod tests {
             ("strava_mute_mode", "short"),
             ("maintenance_basis", "hours"),
             ("maintenance_interval_hours", "40"),
+            ("maintenance_last_service_ms", "1800000000000"),
             // Never synced.
             ("lights_out_enabled", "true"),
             ("stravaClientId", "123"),
@@ -642,7 +650,8 @@ mod tests {
         assert_eq!(content["easyStart"], json!(false));
         assert_eq!(content["sessionMergeGapS"], json!(900));
         assert_eq!(content["stravaShiftEnd"], json!("17:30"));
-        assert_eq!(content.len(), 8, "only the synced settings");
+        assert_eq!(content["beltServiceAtMs"], json!(1_800_000_000_000_i64));
+        assert_eq!(content.len(), 9, "only the synced settings");
         let fields = profile_fields("uid1", &content, 5);
         check_against_rules(&fields, "isValidUserProfile");
 
@@ -666,6 +675,42 @@ mod tests {
             items::hash(&Value::Object(profile_content(|k| raw(&other, k)))),
             items::hash(&Value::Object(content)),
             "both devices level"
+        );
+    }
+
+    #[test]
+    fn a_profile_without_the_belt_service_date_keeps_the_one_here() {
+        let conn = memory_db();
+        put(
+            &conn,
+            "maintenance_last_service_ms",
+            Some("1800000000000".into()),
+        )
+        .unwrap();
+        // A profile an older build wrote: no `beltServiceAtMs`.
+        let older = memory_db();
+        put(&older, "easy_start", Some("false".into())).unwrap();
+        let fields = profile_fields("uid1", &profile_content(|k| raw(&older, k)), 5);
+        let changed = apply_profile(&conn, &doc_of(&fields)).unwrap();
+        assert!(!changed.contains(&"maintenance_last_service_ms"));
+        assert_eq!(
+            raw(&conn, "maintenance_last_service_ms").as_deref(),
+            Some("1800000000000"),
+            "absent never reads as serviced now"
+        );
+        // One that carries it: MARK SERVICED on another device lands here.
+        put(
+            &older,
+            "maintenance_last_service_ms",
+            Some("1810000000000".into()),
+        )
+        .unwrap();
+        let fields = profile_fields("uid1", &profile_content(|k| raw(&older, k)), 6);
+        let changed = apply_profile(&conn, &doc_of(&fields)).unwrap();
+        assert!(changed.contains(&"maintenance_last_service_ms"));
+        assert_eq!(
+            raw(&conn, "maintenance_last_service_ms").as_deref(),
+            Some("1810000000000")
         );
     }
 

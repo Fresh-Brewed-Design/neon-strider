@@ -396,6 +396,13 @@ panel (`GroundTruthPanel.kt`) only draws it.
   is still (`deckProfile:<id>`), so DATA_HAVEN carries it to the PC, and FORGET there clears the
   PC's copy too.
 
+- **BELT_SERVICE.** History shows the PC's belt reminder under the totals once DATA_HAVEN has
+  brought its service date (`beltServiceAtMs`) and intervals from the profile: what counts
+  against what (`pocket_haven::belt_reminder`, neon-core's `maintenance.rs`, the PC's maths), over
+  every walk on the phone, the PC's included, since the PC counts the phone's too. MARK SERVICED
+  sets the date to now on the phone and sends it at the next pass as that field alone
+  (`phone_belt_service_dirty` until sent), so the PC resets too.
+
 ### Try on hardware: #561
 
 - [ ] Enter the belt loop, START a walk to 5 km/h and tap the mark with the TAP target: the run
@@ -403,6 +410,8 @@ panel (`GroundTruthPanel.kt`) only draws it.
 - [ ] Tap a run with volume down only.
 - [ ] COUNT STEPS on a measured run: the stride saves about a minute in.
 - [ ] SET a max heart rate on the phone: the PC's System -> Heart rate shows it within 5 minutes.
+- [ ] History on the phone shows BELT_SERVICE with the same km as the PC's System -> Belt
+      maintenance. MARK SERVICED on the phone: the PC's count starts over within 5 minutes.
 - [ ] With DATA_HAVEN on, save a point on the phone: within 5 minutes it shows in the PC's
       GROUND_TRUTH, and one saved on the PC reaches the phone once its belt is still.
 - [ ] END WALK mid-walk: the belt keeps its speed.

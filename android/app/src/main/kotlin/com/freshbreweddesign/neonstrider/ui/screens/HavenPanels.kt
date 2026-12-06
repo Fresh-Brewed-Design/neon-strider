@@ -66,6 +66,9 @@ sealed interface HavenAction {
 
     /** SEND HISTORY: walks that started from [fromMs] up to [toMs]. */
     data class SendHistory(val fromMs: Long, val toMs: Long) : HavenAction
+
+    /** MARK SERVICED on BELT_SERVICE (#561). */
+    data object MarkServiced : HavenAction
 }
 
 /** DATA_HAVEN: the account on the phone, with SIGN OUT. */

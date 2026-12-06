@@ -24,6 +24,7 @@ pub mod footfall;
 pub mod footfall_stop;
 pub mod heart_rate;
 pub mod link;
+pub mod maintenance;
 pub mod neural;
 pub mod persistence;
 // The phone's deck and link plan: the Android library's (`uniffi`) and the

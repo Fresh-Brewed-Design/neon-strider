@@ -45,6 +45,12 @@ interface HavenGateway {
 
     fun totals(): HavenTotals
 
+    /** The PC's belt reminder over every walk here (#561), or null until DATA_HAVEN brought its service date. */
+    fun beltService(): BeltService?
+
+    /** MARK SERVICED: the service date is now, here and, after the next sync, on the PC. Null when saved. */
+    fun markServiced(): String?
+
     /** BIO_FEED's switch. Null when saved, else why not in words. */
     fun setBioFeed(on: Boolean): String?
 
@@ -138,6 +144,17 @@ data class HavenTotals(
     val weekWalks: Int = 0,
     /** LIFETIME_ODOMETER: every walk here, metres. */
     val lifetimeM: Double = 0.0,
+)
+
+/** BELT_SERVICE: neon-core's `BeltReminder`, the PC's belt reminder. */
+data class BeltService(
+    val due: Boolean,
+    /** The larger of the usage and time shares; 1 or more is due. */
+    val progress: Float,
+    /** Rust's line: what counts against what, "142 of 200 km · 41 of 90 days". */
+    val line: String,
+    /** MARK SERVICED pressed here, waiting for the next sync. */
+    val waiting: Boolean = false,
 )
 
 data class HeartPoint(val atMs: Long, val bpm: Long)

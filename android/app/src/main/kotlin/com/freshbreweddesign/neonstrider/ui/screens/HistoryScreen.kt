@@ -13,32 +13,44 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.haven.Account
+import com.freshbreweddesign.neonstrider.haven.BeltService
 import com.freshbreweddesign.neonstrider.haven.HavenTotals
 import com.freshbreweddesign.neonstrider.haven.HavenUi
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import com.freshbreweddesign.neonstrider.haven.StravaMark
 import com.freshbreweddesign.neonstrider.haven.WalkEntry
 import com.freshbreweddesign.neonstrider.ui.Format
+import com.freshbreweddesign.neonstrider.ui.components.NeonButton
 import com.freshbreweddesign.neonstrider.ui.components.Panel
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.components.PanelGap
 import com.freshbreweddesign.neonstrider.ui.components.PanelSlice
+import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
 import com.freshbreweddesign.neonstrider.ui.components.SectionHeading
 import com.freshbreweddesign.neonstrider.ui.components.StatRow
+import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
+import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Saved walks: the phone's own (#559) and every walk DATA_HAVEN pulled to
@@ -46,7 +58,7 @@ import java.util.Locale
  * neon-core keeps them in the phone's database.
  */
 @Composable
-fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
+fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier, onHaven: (HavenAction) -> Unit = {}) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -69,6 +81,7 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier) {
             return@LazyColumn
         }
         item { TotalsPanel(ui.totals, Modifier.padding(bottom = PanelGap)) }
+        ui.belt?.let { belt -> item { BeltPanel(belt, ui.beltNote, onHaven, Modifier.padding(bottom = PanelGap)) } }
         // The walks as rows of one panel, as the desktop's session list.
         itemsIndexed(ui.walks, key = { _, w -> w.cloudId }) { i, w ->
             WalkRow(w, first = i == 0, last = i == ui.walks.lastIndex)
@@ -84,6 +97,49 @@ private fun TotalsPanel(t: HavenTotals, modifier: Modifier = Modifier) {
         StatRow("THIS WEEK", HistoryWords.weekLine(t), Format.km(t.weekM), "km")
     }
 }
+
+/**
+ * BELT_SERVICE: the PC's belt reminder (#561), counted over every walk here,
+ * the PC's too, as the PC counts the phone's. Yellow when due, as the PC's
+ * notice. MARK SERVICED asks once more (CONFIRM?) before the count starts over.
+ */
+@Composable
+private fun BeltPanel(belt: BeltService, note: String?, onHaven: (HavenAction) -> Unit, modifier: Modifier = Modifier) {
+    var arming by remember { mutableStateOf(false) }
+    LaunchedEffect(arming) {
+        if (arming) {
+            delay(CONFIRM_MS)
+            arming = false
+        }
+    }
+    val accent = if (belt.due) NeonYellow else MaterialTheme.colorScheme.outline
+    Panel(modifier, accent = accent) {
+        StatRow(
+            "BELT_SERVICE",
+            if (belt.due) "belt service due" else "belt maintenance",
+            HistoryWords.beltShare(belt.progress),
+            "%",
+            valueColor = if (belt.due) NeonYellow else MaterialTheme.colorScheme.onSurface,
+        )
+        PlainText(belt.line)
+        if (belt.due) PlainText("Lubricate your deck with silicone oil.")
+        NeonButton(
+            if (arming) "CONFIRM?" else "MARK SERVICED",
+            "count from now",
+            if (belt.due) NeonYellow else NeonCyan,
+            enabled = true,
+            onClick = {
+                if (arming) onHaven(HavenAction.MarkServiced)
+                arming = !arming
+            },
+        )
+        if (belt.waiting) PlainText("Goes to the PC at the next sync.")
+        RefusalLine(note)
+    }
+}
+
+/** How long CONFIRM? waits for the second press: the HUD's 4 s. */
+private const val CONFIRM_MS = 4_000L
 
 /**
  * One walk as a row of the desktop's session list: the day and time, then
@@ -150,6 +206,9 @@ object HistoryWords {
         StravaMark.NONE -> null
     }
 
+    /** BELT_SERVICE's share of the interval, whole percent: "73". */
+    fun beltShare(progress: Float): String = (progress * 100).roundToInt().coerceAtLeast(0).toString()
+
     fun device(name: String, here: Boolean = false): String = when {
         here -> "Recorded on the phone."
         name.isBlank() -> "Recorded on another device."
@@ -162,7 +221,9 @@ object HistoryWords {
 private fun HistoryPreview() {
     NeonStriderTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            HistoryScreen(HavenUi(haven = SampleHaven.signedIn, walks = SampleHaven.walks, totals = SampleHaven.totals))
+            HistoryScreen(
+                HavenUi(haven = SampleHaven.signedIn, walks = SampleHaven.walks, totals = SampleHaven.totals, belt = SampleHaven.belt),
+            )
         }
     }
 }
@@ -172,5 +233,22 @@ private fun HistoryPreview() {
 private fun HistoryEmptyPreview() {
     NeonStriderTheme {
         Surface(color = MaterialTheme.colorScheme.background) { HistoryScreen(HavenUi(haven = SampleHaven.signedOut)) }
+    }
+}
+
+@Preview(name = "History, belt service due")
+@Composable
+private fun HistoryBeltDuePreview() {
+    NeonStriderTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            HistoryScreen(
+                HavenUi(
+                    haven = SampleHaven.signedIn,
+                    walks = SampleHaven.walks,
+                    totals = SampleHaven.totals,
+                    belt = SampleHaven.beltDue,
+                ),
+            )
+        }
     }
 }

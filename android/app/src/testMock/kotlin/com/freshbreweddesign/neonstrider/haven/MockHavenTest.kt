@@ -80,6 +80,23 @@ class MockHavenTest {
     }
 
     @Test
+    fun beltServiceShowsAfterASyncAndMarkServicedStartsItOver() = runTest(main) {
+        val vm = HavenViewModel(MockHavenGateway(), FakeHealthPort(), io = main)
+        advanceUntilIdle()
+        assertNull("no service date from the PC yet", vm.ui.value.belt)
+        vm.setLabs(true)
+        vm.signInGoogle("mock")
+        advanceUntilIdle()
+        assertEquals(SampleHaven.belt, vm.ui.value.belt)
+        vm.markServiced()
+        advanceUntilIdle()
+        val belt = vm.ui.value.belt!!
+        assertEquals(0f, belt.progress)
+        assertFalse(belt.due)
+        assertNull(vm.ui.value.beltNote)
+    }
+
+    @Test
     fun theBackgroundPassRunsOnlyWhileBioFeedCanSend() = runTest(main) {
         val schedule = FakeBioFeedScheduler()
         val vm = HavenViewModel(MockHavenGateway(), FakeHealthPort(), io = main, background = schedule)
