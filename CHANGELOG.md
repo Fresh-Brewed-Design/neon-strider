@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.28.0 (2026-12-06)
+
+### New
+
+- POCKET_DECK's System tab has UPDATES: it checks GitHub for a newer release when the app starts or on CHECK, and offers its APK to download.
+
 ## 2.27.0 (2026-12-06)
 
 ### New
