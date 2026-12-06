@@ -1,2 +1,0 @@
-- BIO_FEED sends more of each walk to Health Connect: the belt's speed through the walk, the metres climbed on each climbing stretch, the belt's still stretches as pauses, and notes naming the programs you ran. Apps such as Cadence can now tell a hard incline walk like VO2 max from a stroll. Press ALLOW MORE under BIO_FEED to let Health Connect take speed and climb, then SEND HISTORY to resend earlier walks.
-- When your watch also recorded the walk, its workout stays the only one, and the belt's speed and climb now go in beside it.

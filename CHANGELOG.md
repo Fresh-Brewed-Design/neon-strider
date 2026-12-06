@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.35.0 (2026-12-06)
+
+### New
+
+A Quick Settings tile, app shortcuts and, on Android 16, a Live Update on the phone: the tile shows the link and your km and pauses the belt with one tap, the launcher icon opens Live, your last program or History, and the walk's notification shows your program's steps or today's km against your daily target as a status bar chip and bar. On the lock screen, pausing and stopping work as before, and GO and NEXT ask you to unlock first.
+
+### Changed
+
+- A COOL_DOWN that walks on until your pulse is down now eases the belt when your pulse stops falling: every 2 minutes it drops 0.5 km/h and one incline level, down to the deck's slowest speed and lowest incline. It ends at most 10 minutes past its minutes, even if your pulse never reaches the target.
+- A program started from a still belt now stops the belt when it finishes, so the walk ends and saves, instead of leaving the belt paused.
+- BIO_FEED sends more of each walk to Health Connect: the belt's speed through the walk, the metres climbed on each climbing stretch, the belt's still stretches as pauses, and notes naming the programs you ran. Apps such as Cadence can now tell a hard incline walk like VO2 max from a stroll. Press ALLOW MORE under BIO_FEED to let Health Connect take speed and climb, then SEND HISTORY to resend earlier walks.
+- When your watch also recorded the walk, its workout stays the only one, and the belt's speed and climb now go in beside it.
+
+### Fixed
+
+- The running program's NOW line on the HUD and the Live card stays put: the step's name ends in an ellipsis instead of wrapping, and the time left keeps one place as it ticks and as steps change. THEN and DONE on the HUD stay on one line too.
+
 ## 2.34.0 (2026-12-06)
 
 ### New
