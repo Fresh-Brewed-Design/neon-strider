@@ -76,17 +76,13 @@ export function QuickProgramsPicker({ snapshot }: { snapshot: AppSnapshot }) {
         </ul>
       )}
       <ActionStatus pending={action.pending} error={action.error} className="mt-1.5" />
-      <Hint className="mt-1.5">RUN PROGRAM and the sit-too-long card show your picks.</Hint>
-      <Hint className="mt-1.5">The HUD lists your picks in the order of their numbers.</Hint>
+      <Hint className="mt-1.5">
+        RUN PROGRAM and the sit-too-long card show up to {MAX_PROGRAM_BUTTONS} picks, in the order of their numbers.{" "}
+        {seated.custom_programs ? "Programs you delete drop off the HUD." : "Until you pick some, they show your first three."}
+      </Hint>
       {seated.enabled && (
         <Hint className="mt-1.5">A program picked on the sit-too-long card waits until your treadmill connects.</Hint>
       )}
-      <Hint className="mt-1.5">
-        Up to {MAX_PROGRAM_BUTTONS}.{" "}
-        {seated.custom_programs
-          ? "Programs you delete drop off the HUD."
-          : "Until you pick some, the HUD shows your first three."}
-      </Hint>
     </div>
   );
 }

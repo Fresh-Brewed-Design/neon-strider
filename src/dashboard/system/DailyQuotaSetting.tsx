@@ -22,7 +22,6 @@ export function DailyQuotaSetting() {
           checked={target !== null}
           onChange={(on) => void action.run(() => save(on ? L.default_daily_quota_km : null))}
           description="TODAY shows the day's km against a daily target, with a thin bar."
-          hint="Nothing pops up when the target is walked."
         />
         <ActionStatus pending={action.pending} error={action.error} className="mt-1" />
       </div>

@@ -39,7 +39,7 @@ export function DeckProfile() {
           </OutlineButton>
         )}
       </div>
-      <Hint>DECK_PROFILE learns your treadmill's speeds and tilt levels from its replies while you walk.</Hint>
+      <Hint>Learned from your treadmill's replies while you walk.</Hint>
       <div className="mt-2 flex flex-col gap-1">
         <span className="font-mono text-2xs text-white/70">{profileSummary(profile)}</span>
         <span className="font-mono text-2xs text-white/70">{inclineSummary(profile)}</span>

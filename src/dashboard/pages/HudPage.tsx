@@ -14,7 +14,8 @@ import { useAppSnapshot } from "../../state/useAppState";
 import { shortcutLabel } from "../../hud/shortcutLabel";
 import { MODULE_WIDGETS, STAT_WIDGETS, widgetName } from "../../widgets/registry";
 import { QuickProgramsPicker } from "../hud/QuickProgramsPicker";
-import { Codename, GhostButton, Hint, Label, OptionPicker, Page, Panel, Waiting } from "../ui";
+import { Codename, GhostButton, Hint, Label, OptionPicker, Page, Panel, TextLink, Waiting } from "../ui";
+import { jumpToPage } from "../pageJump";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, SUBGRID_ROW } from "../lineup";
 import { cx, post } from "../util";
 
@@ -250,17 +251,10 @@ function MinifyShortcutNote({ shortcuts }: { shortcuts: ShortcutsSnapshot }) {
     <div className="flex flex-col gap-1">
       <Label>Minify shortcut</Label>
       <Hint>{key ? `${key} shrinks the HUD to a strip and back.` : "The minify shortcut is off."}</Hint>
-      <Hint>Set the key in System, CORE, Shortcuts.</Hint>
-    </div>
-  );
-}
-
-/** Where clicks go: through the HUD to the app under it, except on the HUD panel. */
-function ClicksNote() {
-  return (
-    <div className="flex flex-col gap-1">
-      <Label>Clicks</Label>
-      <Hint>Clicks outside the HUD panel reach the app under it.</Hint>
+      <Hint>
+        <TextLink onClick={() => jumpToPage("system", "sys-shortcuts")}>Change the key</TextLink> in System,
+        Shortcuts.
+      </Hint>
     </div>
   );
 }
@@ -395,7 +389,6 @@ export function HudPage() {
           <MonitorPicker monitors={s.hud_monitors} selected={monitor} />
           <IdleModePicker mode={s.hud.idle_mode} />
           <MinifyShortcutNote shortcuts={s.shortcuts} />
-          <ClicksNote />
         </Panel>
       </SideRow>
     </Page>

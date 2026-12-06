@@ -6,18 +6,19 @@ import { readPref, writePref } from "../localPrefs";
 export type SystemTab = "deck" | "links" | "routine" | "core";
 
 /**
- * Each tab with its sections, in the order they show. Permissions only shows where the OS asks for them (macOS),
- * DATA_HAVEN only while its Labs switch is on.
+ * Each tab with its sections, in the order they show. Permissions only shows where the OS asks for them (macOS).
+ * Speed drift sits beside Neural flow, the other setting that moves a walk's speed by itself; Sessions (how walks
+ * join for History and Strava) sits with the app's own settings.
  */
 export const SYSTEM_TABS: readonly { id: SystemTab; label: string; sections: readonly string[] }[] = [
-  { id: "deck", label: "DECK", sections: ["sys-treadmill", "sys-calibration", "sys-drift", "sys-maintenance"] },
+  { id: "deck", label: "DECK", sections: ["sys-treadmill", "sys-calibration", "sys-maintenance"] },
   { id: "links", label: "LINKS", sections: ["sys-strava", "sys-datahaven", "sys-heart"] },
   // AUTOMATION keeps the id "routine", so the tab remembered from before still opens.
-  { id: "routine", label: "AUTOMATION", sections: ["sys-neural", "sys-sessions", "sys-desk"] },
+  { id: "routine", label: "AUTOMATION", sections: ["sys-neural", "sys-drift", "sys-desk"] },
   {
     id: "core",
     label: "CORE",
-    sections: ["sys-startup", "sys-shortcuts", "sys-permissions", "sys-updates", "sys-labs", "sys-diagnostics"],
+    sections: ["sys-startup", "sys-sessions", "sys-shortcuts", "sys-permissions", "sys-updates", "sys-labs", "sys-diagnostics"],
   },
 ];
 

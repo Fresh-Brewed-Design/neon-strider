@@ -5,7 +5,7 @@ import { useAction } from "../../components/useAction";
 import { roundSpeed, snapToDeck } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { systemLabel } from "../../names";
-import { Hint } from "../ui";
+import { Hint, TextLink } from "../ui";
 import { cx } from "../util";
 import { QUICK_PROGRAMS_ID, saveSeated } from "../hud/quickPrograms";
 import { jumpToPage } from "../pageJump";
@@ -238,13 +238,7 @@ export function DeskSection() {
         {/* The card offers the HUD's quick programs, which are picked on the HUD page. */}
         <Hint>
           The sit-too-long card offers the programs picked on the{" "}
-          <button
-            type="button"
-            onClick={() => jumpToPage("hud", QUICK_PROGRAMS_ID)}
-            className="font-bold text-neon-cyan underline decoration-neon-cyan/50 underline-offset-2 hover:decoration-neon-cyan"
-          >
-            HUD page
-          </button>
+          <TextLink onClick={() => jumpToPage("hud", QUICK_PROGRAMS_ID)}>HUD page</TextLink>
           .
         </Hint>
 
