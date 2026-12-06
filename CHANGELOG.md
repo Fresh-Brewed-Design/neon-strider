@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.0 (2026-12-06)
+
+### New
+
+- Phone: widen the DAILY_TOTAL widget and it becomes TODAY, with the program you ran last beside your km, one tap from Programs.
+
 ## 2.40.0 (2026-12-06)
 
 ### New

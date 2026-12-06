@@ -1,1 +1,0 @@
-- Phone: widen the DAILY_TOTAL widget and it becomes TODAY, with the program you ran last beside your km, one tap from Programs.
