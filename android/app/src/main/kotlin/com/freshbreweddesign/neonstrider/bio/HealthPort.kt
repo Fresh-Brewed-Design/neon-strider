@@ -45,14 +45,28 @@ object HealthPermissions {
      */
     val INTENSITY: String = HealthPermission.getWritePermission(ActivityIntensityRecord::class)
 
-    /** What ALLOW asks for: [NEEDED], and [INTENSITY] where this Health Connect has it. */
+    /**
+     * Reading with the app off screen, for BIO_FEED's background pass (#614):
+     * the same-walk check reads other apps' workouts, which Health Connect
+     * refuses in the background without it. Optional: without it the
+     * background pass only syncs, and walks go to Health Connect on screen.
+     */
+    val BACKGROUND: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    /**
+     * What ALLOW asks for: [NEEDED], with [INTENSITY] and [BACKGROUND] where
+     * this Health Connect has them.
+     */
     fun toAsk(context: Context): Set<String> {
-        val intensity = runCatching {
-            HealthConnectClient.getOrCreate(context.applicationContext).features
-                .getFeatureStatus(HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY) ==
-                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        val client = runCatching { HealthConnectClient.getOrCreate(context.applicationContext) }.getOrNull()
+        fun has(feature: Int) = runCatching {
+            client?.features?.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         }.getOrDefault(false)
-        return if (intensity) NEEDED + INTENSITY else NEEDED
+        return NEEDED +
+            listOfNotNull(
+                INTENSITY.takeIf { has(HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY) },
+                BACKGROUND.takeIf { has(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) },
+            )
     }
 
     /** Health Connect's app, for the Play Store link on Android 13 and older. */
@@ -89,6 +103,9 @@ interface HealthPort {
 
     /** The mock's ALLOW. */
     fun grantAll() = Unit
+
+    /** Whether reads work with the app off screen: Health Connect has the feature and [HealthPermissions.BACKGROUND] is held. */
+    suspend fun readsInBackground(): Boolean = false
 }
 
 /** Sends a walk's records, or deletes them all. */
@@ -155,6 +172,12 @@ class HealthConnectPort(context: Context) : HealthPort {
     private fun client() = HealthConnectClient.getOrCreate(app)
 
     override suspend fun granted(): Set<String> = client().permissionController.getGrantedPermissions()
+
+    override suspend fun readsInBackground(): Boolean = runCatching {
+        client().features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE &&
+            HealthPermissions.BACKGROUND in granted()
+    }.getOrDefault(false)
 
     override fun store(): HealthStore = object : HealthStore {
         override suspend fun upsert(records: List<Record>) {

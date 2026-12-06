@@ -140,6 +140,18 @@ internal fun WalkExport.toApp() = HealthWalk(
     active = active.map { ActiveSpan(it.startMs, it.endMs, it.vigorous) },
 )
 
-fun createHavenGateway(context: Context): HavenGateway = CoreHavenGateway(context)
+/**
+ * One gateway, and so one `Haven`, per process: the screens and BIO_FEED's
+ * background pass (#614) share its one-pass-at-a-time lock and read budget.
+ */
+fun createHavenGateway(context: Context): HavenGateway = synchronized(SharedHaven) {
+    SharedHaven.gateway ?: CoreHavenGateway(context.applicationContext).also { SharedHaven.gateway = it }
+}
+
+private object SharedHaven {
+    var gateway: CoreHavenGateway? = null
+}
 
 fun createHealthPort(context: Context): HealthPort = HealthConnectPort(context)
+
+fun createBioFeedScheduler(context: Context): BioFeedScheduler = WorkBioFeedScheduler(context)

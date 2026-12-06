@@ -1,0 +1,1 @@
+- BIO_FEED sends walks to Health Connect with the phone app closed: every 15 minutes it syncs and sends, so a walk from the PC arrives the same day without opening the app. Allow reading in the background when Health Connect asks.

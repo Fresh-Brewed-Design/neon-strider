@@ -6,7 +6,6 @@ import com.freshbreweddesign.neonstrider.bio.BioFeedSender
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.bio.HealthPort
-import com.freshbreweddesign.neonstrider.bio.SameWalk
 import com.freshbreweddesign.neonstrider.bio.SameWalkCheckFailed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -18,10 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.ZoneId
 
 /** What the System and History tabs show of DATA_HAVEN and BIO_FEED. */
@@ -47,12 +44,14 @@ data class HavenUi(
  * DATA_HAVEN and BIO_FEED for the screens. Network calls run on [io]; the
  * account, the pull and the walks are neon-core's. While the app is on
  * screen and signed in it syncs every [SYNC_EVERY_MS]; after a pass that
- * brought walks, BIO_FEED sends them to Health Connect.
+ * brought walks, BIO_FEED sends them to Health Connect. With the app closed,
+ * [background] runs the same pass while BIO_FEED can send (#614).
  */
 class HavenViewModel(
     private val gateway: HavenGateway,
     private val health: HealthPort,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val background: BioFeedScheduler = BioFeedScheduler.NONE,
 ) : ViewModel() {
     private val state = MutableStateFlow(HavenUi())
     val ui: StateFlow<HavenUi> = state.asStateFlow()
@@ -60,9 +59,12 @@ class HavenViewModel(
     val fake: Boolean get() = gateway.fake
     val googleClientId: String? get() = gateway.googleClientId
 
-    /** One BIO_FEED round at a time: a sync's sends, or SEND HISTORY. */
-    private val feeding = Mutex()
+    /** One BIO_FEED round at a time in the process: a sync's sends, SEND HISTORY or the background pass. */
+    private val feeding = BioFeedRound.lock
     private var ticking: Job? = null
+
+    /** What [background] was last told, so it is told only of a change. */
+    private var scheduled: Boolean? = null
 
     init {
         viewModelScope.launch { reload(walks = true) }
@@ -73,6 +75,21 @@ class HavenViewModel(
         val list = if (walks) withContext(io) { gateway.walks() } else state.value.walks
         val totals = withContext(io) { gateway.totals() }
         state.update { it.copy(haven = haven, walks = list, totals = totals) }
+        reschedule()
+    }
+
+    /**
+     * BIO_FEED's background pass runs while it can do something (#614):
+     * signed in, BIO_FEED on, Health Connect's permissions held. Decided
+     * once Health Connect has been checked.
+     */
+    private fun reschedule() {
+        val s = state.value
+        if (s.health == null) return
+        val want = BioFeedScheduler.wanted(s.haven, s.healthGranted)
+        if (want == scheduled) return
+        scheduled = want
+        background.set(want)
     }
 
     /** Run [call] off the main thread; its refusal shows under the account's buttons. */
@@ -167,12 +184,14 @@ class HavenViewModel(
             state.update {
                 it.copy(health = availability, healthGranted = granted, healthNote = healthProblem(availability, granted, it.healthNote))
             }
+            reschedule()
         }
     }
 
     /** Android answered the permission request. */
     fun permissionsAnswered(granted: Set<String>) {
         state.update { it.copy(healthGranted = granted.containsAll(HealthPermissions.NEEDED)) }
+        reschedule()
         checkHealth()
         if (state.value.haven.bioFeedOn) viewModelScope.launch { feed() }
     }
@@ -189,6 +208,7 @@ class HavenViewModel(
         val granted = availability == HealthAvailability.AVAILABLE &&
             runCatching { health.granted().containsAll(HealthPermissions.NEEDED) }.getOrDefault(false)
         state.update { it.copy(health = availability, healthGranted = granted) }
+        reschedule()
         val problem = healthProblem(availability, granted, null)
         if (problem != null) state.update { it.copy(healthNote = problem) }
         return problem == null
@@ -198,31 +218,8 @@ class HavenViewModel(
     private suspend fun feed() {
         feeding.withLock {
             if (!healthReady()) return
-            val sender = BioFeedSender(health.store(), ZoneId.systemDefault())
-            try {
-                while (true) {
-                    val work = withContext(io) { gateway.bioFeedWork(BATCH) }
-                    if (work.send.isEmpty() && work.delete.isEmpty()) break
-                    work.send.forEach { walk ->
-                        // A walk another app (a watch) already sent is left to it: done all the same.
-                        sender.send(walk)
-                        withContext(io) { gateway.bioFeedDone(listOf(walk.cloudId), emptyList()) }
-                    }
-                    work.delete.forEach { id ->
-                        sender.delete(id)
-                        withContext(io) { gateway.bioFeedDone(emptyList(), listOf(id)) }
-                    }
-                }
-                // A watch that synced after BIO_FEED sent the same walk: take ours back.
-                val now = Instant.now()
-                sender.takeBack(now.minus(SameWalk.LOOK_BACK), now)
-                state.update { it.copy(healthNote = null) }
-            } catch (e: SameWalkCheckFailed) {
-                state.update { it.copy(healthNote = CHECK_FAILED) }
-            } catch (e: Exception) {
-                // The message may name a record; the line stays one plain sentence.
-                state.update { it.copy(healthNote = SEND_FAILED) }
-            }
+            val note = BioFeedRound.send(gateway, health.store(), io)
+            state.update { it.copy(healthNote = note) }
             reload(walks = false)
         }
     }
@@ -282,13 +279,9 @@ class HavenViewModel(
          */
         const val SYNC_EVERY_MS = 5 * 60 * 1000L
 
-        /** Walks fetched from neon-core per round, so a long queue never sits in memory at once. */
-        const val BATCH = 50
+        const val SEND_FAILED = BioFeedRound.SEND_FAILED
 
-        const val SEND_FAILED = "Health Connect did not take a walk, so sending stopped."
-
-        /** Reading other apps' workouts failed (Health Connect refuses it with the app off screen). */
-        const val CHECK_FAILED = "Health Connect could not be checked for the same walk from your watch, so sending waits."
+        const val CHECK_FAILED = BioFeedRound.CHECK_FAILED
     }
 }
 
