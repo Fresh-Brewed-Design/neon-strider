@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.32.0 (2026-12-06)
+
+### New
+
+- POCKET_DECK: Diagnostics on the phone. See what DECK_PROFILE learned about your treadmill (and FORGET it), and record treadmill traffic to a file you can copy off over USB.
+
+### Changed
+
+- DATA_HAVEN: the cloud rules take the belt reminder's service date, so every device can share it (deploy the rules before the next app update writes it).
+
+### Fixed
+
+- HEART_LINK pairs with a chest strap that only links to paired devices, such as a Garmin HRM 600. If the strap turns the PC away, HEART_LINK says to hold its button until it flashes purple, pairs with it once on the next try, and then links by itself without pairing mode (Windows).
+
 ## 2.31.1 (2026-12-06)
 
 ### Changed

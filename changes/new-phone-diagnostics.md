@@ -1,1 +1,0 @@
-- POCKET_DECK: Diagnostics on the phone. See what DECK_PROFILE learned about your treadmill (and FORGET it), and record treadmill traffic to a file you can copy off over USB.

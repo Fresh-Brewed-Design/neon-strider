@@ -1,1 +1,0 @@
-- DATA_HAVEN: the cloud rules take the belt reminder's service date, so every device can share it (deploy the rules before the next app update writes it).
