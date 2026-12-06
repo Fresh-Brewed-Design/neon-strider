@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.40.0 (2026-12-06)
+
+### New
+
+- Phone: the LAST 7 DAYS widget draws your DAILY_QUOTA target across the bars, and a screen reader reads each day's km.
+
 ## 2.39.0 (2026-12-06)
 
 ### New
