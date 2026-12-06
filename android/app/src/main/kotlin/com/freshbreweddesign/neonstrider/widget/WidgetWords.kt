@@ -46,6 +46,8 @@ data class DailyView(
     val share: Float?,
     /** "/ 5.0 km", or null with no target. */
     val target: String?,
+    /** BIO_FEED's line: walks waiting for Health Connect, or today's sent; null when off or nothing to say. */
+    val feed: String? = null,
 )
 
 /** The week widget: the last 7 days as bars, today last. */
@@ -74,14 +76,27 @@ data class LiveView(
 
 /** The home screen widgets' words (#564): pure, so the rules run on the JVM. */
 object WidgetWords {
-    fun daily(t: HavenTotals): DailyView {
+    fun daily(t: HavenTotals, bio: BioFeedMark = BioFeedMark()): DailyView {
         val quota = t.quotaKm?.takeIf { it > 0 }
         return DailyView(
             km = Format.km(t.todayM),
             time = Format.duration(t.todayS),
             share = quota?.let { (t.todayM / 1000.0 / it).toFloat().coerceIn(0f, 1f) },
             target = quota?.let { "/ ${Format.speed(it.toFloat())} km" },
+            feed = feed(t, bio),
         )
+    }
+
+    /**
+     * Whether Health Connect (and so Cadence) has the walks: the count still
+     * waiting, else SENT once today has a walk. Nothing while BIO_FEED is off
+     * or before today's first walk.
+     */
+    fun feed(t: HavenTotals, bio: BioFeedMark): String? = when {
+        !bio.on -> null
+        bio.waiting > 0 -> "BIO_FEED // ${bio.waiting} WAITING"
+        t.todayM > 0 -> "BIO_FEED // SENT"
+        else -> null
     }
 
     /** [today] is the last bar; days with no data read as 0. */

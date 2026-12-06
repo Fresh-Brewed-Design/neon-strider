@@ -24,6 +24,12 @@ interface WidgetSource {
 
     fun programs(limit: Int): List<QuickProgram>
 
+    /** BIO_FEED's switch and the walks waiting for Health Connect, for DAILY_TOTAL's line. */
+    fun bioFeed(): BioFeedMark
+
     /** THEME: NEON, or Material You's wallpaper colours. */
     fun theme(): ThemeChoice
 }
+
+/** BIO_FEED as DAILY_TOTAL shows it: on or off, and how many walks wait for Health Connect. */
+data class BioFeedMark(val on: Boolean = false, val waiting: Int = 0)

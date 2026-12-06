@@ -18,6 +18,18 @@ class WidgetWordsTest {
     private fun linked(s: DeckSnapshot) = s.copy(link = s.link.copy(phone = SampleSnapshots.Links.linked))
 
     @Test
+    fun bioFeedSaysWhetherHealthConnectHasTheWalks() {
+        val walked = HavenTotals(todayM = 2_400.0)
+        // Off, or on before today's first walk: no line.
+        assertNull(WidgetWords.daily(walked).feed)
+        assertNull(WidgetWords.daily(HavenTotals(), BioFeedMark(on = true)).feed)
+        // Walks waiting (from today or before) are counted; with none, today's are sent.
+        assertEquals("BIO_FEED // 2 WAITING", WidgetWords.daily(walked, BioFeedMark(on = true, waiting = 2)).feed)
+        assertEquals("BIO_FEED // 1 WAITING", WidgetWords.daily(HavenTotals(), BioFeedMark(on = true, waiting = 1)).feed)
+        assertEquals("BIO_FEED // SENT", WidgetWords.daily(walked, BioFeedMark(on = true)).feed)
+    }
+
+    @Test
     fun dailyTotalShowsTodayAgainstTheTarget() {
         val v = WidgetWords.daily(SampleHaven.totals)
         assertEquals("5.76", v.km)

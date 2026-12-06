@@ -552,7 +552,9 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
 `widget/WidgetWords.kt`, tested on the JVM.
 
 - **DAILY_TOTAL** (small): today's km and walking time, with DAILY_QUOTA's bar when the PC set a
-  target (`dailyQuotaKm`, taken from the profile). A tap opens History.
+  target (`dailyQuotaKm`, taken from the profile), and with BIO_FEED on, whether Health Connect (so
+  Cadence) has the walks: `BIO_FEED // 2 WAITING`, or `BIO_FEED // SENT` once today has a walk and
+  none waits (`WidgetWords.feed`; the line shows from 120 dp tall). A tap opens History.
 - **LAST 7 DAYS** (medium): a bar a day, today last, and their total
   (`HavenTotals.days_m`). A tap opens History.
 - **LIVE** (medium): during a walk TIME, DIST, VEL and TILT (VEL and TILT once it is wide enough)
@@ -580,6 +582,7 @@ layout in the picker (`res/layout/widget_preview_*.xml`).
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
+- [ ] With BIO_FEED on, after a walk DAILY_TOTAL reads `BIO_FEED // 1 WAITING`, then `BIO_FEED // SENT` once the walk reaches Health Connect.
 - [ ] After midnight, with no walk yet, DAILY_TOTAL reads 0 and LAST 7 DAYS has moved on a day (within a few minutes).
 
 ## Tile, shortcuts and the Live Update (#565)

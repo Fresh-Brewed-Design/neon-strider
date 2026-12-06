@@ -39,6 +39,8 @@ private class CoreWidgetSource(private val context: Context) : WidgetSource {
 
     override fun programs(limit: Int): List<QuickProgram> = createHavenGateway(context).programPicks(limit)
 
+    override fun bioFeed(): BioFeedMark = createHavenGateway(context).state().let { BioFeedMark(it.bioFeedOn, it.bioFeedWaiting) }
+
     override fun theme(): ThemeChoice = createThemeStore(context).load()
 
     private companion object {
