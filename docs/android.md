@@ -577,8 +577,13 @@ list or theme change, after a sync in the background and again after its BIO_FEE
 the clock or time zone changes (`widget/MidnightRedraw.kt`: one inexact alarm, set again by each
 widget load, so the new day starts at 0); LIVE redraws when its words change on the link service's beat (about once a
 second during a walk). The widgets read the app's deck only once the app made it
-(`CoreRuntime.current`), so a widget never opens a Bluetooth link. Each is resizable, with a preview
-layout in the picker (`res/layout/widget_preview_*.xml`).
+(`CoreRuntime.current`), so a widget never opens a Bluetooth link. Each is resizable and drawn at its
+exact size (`SizeMode.Exact`: LIVE redraws each second, so it never draws sizes it isn't shown at);
+DAILY_TOTAL goes down to one cell, where it shows only the km (with its unit from 100 dp wide and
+DAILY_QUOTA's bar from 64 dp tall). On Android 15 and later the picker shows each widget drawn from the
+phone's own numbers (`providePreview`, set by `widget/WidgetPreviews.kt` at most every 6 hours, as
+Android limits how often an app may set them); earlier versions keep the preview layouts
+(`res/layout/widget_preview_*.xml`).
 
 ### Try on hardware: #564
 
@@ -587,6 +592,8 @@ layout in the picker (`res/layout/widget_preview_*.xml`).
 - [ ] Run a program: LIVE shows its step bar and `step 1 of N`; with no walk, LIVE shows today's km and the last program, whose button opens Programs with it PICKED.
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
+- [ ] Shrink DAILY_TOTAL to 1×1 and 2×1: the km alone; DAILY_QUOTA's bar where it fits.
+- [ ] Android 15+: the widget picker's previews show your own km, week and programs.
 - [ ] Make ROUTINE_LIBRARY tall: each program shows its length and how often it ran, matching the PC's Programs page.
 - [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
 - [ ] With BIO_FEED on, after a walk DAILY_TOTAL reads `BIO_FEED // 1 WAITING`, then `BIO_FEED // SENT` once the walk reaches Health Connect.
