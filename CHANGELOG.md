@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.28.1 (2026-12-06)
+
+### Fixed
+
+- With Strava's daily roll-up on, a day with walks on both the PC and the phone gets one activity, sent by the device that recorded the day's first walk.
+
 ## 2.28.0 (2026-12-06)
 
 ### New

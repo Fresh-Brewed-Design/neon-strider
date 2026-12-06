@@ -1,1 +1,0 @@
-- With Strava's daily roll-up on, a day with walks on both the PC and the phone gets one activity, sent by the device that recorded the day's first walk.
