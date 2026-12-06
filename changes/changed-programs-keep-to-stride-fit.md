@@ -1,0 +1,1 @@
+- A running program now keeps to STRIDE_FIT by itself: each step faster than it runs at STRIDE_FIT with the extra incline that keeps the same effort, on the phone and the PC. The saved program keeps its own speeds, so built-in programs still get their updates, and FIT_TO_DECK is no longer needed for this.
