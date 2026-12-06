@@ -387,6 +387,15 @@ panel (`GroundTruthPanel.kt`) only draws it.
   the treadmill's profile up at the next pass (`pocket_haven::treadmills_pass`), so the PC gets the
   points; DECK_GAIT's walks (`strideTally`) stay on the phone, as they stay on the PC.
 
+- **Diagnostics.** With HARDWARE_LINK on, System shows DECK_PROFILE (what the linked treadmill
+  taught about the speeds and incline levels it runs, with FORGET) and TRAFFIC_TAP, the
+  desktop's traffic recorder (neon-core's `traffic.rs`, the same JSON Lines format): every packet
+  the phone writes and every status frame it reads, into
+  `Android/data/com.freshbreweddesign.neonstrider/files/traffic/`, which a computer reads over USB.
+  It only listens. The phone keeps what DECK_PROFILE learns under the treadmill's key once the belt
+  is still (`deckProfile:<id>`), so DATA_HAVEN carries it to the PC, and FORGET there clears the
+  PC's copy too.
+
 ### Try on hardware: #561
 
 - [ ] Enter the belt loop, START a walk to 5 km/h and tap the mark with the TAP target: the run
@@ -397,6 +406,8 @@ panel (`GroundTruthPanel.kt`) only draws it.
 - [ ] With DATA_HAVEN on, save a point on the phone: within 5 minutes it shows in the PC's
       GROUND_TRUTH, and one saved on the PC reaches the phone once its belt is still.
 - [ ] END WALK mid-walk: the belt keeps its speed.
+- [ ] RECORD on TRAFFIC_TAP, walk a minute, STOP: the file opens on a computer over USB and reads
+      like a PC recording.
 
 ## Strava from the phone (#582)
 

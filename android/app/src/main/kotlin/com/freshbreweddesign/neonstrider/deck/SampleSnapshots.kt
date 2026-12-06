@@ -34,6 +34,7 @@ object SampleSnapshots {
     val idle = offline.copy(
         link = LinkState(connected = true, awaitingFirstFrame = false),
         calibration = SampleCalibration.ready,
+        diagnostics = SampleDiagnostics.learned,
     )
 
     /** A manual walk 23 minutes in. */

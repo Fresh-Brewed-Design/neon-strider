@@ -1280,3 +1280,79 @@ fn a_heart_zone_on_the_phone_trims_a_moving_belt_and_never_starts_it() {
     assert!(p.deck.belt_still(), "a zone never resumes a paused belt");
     assert!(!p.starts_since(mark));
 }
+
+/// Diagnostics on the phone (#561): the traffic recorder writes the
+/// desktop's JSON Lines format into the folder the app names, and only
+/// listens: recording sends nothing to the deck.
+#[test]
+fn the_phones_traffic_recorder_writes_the_desktops_format() {
+    let mut p = Phone::walking();
+    let dir = std::env::temp_dir().join(format!("neon-phone-traffic-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mark = p.mark();
+    let sent_before = p.sent.len();
+    p.pocket
+        .traffic_record(true, dir.to_str().unwrap(), "9.9.9", p.t)
+        .unwrap();
+    p.run(5.0);
+    let view = p.pocket.traffic_view(p.t);
+    assert!(view.recording);
+    assert!(view.packets > 0, "polls and frames counted");
+    p.pocket.traffic_record(false, "", "", p.t).unwrap();
+    let view = p.pocket.traffic_view(p.t);
+    assert!(!view.recording);
+    assert_eq!(view.stop_reason, None);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    let polls = p.sent.len() - sent_before;
+
+    let path = std::path::PathBuf::from(view.file_path.unwrap());
+    assert!(path.starts_with(dir.join("traffic")));
+    let lines: Vec<neon_core::traffic::TrafficLine> = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert!(matches!(
+        &lines[0],
+        neon_core::traffic::TrafficLine::Header { app_version, .. } if app_version == "9.9.9"
+    ));
+    let tx = lines
+        .iter()
+        .filter(|l| matches!(l, neon_core::traffic::TrafficLine::Tx { .. }))
+        .count();
+    assert_eq!(tx, polls, "every packet the phone wrote");
+    assert!(lines.iter().any(|l| matches!(
+        l,
+        neon_core::traffic::TrafficLine::Rx { uuid, .. } if uuid == "0000fff1-0000-1000-8000-00805f9b34fb"
+    )));
+    assert!(matches!(
+        lines.last(),
+        Some(neon_core::traffic::TrafficLine::End { .. })
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// DECK_PROFILE on the phone (#561): what a walk taught is kept under the
+/// treadmill's key once the belt is still (so DATA_HAVEN carries it), and
+/// FORGET clears it there too.
+#[test]
+fn deck_profile_on_the_phone_is_kept_when_still_and_forgotten_on_forget() {
+    let mut p = Phone::walking();
+    let key = "deckProfile:C0FFEE001122";
+    assert!(
+        p.pocket.deck_profile_view().learned > 0,
+        "the start taught a speed"
+    );
+    assert_eq!(p.db.get(key), None, "not saved under a moving belt");
+    p.press(DeckCommand::Stop);
+    p.run(30.0);
+    assert!(p.walk().is_none());
+    assert!(p.db.get(key).is_some(), "kept once the belt is still");
+
+    let mark = p.mark();
+    p.pocket.deck_profile_forget().unwrap();
+    p.run(2.0);
+    assert_eq!(p.pocket.deck_profile_view().learned, 0);
+    assert_eq!(p.db.get(key), None);
+    assert!(!p.moved_belt_since(mark));
+}

@@ -82,6 +82,7 @@ import com.freshbreweddesign.neonstrider.ui.screens.LiveScreen
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditing
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramsScreen
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
+import com.freshbreweddesign.neonstrider.ui.screens.DiagnosticsAction
 import com.freshbreweddesign.neonstrider.ui.screens.SystemScreen
 import com.freshbreweddesign.neonstrider.strava.StravaUi
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
@@ -135,6 +136,8 @@ fun NeonStriderApp(
     onUpdate: (UpdateAction) -> Unit = {},
     calibrationRefusal: String? = null,
     onCalibrate: (CalPress) -> Unit = {},
+    diagnosticsRefusal: String? = null,
+    onDiagnostics: (DiagnosticsAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val backScale = remember { Animatable(1f) }
@@ -191,6 +194,9 @@ fun NeonStriderApp(
                     calibration = snapshot.calibration,
                     calibrationRefusal = calibrationRefusal,
                     onCalibrate = onCalibrate,
+                    diagnostics = snapshot.diagnostics,
+                    diagnosticsRefusal = diagnosticsRefusal,
+                    onDiagnostics = onDiagnostics,
                 )
             }
         }

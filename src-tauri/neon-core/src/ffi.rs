@@ -50,6 +50,7 @@ use crate::cloud::firebase::{self, SignIn};
 use crate::cloud::firestore::{ReadError, WriteError};
 use crate::cloud::{self, AuthError};
 use crate::persistence::{self, DbHost, SettingsStore};
+pub use crate::pocket::DeckProfileView;
 pub use crate::pocket::{
     DeckCommand, FoundDeck, LinkFailure, LinkStep, PhoneLinkPhase, PhoneLinkView, RadioState,
     TickPlan,
@@ -72,6 +73,7 @@ pub use crate::programs::fit_to_deck::FitToDeckOffer;
 use crate::programs::ProgramPhase;
 pub use crate::programs::{HeartZone, Program, ProgramStep, PulseEnd, StepKind, ZoneTrim};
 use crate::protocol::MachineStatus;
+pub use crate::traffic::TrafficSnapshot;
 use crate::util::now_ms;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
@@ -278,6 +280,9 @@ pub struct CoreSnapshot {
     pub zone_tilt: bool,
     /// GROUND_TRUTH (#561): the calibration card, in Rust's words.
     pub calibration: CalibrationView,
+    /// Diagnostics (#561): DECK_PROFILE and the traffic recorder.
+    pub deck_profile: DeckProfileView,
+    pub traffic: TrafficSnapshot,
 }
 
 /// One treadmill and the engine that drives it.
@@ -387,6 +392,24 @@ impl Deck {
     /// MAX: the maximum heart rate (120 to 230 bpm), synced to the PC.
     pub fn heart_set_max(&self, bpm: u32) -> Result<(), CoreError> {
         Ok(self.lock().heart_set_max(bpm)?)
+    }
+
+    /// RECORD (or STOP) on Diagnostics' traffic recorder: a JSON Lines file
+    /// under `folder`/traffic, the desktop's format, stamped `app_version`.
+    pub fn traffic_record(
+        &self,
+        on: bool,
+        folder: String,
+        app_version: String,
+    ) -> Result<(), CoreError> {
+        Ok(self
+            .lock()
+            .traffic_record(on, &folder, &app_version, Instant::now())?)
+    }
+
+    /// FORGET on DECK_PROFILE: the linked treadmill's learned speeds and levels.
+    pub fn deck_profile_forget(&self) -> Result<(), CoreError> {
+        Ok(self.lock().deck_profile_forget()?)
     }
 
     /// FORGET the heart rate sensor.
@@ -534,7 +557,8 @@ impl Deck {
     /// What to show now.
     pub fn snapshot(&self) -> CoreSnapshot {
         let now = Instant::now();
-        let inner = self.lock();
+        let mut inner = self.lock();
+        let traffic = inner.traffic_view(now);
         let s = inner.state();
         let program = s.active_program().map(|p| ProgramView {
             id: p.program_id,
@@ -587,6 +611,8 @@ impl Deck {
             programs_version: inner.programs_version(),
             zone_tilt: inner.zone_tilt(),
             calibration: inner.calibration_view(),
+            deck_profile: inner.deck_profile_view(),
+            traffic,
         }
     }
 }

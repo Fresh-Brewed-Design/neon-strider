@@ -255,6 +255,20 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         return null
     }
 
+    override fun trafficRecord(on: Boolean): String? {
+        val d = state.value.diagnostics
+        val traffic = if (on) SampleDiagnostics.recording.traffic.copy(packets = 0, bytes = 0, elapsedS = 0) else d.traffic.copy(recording = false)
+        state.value = state.value.copy(diagnostics = d.copy(traffic = traffic))
+        return null
+    }
+
+    override fun deckProfileForget(): String? {
+        val d = state.value.diagnostics
+        if (!d.deckProfile.linked) return "Link your treadmill first."
+        state.value = state.value.copy(diagnostics = d.copy(deckProfile = DeckProfileUi.NONE.copy(linked = true)))
+        return null
+    }
+
     override fun heartSetMax(bpm: Int): String? {
         if (bpm !in MAX_HR_RANGE) return "Pick a maximum heart rate from 120 to 230 bpm."
         setHeart(state.value.heart.copy(maxBpm = bpm))

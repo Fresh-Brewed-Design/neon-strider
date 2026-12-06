@@ -55,6 +55,7 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
     programsVersion = programsVersion.toInt(),
     zoneTilt = zoneTilt,
     calibration = calibration.toApp(),
+    diagnostics = Diagnostics(deckProfile.toApp(), traffic.toApp()),
 )
 
 /** HEART_LINK in the app's own types. */

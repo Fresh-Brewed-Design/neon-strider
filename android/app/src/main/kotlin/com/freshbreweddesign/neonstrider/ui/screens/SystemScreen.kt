@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.BuildConfig
 import com.freshbreweddesign.neonstrider.deck.CalPress
 import com.freshbreweddesign.neonstrider.deck.Calibration
+import com.freshbreweddesign.neonstrider.deck.Diagnostics
 import com.freshbreweddesign.neonstrider.deck.EngineKind
 import com.freshbreweddesign.neonstrider.deck.FoundDeck
 import com.freshbreweddesign.neonstrider.deck.HeartLink
@@ -133,6 +134,9 @@ fun SystemScreen(
     calibration: Calibration = Calibration.NONE,
     calibrationRefusal: String? = null,
     onCalibrate: (CalPress) -> Unit = {},
+    diagnostics: Diagnostics = Diagnostics.NONE,
+    diagnosticsRefusal: String? = null,
+    onDiagnostics: (DiagnosticsAction) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -151,6 +155,7 @@ fun SystemScreen(
         if (strava.state.labsOn) StravaPanel(strava, onStrava)
         ThemePanel(theme, themeRefusal, onTheme)
         Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava, zoneTilt, zoneTiltRefusal)
+        if (link.labsOn) DiagnosticsPanel(diagnostics, diagnosticsRefusal, onDiagnostics)
         UpdatesPanel(update, onUpdate)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)

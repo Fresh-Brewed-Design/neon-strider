@@ -412,6 +412,31 @@ impl WallClock {
     }
 }
 
+/// The deck's status characteristic, as the desktop's recordings name it.
+const STATUS_UUID: &str = "0000fff1-0000-1000-8000-00805f9b34fb";
+
+/// DECK_PROFILE for the phone's Diagnostics: what the linked treadmill
+/// taught about the speeds and incline levels it runs.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct DeckProfileView {
+    /// Speeds the deck has answered a target at.
+    pub learned: u32,
+    /// The deck's slowest and fastest speed, calibrated km/h, once seen.
+    pub floor_kmh: Option<f32>,
+    pub ceiling_kmh: Option<f32>,
+    /// Speeds asked that the deck changed or refused, calibrated km/h.
+    pub skipped_kmh: Vec<f32>,
+    /// Incline levels the deck has answered a target at.
+    pub learned_levels: u32,
+    /// The deck's top incline level, once seen.
+    pub ceiling_level: Option<u8>,
+    /// Incline levels asked that the deck changed or refused.
+    pub skipped_levels: Vec<u8>,
+    /// A treadmill is linked, so FORGET has one to forget.
+    pub linked: bool,
+}
+
 pub struct PocketDeck {
     state: OrchestratorState,
     wall: WallClock,
@@ -453,6 +478,9 @@ pub struct PocketDeck {
     /// (`calibration::snapshot`, which also samples the deck's speed into a
     /// tap run, so it is taken once a frame).
     calibration: CalibrationSnapshot,
+    /// Diagnostics' traffic recorder (#561): off at every start, into the
+    /// folder the app names.
+    traffic: crate::traffic::Recorder,
     store: Box<dyn SettingsStore + Send>,
 }
 
@@ -551,6 +579,7 @@ impl PocketDeck {
             running_published: None,
             busy_published: None,
             calibration: CalibrationSnapshot::default(),
+            traffic: crate::traffic::Recorder::default(),
             plan: Plan {
                 labs_on,
                 // Until the app says otherwise: nothing is tried before it
@@ -831,6 +860,8 @@ impl PocketDeck {
     /// One notification from the deck's status characteristic.
     pub fn on_notification(&mut self, bytes: &[u8], now: Instant) {
         self.set_now(now);
+        let at = self.wall.ms(now);
+        self.traffic.record_rx(STATUS_UUID, bytes, now, at);
         let Some(t) = protocol::parse_status(bytes) else {
             if let Some(reply) = protocol::parse_reply(bytes) {
                 self.state.on_deck_reply(reply);
@@ -1007,6 +1038,9 @@ impl PocketDeck {
             }
         }
         self.publish_busy_treadmill();
+        if self.treadmill_still() {
+            self.save_deck_profile();
+        }
         if self.treadmills_seen != crate::pocket_haven::treadmills_rev() && self.treadmill_still() {
             if let Some(id) = self.plan.connected.clone() {
                 log::info!("A new treadmill profile from DATA_HAVEN is loaded.");
@@ -1039,6 +1073,87 @@ impl PocketDeck {
     pub fn note_written(&mut self, packet: &Packet, now: Instant) {
         self.set_now(now);
         self.state.note_written(packet.kind, now);
+        let at = self.wall.ms(now);
+        self.traffic
+            .record_tx(packet.kind.label(), &packet.bytes, now, at);
+    }
+
+    // ---- Diagnostics (#561) ----
+
+    /// RECORD or STOP on the traffic recorder: a new file in `folder` (the
+    /// app's own files), or the running one ended. It only listens.
+    pub fn traffic_record(
+        &mut self,
+        on: bool,
+        folder: &str,
+        app_version: &str,
+        now: Instant,
+    ) -> Result<(), String> {
+        let at = self.wall.ms(now);
+        if !on {
+            self.traffic
+                .stop(now, at, crate::traffic::StopReason::Stopped);
+            return Ok(());
+        }
+        let poll_ms = u32::try_from(self.state.poll_every.as_millis()).unwrap_or(u32::MAX);
+        let dir = std::path::Path::new(folder).join(crate::traffic::FOLDER);
+        let path = self
+            .traffic
+            .start(&dir, app_version, poll_ms, now, chrono::Local::now())?;
+        log::info!("Traffic recording to {}", path.display());
+        Ok(())
+    }
+
+    /// The recorder for Diagnostics; also stops one at its time limit.
+    pub fn traffic_view(&mut self, now: Instant) -> crate::traffic::TrafficSnapshot {
+        let at = self.wall.ms(now);
+        self.traffic.check_limits(now, at);
+        self.traffic.snapshot(now)
+    }
+
+    /// DECK_PROFILE for Diagnostics, as the desktop's System shows it.
+    pub fn deck_profile_view(&self) -> DeckProfileView {
+        let p = &self.state.deck_profile;
+        let kmh = |b: u8| self.state.to_physical_speed(b as f32 / 10.0);
+        DeckProfileView {
+            learned: p.len() as u32,
+            floor_kmh: p.floor().map(kmh),
+            ceiling_kmh: p.ceiling().map(kmh),
+            skipped_kmh: p.skipped().into_iter().map(kmh).collect(),
+            learned_levels: p.level_count() as u32,
+            ceiling_level: p.incline_ceiling(),
+            skipped_levels: p.skipped_levels(),
+            linked: self.plan.connected.is_some(),
+        }
+    }
+
+    /// FORGET on DECK_PROFILE: the linked treadmill's profile cleared here
+    /// and in its saved copy, which DATA_HAVEN then carries to the PC.
+    pub fn deck_profile_forget(&mut self) -> Result<(), String> {
+        if self.state.deck_profile_key.is_none() {
+            return Err("Link your treadmill first.".to_string());
+        }
+        self.state.forget_deck_profile();
+        self.save_deck_profile();
+        Ok(())
+    }
+
+    /// What DECK_PROFILE learned since the last save, kept under the
+    /// treadmill's key, as the desktop's `save_deck_profile`.
+    fn save_deck_profile(&mut self) {
+        let Some(key) = self.state.deck_profile_key.clone() else {
+            return;
+        };
+        let Some(json) = self.state.deck_profile.take_unsaved() else {
+            return;
+        };
+        let saved = match json {
+            Some(json) => self.store.put(&key, &json),
+            None => self.store.remove(&key),
+        };
+        if let Err(e) = saved {
+            log::warn!("could not save the deck profile: {e}");
+        }
     }
 
     /// A press. Runs what the desktop's belt and program commands run.
