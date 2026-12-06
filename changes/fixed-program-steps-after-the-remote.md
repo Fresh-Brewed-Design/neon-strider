@@ -1,3 +1,0 @@
-- A program step always takes the belt now, even after you changed speed or tilt on the treadmill's remote. Before, a remote press mid-program could leave the app treating the deck's speed as your own choice, so a later step that the deck didn't act on was never sent again and the belt stayed where it was.
-- A remote press during a program step now becomes that step's target, as the app's + and − do, so the HUD and Live page show what the belt actually runs.
-- If the treadmill doesn't move for a new target, the app sends it again up to three times. If it still doesn't move, the HUD shows DECK_IGNORED with the speed and tilt it asked for until the treadmill follows, so you know to set it at the treadmill or press DUMP.
