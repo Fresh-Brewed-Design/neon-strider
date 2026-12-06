@@ -233,4 +233,7 @@ object WidgetWords {
 
     /** The quick start widget with no programs. */
     const val NO_PROGRAMS = "No programs yet."
+
+    /** TODAY with no program run yet. */
+    const val NO_LAST_RUN = "No program run yet."
 }

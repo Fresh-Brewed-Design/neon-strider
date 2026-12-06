@@ -35,6 +35,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -262,7 +263,7 @@ private fun Press(word: String, onClick: Action) {
 /** DAILY_TOTAL: today's km and walking time, with DAILY_QUOTA's bar and BIO_FEED's line. A tap opens History. */
 class DailyWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
-    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp)))
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
@@ -279,11 +280,13 @@ class DailyWidget : GlanceAppWidget() {
 private fun Daily() {
     val totals by Widgets.totals.collectAsState()
     val bio by Widgets.bioFeed.collectAsState()
-    Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals(), bio ?: BioFeedMark())) }
+    val programs by Widgets.programs.collectAsState()
+    val last = programs.orEmpty().firstOrNull { it.lastRun }
+    Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals(), bio ?: BioFeedMark()), last) }
 }
 
 @Composable
-private fun DailyContent(v: DailyView) {
+private fun DailyContent(v: DailyView, last: QuickProgram?) {
     val context = LocalContext.current
     val size = LocalSize.current
     if (size.height < COMPACT_HEIGHT) {
@@ -304,28 +307,66 @@ private fun DailyContent(v: DailyView) {
         }
         return
     }
-    Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_HISTORY))) {
-        Column(modifier = GlanceModifier.fillMaxSize()) {
-            Codename("DAILY_TOTAL")
-            Big(v.km, "km")
-            Plain(listOfNotNull(v.time, v.target).joinToString(" · "))
-            if (v.share != null) {
-                Spacer(GlanceModifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = v.share,
-                    modifier = GlanceModifier.fillMaxWidth().height(4.dp),
-                    color = GlanceTheme.colors.primary,
-                    backgroundColor = GlanceTheme.colors.surfaceVariant,
-                )
-            }
-            // BIO_FEED under the bar, where the widget is tall enough for a line more.
-            if (v.feed != null && LocalSize.current.height >= FEED_MIN_HEIGHT) {
-                Spacer(GlanceModifier.height(6.dp))
-                Plain(v.feed)
+    if (size.width >= TODAY_WIDTH) {
+        // TODAY: wide, DAILY_TOTAL beside the program run last, one tap from Programs.
+        Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_HISTORY))) {
+            Row(modifier = GlanceModifier.fillMaxSize()) {
+                Column(modifier = GlanceModifier.defaultWeight()) { DailyColumn(v) }
+                Spacer(GlanceModifier.width(12.dp))
+                Column(modifier = GlanceModifier.defaultWeight()) { LastRunColumn(last) }
             }
         }
+        return
+    }
+    Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_HISTORY))) {
+        Column(modifier = GlanceModifier.fillMaxSize()) { DailyColumn(v) }
     }
 }
+
+/** DAILY_TOTAL's own column: the km, the time and target, the bar and BIO_FEED's line. */
+@Composable
+private fun DailyColumn(v: DailyView) {
+    Codename("DAILY_TOTAL")
+    Big(v.km, "km")
+    Plain(listOfNotNull(v.time, v.target).joinToString(" · "))
+    if (v.share != null) {
+        Spacer(GlanceModifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = v.share,
+            modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+            color = GlanceTheme.colors.primary,
+            backgroundColor = GlanceTheme.colors.surfaceVariant,
+        )
+    }
+    // BIO_FEED under the bar, where the widget is tall enough for a line more.
+    if (v.feed != null && LocalSize.current.height >= FEED_MIN_HEIGHT) {
+        Spacer(GlanceModifier.height(6.dp))
+        Plain(v.feed)
+    }
+}
+
+/** TODAY's second column: the program run last with its length and tally, and a button that picks it on Programs. */
+@Composable
+private fun ColumnScope.LastRunColumn(last: QuickProgram?) {
+    val context = LocalContext.current
+    Codename("LAST_RUN")
+    if (last == null) {
+        Plain(WidgetWords.NO_LAST_RUN, maxLines = 2)
+        return
+    }
+    Text(
+        text = last.name,
+        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1,
+    )
+    WidgetWords.programs(listOf(last.copy(lastRun = false))).first().line?.let { Plain(it, maxLines = 2) }
+    Spacer(GlanceModifier.defaultWeight())
+    // Opens Programs with it PICKED; RUN there starts it. Nothing runs from the home screen.
+    Press("PICK", actionStartActivity(Widgets.open(context, Widgets.TAB_PROGRAMS, last.id)))
+}
+
+/** From this width DAILY_TOTAL grows into TODAY, with the program run last beside it. */
+private val TODAY_WIDTH = 250.dp
 
 /** The smallest DAILY_TOTAL that has room for BIO_FEED's line under the bar. */
 private val FEED_MIN_HEIGHT = 120.dp
