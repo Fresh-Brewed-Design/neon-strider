@@ -1,0 +1,1 @@
+- The running program's NOW line on the HUD and the Live card stays put: the step's name ends in an ellipsis instead of wrapping, and the time left keeps one place as it ticks and as steps change. THEN and DONE on the HUD stay on one line too.

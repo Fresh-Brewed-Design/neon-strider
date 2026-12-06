@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram, Program } from "../../ipc";
-import { describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms, agoText, describeTally } from "./format";
+import { activeParts, describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms, agoText, describeTally } from "./format";
 
 const NBSP = String.fromCharCode(160);
 
@@ -90,6 +90,12 @@ describe("step kinds", () => {
     expect(describeActive({ ...interval, paused: true, wait: "hold_complete" })).toBe(
       "INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011 · 2\u00a0min 8\u00a0s",
     );
+  });
+
+  it("splits the line into the step and its reading, for the Live card's one line", () => {
+    expect(activeParts(interval)).toEqual({ head: "INTERVAL\u00a03/5 · step\u00a06\u00a0of\u00a011", tail: "02:08\u00a0left" });
+    expect(activeParts(active)).toEqual({ head: "STEP · cycle\u00a02", tail: "05:00\u00a0left" });
+    expect(activeParts({ ...interval, paused: true, wait: "hold_complete" }).tail).toBeNull();
   });
 
   it("shows a one-step program by its kind alone", () => {

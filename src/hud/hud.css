@@ -1164,6 +1164,10 @@ body,
 .hud-progress-step.is-now { background: var(--hud-yellow); box-shadow: 0 0 6px color-mix(in srgb, var(--hud-yellow) 60%, transparent); }
 /* The count wraps at its " · " where it is wider than the row. */
 .hud-progress-text { flex: 0 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }
+/* The live count over its widest form, unseen (HudPanel's ProgressRow), in one cell at its end. */
+.hud-progress-held { display: inline-grid; justify-items: end; }
+.hud-progress-held > * { grid-area: 1 / 1; }
+.hud-progress-held > .ghost { visibility: hidden; }
 
 /* NOW, THEN and DONE share the readout's two columns (subgrid): one label column, as wide as the
    widest label (each label holds the room of all three, HudPanel's ROW_LABELS), then the values. */
@@ -1177,27 +1181,28 @@ body,
 /* A line box inside its row's, so the smaller label, set on the value's baseline, never makes the row taller. */
 .hud-row-label { font-size: 0.6875rem; line-height: 1; font-weight: 700; letter-spacing: 0.1em; color: var(--hud-dim); }
 /* THEN's and DONE's value: the first of its forms that shows whole on one line (FitLine), the
-   last wrapping where even it can't. */
+   last ending in an ellipsis where even it can't, so the row stays one line and the rows under
+   it never move. */
 .hud-row-value {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
 }
-/* The last form, still wider than the column: it wraps (at a code's underscore), never cut. */
-.hud-row-value.is-wrapped { white-space: normal; overflow: visible; overflow-wrap: break-word; }
-/* NOW: 20px lines for its 18px clock. The step's code, then the clock and its words at the end;
-   where the two don't fit side by side the clock goes under the code, and its words under the
-   clock where even they don't fit. Neither is ever cut. */
+/* NOW: 20px lines for its 18px clock. The step's code, then the clock and its words at the end.
+   Where the column holds 7em of code beside the reading, both share one line; else the reading
+   takes the next line, at the right, and where it is wider than the value column (175 % text
+   size and up) it reaches left into the label column, which is empty on that line. Which of the
+   two is decided by the column's width alone: the code's room is 7em whatever the step, and the
+   reading holds the room of every reading the program has (HudPanel's NowValue), so a tick or a
+   new step never moves a line. The code never wraps: it ends in an ellipsis, whole in the
+   readout's tooltip. The number is never cut. */
 /* At least one 20px line (its own line height), the code's and the clock's lines set on one
    baseline inside it. */
 .hud-row-now { line-height: 1.25rem; min-height: 1lh; }
 .hud-row-now > .hud-row-value { line-height: 1.35; }
-/* The code at the left and the reading at the right while both fit; else the reading takes the
-   next line, still at the right, and where it is wider than the value column (175 % text size and
-   up) it reaches left into the label column, which is empty on that line. A number keeps its words
-   ("04:12 left"). */
 .hud-row-now > .hud-row-value {
   display: flex;
   flex-wrap: wrap;
@@ -1208,10 +1213,19 @@ body,
   white-space: normal;
   color: var(--hud-ink);
 }
-/* A code wider than the whole column breaks at its underscore or its space (CYCLE_REST at 225 %
-   text size: the <wbr> the readout puts after an underscore), never cut. */
-.hud-now-code { margin-right: auto; min-width: 0; font-weight: 700; letter-spacing: 0.04em; }
-.hud-now-reading { white-space: nowrap; line-height: 1; }
+.hud-now-code {
+  flex: 1 1 7em;
+  min-width: min(7em, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+/* The reading shown and, unseen, every reading the program has, in one cell at its end. */
+.hud-now-reading { flex: none; display: inline-grid; justify-items: end; white-space: nowrap; line-height: 1; }
+.hud-now-reading > * { grid-area: 1 / 1; }
+.hud-now-reading > [aria-hidden] { visibility: hidden; }
 /* The reserve's reading: every shape it takes, in one cell. */
 .hud-now-held { display: inline-grid; }
 .hud-now-held > * { grid-area: 1 / 1; }

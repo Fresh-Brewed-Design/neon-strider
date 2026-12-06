@@ -15,7 +15,7 @@ import { SmallButton } from "./SmallButton";
 import { Codename } from "./Codename";
 import { DumpName } from "./DumpName";
 import { beltPauseOnly, DUMP_SUBS, dumpSub, deckAsleep, PROGRAM_LABELS, dumpTitle, engageCommand, engageSubs, ENGAGE_WORDS, engageLabel, engageSub, engageTitle, firstStepLine, FIRST_STEP_HEAD, linkDownTone, OFFLINE_LINES, offlineText, quietHold, spinningDown, stasisClockOf, WAKE_FIRST, WAKE_FIRST_SUB } from "./status";
-import { Swap } from "../components/Swap";
+import { Figures, Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
 import { useWheelSteps } from "./useWheelSteps";
@@ -582,7 +582,8 @@ function isCut(el: HTMLElement): boolean {
 /**
  * One readout line in the first of its forms (longest first) that shows whole on one line, so the
  * least useful parts give way before anything is cut. The last form, if even it can't show whole on
- * one line, wraps (at a code's underscore, `Codename`) rather than end in an ellipsis. Each width
+ * one line, is marked `is-wrapped`: the readout's rows end it in an ellipsis, so they stay one line,
+ * and other lines may wrap it (at a code's underscore, `Codename`). Each width
  * starts again from the longest form and steps down while the line is cut.
  */
 function FitLine({ forms, className, testId, render }: { forms: string[]; className: string; testId?: string; render: (text: string) => ReactNode }) {
@@ -761,7 +762,16 @@ function ProgressRow({ a, heldText = null }: { a: ActiveProgram | null; heldText
           ))}
         </span>
       )}
-      <span className="hud-progress-text">{text ?? BLANK}</span>
+      {/* The live count keeps the room of its widest (`progressHeld`), so "step 9 of 11" to
+          "step 10 of 11" never moves the segments or puts the count on a line of its own. */}
+      {a && !heldText && text ? (
+        <span className="hud-progress-text hud-progress-held">
+          <span>{text}</span>
+          <span className="ghost" data-text={progressHeld([a]) ?? text} aria-hidden="true" />
+        </span>
+      ) : (
+        <span className="hud-progress-text">{text ?? BLANK}</span>
+      )}
     </div>
   );
 }
@@ -823,33 +833,60 @@ function ReadoutRow({ label, className = "", children }: { label: string; classN
 
 /**
  * The NOW row's value: the step's code, then the one number to glance at set large (the step's
- * clock, or a cool-down's pulse target) with its words small beside it. The number is never cut;
- * the code gives way to an ellipsis first.
+ * clock, or a cool-down's pulse target) with its words small beside it. The reading keeps the
+ * room of every reading the program has (`held`, laid unseen in its cell) and its digits keep
+ * one width, so it never moves as it ticks or the step changes. The number is never cut; the
+ * code stays on its line and gives way to an ellipsis.
  */
-function NowValue({ now }: { now: NowReading }) {
+function NowValue({ now, held }: { now: NowReading; held: readonly NowReading[] }) {
+  const shown = !!(now.glance || now.tail);
   return (
     <span className="hud-row-value hud-run-status" data-testid="hud-run-status">
       <span className="hud-now-code">
         <Codename text={now.code} />
       </span>
       {/* A space for copying and screen readers; the layout sets the two apart. */}
-      {(now.glance || now.tail) && " "}
-      {(now.glance || now.tail) && (
+      {shown && " "}
+      {(shown || held.length > 0) && (
         <span className="hud-now-reading">
-          <NowReadingText now={now} />
+          {shown && (
+            <span className="is-shown">
+              <NowReadingText now={now} />
+            </span>
+          )}
+          {held.map((r, i) => (
+            <span key={i} aria-hidden="true">
+              <NowReadingText now={r} ghost />
+            </span>
+          ))}
         </span>
       )}
     </span>
   );
 }
 
-/** The NOW row's number with its words: "pulse to 114 bpm", "04:12 left", "until END". */
-function NowReadingText({ now }: { now: NowReading }) {
+/**
+ * The NOW row's number with its words: "pulse to 114 bpm", "04:12 left", "until END". Digits sit
+ * in cells of one width (`Figures`). A `ghost` takes its room and adds no text to the page.
+ */
+function NowReadingText({ now, ghost = false }: { now: NowReading; ghost?: boolean }) {
   return (
     <>
-      {now.lead && <span className="hud-now-words">{now.lead} </span>}
-      {now.glance && <span className="hud-run-time">{now.glance}</span>}
-      {now.tail && <span className="hud-now-words">{now.glance ? " " : ""}{now.tail}</span>}
+      {now.lead && (
+        <span className="hud-now-words">
+          <Figures text={`${now.lead} `} ghost={ghost} />
+        </span>
+      )}
+      {now.glance && (
+        <span className="hud-run-time">
+          <Figures text={now.glance} ghost={ghost} />
+        </span>
+      )}
+      {now.tail && (
+        <span className="hud-now-words">
+          <Figures text={`${now.glance ? " " : ""}${now.tail}`} ghost={ghost} />
+        </span>
+      )}
     </>
   );
 }
@@ -880,6 +917,7 @@ function RunLayer({
   // until GO (Rust says why in `wait`).
   const wait = a.wait;
   const now = nowReading(a);
+  const nowRoom = nowHeld([a]).readings;
   const then = thenForms(a);
   const done = doneForms(a);
   // The heading names the program: its name, PAUSED with it, Rust's words after a PASS, or
@@ -919,7 +957,7 @@ function RunLayer({
           />
           <ProgressRow a={a} />
           <ReadoutRow label={READOUT.now} className="hud-row-now">
-            <NowValue now={now} />
+            <NowValue now={now} held={nowRoom} />
           </ReadoutRow>
           {/* An open-ended step has nothing after it: the row keeps its line, blank. */}
           <ReadoutRow label={then.length > 0 ? READOUT.then : BLANK}>

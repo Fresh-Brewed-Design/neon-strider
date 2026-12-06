@@ -39,7 +39,7 @@ describe("HUD DONE row", () => {
     expect(doneLabel(container)).toBe("DONE");
     expect(done(container)).toMatch(new RegExp(`^\\d{1,2}:\\d{2}.* · 24${NBSP}min${NBSP}left$`));
     // The step's clock is the readout's one countdown.
-    expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-run-time")).toHaveLength(1);
+    expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) :not([aria-hidden]) > .hud-run-time")).toHaveLength(1);
     expect(container.textContent).not.toContain("T-MINUS");
   });
 
