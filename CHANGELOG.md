@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.26.2 (2026-12-06)
+
+### Fixed
+
+- WEEK_SHAPE moves to the new day at midnight while History stays open, instead of leaving yesterday out until the next walk or sync.
+
 ## 2.26.1 (2026-12-06)
 
 ### Fixed

@@ -1,1 +1,0 @@
-- WEEK_SHAPE moves to the new day at midnight while History stays open, instead of leaving yesterday out until the next walk or sync.
