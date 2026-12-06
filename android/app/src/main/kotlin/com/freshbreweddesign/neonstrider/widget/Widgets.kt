@@ -1,5 +1,6 @@
 package com.freshbreweddesign.neonstrider.widget
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -126,6 +127,8 @@ object Widgets {
         val source = createWidgetSource(context)
         totals.value = runCatching { source.totals() }.getOrDefault(HavenTotals())
         programs.value = runCatching { source.programs(PROGRAM_ROWS) }.getOrDefault(emptyList())
+        // The launcher's shortcuts follow the program run last (#565).
+        runCatching { AppShortcuts.update(context, programs.value.orEmpty()) }
         theme.value = runCatching { source.theme() }.getOrDefault(ThemeChoice.NEON)
     }
 
@@ -152,7 +155,13 @@ object Widgets {
 class WidgetPressCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val press = parameters[PressKey]?.let { name -> WidgetPress.entries.firstOrNull { it.name == name } } ?: return
-        Widgets.liveNote.value = withContext(Dispatchers.IO) { createWidgetSource(context).press(press) }
+        // A widget on the lock screen: a press that may start the belt needs the phone unlocked (#565).
+        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        Widgets.liveNote.value = if (press.startsBelt && locked) {
+            WidgetWords.UNLOCK_FIRST
+        } else {
+            withContext(Dispatchers.IO) { createWidgetSource(context).press(press) }
+        }
         LiveWidget().updateAll(context)
     }
 

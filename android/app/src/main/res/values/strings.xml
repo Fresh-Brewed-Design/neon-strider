@@ -10,4 +10,6 @@
     <string name="widget_live_about">Your walk as it goes, with STASIS and DUMP.</string>
     <string name="widget_programs">ROUTINE_LIBRARY</string>
     <string name="widget_programs_about">Pick a program: it opens in the app, ready to run.</string>
+    <!-- The Quick Settings tile (#565): its name in the tile picker. -->
+    <string name="tile_label">NEON STRIDER</string>
 </resources>

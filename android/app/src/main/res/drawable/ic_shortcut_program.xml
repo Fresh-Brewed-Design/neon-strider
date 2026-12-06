@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The last program's shortcut (#565): a program's steps as rising bars. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF0D0D14"
+        android:pathData="M24,0a24,24 0 1,0 0.01,0z" />
+    <path
+        android:fillColor="#FF00F3FF"
+        android:pathData="M12,30h6v6h-6z M21,24h6v12h-6z M30,16h6v20h-6z" />
+</vector>
