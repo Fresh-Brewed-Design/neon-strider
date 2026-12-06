@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.1 (2026-12-06)
+
+### Changed
+
+- Heart rate zones act sooner: instead of waiting 2 minutes for your pulse to settle (and a minute between incline levels), a zone step reads which way your pulse is heading. A pulse that is out of the zone and not coming back by itself is trimmed after 45 s, and incline levels can follow every 30 s; a pulse already on its way into the zone is left alone, so the belt doesn't overshoot. With a patchy sensor it falls back to the old waits.
+
 ## 2.41.0 (2026-12-06)
 
 ### New
