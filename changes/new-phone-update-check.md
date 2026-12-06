@@ -1,0 +1,1 @@
+- POCKET_DECK's System tab has UPDATES: it checks GitHub for a newer release when the app starts or on CHECK, and offers its APK to download.

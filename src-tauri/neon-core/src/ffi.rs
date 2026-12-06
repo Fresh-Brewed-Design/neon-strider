@@ -65,6 +65,7 @@ use crate::pocket_strava::{self, PocketStrava};
 pub use crate::pocket_strava::{StravaView, WalkStrava};
 use crate::pocket_theme;
 pub use crate::pocket_theme::PhoneTheme;
+use crate::pocket_update;
 use crate::pocket_walks::{MemoryWalks, StoreWalks, WalkBook};
 pub use crate::programs::fit_to_deck::FitToDeckOffer;
 use crate::programs::ProgramPhase;
@@ -1062,6 +1063,39 @@ impl Strava {
             chrono::Local::now,
         ))?)
     }
+}
+
+/// What System -> Updates found (#562): the newest release against the installed APK.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PhoneUpdate {
+    /// The newest release's version, without the `v`.
+    pub version: String,
+    /// Newer than the installed one.
+    pub newer: bool,
+    /// Its APK to download; none while the release has none.
+    pub apk_url: Option<String>,
+    /// The release page, with its notes.
+    pub page_url: String,
+    /// One line for under CHECK.
+    pub line: String,
+}
+
+/// CHECK on System -> Updates: asks GitHub for the newest release. Waits
+/// for the network; call it off the main thread. A failure is one sentence.
+#[uniffi::export]
+pub fn check_phone_update(installed: String) -> Result<PhoneUpdate, CoreError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| CoreError::from(format!("The update check could not start ({e}).")))?;
+    let offer = runtime.block_on(pocket_update::check(&phone_http(), &installed))?;
+    Ok(PhoneUpdate {
+        version: offer.version,
+        newer: offer.newer,
+        apk_url: offer.apk_url,
+        page_url: offer.page_url,
+        line: offer.line,
+    })
 }
 
 /// The phone's THEME (#563), from neon-core's database in `data_dir`.

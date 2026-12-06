@@ -476,6 +476,16 @@ their GitHub releases and checks them for updates.
 4. Obtainium checks the releases in the background and offers each new version. An update keeps
    the app's data, because every release is signed with the same key.
 
+### UPDATES on System
+
+The app checks GitHub's newest release once each time it starts, and on CHECK in System ->
+UPDATES (neon-core's `pocket_update.rs` through `check_phone_update`; the version rule is
+`release.rs`, the desktop updater's). When the release is newer than the installed APK, it shows
+UPDATE READY with DOWNLOAD (the release's `neon-strider-<version>.apk` in the browser) and NOTES
+(the release page). Opening the downloaded APK installs it over this one. The app never installs
+anything by itself. A debug build's suffix (`-mock`) compares as its release. The mock flavor
+answers from memory with a sample release.
+
 To install one APK by hand, download it from the release's assets and open it on the phone, or
 `adb install -r neon-strider-<version>.apk`. A debug build (signed with a debug key) and a release
 build can't update each other: uninstall one before installing the other. The mock flavor's
