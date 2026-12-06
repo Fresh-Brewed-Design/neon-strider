@@ -211,6 +211,10 @@ pub(crate) struct SimDeck {
     /// acting on them: it acknowledges each and stays where it is, as the
     /// owner's paused deck did on 2026-11-30 at 04:40:05.
     starts_to_drop: u32,
+    /// The next this many target packets are lost on the way: the deck's
+    /// control characteristic takes writes without a response, so a target
+    /// can vanish with no echo, no nack and no change on the belt.
+    targets_to_lose: u32,
     /// Windows closed the app's GATT session: the link still reads as up,
     /// but every write fails with RO_E_CLOSED and no frame arrives. A new
     /// connection opens a new session.
@@ -257,6 +261,7 @@ impl SimDeck {
             muted: false,
             ignore_stops_until: None,
             starts_to_drop: 0,
+            targets_to_lose: 0,
             closed: false,
         }
     }
@@ -273,6 +278,12 @@ impl SimDeck {
     #[cfg(test)]
     pub(crate) fn drop_starts(&mut self, n: u32) {
         self.starts_to_drop = n;
+    }
+
+    /// The next `n` target packets never reach the deck (see `targets_to_lose`).
+    #[cfg(test)]
+    pub(crate) fn lose_targets(&mut self, n: u32) {
+        self.targets_to_lose = n;
     }
 
     /// Frames report status byte `code` (None: the phase's own again); the
@@ -513,6 +524,12 @@ impl SimDeck {
             return;
         }
         self.advance(now);
+        if self.targets_to_lose > 0
+            && decode_control(bytes).is_some_and(|(c, _, _)| c == Control::Target)
+        {
+            self.targets_to_lose -= 1;
+            return;
+        }
         let reply = if bytes == protocol::status_request() {
             self.current_frame()
         } else {
@@ -5042,6 +5059,187 @@ mod tests {
         r.press(DeckAction::SpeedUp);
         r.run(2.0);
         assert_eq!(deck_byte(&r), 50, "up from the deck's 4.9");
+    }
+
+    /// A program for the remote scenarios: two minutes at 4.0 km/h and 5 %,
+    /// two at 5.0 and 10 %, then two at 4.0 and 0 %.
+    fn intervals_walking() -> Rig {
+        let step = |speed_kmh: f32, incline_pct: f32| ProgramStep {
+            duration_minutes: Some(2.0),
+            speed_kmh,
+            incline_pct,
+            zone: None,
+            kind: None,
+            pulse_end: None,
+        };
+        let mut r = Rig::new();
+        r.state.programs.push(Program {
+            id: 9,
+            name: "Remote intervals".into(),
+            steps: vec![step(4.0, 5.0), step(5.0, 10.0), step(4.0, 0.0)],
+            repeat_every_minutes: None,
+            note: None,
+        });
+        r.run(1.0);
+        r.run_program(9);
+        r.run(20.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        r
+    }
+
+    fn step_levels(r: &Rig) -> Vec<u8> {
+        let run = r.state.program.as_ref().expect("a program");
+        run.program
+            .steps
+            .iter()
+            .map(|s| r.state.step_intent(s).incline)
+            .collect()
+    }
+
+    /// The owner's VO2 max walk, 2026-12-05: speed and tilt raised on the
+    /// treadmill's remote mid-step. The step's target follows the remote, so
+    /// the HUD shows what the belt runs, and every later step still takes the
+    /// belt, whatever the remote set.
+    #[test]
+    fn the_remote_mid_step_sets_the_step_target_and_the_next_step_still_drives_the_deck() {
+        let mut r = intervals_walking();
+        let levels = step_levels(&r);
+        r.run(30.0);
+        assert_eq!(r.deck.incline, levels[0]);
+        let mark = r.mark();
+        r.remote_speed(true, 3);
+        r.remote_incline(true, 2);
+        r.run(5.0);
+        assert!(r.deck.running_at(4.3), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, levels[0] + 2);
+        assert_eq!(
+            target_bytes_since(&r, mark),
+            Vec::<u8>::new(),
+            "the app leaves the remote's setting alone"
+        );
+        let run = r.state.program.as_ref().unwrap();
+        assert_eq!(run.step_index, 0);
+        let a = r.program();
+        assert!((a.speed_kmh - 4.3).abs() < 0.05, "target {}", a.speed_kmh);
+        assert_eq!(run.target.incline, levels[0] + 2, "the remote's tilt");
+        let (speed, incline, _) = r.state.resolve_target();
+        assert!((speed - 4.3).abs() < 0.05, "{speed}");
+        assert_eq!(incline, levels[0] + 2);
+
+        // The next step: 5.0 km/h and its own tilt, sent and taken.
+        r.run(90.0);
+        assert_eq!(r.program().step_index, 1);
+        r.run(10.0);
+        assert!(r.deck.running_at(5.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, levels[1]);
+
+        // The remote again, then the third step: back down.
+        r.remote_speed(true, 2);
+        r.remote_incline(false, 1);
+        r.run(110.0);
+        assert_eq!(r.program().step_index, 2);
+        r.run(15.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, levels[2]);
+    }
+
+    /// The remote sets exactly what the next step asks for: the step still
+    /// sends its target (the deck may be anywhere), and nothing moves.
+    #[test]
+    fn a_step_sends_its_target_even_when_the_remote_already_set_it() {
+        let mut r = intervals_walking();
+        let levels = step_levels(&r);
+        r.remote_speed(true, 10);
+        r.remote_incline(true, u32::from(levels[1] - levels[0]));
+        r.run(5.0);
+        assert!(r.deck.running_at(5.0), "{} km/h", r.deck.speed_kmh());
+        r.run(80.0);
+        assert_eq!(r.program().step_index, 0);
+        let mark = r.mark();
+        r.run(15.0);
+        assert_eq!(r.program().step_index, 1);
+        assert_eq!(
+            target_bytes_since(&r, mark).len(),
+            1,
+            "the step goes out once"
+        );
+        assert!(r.deck.running_at(5.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, levels[1]);
+    }
+
+    /// A step's target lost on the way (the deck takes writes without a
+    /// response): the deck doesn't move, so the app sends it again, and the
+    /// belt follows the step.
+    #[test]
+    fn a_step_target_the_deck_never_got_is_sent_again() {
+        let mut r = intervals_walking();
+        let levels = step_levels(&r);
+        r.run(95.0);
+        assert_eq!(r.program().step_index, 0);
+        r.deck.lose_targets(2);
+        let mark = r.mark();
+        r.run(10.0);
+        assert_eq!(r.program().step_index, 1);
+        assert!(r.deck.running_at(4.0), "the first two are lost");
+        r.run(10.0);
+        assert!(r.deck.running_at(5.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, levels[1]);
+        assert_eq!(
+            target_bytes_since(&r, mark).len(),
+            3,
+            "sent, then twice again"
+        );
+        assert_eq!(r.state.current_target_note(), None);
+        // Taken: nothing more goes out for it.
+        let mark = r.mark();
+        r.run(30.0);
+        assert_eq!(target_bytes_since(&r, mark), Vec::<u8>::new());
+    }
+
+    /// A deck that never follows the step: three resends, then the HUD says
+    /// so for as long as the deck stays where it is, and the app stops
+    /// sending.
+    #[test]
+    fn a_deck_that_never_follows_a_step_gets_the_deck_ignored_note() {
+        let mut r = intervals_walking();
+        r.run(95.0);
+        r.deck.lose_targets(100);
+        let mark = r.mark();
+        r.run(30.0);
+        assert_eq!(r.program().step_index, 1);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(
+            target_bytes_since(&r, mark).len(),
+            4,
+            "once and three resends"
+        );
+        let note = r.state.current_target_note().expect("a note");
+        assert!(note.starts_with("DECK_IGNORED // 5.0"), "{note}");
+        let hint = r.state.current_target_note_hint().expect("plain words");
+        assert!(hint.contains("DUMP"), "{hint}");
+        // Still up long after the usual note would fade, while the deck stays.
+        r.run(30.0);
+        assert!(r.state.current_target_note().is_some());
+        let mark = r.mark();
+        r.run(30.0);
+        assert_eq!(
+            target_bytes_since(&r, mark),
+            Vec::<u8>::new(),
+            "no endless resends"
+        );
+        // The next step is a new target: it goes out and the deck takes it.
+        r.deck.lose_targets(0);
+        r.run(40.0);
+        assert_eq!(r.program().step_index, 2);
+        r.run(10.0);
+        assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.deck.incline, step_levels(&r)[2]);
+        r.run(10.0);
+        assert_eq!(
+            r.state.current_target_note(),
+            None,
+            "gone once the deck follows"
+        );
     }
 
     /// The owner's calibration from 2026-11-20: deck 1.2 runs 1.86 km/h, 2.3
