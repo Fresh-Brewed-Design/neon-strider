@@ -296,6 +296,9 @@ pub const LOCAL: &[&str] = &[
     "bio_feed_queue",
     // The phone's THEME (#563): how each phone looks is its own.
     "phone_theme",
+    // A maximum heart rate set on the phone waiting to go up (#561); the
+    // value itself syncs as `maxHeartRate`.
+    "phone_max_heart_rate_dirty",
     // One-time markers.
     "session_averages_backfill_v1",
 ];

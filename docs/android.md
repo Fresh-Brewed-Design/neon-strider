@@ -299,9 +299,11 @@ database), off by default.
   (`samples.heart_rate`), and the walk's average and maximum come from those, as on the PC, so
   they reach the PC through DATA_HAVEN and Health Connect through BIO_FEED.
 - **Settings.** The picked sensor is the PC's setting (`heart_rate_sensor_id`,
-  `heart_rate_sensor_name`), kept in the phone's database on its own. The maximum heart rate is
-  not set on the phone: each DATA_HAVEN pass takes `maxHeartRate` from the profile the PC syncs
-  (`max_heart_rate`) and HEART_LINK shows it. Heart rate zones on the phone come with programs
+  `heart_rate_sensor_name`), kept in the phone's database on its own. MAX_HR on HEART_LINK sets
+  the maximum heart rate on the phone (#561, 120 to 230 bpm, `max_heart_rate`); each DATA_HAVEN
+  pass takes `maxHeartRate` from the profile the PC syncs, and one set on the phone goes up first
+  as that field alone (an update mask, `phone_max_heart_rate_dirty` until it is sent), waiting for
+  the PC's first profile when the cloud has none, so the PC's other settings never read as cleared. Heart rate zones on the phone come with programs
   (#560).
 - **It only reads.** The reading goes to the samples and the screens, and once a second to the
   engine's `heart_bpm` for a running program's heart zone (#560), which only trims a moving belt
@@ -391,6 +393,7 @@ panel (`GroundTruthPanel.kt`) only draws it.
       measures and saves.
 - [ ] Tap a run with volume down only.
 - [ ] COUNT STEPS on a measured run: the stride saves about a minute in.
+- [ ] SET a max heart rate on the phone: the PC's System -> Heart rate shows it within 5 minutes.
 - [ ] With DATA_HAVEN on, save a point on the phone: within 5 minutes it shows in the PC's
       GROUND_TRUTH, and one saved on the PC reaches the phone once its belt is still.
 - [ ] END WALK mid-walk: the belt keeps its speed.

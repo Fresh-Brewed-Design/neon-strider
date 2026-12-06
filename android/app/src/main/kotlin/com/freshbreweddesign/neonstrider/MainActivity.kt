@@ -263,6 +263,7 @@ class MainActivity : ComponentActivity() {
             LinkAction.HeartScan -> deck.heartScan()
             is LinkAction.HeartPick -> deck.heartPick(action.id)
             LinkAction.HeartForget -> deck.heartForget()
+            is LinkAction.HeartSetMax -> deck.heartSetMax(action.bpm)
             is LinkAction.ZoneTilt -> deck.setZoneTilt(action.on)
         }
     }

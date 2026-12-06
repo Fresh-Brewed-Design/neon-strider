@@ -191,6 +191,14 @@ class MockDeckGatewayTest {
     }
 
     @Test
+    fun maxHeartRateIsKeptInsideItsRange() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertNotNull(gateway.heartSetMax(300))
+        assertNull(gateway.heartSetMax(182))
+        assertEquals(182, gateway.snapshot.value.heart.maxBpm)
+    }
+
+    @Test
     fun theFakePulseClimbsOnAWalk() {
         val gateway = MockDeckGateway(SampleSnapshots.walking)
         val before = gateway.snapshot.value.heartBpm!!

@@ -18,6 +18,12 @@ import androidx.compose.material3.Switch
 import com.freshbreweddesign.neonstrider.ui.components.deckSwitchColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
+import com.freshbreweddesign.neonstrider.ui.components.StepButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -91,6 +97,9 @@ sealed interface LinkAction {
     data object HeartScan : LinkAction
     data class HeartPick(val id: String) : LinkAction
     data object HeartForget : LinkAction
+
+    /** SET on MAX_HR: the maximum heart rate, synced to the PC. */
+    data class HeartSetMax(val bpm: Int) : LinkAction
 }
 
 /**
@@ -225,7 +234,7 @@ private fun HeartLinkPanel(
                 Text(text = "sensor in use", style = NeonType.plain)
             }
         }
-        heart.maxBpm?.let { PlainText("Max heart rate $it bpm.") }
+        MaxHeartRate(heart.maxBpm, onLink)
         val asking = permissions.needed && permissions.radio != PermissionState.GRANTED
         if (asking) {
             RadioPermission(permissions, onLink, "your watch", "a watch")
@@ -244,6 +253,41 @@ private fun HeartLinkPanel(
         heart.found.forEach { sensor -> SensorRow(sensor, heart, onLink) }
     }
 }
+
+/**
+ * MAX_HR: the maximum heart rate a program's heart zones are a share of, with
+ * − and + a bpm at a time and SET. It starts from the one kept (or the
+ * engine's 190 bpm estimate) and goes to the PC through DATA_HAVEN.
+ */
+@Composable
+private fun MaxHeartRate(maxBpm: Int?, onLink: (LinkAction) -> Unit) {
+    var bpm by rememberSaveable(maxBpm) { mutableIntStateOf(maxBpm ?: MAX_HR_ESTIMATE) }
+    Text(text = "MAX_HR: Maximum heart rate", style = NeonType.label, color = PlainGrey)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StepButton("−", "Lower maximum heart rate", NeonCyan, enabled = bpm > MAX_HR_LOW) { bpm -= 1 }
+        Text(text = "$bpm bpm", style = NeonType.stat, color = MaterialTheme.colorScheme.onSurface)
+        StepButton("+", "Raise maximum heart rate", NeonCyan, enabled = bpm < MAX_HR_HIGH) { bpm += 1 }
+        NeonButton(
+            "SET",
+            "keep maximum",
+            NeonCyan,
+            enabled = bpm != maxBpm,
+            onClick = { onLink(LinkAction.HeartSetMax(bpm)) },
+        )
+    }
+    PlainText(
+        if (maxBpm == null) {
+            "Not set yet: heart zones use an estimate of $MAX_HR_ESTIMATE bpm."
+        } else {
+            "Heart zones are a share of $maxBpm bpm. DATA_HAVEN shares it with the PC."
+        },
+    )
+}
+
+/** neon-core's `heart_rate` range and default estimate. */
+private const val MAX_HR_LOW = 120
+private const val MAX_HR_HIGH = 230
+private const val MAX_HR_ESTIMATE = 190
 
 /** One sensor the scan heard, with USE, or IN USE when it is the picked one. */
 @Composable

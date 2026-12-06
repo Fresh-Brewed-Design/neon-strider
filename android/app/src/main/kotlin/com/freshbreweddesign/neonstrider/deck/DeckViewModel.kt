@@ -79,6 +79,10 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
         heartRefusalState.value = gateway.heartForget()
     }
 
+    fun heartSetMax(bpm: Int) {
+        heartRefusalState.value = gateway.heartSetMax(bpm)
+    }
+
     fun setRadio(radio: Radio) = gateway.setRadio(radio)
 
     fun setForeground(visible: Boolean) = gateway.setForeground(visible)
