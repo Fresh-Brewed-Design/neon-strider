@@ -11,6 +11,8 @@ import com.freshbreweddesign.neonstrider.core.ChipMark as CoreChipMark
 import com.freshbreweddesign.neonstrider.core.CoreSnapshot
 import com.freshbreweddesign.neonstrider.core.GuideChip as CoreGuideChip
 import com.freshbreweddesign.neonstrider.core.DeckCommand
+import com.freshbreweddesign.neonstrider.core.DeckProfileView
+import com.freshbreweddesign.neonstrider.core.TrafficSnapshot
 import com.freshbreweddesign.neonstrider.core.DeckStatus
 import com.freshbreweddesign.neonstrider.core.DeckView
 import com.freshbreweddesign.neonstrider.core.HeartLinkView
@@ -142,6 +144,8 @@ class CoreMappingTest {
             ),
             listening = true,
         ),
+        deckProfile = DeckProfileView(18u, 0.6f, 4.0f, listOf(1.5f), 6u, 12u.toUByte(), byteArrayOf(7), true),
+        traffic = TrafficSnapshot(true, "/x/traffic/t.jsonl", "t.jsonl", 812u, 96_400uL, 64u, null, 150u, listOf(150u, 100u)),
     )
 
     @Test
@@ -165,6 +169,8 @@ class CoreMappingTest {
         assertEquals(121, app.heartBpm)
         assertEquals(SampleSnapshots.Hearts.reading(121), app.heart)
         assertEquals("REST COMPLETE // PRESS GO", app.programMessage)
+        assertEquals(SampleDiagnostics.learned.deckProfile, app.diagnostics.deckProfile)
+        assertEquals(TrafficUi(true, "t.jsonl", "/x/traffic/t.jsonl", 812, 96_400L, 64, null), app.diagnostics.traffic)
     }
 
     @Test

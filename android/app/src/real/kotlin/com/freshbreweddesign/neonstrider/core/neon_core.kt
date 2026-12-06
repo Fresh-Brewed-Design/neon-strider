@@ -799,6 +799,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_connect(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_deck_profile_forget(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_delete_program(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_dispatch(
@@ -860,6 +862,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_neon_core_checksum_method_deck_snapshot(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_tick(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_deck_traffic_record(
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_bio_feed_done(
     ): Int
@@ -956,6 +960,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_connect(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_neon_core_fn_method_deck_deck_profile_forget(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_delete_program(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_dispatch(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1018,6 +1024,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_deck_tick(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_deck_traffic_record(`ptr`: Long,`on`: Byte,`folder`: RustBuffer.ByValue,`appVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_clone_haven(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_neon_core_fn_free_haven(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1222,6 +1230,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_neon_core_checksum_method_deck_deck_profile_forget() and 0xFFFF) != 11140) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_method_deck_delete_program() and 0xFFFF) != 2547) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1313,6 +1324,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_tick() and 0xFFFF) != 31310) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_traffic_record() and 0xFFFF) != 52802) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_done() and 0xFFFF) != 4309) {
@@ -1672,6 +1686,29 @@ public object FfiConverterInt: FfiConverter<Int, Int> {
 /**
  * @suppress
  */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterLong: FfiConverter<Long, Long> {
     override fun lift(value: Long): Long {
         return value
@@ -1950,6 +1987,11 @@ public interface DeckInterface {
     fun `connect`(`id`: kotlin.String)
     
     /**
+     * FORGET on DECK_PROFILE: the linked treadmill's learned speeds and levels.
+     */
+    fun `deckProfileForget`()
+    
+    /**
      * Delete a program (a running one ends first).
      */
     fun `deleteProgram`(`id`: kotlin.UInt)
@@ -2111,6 +2153,12 @@ public interface DeckInterface {
      */
     fun `tick`(): TickPlan
     
+    /**
+     * RECORD (or STOP) on Diagnostics' traffic recorder: a JSON Lines file
+     * under `folder`/traffic, the desktop's format, stamped `app_version`.
+     */
+    fun `trafficRecord`(`on`: kotlin.Boolean, `folder`: kotlin.String, `appVersion`: kotlin.String)
+    
     companion object
 }
 
@@ -2268,6 +2316,22 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         it,
         
         FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * FORGET on DECK_PROFILE: the linked treadmill's learned speeds and levels.
+     */
+    @Throws(CoreException::class)override fun `deckProfileForget`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_deck_profile_forget(
+        it,
+        _status)
 }
     }
     
@@ -2788,6 +2852,26 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
     }
     )
     }
+    
+
+    
+    /**
+     * RECORD (or STOP) on Diagnostics' traffic recorder: a JSON Lines file
+     * under `folder`/traffic, the desktop's format, stamped `app_version`.
+     */
+    @Throws(CoreException::class)override fun `trafficRecord`(`on`: kotlin.Boolean, `folder`: kotlin.String, `appVersion`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_traffic_record(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),
+        FfiConverterString.lower(`folder`),
+        FfiConverterString.lower(`appVersion`),_status)
+}
+    }
+    
     
 
     
@@ -4525,6 +4609,13 @@ data class CoreSnapshot (
      * GROUND_TRUTH (#561): the calibration card, in Rust's words.
      */
     var `calibration`: CalibrationView
+    , 
+    /**
+     * Diagnostics (#561): DECK_PROFILE and the traffic recorder.
+     */
+    var `deckProfile`: DeckProfileView
+    , 
+    var `traffic`: TrafficSnapshot
     
 ){
     
@@ -4550,6 +4641,8 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeCalibrationView.read(buf),
+            FfiConverterTypeDeckProfileView.read(buf),
+            FfiConverterTypeTrafficSnapshot.read(buf),
         )
     }
 
@@ -4562,7 +4655,9 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterOptionalString.allocationSize(value.`programMessage`) +
             FfiConverterUInt.allocationSize(value.`programsVersion`) +
             FfiConverterBoolean.allocationSize(value.`zoneTilt`) +
-            FfiConverterTypeCalibrationView.allocationSize(value.`calibration`)
+            FfiConverterTypeCalibrationView.allocationSize(value.`calibration`) +
+            FfiConverterTypeDeckProfileView.allocationSize(value.`deckProfile`) +
+            FfiConverterTypeTrafficSnapshot.allocationSize(value.`traffic`)
     )
 
     override fun write(value: CoreSnapshot, buf: ByteBuffer) {
@@ -4575,6 +4670,101 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterUInt.write(value.`programsVersion`, buf)
             FfiConverterBoolean.write(value.`zoneTilt`, buf)
             FfiConverterTypeCalibrationView.write(value.`calibration`, buf)
+            FfiConverterTypeDeckProfileView.write(value.`deckProfile`, buf)
+            FfiConverterTypeTrafficSnapshot.write(value.`traffic`, buf)
+    }
+}
+
+
+
+/**
+ * DECK_PROFILE for the phone's Diagnostics: what the linked treadmill
+ * taught about the speeds and incline levels it runs.
+ */
+data class DeckProfileView (
+    /**
+     * Speeds the deck has answered a target at.
+     */
+    var `learned`: kotlin.UInt
+    , 
+    /**
+     * The deck's slowest and fastest speed, calibrated km/h, once seen.
+     */
+    var `floorKmh`: kotlin.Float?
+    , 
+    var `ceilingKmh`: kotlin.Float?
+    , 
+    /**
+     * Speeds asked that the deck changed or refused, calibrated km/h.
+     */
+    var `skippedKmh`: List<kotlin.Float>
+    , 
+    /**
+     * Incline levels the deck has answered a target at.
+     */
+    var `learnedLevels`: kotlin.UInt
+    , 
+    /**
+     * The deck's top incline level, once seen.
+     */
+    var `ceilingLevel`: kotlin.UByte?
+    , 
+    /**
+     * Incline levels asked that the deck changed or refused.
+     */
+    var `skippedLevels`: kotlin.ByteArray
+    , 
+    /**
+     * A treadmill is linked, so FORGET has one to forget.
+     */
+    var `linked`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeckProfileView: FfiConverterRustBuffer<DeckProfileView> {
+    override fun read(buf: ByteBuffer): DeckProfileView {
+        return DeckProfileView(
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalUByte.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeckProfileView) = (
+            FfiConverterUInt.allocationSize(value.`learned`) +
+            FfiConverterOptionalFloat.allocationSize(value.`floorKmh`) +
+            FfiConverterOptionalFloat.allocationSize(value.`ceilingKmh`) +
+            FfiConverterSequenceFloat.allocationSize(value.`skippedKmh`) +
+            FfiConverterUInt.allocationSize(value.`learnedLevels`) +
+            FfiConverterOptionalUByte.allocationSize(value.`ceilingLevel`) +
+            FfiConverterByteArray.allocationSize(value.`skippedLevels`) +
+            FfiConverterBoolean.allocationSize(value.`linked`)
+    )
+
+    override fun write(value: DeckProfileView, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`learned`, buf)
+            FfiConverterOptionalFloat.write(value.`floorKmh`, buf)
+            FfiConverterOptionalFloat.write(value.`ceilingKmh`, buf)
+            FfiConverterSequenceFloat.write(value.`skippedKmh`, buf)
+            FfiConverterUInt.write(value.`learnedLevels`, buf)
+            FfiConverterOptionalUByte.write(value.`ceilingLevel`, buf)
+            FfiConverterByteArray.write(value.`skippedLevels`, buf)
+            FfiConverterBoolean.write(value.`linked`, buf)
     }
 }
 
@@ -6432,6 +6622,102 @@ public object FfiConverterTypeTickPlan: FfiConverterRustBuffer<TickPlan> {
             FfiConverterUInt.write(value.`nextTickMs`, buf)
             FfiConverterTypeHeartStep.write(value.`heart`, buf)
             FfiConverterBoolean.write(value.`keepAlive`, buf)
+    }
+}
+
+
+
+/**
+ * The recorder as the windows see it.
+ */
+data class TrafficSnapshot (
+    var `recording`: kotlin.Boolean
+    , 
+    /**
+     * The current or last recording's file (None before the first one).
+     */
+    var `filePath`: kotlin.String?
+    , 
+    var `fileName`: kotlin.String?
+    , 
+    /**
+     * Packets sent plus frames received.
+     */
+    var `packets`: kotlin.UInt
+    , 
+    var `bytes`: kotlin.ULong
+    , 
+    /**
+     * How long it has run (or ran).
+     */
+    var `elapsedS`: kotlin.UInt
+    , 
+    /**
+     * Why the last recording stopped by itself or failed; None when it is
+     * running or the user stopped it.
+     */
+    var `stopReason`: kotlin.String?
+    , 
+    /**
+     * POLL_RATE: how often the app asks the deck for a status frame now, ms
+     * (filled from the engine by the emitter). 600 at every start.
+     */
+    var `pollMs`: kotlin.UInt
+    , 
+    /**
+     * The intervals POLL_RATE offers, ms, the usual one first.
+     */
+    var `pollChoicesMs`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrafficSnapshot: FfiConverterRustBuffer<TrafficSnapshot> {
+    override fun read(buf: ByteBuffer): TrafficSnapshot {
+        return TrafficSnapshot(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrafficSnapshot) = (
+            FfiConverterBoolean.allocationSize(value.`recording`) +
+            FfiConverterOptionalString.allocationSize(value.`filePath`) +
+            FfiConverterOptionalString.allocationSize(value.`fileName`) +
+            FfiConverterUInt.allocationSize(value.`packets`) +
+            FfiConverterULong.allocationSize(value.`bytes`) +
+            FfiConverterUInt.allocationSize(value.`elapsedS`) +
+            FfiConverterOptionalString.allocationSize(value.`stopReason`) +
+            FfiConverterUInt.allocationSize(value.`pollMs`) +
+            FfiConverterSequenceUInt.allocationSize(value.`pollChoicesMs`)
+    )
+
+    override fun write(value: TrafficSnapshot, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`recording`, buf)
+            FfiConverterOptionalString.write(value.`filePath`, buf)
+            FfiConverterOptionalString.write(value.`fileName`, buf)
+            FfiConverterUInt.write(value.`packets`, buf)
+            FfiConverterULong.write(value.`bytes`, buf)
+            FfiConverterUInt.write(value.`elapsedS`, buf)
+            FfiConverterOptionalString.write(value.`stopReason`, buf)
+            FfiConverterUInt.write(value.`pollMs`, buf)
+            FfiConverterSequenceUInt.write(value.`pollChoicesMs`, buf)
     }
 }
 
@@ -8339,6 +8625,38 @@ public object FfiConverterTypeSecretStore: FfiConverterCallbackInterface<SecretS
 /**
  * @suppress
  */
+public object FfiConverterOptionalUByte: FfiConverterRustBuffer<kotlin.UByte?> {
+    override fun read(buf: ByteBuffer): kotlin.UByte? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUByte.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UByte?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUByte.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UByte?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUByte.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
     override fun read(buf: ByteBuffer): kotlin.UInt? {
         if (buf.get().toInt() == 0) {
@@ -8937,6 +9255,62 @@ public object FfiConverterOptionalTypeZoneTrim: FfiConverterRustBuffer<ZoneTrim?
         } else {
             buf.put(1)
             FfiConverterTypeZoneTrim.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
+    override fun read(buf: ByteBuffer): List<kotlin.UInt> {
+        val len = buf.getInt()
+        return List<kotlin.UInt>(len) {
+            FfiConverterUInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.UInt>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterUInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.UInt>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Float> {
+        val len = buf.getInt()
+        return List<kotlin.Float>(len) {
+            FfiConverterFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Float>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Float>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterFloat.write(it, buf)
         }
     }
 }

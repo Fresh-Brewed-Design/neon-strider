@@ -88,6 +88,16 @@ interface DeckGateway : AutoCloseable {
      */
     fun heartSetMax(bpm: Int): String?
 
+    /**
+     * RECORD or STOP on Diagnostics' traffic recorder: every packet to and
+     * from the treadmill into a file in the app's folder. Null when done,
+     * else why not in words.
+     */
+    fun trafficRecord(on: Boolean): String?
+
+    /** FORGET on DECK_PROFILE. Null when done, else why not in words. */
+    fun deckProfileForget(): String?
+
     /** A press on GROUND_TRUTH's card. Null when taken, else why not in words. */
     fun calibrate(press: CalPress): String?
 }
@@ -249,6 +259,8 @@ data class DeckSnapshot(
     val zoneTilt: Boolean = false,
     /** GROUND_TRUTH: the calibration card, in the engine's words. */
     val calibration: Calibration = Calibration.NONE,
+    /** Diagnostics: DECK_PROFILE and the traffic recorder. */
+    val diagnostics: Diagnostics = Diagnostics.NONE,
 ) {
     /** PULSE_RATE now; null with no fresh reading. */
     val heartBpm: Int? get() = heart.bpm

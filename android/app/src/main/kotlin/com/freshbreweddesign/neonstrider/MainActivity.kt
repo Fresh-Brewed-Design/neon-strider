@@ -43,6 +43,7 @@ import com.freshbreweddesign.neonstrider.strava.StravaViewModel
 import com.freshbreweddesign.neonstrider.strava.createStravaGateway
 import com.freshbreweddesign.neonstrider.ui.NeonStriderApp
 import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
+import com.freshbreweddesign.neonstrider.ui.screens.DiagnosticsAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkAction
 import com.freshbreweddesign.neonstrider.ui.screens.LinkPermissionsUi
 import com.freshbreweddesign.neonstrider.ui.screens.StravaAction
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
             val programs by deck.programs.collectAsStateWithLifecycle()
             val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
             val calibrationRefusal by deck.calibrationRefusal.collectAsStateWithLifecycle()
+            val diagnosticsRefusal by deck.diagnosticsRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val updateUi by updates.ui.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
@@ -198,6 +200,8 @@ class MainActivity : ComponentActivity() {
                     onUpdate = ::onUpdate,
                     calibrationRefusal = calibrationRefusal,
                     onCalibrate = deck::calibrate,
+                    diagnosticsRefusal = diagnosticsRefusal,
+                    onDiagnostics = ::onDiagnostics,
                 )
             }
         }
@@ -265,6 +269,13 @@ class MainActivity : ComponentActivity() {
             LinkAction.HeartForget -> deck.heartForget()
             is LinkAction.HeartSetMax -> deck.heartSetMax(action.bpm)
             is LinkAction.ZoneTilt -> deck.setZoneTilt(action.on)
+        }
+    }
+
+    private fun onDiagnostics(action: DiagnosticsAction) {
+        when (action) {
+            is DiagnosticsAction.Record -> deck.trafficRecord(action.on)
+            DiagnosticsAction.Forget -> deck.deckProfileForget()
         }
     }
 

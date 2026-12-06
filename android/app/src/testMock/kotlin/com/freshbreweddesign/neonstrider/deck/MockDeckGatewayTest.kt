@@ -191,6 +191,18 @@ class MockDeckGatewayTest {
     }
 
     @Test
+    fun diagnosticsRecordAndForget() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertNull(gateway.trafficRecord(true))
+        assertEquals(true, gateway.snapshot.value.diagnostics.traffic.recording)
+        assertNull(gateway.trafficRecord(false))
+        assertEquals(false, gateway.snapshot.value.diagnostics.traffic.recording)
+        assertNull(gateway.deckProfileForget())
+        assertEquals(0, gateway.snapshot.value.diagnostics.deckProfile.learned)
+        assertNotNull(MockDeckGateway(SampleSnapshots.offline).deckProfileForget())
+    }
+
+    @Test
     fun maxHeartRateIsKeptInsideItsRange() {
         val gateway = MockDeckGateway(SampleSnapshots.idle)
         assertNotNull(gateway.heartSetMax(300))

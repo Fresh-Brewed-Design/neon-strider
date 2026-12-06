@@ -67,7 +67,10 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   pass each minute on screen and once after a walk through WorkManager. GROUND_TRUTH on the phone (#561, part one) is neon-core's
   `pocket_calibration.rs` (`CalibrationView`, `Deck::calibrate`: the desktop's calibration calls, Rust's
   words and the buttons each moment offers) drawn by `GroundTruthPanel.kt` on System; volume down taps
-  while a run listens, and the points save under the treadmill's keys in the phone's database. Live docks
+  while a run listens, and the points save under the treadmill's keys in the phone's database. Diagnostics
+  on the phone (`DiagnosticsPanel.kt`) shows DECK_PROFILE with FORGET and TRAFFIC_TAP, neon-core's
+  `traffic.rs` recorder (the desktop's `traffic.rs` re-exports it) writing into the app's external
+  files. Live docks
   the belt controls at the bottom for one thumb; LIGHTS_ON
   (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
   (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS

@@ -1,6 +1,7 @@
 package com.freshbreweddesign.neonstrider.deck
 
 import android.content.Context
+import com.freshbreweddesign.neonstrider.BuildConfig
 import com.freshbreweddesign.neonstrider.core.CoreException
 import com.freshbreweddesign.neonstrider.link.CoreRuntime
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,14 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class CoreDeckGateway(context: Context) : DeckGateway {
     private val runtime = CoreRuntime.get(context)
+
+    /**
+     * Where the traffic recorder writes: the app's external files, which a
+     * computer reads over USB (Android/data/<package>/files/traffic), or
+     * its private files when there is no such storage.
+     */
+    private val trafficFolder: String =
+        (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath
     override val snapshot: StateFlow<DeckSnapshot> = runtime.snapshot
     override val engine = EngineKind.CORE
     override val needsRadioPermissions = true
@@ -70,6 +79,11 @@ class CoreDeckGateway(context: Context) : DeckGateway {
     override fun heartPick(id: String): String? = act { runtime.deck.heartPick(id) }
 
     override fun heartForget(): String? = act { runtime.deck.heartForget() }
+
+    override fun trafficRecord(on: Boolean): String? =
+        act { runtime.deck.trafficRecord(on, trafficFolder, BuildConfig.VERSION_NAME) }
+
+    override fun deckProfileForget(): String? = act { runtime.deck.deckProfileForget() }
 
     override fun heartSetMax(bpm: Int): String? = act { runtime.deck.heartSetMax(bpm.coerceAtLeast(0).toUInt()) }
 

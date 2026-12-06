@@ -79,6 +79,19 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
         heartRefusalState.value = gateway.heartForget()
     }
 
+    private val diagnosticsRefusalState = MutableStateFlow<String?>(null)
+
+    /** Why the last Diagnostics press was refused, in words; null after one that was taken. */
+    val diagnosticsRefusal: StateFlow<String?> = diagnosticsRefusalState.asStateFlow()
+
+    fun trafficRecord(on: Boolean) {
+        diagnosticsRefusalState.value = gateway.trafficRecord(on)
+    }
+
+    fun deckProfileForget() {
+        diagnosticsRefusalState.value = gateway.deckProfileForget()
+    }
+
     fun heartSetMax(bpm: Int) {
         heartRefusalState.value = gateway.heartSetMax(bpm)
     }

@@ -223,7 +223,9 @@ while one lasts (see "Status Byte").
 ## Traffic recordings
 System, Diagnostics, Show diagnostics, **TRAFFIC_TAP: Record treadmill traffic**
 writes every packet sent to the treadmill and every notification it sends
-back (`src-tauri/src/traffic.rs`). Recordings go in
+back (`src-tauri/src/traffic.rs`, over neon-core's `traffic.rs`; the phone's
+System has the same recorder, writing to
+`Android/data/com.freshbreweddesign.neonstrider/files/traffic/`). Recordings go in
 `%LOCALAPPDATA%\com.freshbreweddesign.neonstrider\logs\traffic\`, one file per
 recording named after the local start time
 (`traffic-2026-11-15_09-30-12.jsonl`). The switch is off at every start, and a
