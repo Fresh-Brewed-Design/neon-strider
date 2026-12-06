@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.33.0 (2026-12-06)
+
+### Changed
+
+The belt reminder is shared by the PC and the phone: it counts every walk on the belt, whichever device recorded it, and MARK SERVICED on either resets it on both after the next DATA_HAVEN sync. The phone's History shows it as BELT_SERVICE, with MARK SERVICED. Before updating, publish the Firestore rules again (docs/cloud.md), or the PC's settings stop syncing.
+
+### Fixed
+
+- HEART_LINK on the phone bonds with a chest strap that only links to paired devices, such as a Garmin HRM 600: after the strap turns the phone away, it says to hold the strap's button until it flashes purple, bonds on the next link, and then links without pairing mode.
+
 ## 2.32.0 (2026-12-06)
 
 ### New

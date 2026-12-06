@@ -1,1 +1,0 @@
-- HEART_LINK on the phone bonds with a chest strap that only links to paired devices, such as a Garmin HRM 600: after the strap turns the phone away, it says to hold the strap's button until it flashes purple, bonds on the next link, and then links without pairing mode.
