@@ -1,0 +1,1 @@
+Home screen widgets on the phone: DAILY_TOTAL with your daily target, the last 7 days, LIVE with STASIS and DUMP during a walk, and a program quick start that opens the program ready to run. They follow THEME, and nothing on them starts the belt by itself.

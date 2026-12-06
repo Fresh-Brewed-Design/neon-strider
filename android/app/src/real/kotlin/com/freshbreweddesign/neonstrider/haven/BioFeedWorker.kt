@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
+import com.freshbreweddesign.neonstrider.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -58,6 +59,8 @@ class BioFeedWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (!granted) return Result.success()
         val synced = withContext(Dispatchers.IO) { gateway.sync() }
         if (synced != null) return Result.success()
+        // Walks the pass brought reach DAILY_TOTAL and the week widget (#564).
+        runCatching { Widgets.refresh(applicationContext) }
         // The same-walk check reads other apps' workouts, which Health Connect
         // refuses off screen without the background read: the walks wait.
         if (!health.readsInBackground()) return Result.success()

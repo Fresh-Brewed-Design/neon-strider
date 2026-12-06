@@ -544,6 +544,40 @@ redirect error, set the callback domain to `localhost`.
 - [ ] ENGAGE, STASIS, GO and END tap the phone; other buttons don't.
 - [ ] A tablet or unfolded foldable shows the rail and Live in two panes.
 
+## Home screen widgets (#564)
+
+Four Jetpack Glance widgets (`widget/Widgets.kt`), in THEME's colours (NEON's own, or Material
+You's wallpaper colours through Glance's default). What each shows is a pure function in
+`widget/WidgetWords.kt`, tested on the JVM.
+
+- **DAILY_TOTAL** (small): today's km and walking time, with DAILY_QUOTA's bar when the PC set a
+  target (`dailyQuotaKm`, taken from the profile). A tap opens History.
+- **LAST 7 DAYS** (medium): a bar a day, today last, and their total
+  (`HavenTotals.days_m`). A tap opens History.
+- **LIVE** (medium): during a walk TIME, DIST, VEL and TILT (VEL and TILT once it is wide enough)
+  with the link notification's buttons: STASIS and DUMP, or a program's HOLD or GO, NEXT and END.
+  With no walk, the link and ENGAGE; on a paused manual walk, RE-JACK. ENGAGE and RE-JACK open Live:
+  the belt only starts from inside the app. A press goes to the deck's `dispatch`, and a refusal
+  shows on the widget.
+- **ROUTINE_LIBRARY** (program quick start): up to three programs, the one run last first
+  (`Haven::program_picks`). A tap opens Programs with that program outlined and PICKED; RUN there
+  starts it. Nothing runs from the home screen.
+
+None runs on a timer. DAILY_TOTAL, the week and the programs redraw when the app's totals, program
+list or theme change, after a sync in the background (`BioFeedWorker`) and when the link service
+sees a walk saved; LIVE redraws when its words change on the link service's beat (about once a
+second during a walk). The widgets read the app's deck only once the app made it
+(`CoreRuntime.current`), so a widget never opens a Bluetooth link. Each is resizable, with a preview
+layout in the picker (`res/layout/widget_preview_*.xml`).
+
+### Try on hardware: #564
+
+- [ ] Add the four widgets.
+- [ ] Walk 5 minutes: LIVE updates and STASIS works; DUMP ends the walk.
+- [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
+- [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
+- [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
+
 ## Release APK
 
 Every GitHub release after v2.24.0 carries `neon-strider-<version>.apk`: the real flavor's

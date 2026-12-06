@@ -84,6 +84,8 @@ class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUpload
 
     override fun totals(): HavenTotals = if (synced) SampleHaven.totals else HavenTotals()
 
+    override fun programPicks(limit: Int): List<QuickProgram> = SampleHaven.programs.take(limit)
+
     /** The PC's reminder after the first sync; MARK SERVICED starts it over and waits for the next. */
     private var belt: BeltService = SampleHaven.belt
 

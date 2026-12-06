@@ -66,8 +66,11 @@ class CoreHavenGateway(context: Context) : HavenGateway {
     }
 
     override fun totals(): HavenTotals = haven.totals().let {
-        HavenTotals(it.todayM, it.todayS, it.weekM, it.weekS, it.weekWalks.toInt(), it.lifetimeM)
+        HavenTotals(it.todayM, it.todayS, it.weekM, it.weekS, it.weekWalks.toInt(), it.lifetimeM, it.daysM, it.quotaKm)
     }
+
+    override fun programPicks(limit: Int): List<QuickProgram> =
+        haven.programPicks(limit.toUInt()).map { QuickProgram(it.id.toInt(), it.name, it.lastRun) }
 
     override fun beltService(): BeltService? = haven.beltReminder()?.let {
         BeltService(due = it.due, progress = it.progress, line = it.line, waiting = it.waiting)

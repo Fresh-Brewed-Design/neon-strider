@@ -57,6 +57,11 @@ const START_ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// A dozen polls of 150 ms: the deck answers a target packet in the next frame or
 /// two, and a later nack belongs to something else.
 const TARGET_REPLY_WINDOW: Duration = Duration::from_secs(2);
+/// How many times a target the deck didn't move for at all is sent again
+/// (`ProtocolEngine::notice_deck_changes`). The deck's control characteristic
+/// takes writes without a response, so a target can be lost on the way; a
+/// deck that still doesn't move after these gets the DECK_IGNORED note.
+const TARGET_RESENDS: u8 = 3;
 /// How long the note on an adjusted or refused target stays up.
 /// Long enough to read a one-line note after glancing up from the keyboard.
 const TARGET_NOTE_SHOWN: Duration = Duration::from_secs(8);
@@ -393,6 +398,9 @@ pub struct OrchestratorState {
     /// The plain reason under `target_note` and what to do, from what the
     /// engine knew when the deck answered (`deck_note_hint`).
     pub target_note_hint: Option<String>,
+    /// The deck nacked the last target sent: it heard it, so a deck that
+    /// stays where it was isn't sent it again.
+    pub target_refused: bool,
     /// The last target packet changed the speed byte (not only the incline):
     /// a nack on it can be filed against that speed.
     pub target_speed_changed: bool,
@@ -667,6 +675,7 @@ impl Default for OrchestratorState {
             target_pending: None,
             target_note: None,
             target_note_hint: None,
+            target_refused: false,
             target_speed_changed: false,
             target_incline_changed: false,
             deck_profile: Default::default(),
@@ -1979,6 +1988,7 @@ impl OrchestratorState {
             return;
         };
         self.learn_deck_reply(asked_speed, asked_incline, reply);
+        self.target_refused = reply == protocol::DeckReply::Nack;
         let kmh = |b: u8| self.to_physical_speed(b as f32 / 10.0);
         let tilt = |level: u8| self.incline_pct(level);
         let note = match reply {
@@ -2025,6 +2035,47 @@ impl OrchestratorState {
             // The deck took it as asked: an older complaint is stale.
             None => self.target_note = None,
         }
+    }
+
+    /// The deck didn't move for the target (`asked_speed`, `asked_incline`)
+    /// after every resend: say so on the HUD and the Live page, naming what
+    /// the app asked for, for as long as the deck stays where it is
+    /// (`ProtocolEngine::notice_deck_changes` keeps the note fresh).
+    pub fn note_target_ignored(&mut self, asked_speed: u8, asked_incline: u8, now: Instant) {
+        let kmh = self.to_physical_speed(asked_speed as f32 / 10.0);
+        let tilt = self.incline_pct(asked_incline);
+        self.target_note = Some((
+            format!("DECK_IGNORED // {kmh:.1}\u{a0}km/h \u{b7} TILT {tilt:.1}%"),
+            now,
+        ));
+        self.target_note_hint = Some(format!(
+            "Your treadmill didn't change to {kmh:.1} km/h and tilt {tilt:.1}%. Set it at the treadmill, or press DUMP to stop."
+        ));
+    }
+
+    /// The deck's remote or buttons set `speed_byte` and/or `incline` during
+    /// a walking program: take them as the step's target, as a press on the
+    /// app's + or − would be. False when no program step is walking.
+    pub fn adopt_deck_setting(&mut self, speed_byte: Option<u8>, incline: Option<u8>) -> bool {
+        let speed = speed_byte.map(|b| self.physical_for_byte(b, self.hardware_incline));
+        let incline = incline.map(|l| l.min(self.max_incline));
+        if !self.program_walking() || speed.is_some_and(|s| s < STILL_KMH) {
+            return false;
+        }
+        if !self.adjust_program_target(speed, incline) {
+            return false;
+        }
+        if speed.is_some() {
+            // A speed set by hand: Neural flow takes it as its base.
+            self.speed_hand_epoch = self.speed_hand_epoch.wrapping_add(1);
+            self.neural_changed_at = None;
+        }
+        log::info!(
+            "Deck set by its remote or buttons mid-step: step target now {} km/h, incline {}",
+            speed.map_or("unchanged".to_string(), |s| format!("{s:.2}")),
+            incline.map_or("unchanged".to_string(), |l| l.to_string()),
+        );
+        true
     }
 
     /// The plain words under a DECK_REFUSED or DECK_ADJUSTED note: what the
@@ -2285,6 +2336,7 @@ impl OrchestratorState {
         self.start_sent_at = None;
         self.unknown_status_code = None;
         self.target_pending = None;
+        self.target_refused = false;
         self.target_note = None;
         self.target_note_hint = None;
         self.deck_standby = false;
@@ -2681,7 +2733,23 @@ struct DeckWatch {
     running: bool,
     /// `DECK_SETTLED` has passed since the app last sent a target.
     settled_since_set: bool,
+    /// When the app last sent a target.
+    last_set_at: Option<Instant>,
     now: Instant,
+}
+
+/// Why a reported value is not the one the app sent (`DeckWatch::check`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeckChose {
+    /// The value moved away from the app's target: the deck's remote or its
+    /// own buttons.
+    Moved,
+    /// The value sat short of the app's target for `DECK_SETTLED` with no
+    /// target sent meanwhile. `unmoved`: it hasn't changed at all since the
+    /// target went out, by at least the axis's gap, so the deck may never
+    /// have had the target (a write lost on the way, or a deck that let it go
+    /// by) rather than chosen a value of its own.
+    Held { unmoved: bool },
 }
 
 impl DeckWatch {
@@ -2690,28 +2758,41 @@ impl DeckWatch {
     /// deck's own setting `own`. The deck is headed for `own`, else `sent`. A
     /// change that brings the value closer is the deck getting there (a ramp
     /// toward the app's target is the app's own change); any other change is
-    /// the deck's own setting, and so is a value short of the app's target
-    /// that holds for `DECK_SETTLED` with no target sent meanwhile.
-    fn check(&self, seen: &mut Option<(u8, Instant)>, value: u8, sent: u8, own: &mut Option<u8>) {
+    /// the deck's own setting ([`DeckChose::Moved`]), and so is a value short
+    /// of the app's target that holds for `DECK_SETTLED` with no target sent
+    /// meanwhile ([`DeckChose::Held`]). `gap`: how far from the target an
+    /// unmoved value must be to count as a target the deck never took.
+    fn check(
+        &self,
+        seen: &mut Option<(u8, Instant)>,
+        value: u8,
+        sent: u8,
+        own: Option<u8>,
+        gap: u8,
+    ) -> Option<DeckChose> {
         let prev = *seen;
         if prev.is_none_or(|(v, _)| v != value) {
             *seen = Some((value, self.now));
         }
         if !self.running || sent == 255 {
-            return;
+            return None;
         }
         let expected = own.unwrap_or(sent);
-        let deck_chose = match prev {
-            None => false,
-            Some((v, _)) if v != value => value.abs_diff(expected) >= v.abs_diff(expected),
-            Some((_, since)) => {
-                value != expected
-                    && self.settled_since_set
-                    && self.now.saturating_duration_since(since) >= DECK_SETTLED
+        match prev {
+            None => None,
+            Some((v, _)) if v != value => {
+                (value.abs_diff(expected) >= v.abs_diff(expected)).then_some(DeckChose::Moved)
             }
-        };
-        if deck_chose {
-            *own = Some(value);
+            Some((_, since)) => {
+                let held = value != expected
+                    && self.settled_since_set
+                    && self.now.saturating_duration_since(since) >= DECK_SETTLED;
+                held.then(|| DeckChose::Held {
+                    unmoved: own.is_none()
+                        && value.abs_diff(expected) >= gap
+                        && self.last_set_at.is_some_and(|set| since <= set),
+                })
+            }
         }
     }
 }
@@ -2733,6 +2814,15 @@ pub struct ProtocolEngine {
     seen_incline: Option<(u8, Instant)>,
     /// When the last target was sent.
     last_set_at: Option<Instant>,
+    /// Times the last target was sent again because the deck didn't move
+    /// for it (`TARGET_RESENDS`).
+    target_resends: u8,
+    /// The next target sent is one of those resends, not a new target.
+    resending: bool,
+    /// The deck's speed byte and incline level when it was last found not
+    /// following the app's target after every resend: the DECK_IGNORED note
+    /// stays up while the deck reports them.
+    ignored_at: Option<(u8, u8)>,
 }
 
 impl Default for ProtocolEngine {
@@ -2753,6 +2843,9 @@ impl ProtocolEngine {
             seen_speed: None,
             seen_incline: None,
             last_set_at: None,
+            target_resends: 0,
+            resending: false,
+            ignored_at: None,
         }
     }
 
@@ -2904,37 +2997,124 @@ impl ProtocolEngine {
         if !self.has_synced_reality {
             return;
         }
+        let running = state.last_status == MachineStatus::Running
+            && !state.stop_requested
+            && state.handshake_step == HandshakeStep::Idle;
         let watch = DeckWatch {
-            running: state.last_status == MachineStatus::Running
-                && !state.stop_requested
-                && state.handshake_step == HandshakeStep::Idle,
+            running,
             settled_since_set: self
                 .last_set_at
                 .is_none_or(|t| now.saturating_duration_since(t) >= DECK_SETTLED),
+            last_set_at: self.last_set_at,
             now,
         };
         let speed = (state.hardware_speed * 10.0).round().clamp(0.0, 255.0) as u8;
+        let incline = state.hardware_incline;
         // A byte DECK_PROFILE knows the deck changes is the one it runs: the
         // deck taking that one is not a setting of its own.
         let sent_speed = match self.last_sent_speed {
             255 => 255,
             b => state.deck_profile.snap(b),
         };
-        watch.check(
+        let sent_incline = match self.last_sent_incline {
+            255 => 255,
+            l => state.deck_profile.snap_level(l),
+        };
+        // Two speed bytes: a deck that runs the byte next to the one asked
+        // (one DECK_PROFILE hasn't learned yet) is not a deck ignoring it.
+        let speed_chose = watch.check(
             &mut self.seen_speed,
             speed,
             sent_speed,
-            &mut state.deck_set_speed,
+            state.deck_set_speed,
+            2,
         );
-        watch.check(
+        let incline_chose = watch.check(
             &mut self.seen_incline,
-            state.hardware_incline,
-            match self.last_sent_incline {
-                255 => 255,
-                l => state.deck_profile.snap_level(l),
-            },
-            &mut state.deck_set_incline,
+            incline,
+            sent_incline,
+            state.deck_set_incline,
+            1,
         );
+
+        // The DECK_IGNORED note stays up while the deck keeps running what it
+        // ran when the app gave up on it.
+        if let Some(at) = self.ignored_at {
+            if running && at == (speed, incline) {
+                if let Some((_, shown)) = state.target_note.as_mut() {
+                    *shown = now;
+                }
+            } else {
+                self.ignored_at = None;
+            }
+        }
+
+        // The deck hasn't moved at all for the target the app sent (a program
+        // step, a press): it may never have had it. Send it again, a few
+        // times, before taking what the deck runs as its own setting. Not
+        // for a target it refused (it heard that one), nor during DECK_SWEEP,
+        // whose probes the deck may well not take.
+        let unmoved = |c: Option<DeckChose>| matches!(c, Some(DeckChose::Held { unmoved: true }));
+        if (unmoved(speed_chose) || unmoved(incline_chose))
+            && !state.target_refused
+            && state.profile_sweep.is_none()
+        {
+            if self.target_resends < TARGET_RESENDS {
+                self.target_resends += 1;
+                self.resending = true;
+                state.resend_target = true;
+                log::warn!(
+                    "Deck didn't follow the target sent {:.1} s ago (sent speed byte {}, incline {}; deck runs {}, {}): sending it again ({}/{})",
+                    self.last_set_at
+                        .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32()),
+                    self.last_sent_speed,
+                    self.last_sent_incline,
+                    speed,
+                    incline,
+                    self.target_resends,
+                    TARGET_RESENDS
+                );
+                return;
+            }
+            log::warn!(
+                "Deck still not following the target after {} resends (sent speed byte {}, incline {}; deck runs {}, {})",
+                TARGET_RESENDS,
+                self.last_sent_speed,
+                self.last_sent_incline,
+                speed,
+                incline
+            );
+            state.note_target_ignored(self.last_sent_speed, self.last_sent_incline, now);
+            self.ignored_at = Some((speed, incline));
+        }
+
+        let speed_own = speed_chose.map(|_| speed);
+        let incline_own = incline_chose.map(|_| incline);
+        if let Some(b) = speed_own {
+            state.deck_set_speed = Some(b);
+        }
+        if let Some(l) = incline_own {
+            state.deck_set_incline = Some(l);
+        }
+        // The remote (or the deck's buttons) changed the belt during a walking
+        // program: that is a press on the step, as the app's + and − are. The
+        // step's target becomes what the deck runs, so the HUD and Live page
+        // show it and the next step is measured against it.
+        let moved = |c: Option<DeckChose>, v: u8| (c == Some(DeckChose::Moved)).then_some(v);
+        let (moved_speed, moved_incline) =
+            (moved(speed_chose, speed), moved(incline_chose, incline));
+        if (moved_speed.is_some() || moved_incline.is_some())
+            && state.program_walking()
+            && state.profile_sweep.is_none()
+            && state.adopt_deck_setting(moved_speed, moved_incline)
+        {
+            if let Some(b) = moved_speed {
+                self.last_sent_speed = b;
+            }
+            if let Some(l) = moved_incline {
+                self.last_sent_incline = l;
+            }
+        }
     }
 
     /// A stopped deck forgets its speed: the next start runs at the deck's own
@@ -3129,6 +3309,13 @@ impl ProtocolEngine {
                     state.target_incline_changed = h_inc != self.last_sent_incline;
                     self.last_sent_speed = h_speed;
                     self.last_sent_incline = h_inc;
+                    // A new target (not a resend of one the deck didn't move
+                    // for) gets its own resends.
+                    if !std::mem::take(&mut self.resending) {
+                        self.target_resends = 0;
+                        self.ignored_at = None;
+                    }
+                    state.target_refused = false;
                     state.target_pending = Some((h_speed, h_inc, now));
                     // The deck takes the app's speed and incline from here.
                     state.deck_set_speed = None;

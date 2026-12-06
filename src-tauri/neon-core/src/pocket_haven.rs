@@ -66,9 +66,16 @@ pub const KEY_MAX_BPM_DIRTY: &str = "phone_max_heart_rate_dirty";
 /// Settings key: MARK SERVICED was pressed on the phone and the service date
 /// waits to go up with the profile (`beltServiceAtMs`, #561).
 pub const KEY_BELT_SERVICE_DIRTY: &str = "phone_belt_service_dirty";
-/// The belt reminder's settings the PC syncs in the profile, stored on the
-/// phone under the PC's keys. The service date goes both ways apart.
-const BELT_FIELDS: &[(&str, &str, FieldKind)] = &[
+/// Settings key: DAILY_QUOTA's km target, the PC's key, taken from the
+/// profile (`dailyQuotaKm`) for the phone's DAILY_TOTAL widget (#564).
+pub const KEY_QUOTA_KM: &str = "daily_quota_km";
+/// DAILY_QUOTA's range, as the PC's `daily_quota.rs` and the rules hold it.
+const QUOTA_MIN_KM: f64 = 0.5;
+const QUOTA_MAX_KM: f64 = 60.0;
+/// Settings the PC syncs in the profile that the phone shows, stored under
+/// the PC's keys: the belt reminder's (the service date goes both ways
+/// apart) and DAILY_QUOTA's target.
+const SHARED_FIELDS: &[(&str, &str, FieldKind)] = &[
     (
         "beltReminderKm",
         maintenance::KEY_INTERVAL_KM,
@@ -85,6 +92,8 @@ const BELT_FIELDS: &[(&str, &str, FieldKind)] = &[
         maintenance::KEY_INTERVAL_HOURS,
         FieldKind::Number,
     ),
+    // DAILY_QUOTA, for the DAILY_TOTAL widget (#564).
+    ("dailyQuotaKm", KEY_QUOTA_KM, FieldKind::Number),
 ];
 /// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
 /// each device keeps its own.
@@ -299,6 +308,21 @@ pub struct HavenTotals {
     pub week_walks: u32,
     /// LIFETIME_ODOMETER: every walk here, metres.
     pub lifetime_m: f64,
+    /// The last 7 local days, oldest first and today last, metres each:
+    /// the week widget's bars (#564).
+    pub days_m: Vec<f64>,
+    /// DAILY_QUOTA's km target the PC syncs (`dailyQuotaKm`), none while off.
+    pub quota_km: Option<f64>,
+}
+
+/// One program for the home screen's quick start widget (#564).
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ProgramPick {
+    pub id: u32,
+    pub name: String,
+    /// The program run last (LAST_RUN).
+    pub last_run: bool,
 }
 
 /// One heart rate reading of a walk.
@@ -1291,14 +1315,15 @@ pub async fn pull_pass<T: Transport, S: Store>(
     // those fields, and stays here instead of the profile's older one.
     let stands = send_phone_settings(t, store, target, token, profile.is_some(), now_ms).await?;
     // The belt reminder (#561): its intervals, and the service date unless
-    // the phone's own stands. Absent, the phone shows no reminder.
+    // the phone's own stands; absent, the phone shows no reminder. And
+    // DAILY_QUOTA's target for the DAILY_TOTAL widget (#564).
     let service = profile
         .as_ref()
         .and_then(|d| d.int("beltServiceAtMs"))
         .filter(|ms| *ms >= maintenance::MIN_LAST_SERVICE_MS)
         .map(|ms| ms.to_string());
     db(&|c| {
-        for (field, key, kind) in BELT_FIELDS {
+        for (field, key, kind) in SHARED_FIELDS {
             match profile
                 .as_ref()
                 .and_then(|d| pocket_strava::profile_value(d, field, *kind))
@@ -1977,6 +2002,26 @@ pub fn totals(c: &Connection, now: DateTime<Local>) -> rusqlite::Result<HavenTot
     let (today_m, today_s, _) = sum(persistence::local_midnight_ms(now))?;
     let (week_m, week_s, week_walks) = sum(week_start_ms(now))?;
     let (lifetime_m, _, _) = sum(i64::MIN)?;
+    let days_m = (0..7u64)
+        .rev()
+        .map(|back| {
+            let day = now.date_naive().checked_sub_days(Days::new(back));
+            let start = day.and_then(day_start_ms);
+            let end = day.and_then(|d| d.succ_opt()).and_then(day_start_ms);
+            match (start, end) {
+                (Some(a), Some(b)) => c.query_row(
+                    "SELECT COALESCE(SUM(distance_meters), 0) FROM sessions
+                     WHERE start_time >= ?1 AND start_time < ?2",
+                    params![a, b],
+                    |r| r.get(0),
+                ),
+                _ => Ok(0.0),
+            }
+        })
+        .collect::<rusqlite::Result<Vec<f64>>>()?;
+    let quota_km = get_setting(c, KEY_QUOTA_KM)?
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|km| (QUOTA_MIN_KM..=QUOTA_MAX_KM).contains(km));
     Ok(HavenTotals {
         today_m,
         today_s,
@@ -1984,7 +2029,34 @@ pub fn totals(c: &Connection, now: DateTime<Local>) -> rusqlite::Result<HavenTot
         week_s,
         week_walks,
         lifetime_m,
+        days_m,
+        quota_km,
     })
+}
+
+/// A local day's first millisecond (the earliest, across a DST change).
+fn day_start_ms(d: chrono::NaiveDate) -> Option<i64> {
+    d.and_hms_opt(0, 0, 0)
+        .and_then(|naive| Local.from_local_datetime(&naive).earliest())
+        .map(|dt| dt.timestamp_millis())
+}
+
+/// The quick start widget's programs: the one run last first, then the
+/// rest as listed, at most `limit`.
+pub fn program_picks(c: &Connection, limit: u32) -> rusqlite::Result<Vec<ProgramPick>> {
+    let (list, _) = stored_programs(c)?;
+    let last = get_setting(c, programs::KEY_LAST_RUN)?.and_then(|v| v.trim().parse::<u32>().ok());
+    let mut picks: Vec<ProgramPick> = list
+        .iter()
+        .map(|p| ProgramPick {
+            id: p.id,
+            name: p.name.clone(),
+            last_run: last == Some(p.id),
+        })
+        .collect();
+    picks.sort_by_key(|p| !p.last_run);
+    picks.truncate(limit as usize);
+    Ok(picks)
 }
 
 // ---- BIO_FEED ----
@@ -2893,6 +2965,58 @@ mod tests {
         // LIFETIME_ODOMETER counts every walk, last week's too.
         assert_eq!(t.lifetime_m, 2500.0);
         assert!(week <= midnight);
+    }
+
+    #[test]
+    fn the_week_widget_gets_seven_days_and_the_quota() {
+        let store = Mem::new();
+        let now = Local::now();
+        let midnight = persistence::local_midnight_ms(now);
+        store
+            .db(|c| {
+                c.execute(
+                    "INSERT INTO sessions (start_time, end_time, distance_meters, duration_seconds)
+                     VALUES (?1, ?1, 1500, 900), (?2, ?2, 1000, 600), (?3, ?3, 700, 600)",
+                    params![midnight + 1, midnight - 1, midnight - 10 * DAY_MS],
+                )
+                .map(|_| ())
+            })
+            .unwrap();
+        let t = store.db(|c| totals(c, now)).unwrap();
+        assert_eq!(t.days_m.len(), 7);
+        assert_eq!(t.days_m[6], 1500.0, "today last");
+        assert_eq!(t.days_m[5], 1000.0, "yesterday");
+        assert_eq!(t.days_m.iter().sum::<f64>(), 2500.0, "ten days back is out");
+        assert_eq!(t.quota_km, None);
+        store.db(|c| put_setting(c, KEY_QUOTA_KM, "5")).unwrap();
+        assert_eq!(store.db(|c| totals(c, now)).unwrap().quota_km, Some(5.0));
+        store.db(|c| put_setting(c, KEY_QUOTA_KM, "90")).unwrap();
+        assert_eq!(
+            store.db(|c| totals(c, now)).unwrap().quota_km,
+            None,
+            "out of range"
+        );
+    }
+
+    #[test]
+    fn the_quick_start_widget_lists_the_last_run_first() {
+        let store = Mem::new();
+        let picks = store.db(|c| program_picks(c, 3)).unwrap();
+        assert_eq!(picks.len(), 3, "the seeded programs");
+        assert!(picks.iter().all(|p| !p.last_run));
+        let last = store
+            .db(|c| program_picks(c, 99))
+            .unwrap()
+            .last()
+            .unwrap()
+            .id;
+        store
+            .db(|c| put_setting(c, programs::KEY_LAST_RUN, &last.to_string()))
+            .unwrap();
+        let picks = store.db(|c| program_picks(c, 3)).unwrap();
+        assert_eq!(picks[0].id, last);
+        assert!(picks[0].last_run);
+        assert_eq!(picks.len(), 3);
     }
 
     #[test]

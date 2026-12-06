@@ -60,7 +60,7 @@ pub use crate::pocket_calibration::{CalibrationPress, CalibrationView};
 use crate::pocket_haven::{self, PassError, PocketHaven, ReadBudget, TokenPlan};
 pub use crate::pocket_haven::{
     BeltReminder, BioFeedWork, ClimbSpan, HavenAccount, HavenProject, HavenTotals, HavenView,
-    HeartReading, IntensitySpan, SpeedReading, WalkExport, WalkRow, WalkSegment,
+    HeartReading, IntensitySpan, ProgramPick, SpeedReading, WalkExport, WalkRow, WalkSegment,
 };
 pub use crate::pocket_heart::{HeartLinkView, HeartStep};
 use crate::pocket_strava::{self, PocketStrava};
@@ -949,6 +949,12 @@ impl Haven {
     /// DAILY_TOTAL and this week.
     pub fn totals(&self) -> HavenTotals {
         persistence::with_conn(&self.db, |c| pocket_haven::totals(c, chrono::Local::now()))
+            .unwrap_or_default()
+    }
+
+    /// The quick start widget's programs (#564): the one run last first, at most `limit`.
+    pub fn program_picks(&self, limit: u32) -> Vec<ProgramPick> {
+        persistence::with_conn(&self.db, |c| pocket_haven::program_picks(c, limit))
             .unwrap_or_default()
     }
 
