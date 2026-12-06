@@ -34,7 +34,8 @@ import com.freshbreweddesign.neonstrider.ui.ProgramDrafts
  * against the fake deck: each step's minutes run down while the belt moves,
  * the belt takes each step's speed, a 0 km/h step holds it still and the
  * walking step after it waits for GO, as neon-core runs them. A repeating
- * program ends after one cycle here; neon-core rests and waits for GO.
+ * program rests after each cycle with the belt put back as it was before the
+ * cycle, and the next cycle waits for GO on a still belt (#610).
  */
 class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Boolean = false) : DeckGateway {
     private val state = MutableStateFlow(start)
@@ -68,12 +69,24 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         state.value = s.copy(walk = walk)
     }
 
-    /** The program's clock: a step's minutes run while the belt moves, or while a 0 km/h step holds it. */
+    /**
+     * The program's clock: a step's minutes run while the belt moves, or while a 0 km/h step holds it.
+     * A rest between cycles runs on the wall clock, whatever the belt does.
+     */
     private fun tickProgram(seconds: Long) {
         val s = state.value
         val p = s.program ?: return
         val plan = running ?: return
         if (p.paused || !s.link.connected) return
+        if (p.resting) {
+            val left = p.secondsRemaining ?: 0
+            state.value = if (left > seconds) {
+                s.copy(program = p.copy(secondsRemaining = (left - seconds).toInt()))
+            } else {
+                nextCycle(s, plan, p.cycle, pressed = false)
+            }
+            return
+        }
         val step = plan.steps.getOrNull(p.stepIndex) ?: return
         val holding = step.speedKmh == 0f
         if (!holding && !s.belt.status.moving) return
@@ -91,6 +104,9 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     /** The copy that runs: an edit reaches the next run, as in neon-core. */
     private var running: ProgramPlan? = null
+
+    /** The belt from before the running cycle, which its rest puts back. */
+    private var previous: BeltState? = null
 
     override fun programs(): List<ProgramEntry> = plans.map { p ->
         val seeded = SampleSnapshots.programs.firstOrNull { it.id == p.id && SampleSnapshots.plans.contains(p) }
@@ -151,7 +167,8 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         val next = when (press) {
             DeckPress.Start -> start(s)
             DeckPress.Pause -> pause(s)
-            DeckPress.ToggleStart -> if (s.belt.status.moving) pause(s) else start(s)
+            // On a still belt the main start ends a rest: SKIP REST.
+            DeckPress.ToggleStart -> if (s.belt.status.moving) pause(s) else skipRest(s) ?: start(s)
             DeckPress.Stop -> s.copy(
                 belt = s.belt.copy(status = BeltStatus.STOPPED, speedKmh = 0f),
                 // The walk saves at its end, as neon-core saves it to the phone's database.
@@ -168,11 +185,12 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
             DeckPress.ProgramPause -> s.program?.let { p ->
                 s.copy(belt = s.belt.copy(status = BeltStatus.PAUSED), program = p.copy(paused = true))
             } ?: return NO_PROGRAM
-            DeckPress.ProgramResume -> if (s.program == null) return NO_PROGRAM else start(s)
+            DeckPress.ProgramResume -> if (s.program == null) return NO_PROGRAM else skipRest(s) ?: start(s)
             DeckPress.ProgramSkip -> {
                 val p = s.program ?: return NO_PROGRAM
                 val plan = running
                 when {
+                    plan != null && p.resting -> skipRest(s) ?: s
                     // NEXT is a press: it may start the belt.
                     plan != null -> enterStep(s, plan, p.stepIndex + 1, pressed = true)
                     // A sample snapshot's program, with no steps behind it.
@@ -342,6 +360,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
     private fun runProgram(s: DeckSnapshot, id: Int): DeckSnapshot? {
         val plan = plans.firstOrNull { it.id == id } ?: return null
         running = plan
+        previous = s.belt
         lastRun = id
         bumpPrograms()
         // Running a program is the press for its first step.
@@ -349,14 +368,24 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
     }
 
     /**
-     * Step [index] of [plan] begins. Past the last step the program ends and
-     * the belt keeps going. A 0 km/h step holds the belt still; a walking step
-     * after a still belt waits for GO unless the user [pressed] for it.
+     * Step [index] of [plan] begins, in [cycle]. Past the last step a
+     * repeating program rests and any other ends with the belt going on. A
+     * 0 km/h step holds the belt still; a walking step after a still belt
+     * waits for GO ([waitMessage]) unless the user [pressed] for it.
      */
-    private fun enterStep(s: DeckSnapshot, plan: ProgramPlan, index: Int, pressed: Boolean): DeckSnapshot {
+    private fun enterStep(
+        s: DeckSnapshot,
+        plan: ProgramPlan,
+        index: Int,
+        pressed: Boolean,
+        cycle: Int = s.program?.cycle ?: 1,
+        waitMessage: String = "STILL STEP DONE // PRESS GO",
+    ): DeckSnapshot {
         val step = plan.steps.getOrNull(index)
         if (step == null) {
+            if (plan.repeatEveryMinutes != null) return rest(s, plan, cycle)
             running = null
+            previous = null
             return s.copy(program = null, programMessage = null)
         }
         val program = ProgramState(
@@ -371,6 +400,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
             speedKmh = step.speedKmh,
             inclinePct = step.inclinePct,
             kindLabel = kindLabel(plan, index),
+            cycle = cycle,
             repeats = plan.repeatEveryMinutes != null,
             programSecondsRemaining = plan.steps.drop(index).sumOf { (it.minutes ?: return@sumOf Double.NaN).toDouble() }
                 .takeIf { !it.isNaN() && plan.repeatEveryMinutes == null }?.let { (it * 60).toInt() },
@@ -383,7 +413,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         }
         if (!pressed && !s.belt.status.moving) {
             // neon-core's `ProgramWait::HoldComplete`: the belt never starts by itself.
-            return s.copy(program = program.copy(paused = true, waiting = true), programMessage = "STILL STEP DONE // PRESS GO")
+            return s.copy(program = program.copy(paused = true, waiting = true), programMessage = waitMessage)
         }
         val moved = s.copy(
             belt = s.belt.copy(speedKmh = step.speedKmh, inclineLevel = level, inclinePct = level.toFloat()),
@@ -391,6 +421,52 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
             programMessage = null,
         )
         return if (s.belt.status.moving) moved else start(moved)
+    }
+
+    /**
+     * [cycle] of a repeating program is over: it rests until the next cycle is
+     * due (the repeat less the steps' minutes), with the belt put back as it
+     * was before the cycle; a belt that was still then pauses, and a still
+     * belt stays still.
+     */
+    private fun rest(s: DeckSnapshot, plan: ProgramPlan, cycle: Int): DeckSnapshot {
+        val walked = plan.steps.sumOf { (it.minutes ?: 0f).toDouble() }
+        val restS = (((plan.repeatEveryMinutes ?: 0f) - walked) * 60).toInt().coerceAtLeast(0)
+        val first = plan.steps.first()
+        val before = previous
+        val belt = when {
+            !s.belt.status.moving -> s.belt
+            before == null || !before.status.moving -> s.belt.copy(status = BeltStatus.PAUSED)
+            else -> s.belt.copy(speedKmh = before.speedKmh, inclineLevel = before.inclineLevel, inclinePct = before.inclinePct)
+        }
+        val program = ProgramState(
+            id = plan.id,
+            name = plan.name,
+            stepIndex = 0,
+            stepCount = plan.steps.size,
+            secondsRemaining = restS,
+            paused = false,
+            waiting = false,
+            resting = true,
+            speedKmh = first.speedKmh,
+            inclinePct = first.inclinePct,
+            cycle = cycle,
+            repeats = true,
+        )
+        return screen(s.copy(belt = belt, program = program, programMessage = null))
+    }
+
+    /** A press during a rest: the next cycle starts now. Null when no program rests. */
+    private fun skipRest(s: DeckSnapshot): DeckSnapshot? {
+        val p = s.program ?: return null
+        val plan = running ?: return null
+        return if (p.resting) nextCycle(s, plan, p.cycle, pressed = true) else null
+    }
+
+    /** The rest after [cycle] is over (or a press ended it): the next cycle's first step. */
+    private fun nextCycle(s: DeckSnapshot, plan: ProgramPlan, cycle: Int, pressed: Boolean): DeckSnapshot {
+        previous = s.belt
+        return enterStep(s, plan, 0, pressed, cycle = cycle + 1, waitMessage = "REST COMPLETE // PRESS GO")
     }
 
     private fun bpm(pct: Float): Int = (pct / 100f * (state.value.heart.maxBpm ?: 190)).toInt()

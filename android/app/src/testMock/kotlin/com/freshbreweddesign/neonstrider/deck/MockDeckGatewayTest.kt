@@ -235,6 +235,48 @@ class MockDeckGatewayTest {
     }
 
     @Test
+    fun aRepeatingProgramRestsThenWaitsForGo() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle.copy(link = SampleSnapshots.walking.link))
+        val plan = ProgramPlan(0, "Every 5", listOf(PlanStep(1f, 3.0f, 0f), PlanStep(1f, 4.0f, 0f)), repeatEveryMinutes = 5f)
+        val id = (gateway.saveProgram(plan) as SaveResult.Saved).id
+        gateway.press(DeckPress.ProgramRun(id))
+        gateway.advance(61)
+        assertEquals(1, gateway.snapshot.value.program?.stepIndex)
+        gateway.advance(61)
+        val resting = gateway.snapshot.value
+        assertTrue("the cycle ends in its rest", resting.program?.resting == true)
+        assertEquals(1, resting.program?.cycle)
+        assertEquals("the rest is the repeat less the steps", 180, resting.program?.secondsRemaining)
+        assertFalse("a belt still before the program pauses", resting.belt.status.moving)
+        gateway.advance(181)
+        val waiting = gateway.snapshot.value
+        assertEquals(2, waiting.program?.cycle)
+        assertEquals(0, waiting.program?.stepIndex)
+        assertTrue(waiting.program?.waiting == true)
+        assertEquals("REST COMPLETE // PRESS GO", waiting.programMessage)
+        gateway.advance(120)
+        assertFalse("nothing starts the belt by itself", gateway.snapshot.value.belt.status.moving)
+        gateway.press(DeckPress.ProgramResume)
+        assertEquals(BeltStatus.RUNNING, gateway.snapshot.value.belt.status)
+        assertEquals(3.0f, gateway.snapshot.value.belt.speedKmh)
+    }
+
+    @Test
+    fun goDuringARestStartsTheNextCycle() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle.copy(link = SampleSnapshots.walking.link))
+        val plan = ProgramPlan(0, "Every 5", listOf(PlanStep(1f, 3.0f, 0f)), repeatEveryMinutes = 5f)
+        val id = (gateway.saveProgram(plan) as SaveResult.Saved).id
+        gateway.press(DeckPress.ProgramRun(id))
+        gateway.advance(61)
+        assertTrue(gateway.snapshot.value.program?.resting == true)
+        gateway.press(DeckPress.ToggleStart)
+        val s = gateway.snapshot.value
+        assertEquals(2, s.program?.cycle)
+        assertFalse(s.program!!.resting)
+        assertEquals(BeltStatus.RUNNING, s.belt.status)
+    }
+
+    @Test
     fun editsAreKeptAndBumpTheList() {
         val gateway = MockDeckGateway()
         val before = gateway.snapshot.value.programsVersion
