@@ -65,8 +65,9 @@ import java.time.LocalDate
  * The home screen widgets (#564), in Jetpack Glance: DAILY_TOTAL, the week,
  * Live and the program quick start. Each draws [WidgetWords]' words; what
  * they read sits here, in the process, and changes only when a walk is
- * saved, a sync finishes or the theme changes ([refreshTotals]), or, for
- * Live, as the deck's snapshot changes. No widget runs on a timer.
+ * saved, a sync or a BIO_FEED round finishes, the theme changes or the day
+ * turns ([refresh], [MidnightRedraw]), or, for Live, as the deck's snapshot
+ * changes. No widget runs on a timer.
  */
 object Widgets {
     /** Live's last refused press, under its buttons until the next one. */
@@ -130,6 +131,8 @@ object Widgets {
         // The launcher's shortcuts follow the program run last (#565).
         runCatching { AppShortcuts.update(context, programs.value.orEmpty()) }
         theme.value = runCatching { source.theme() }.getOrDefault(ThemeChoice.NEON)
+        // The new day starts at 0 on DAILY_TOTAL and the week without waiting for a walk or sync.
+        runCatching { MidnightRedraw.schedule(context) }
     }
 
     // ---- Opening the app ----
