@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.37.0 (2026-12-06)
+
+### New
+
+- Phone: with BIO_FEED on, the DAILY_TOTAL widget says whether Health Connect has today's walks (SENT, or how many wait).
+
+### Changed
+
+- System is regrouped: Speed drift moves to AUTOMATION beside Neural flow, and Sessions (how close walks join) moves to CORE.
+- Fewer repeated lines: the HUD page's quick programs note is one paragraph, the CLICKS note is gone, and its minify note links straight to Shortcuts. STEP_MAP no longer repeats the cycle the program card shows.
+- On the phone, System is grouped under DECK, LINKS and CORE like the PC's tabs, Diagnostics sits after Updates, and ABOUT no longer repeats the version. The heart zone notes in the program editor say incline trims too and that MAX_HR is set under System.
+
 ## 2.36.1 (2026-12-06)
 
 ### Fixed
