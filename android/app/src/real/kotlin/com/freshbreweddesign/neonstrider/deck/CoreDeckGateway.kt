@@ -71,6 +71,8 @@ class CoreDeckGateway(context: Context) : DeckGateway {
 
     override fun heartForget(): String? = act { runtime.deck.heartForget() }
 
+    override fun calibrate(press: CalPress): String? = act { runtime.deck.calibrate(press.toCore()) }
+
     /** The deck lives on with the service; the activity going away leaves it be. */
     override fun close() = Unit
 

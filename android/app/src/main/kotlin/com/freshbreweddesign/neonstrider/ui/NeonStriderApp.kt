@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.freshbreweddesign.neonstrider.ui.components.isNeon
 import com.freshbreweddesign.neonstrider.ui.theme.NeonHairline
 import com.freshbreweddesign.neonstrider.ui.theme.NeonType
+import com.freshbreweddesign.neonstrider.deck.CalPress
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.EngineKind
@@ -132,6 +133,8 @@ fun NeonStriderApp(
     zoneTiltRefusal: String? = null,
     update: UpdateUi = UpdateUi(),
     onUpdate: (UpdateAction) -> Unit = {},
+    calibrationRefusal: String? = null,
+    onCalibrate: (CalPress) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val backScale = remember { Animatable(1f) }
@@ -185,6 +188,9 @@ fun NeonStriderApp(
                     zoneTiltRefusal = zoneTiltRefusal,
                     update = update,
                     onUpdate = onUpdate,
+                    calibration = snapshot.calibration,
+                    calibrationRefusal = calibrationRefusal,
+                    onCalibrate = onCalibrate,
                 )
             }
         }

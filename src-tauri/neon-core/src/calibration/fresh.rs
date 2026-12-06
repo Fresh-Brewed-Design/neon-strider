@@ -106,6 +106,14 @@ impl FreshSave {
     }
 }
 
+/// Write `save` to a plain settings store (the phone's database).
+pub fn persist_to(store: &impl SettingsStore, save: &FreshSave) -> Result<(), String> {
+    save.write(store).map_err(|e| {
+        log::warn!("could not save the calibration points: {e}");
+        format!("Could not save the calibration points: {e}")
+    })
+}
+
 /// Write `save` to the database. Run off the async runtime.
 pub fn persist(app: &impl DbHost, save: &FreshSave) -> Result<(), String> {
     save.write(app).map_err(|e| {

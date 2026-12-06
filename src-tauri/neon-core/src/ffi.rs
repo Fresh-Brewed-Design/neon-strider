@@ -55,6 +55,7 @@ pub use crate::pocket::{
     TickPlan,
 };
 use crate::pocket::{MemoryStore, PocketDeck};
+pub use crate::pocket_calibration::{CalibrationPress, CalibrationView};
 use crate::pocket_haven::{self, PassError, PocketHaven, ReadBudget, TokenPlan};
 pub use crate::pocket_haven::{
     BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, IntensitySpan,
@@ -275,6 +276,8 @@ pub struct CoreSnapshot {
     pub programs_version: u32,
     /// ZONE_TILT (a Labs switch, off by default).
     pub zone_tilt: bool,
+    /// GROUND_TRUTH (#561): the calibration card, in Rust's words.
+    pub calibration: CalibrationView,
 }
 
 /// One treadmill and the engine that drives it.
@@ -516,6 +519,13 @@ impl Deck {
         Ok(self.lock().set_zone_tilt(on)?)
     }
 
+    /// A press on GROUND_TRUTH's card. A tap is timed here, as it arrives,
+    /// before waiting on the engine.
+    pub fn calibrate(&self, press: CalibrationPress) -> Result<(), CoreError> {
+        let at = Instant::now();
+        Ok(self.lock().calibrate(&press, at)?)
+    }
+
     /// What to show now.
     pub fn snapshot(&self) -> CoreSnapshot {
         let now = Instant::now();
@@ -571,6 +581,7 @@ impl Deck {
             program_message: inner.program_message().map(str::to_string),
             programs_version: inner.programs_version(),
             zone_tilt: inner.zone_tilt(),
+            calibration: inner.calibration_view(),
         }
     }
 }

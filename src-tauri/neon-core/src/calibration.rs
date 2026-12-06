@@ -41,10 +41,12 @@ mod steps;
 pub mod stride_fit;
 mod tap;
 
-pub use fresh::{aside_key_for, persist as persist_fresh, FreshSave};
+pub use fresh::{
+    aside_key_for, persist as persist_fresh, persist_to as persist_fresh_to, FreshSave,
+};
 pub use fresh::{keep_new, restore, start_fresh};
 
-pub use guide::{CalibrationGuideView, CheckVerdict};
+pub use guide::{CalibrationGuideView, CheckVerdict, GuideCheck, GuideMark, GuideSpeed};
 pub use learned::{speed_byte, tally_key_for, WalkCadence, WalkTally, FAST_POLL};
 pub use steps::{StepRunView, StepSource};
 
@@ -1321,7 +1323,7 @@ pub fn offer_wanted(
 }
 
 /// BELT_LOOP: the length of this treadmill's belt loop, kept for it.
-pub fn set_belt(app: &impl DbHost, cm: f32) -> Result<(), String> {
+pub fn set_belt(app: &impl crate::persistence::SettingsStore, cm: f32) -> Result<(), String> {
     if !in_range(cm, MIN_BELT_CM, MAX_BELT_CM) {
         return Err(format!(
             "Belt length must be {MIN_BELT_CM:.0} to {MAX_BELT_CM:.0} cm."
@@ -1329,7 +1331,7 @@ pub fn set_belt(app: &impl DbHost, cm: f32) -> Result<(), String> {
     }
     let key = with_belt(|b| b.key.clone())
         .ok_or("Connect your treadmill first, so your belt length is kept for it.")?;
-    crate::persistence::write_setting(app, &key, &format!("{cm}"))?;
+    app.put(&key, &format!("{cm}"))?;
     with_belt(|b| b.cm = Some(cm));
     log::info!("Belt loop set to {cm:.0} cm");
     Ok(())
@@ -1437,7 +1439,7 @@ pub fn close_all() {
 /// run it).
 /// DECK_PROFILE's floor, once seen, is the slowest the deck holds, and a
 /// speed it skips above that moves up to the next one it runs.
-fn slowest(state: &OrchestratorState) -> f32 {
+pub fn slowest(state: &OrchestratorState) -> f32 {
     let floor = state.deck_profile.floor().map_or(0.0, |b| b as f32 / 10.0);
     let first = (state.min_speed.max(floor).max(0.1) * 10.0 - 1e-3).ceil() as u8;
     let last = (state.max_speed * 10.0).round() as u8;
@@ -1687,6 +1689,31 @@ pub fn save_learned(app: &impl DbHost, learned: LearnedWalk) {
     }
     if let Some(points) = learned.points {
         persist_points(app, &points);
+    }
+}
+
+/// Keep `points` for the treadmill in use in a plain settings store (the
+/// phone's database), under the treadmill's own key, the one DATA_HAVEN
+/// syncs (`calibrationPoints:<id>`).
+pub fn store_points(
+    store: &impl crate::persistence::SettingsStore,
+    points: &[CalibrationPoint],
+) -> Result<(), String> {
+    let id = treadmill_id().ok_or("Link your treadmill first.")?;
+    let json = serde_json::to_string(points).map_err(|e| e.to_string())?;
+    store.put(&crate::persistence::points_key(Some(&id)), &json)
+}
+
+/// Save what [`learn_after_walk`] learned in a plain settings store (the
+/// phone's database).
+pub fn store_learned(store: &impl crate::persistence::SettingsStore, learned: LearnedWalk) {
+    if let Err(e) = store.put(&learned.key, &learned.walks) {
+        log::warn!("could not save the DECK_GAIT walks: {e}");
+    }
+    if let Some(points) = learned.points {
+        if let Err(e) = store_points(store, &points) {
+            log::warn!("could not save the calibration points: {e}");
+        }
     }
 }
 

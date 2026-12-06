@@ -1,6 +1,15 @@
 package com.freshbreweddesign.neonstrider.deck
 
+import com.freshbreweddesign.neonstrider.core.CalButton as CoreCalButton
+import com.freshbreweddesign.neonstrider.core.CalGuideCard
+import com.freshbreweddesign.neonstrider.core.CalPointRow
+import com.freshbreweddesign.neonstrider.core.CalReading as CoreCalReading
+import com.freshbreweddesign.neonstrider.core.CalRunCard
+import com.freshbreweddesign.neonstrider.core.CalibrationPress
+import com.freshbreweddesign.neonstrider.core.CalibrationView
+import com.freshbreweddesign.neonstrider.core.ChipMark as CoreChipMark
 import com.freshbreweddesign.neonstrider.core.CoreSnapshot
+import com.freshbreweddesign.neonstrider.core.GuideChip as CoreGuideChip
 import com.freshbreweddesign.neonstrider.core.DeckCommand
 import com.freshbreweddesign.neonstrider.core.DeckStatus
 import com.freshbreweddesign.neonstrider.core.DeckView
@@ -96,6 +105,43 @@ class CoreMappingTest {
         programMessage = "REST COMPLETE // PRESS GO",
         programsVersion = 3u,
         zoneTilt = true,
+        calibration = CalibrationView(
+            treadmill = true,
+            linked = true,
+            beltCm = 300f,
+            minBeltCm = 50f,
+            maxBeltCm = 1000f,
+            slowKmh = 0.6f,
+            maxKmh = 6f,
+            lines = listOf("GROUND_TRUTH times your belt to make distance true."),
+            guideOffered = false,
+            points = listOf(
+                CalPointRow(3f, listOf(CoreCalReading("SPEED", "3.0 km/h")), emptyList(), "ADD RUN"),
+            ),
+            learnedNote = null,
+            freshLines = emptyList(),
+            freshButtons = emptyList(),
+            guide = CalGuideCard(
+                title = "WALK 0.6 TO 5.0 km/h",
+                chips = listOf(CoreGuideChip("0.6", CoreChipMark.SAVED), CoreGuideChip("5.0", CoreChipMark.NEXT)),
+                note = null,
+                checks = emptyList(),
+                summary = emptyList(),
+                hint = null,
+                buttons = listOf(CoreCalButton(CalibrationPress.GuideEnd, "END WALK", "end the walk", false)),
+            ),
+            run = CalRunCard(
+                word = "TAPPING",
+                readings = emptyList(),
+                progress = 0.5f,
+                lines = emptyList(),
+                note = null,
+                buttons = listOf(CoreCalButton(CalibrationPress.RunClose, "NEXT", "skip this speed", false)),
+                steps = null,
+                stepsOffer = null,
+            ),
+            listening = true,
+        ),
     )
 
     @Test
@@ -173,5 +219,23 @@ class CoreMappingTest {
         assertEquals(true, app.zoneTilt)
         assertEquals("WALK", app.program?.kindLabel)
         assertEquals(1392, app.program?.programSecondsRemaining)
+    }
+
+    @Test
+    fun groundTruthMapsWithItsPresses() {
+        val cal = core.toApp().calibration
+        assertEquals(300f, cal.beltCm)
+        assertEquals(true, cal.listening)
+        assertEquals("ADD RUN", cal.points.single().runLabel)
+        assertEquals(ChipMark.NEXT, cal.guide?.chips?.get(1)?.mark)
+        assertEquals(CalPress.GuideEnd, cal.guide?.buttons?.single()?.press)
+        assertEquals(CalPress.RunClose, cal.run?.buttons?.single()?.press)
+        val presses = listOf(
+            CalPress.SetBelt(300f), CalPress.GuideStart(5f), CalPress.GuideRun, CalPress.GuideSkip,
+            CalPress.GuideEnd, CalPress.RunAt(3f), CalPress.Tap, CalPress.TapAgain, CalPress.Undo,
+            CalPress.RunClose, CalPress.StepsStart, CalPress.StepsSkip, CalPress.StepsUndo,
+            CalPress.StartFresh, CalPress.Restore, CalPress.KeepNew,
+        )
+        presses.forEach { assertEquals(it, it.toCore().toApp()) }
     }
 }

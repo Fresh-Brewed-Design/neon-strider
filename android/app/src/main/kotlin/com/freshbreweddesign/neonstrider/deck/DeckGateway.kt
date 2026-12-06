@@ -81,6 +81,9 @@ interface DeckGateway : AutoCloseable {
 
     /** FORGET the heart rate sensor. Null when done, else why not in words. */
     fun heartForget(): String?
+
+    /** A press on GROUND_TRUTH's card. Null when taken, else why not in words. */
+    fun calibrate(press: CalPress): String?
 }
 
 /** Whether the phone's radio can be used, as neon-core's `RadioState`. */
@@ -238,6 +241,8 @@ data class DeckSnapshot(
     val programsVersion: Int = 0,
     /** ZONE_TILT, a Labs switch: heart zones may trim incline too. */
     val zoneTilt: Boolean = false,
+    /** GROUND_TRUTH: the calibration card, in the engine's words. */
+    val calibration: Calibration = Calibration.NONE,
 ) {
     /** PULSE_RATE now; null with no fresh reading. */
     val heartBpm: Int? get() = heart.bpm

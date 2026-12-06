@@ -54,6 +54,7 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
     heart = heartRate.toApp(),
     programsVersion = programsVersion.toInt(),
     zoneTilt = zoneTilt,
+    calibration = calibration.toApp(),
 )
 
 /** HEART_LINK in the app's own types. */
