@@ -13,7 +13,7 @@ mod worker;
 
 pub use worker::{
     current_bpm, forget_sensor, init, max_heart_rate, pick_sensor, scan, set_max_heart_rate,
-    set_zone_incline_trim, snapshot, spawn, zone_incline_trim,
+    snapshot, spawn,
 };
 
 /// The step of making the link that failed.

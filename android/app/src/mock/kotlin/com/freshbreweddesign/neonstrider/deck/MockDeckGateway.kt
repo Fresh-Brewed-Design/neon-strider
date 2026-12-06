@@ -151,12 +151,7 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
     override fun fitToDeck(id: Int): String? = "FIT_TO_DECK needs STRIDE_FIT, which the sample deck has none of."
 
     override fun editorLimits(): EditorLimits =
-        EditorLimits.DEFAULT.copy(minSpeedKmh = MIN_KMH, maxSpeedKmh = MAX_KMH, zoneTilt = state.value.zoneTilt)
-
-    override fun setZoneTilt(on: Boolean): String? {
-        state.value = state.value.copy(zoneTilt = on)
-        return null
-    }
+        EditorLimits.DEFAULT.copy(minSpeedKmh = MIN_KMH, maxSpeedKmh = MAX_KMH)
 
     private fun bumpPrograms() {
         val s = state.value
@@ -223,28 +218,14 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     override fun close() = clock.cancel()
 
-    override fun setHeartLab(on: Boolean): String? {
-        val heart = state.value.heart
-        setHeart(
-            when {
-                !on -> HeartLink.OFF.copy(sensor = heart.sensor)
-                heart.sensor != null -> hearts.reading(RESTING_BPM).copy(sensor = heart.sensor, found = heart.found)
-                else -> hearts.idle
-            },
-        )
-        return null
-    }
-
     override fun heartScan(): String? {
         val heart = state.value.heart
-        if (!heart.labsOn) return HEART_OFF
         setHeart(heart.copy(found = SampleSnapshots.foundSensors, problem = emptyList()))
         return null
     }
 
     override fun heartPick(id: String): String? {
         val heart = state.value.heart
-        if (!heart.labsOn) return HEART_OFF
         val sensor = heart.found.firstOrNull { it.id == id } ?: return "Scan again to find that sensor."
         setHeart(hearts.reading(RESTING_BPM).copy(sensor = sensor, found = heart.found))
         return null
@@ -340,24 +321,8 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     private val links = SampleSnapshots.Links
 
-    override fun setPhoneLinkLab(on: Boolean): String? {
-        val s = state.value
-        val remembered = s.link.phone.remembered
-        state.value = s.copy(
-            link = s.link.copy(
-                phone = when {
-                    !on -> PhoneLink.OFF.copy(remembered = remembered)
-                    remembered != null -> links.linked.copy(remembered = remembered, activeId = remembered.id)
-                    else -> links.idle
-                },
-            ),
-        )
-        return null
-    }
-
     override fun setRadio(radio: Radio) {
         val phone = state.value.link.phone
-        if (!phone.labsOn) return
         val next = when (radio) {
             Radio.READY -> return
             Radio.BLUETOOTH_OFF -> links.bluetoothOff
@@ -375,14 +340,12 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     override fun scan(): String? {
         val phone = state.value.link.phone
-        if (!phone.labsOn) return LABS_OFF
         setPhone(phone.copy(found = SampleSnapshots.foundDecks, problem = emptyList()))
         return null
     }
 
     override fun connect(id: String): String? {
         val phone = state.value.link.phone
-        if (!phone.labsOn) return LABS_OFF
         val deck = (phone.found + listOfNotNull(phone.remembered)).firstOrNull { it.id == id }
             ?: return "Scan again to find that treadmill."
         setPhone(links.linked.copy(remembered = deck, activeId = deck.id, found = phone.found))
@@ -580,11 +543,9 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         const val WALKING_BPM = 112
 
         const val OFFLINE = "Treadmill offline."
-        const val HEART_OFF = "Turn on HEART_LINK in LABS first."
 
         /** neon-core's `heart_rate::valid_max`. */
         val MAX_HR_RANGE = 120..230
-        const val LABS_OFF = "Turn on HARDWARE_LINK in LABS first."
         const val NO_PROGRAM = "No program is running."
         const val SPEED_REFUSED = "Speed out of range for the sample deck."
     }

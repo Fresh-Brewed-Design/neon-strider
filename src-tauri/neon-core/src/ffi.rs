@@ -12,7 +12,7 @@
 //! The engine and the link plan are `pocket.rs`, so the desktop's tests
 //! drive the same code. The user's presses come in through
 //! [`Deck::dispatch`] and the link's ([`Deck::scan`], [`Deck::connect`],
-//! [`Deck::forget`], the Labs switch); [`Deck::snapshot`] is what to show.
+//! [`Deck::forget`]); [`Deck::snapshot`] is what to show.
 //!
 //! The belt-safety rule holds here as on the desktop, because it is the same
 //! engine: a new link holds the automatic start (`reset_connection`), and
@@ -23,7 +23,7 @@
 //! [`Deck::save_program`] and [`Deck::delete_program`] edit them with the
 //! desktop's checks, [`Deck::fit_program_to_deck`] is FIT_TO_DECK, and
 //! [`Deck::program_editor`] gives what the editor needs (the speed range,
-//! STRIDE_FIT, the maximum heart rate, ZONE_TILT). The phone's settings (the Labs switch, the remembered
+//! STRIDE_FIT, the maximum heart rate). The phone's settings (the remembered
 //! treadmill) and its walks (#559, `pocket_walks.rs`) go in neon-core's
 //! database in the folder the app gives [`Deck::new`], the same schema as
 //! the desktop's; with no folder the walks stay in memory.
@@ -141,8 +141,8 @@ pub struct LinkView {
     pub connected: bool,
     /// Linked, but no status frame yet.
     pub awaiting_first_frame: bool,
-    /// The phone link: its Labs switch, state, words, scan list and the
-    /// remembered treadmill.
+    /// The phone link: its state, words, scan list and the remembered
+    /// treadmill.
     pub phone: PhoneLinkView,
 }
 
@@ -238,8 +238,6 @@ pub struct ProgramEditorView {
     pub stride_fit_kmh: Option<f32>,
     /// Zones are a share of this, bpm.
     pub max_heart_rate_bpm: u32,
-    /// ZONE_TILT: each zone may trim incline too.
-    pub zone_tilt: bool,
     pub max_steps: u32,
     pub max_name_chars: u32,
     /// A cool-down's pulse target, % of max: its range and the default.
@@ -276,8 +274,6 @@ pub struct CoreSnapshot {
     pub program_message: Option<String>,
     /// Bumped on each change to the program list: read [`Deck::programs`] again.
     pub programs_version: u32,
-    /// ZONE_TILT (a Labs switch, off by default).
-    pub zone_tilt: bool,
     /// GROUND_TRUTH (#561): the calibration card, in Rust's words.
     pub calibration: CalibrationView,
     /// Diagnostics (#561): DECK_PROFILE and the traffic recorder.
@@ -312,8 +308,8 @@ impl DbHost for PhoneDb {
 #[uniffi::export]
 impl Deck {
     /// A deck with the default settings and the seeded programs. `data_dir`
-    /// is the app's folder for neon-core's database (the Labs switch and the
-    /// remembered treadmill); none keeps them in memory only.
+    /// is the app's folder for neon-core's database (the remembered
+    /// treadmill); none keeps them in memory only.
     #[uniffi::constructor]
     pub fn new(writer: Box<dyn DeckWriter>, data_dir: Option<String>) -> Arc<Self> {
         let (store, walks): (Box<dyn SettingsStore + Send>, Box<dyn WalkBook>) = match data_dir {
@@ -362,11 +358,6 @@ impl Deck {
             }
         }
         plan
-    }
-
-    /// HEART_LINK's Labs switch, saved in the app's database.
-    pub fn set_labs_phone_heart(&self, on: bool) -> Result<(), CoreError> {
-        Ok(self.lock().heart_set_labs(on)?)
     }
 
     /// SCAN for heart rate sensors.
@@ -436,11 +427,6 @@ impl Deck {
     /// A press. Runs what the desktop's belt and program commands run.
     pub fn dispatch(&self, command: DeckCommand) -> Result<(), CoreError> {
         Ok(self.lock().dispatch(&command, Instant::now())?)
-    }
-
-    /// The HARDWARE_LINK Labs switch, saved in the app's database.
-    pub fn set_labs_phone_link(&self, on: bool) -> Result<(), CoreError> {
-        Ok(self.lock().set_labs(on, Instant::now())?)
     }
 
     /// Keep the screen on while the belt runs, saved in the app's database.
@@ -533,18 +519,12 @@ impl Deck {
             max_speed_kmh: max,
             stride_fit_kmh: inner.stride_fit_kmh(),
             max_heart_rate_bpm: inner.max_heart_rate(),
-            zone_tilt: inner.zone_tilt(),
             max_steps: crate::programs::MAX_STEPS as u32,
             max_name_chars: crate::programs::MAX_NAME_CHARS as u32,
             pulse_min_pct: crate::programs::PULSE_END_MIN_PCT,
             pulse_max_pct: crate::programs::PULSE_END_MAX_PCT,
             pulse_default_pct: crate::programs::PULSE_END_DEFAULT_PCT,
         }
-    }
-
-    /// ZONE_TILT on the phone (a Labs switch, off by default).
-    pub fn set_zone_tilt(&self, on: bool) -> Result<(), CoreError> {
-        Ok(self.lock().set_zone_tilt(on)?)
     }
 
     /// A press on GROUND_TRUTH's card. A tap is timed here, as it arrives,
@@ -609,7 +589,6 @@ impl Deck {
             heart_rate: inner.heart_view(now),
             program_message: inner.program_message().map(str::to_string),
             programs_version: inner.programs_version(),
-            zone_tilt: inner.zone_tilt(),
             calibration: inner.calibration_view(),
             deck_profile: inner.deck_profile_view(),
             traffic,
@@ -816,11 +795,6 @@ impl Haven {
     /// What to show.
     pub fn view(&self) -> HavenView {
         self.lock().view(&self.db, chrono::Local::now())
-    }
-
-    /// DATA_HAVEN's Labs switch, saved in the phone's database.
-    pub fn set_labs(&self, on: bool) -> Result<(), CoreError> {
-        Ok(self.lock().set_labs(on, &self.db)?)
     }
 
     /// A code scanned from the desktop's SHOW QR: the user's own project.
@@ -1048,7 +1022,7 @@ impl Strava {
             .enable_all()
             .build()
             .map_err(|e| CoreError::from(format!("Strava could not start ({e}).")))?;
-        Ok(Arc::new(Self {
+        let strava = Self {
             state: Mutex::new(PocketStrava::default()),
             secrets,
             db: PhoneDb {
@@ -1056,16 +1030,13 @@ impl Strava {
             },
             runtime,
             http: phone_http(),
-        }))
+        };
+        crate::pocket_strava::graduate(&strava.db, &strava.secrets());
+        Ok(Arc::new(strava))
     }
 
     pub fn view(&self) -> StravaView {
         self.lock().view(&self.db, &self.secrets(), now_ms())
-    }
-
-    /// STRAVA's Labs switch, saved in the phone's database.
-    pub fn set_labs(&self, on: bool) -> Result<(), CoreError> {
-        Ok(self.lock().set_labs(on, &self.db)?)
     }
 
     /// The phone's auto-sync switch.
@@ -1254,17 +1225,14 @@ mod tests {
     }
 
     #[test]
-    fn the_phone_link_is_off_until_its_labs_switch() {
+    fn the_phone_link_waits_for_a_scan() {
         let _globals = globals();
         let (deck, written) = deck();
         deck.set_radio(RadioState::Ready);
         let plan = deck.tick();
         assert_eq!(plan.step, LinkStep::Wait);
         assert!(!plan.keep_alive);
-        let phone = deck.snapshot().link.phone;
-        assert_eq!((phone.labs_on, phone.phase), (false, PhoneLinkPhase::Off));
-        assert!(deck.scan().is_err());
-        deck.set_labs_phone_link(true).unwrap();
+        assert_eq!(deck.snapshot().link.phone.phase, PhoneLinkPhase::Idle);
         deck.scan().unwrap();
         assert!(matches!(deck.tick().step, LinkStep::Scan { .. }));
         assert!(
@@ -1278,7 +1246,6 @@ mod tests {
         let _globals = globals();
         let (deck, _) = deck();
         deck.set_radio(RadioState::Ready);
-        deck.set_labs_phone_heart(true).unwrap();
         deck.heart_scan().unwrap();
         assert!(matches!(deck.tick().heart, HeartStep::Scan { .. }));
         deck.heart_scan_found("W1".into(), "Forerunner".into(), -50);

@@ -31,8 +31,7 @@ const SIGN_IN_WORDS = ["Sign in with Google", "Opening browser…", "Waiting for
 export const NOT_CONFIGURED = "Neon Strider was built without the built-in cloud project.";
 
 /**
- * System -> DATA_HAVEN, the cloud account (#551), shown while its Labs switch
- * is on. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
+ * System -> DATA_HAVEN, the cloud account (#551), on the LINKS tab. Rust owns all of it (`snapshot.data_haven`, `data_haven.rs`): the
  * browser sign-in, the Firebase exchange and the stored token. This shows the
  * state and sends commands; no token ever reaches the window. Signed in, it
  * shows the walk backup (#552, `data_haven.backup`) and BACK UP HISTORY, and
@@ -43,7 +42,7 @@ export function DataHavenSection() {
   const haven = useAppState((s) => s.data_haven);
   const [ownOpen, setOwnOpen] = useState(false);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
-  if (!haven?.enabled) return null;
+  if (!haven) return null;
   const openOwn = () => {
     setOwnOpen(true);
     requestAnimationFrame(() => {

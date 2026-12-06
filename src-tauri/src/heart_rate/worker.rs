@@ -26,10 +26,11 @@ const KEY_MAX: &str = KEY_MAX_BPM;
 static MAX_BPM: AtomicU16 = AtomicU16::new(DEFAULT_MAX_BPM);
 /// The user saved a maximum heart rate (else `MAX_BPM` is the default).
 static MAX_SET: AtomicBool = AtomicBool::new(false);
-/// Labs, ZONE_TILT: program zones may trim incline. Off by default, since it
-/// moves the deck in a way only a walk with a heart rate sensor can test.
-const KEY_INCLINE_TRIM: &str = "zone_incline_trim";
-static INCLINE_TRIM: AtomicBool = AtomicBool::new(false);
+/// ZONE_TILT's old Labs switch, deleted unread at start-up. Each zone step
+/// saves what it trims (`programs::ZoneTrim`, speed when none), so the
+/// switch only hid that choice in the editor; with it gone every step trims
+/// as it was saved.
+const KEY_OLD_INCLINE_TRIM: &str = "zone_incline_trim";
 /// `find` hands this back when another scan holds the radio; the tick tries
 /// again without counting a failure.
 const SCAN_BUSY: &str = "Another Bluetooth scan is running.";
@@ -83,10 +84,10 @@ pub fn init(app: &AppHandle) {
         MAX_BPM.store(bpm, Ordering::Relaxed);
         MAX_SET.store(true, Ordering::Relaxed);
     }
-    let incline = persistence::parse_setting::<bool>(
-        persistence::read_setting(app, KEY_INCLINE_TRIM).as_deref(),
-    );
-    INCLINE_TRIM.store(incline.unwrap_or(false), Ordering::Relaxed);
+    // See `KEY_OLD_INCLINE_TRIM`.
+    if let Err(e) = persistence::delete_setting(app, KEY_OLD_INCLINE_TRIM) {
+        log::warn!("HEART_LINK: could not drop the old ZONE_TILT switch: {}", e);
+    }
     let id = persistence::read_setting(app, KEY_ID).filter(|s| !s.is_empty());
     let name = persistence::read_setting(app, KEY_NAME).unwrap_or_default();
     if let Some(id) = id {
@@ -111,19 +112,6 @@ pub fn set_max_heart_rate(app: &AppHandle, bpm: u16) -> Result<(), String> {
     persistence::write_setting(app, KEY_MAX, &bpm.to_string())?;
     MAX_BPM.store(bpm, Ordering::Relaxed);
     MAX_SET.store(true, Ordering::Relaxed);
-    Ok(())
-}
-
-/// ZONE_TILT (Labs) is on: program zones may trim incline.
-pub fn zone_incline_trim() -> bool {
-    INCLINE_TRIM.load(Ordering::Relaxed)
-}
-
-/// Save the ZONE_TILT switch. The engine reads it on its next second.
-pub fn set_zone_incline_trim(app: &AppHandle, on: bool) -> Result<(), String> {
-    persistence::write_setting(app, KEY_INCLINE_TRIM, if on { "true" } else { "false" })?;
-    INCLINE_TRIM.store(on, Ordering::Relaxed);
-    log::info!("ZONE_TILT {}", if on { "on" } else { "off" });
     Ok(())
 }
 
@@ -214,7 +202,6 @@ pub fn snapshot() -> HeartRateSnapshot {
             found: rt.found.clone(),
             max_bpm: u32::from(max_heart_rate()),
             max_bpm_set: MAX_SET.load(Ordering::Relaxed),
-            incline_trim: zone_incline_trim(),
         }
     })
 }

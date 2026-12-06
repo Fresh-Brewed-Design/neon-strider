@@ -53,14 +53,12 @@ fun CoreSnapshot.toApp(): DeckSnapshot = DeckSnapshot(
     programMessage = programMessage,
     heart = heartRate.toApp(),
     programsVersion = programsVersion.toInt(),
-    zoneTilt = zoneTilt,
     calibration = calibration.toApp(),
     diagnostics = Diagnostics(deckProfile.toApp(), traffic.toApp()),
 )
 
 /** HEART_LINK in the app's own types. */
 fun HeartLinkView.toApp(): HeartLink = HeartLink(
-    labsOn = labsOn,
     phase = status.toApp(),
     word = word,
     message = message,
@@ -194,7 +192,6 @@ fun ProgramEditorView.toApp(): EditorLimits = EditorLimits(
     maxSpeedKmh = maxSpeedKmh,
     strideFitKmh = strideFitKmh,
     maxHeartRateBpm = maxHeartRateBpm.toInt(),
-    zoneTilt = zoneTilt,
     maxSteps = maxSteps.toInt(),
     maxNameChars = maxNameChars.toInt(),
     pulseMinPct = pulseMinPct,
@@ -223,7 +220,6 @@ fun DeckPress.toCore(): DeckCommand = when (this) {
 
 /** The phone link in the app's own types. */
 fun PhoneLinkView.toApp(): PhoneLink = PhoneLink(
-    labsOn = labsOn,
     phase = phase.toApp(),
     word = word,
     plain = plain,
@@ -238,7 +234,6 @@ fun PhoneLinkView.toApp(): PhoneLink = PhoneLink(
 fun CoreFoundDeck.toApp(): FoundDeck = FoundDeck(id = id, name = name, rssi = rssi)
 
 fun CorePhase.toApp(): PhoneLinkPhase = when (this) {
-    CorePhase.OFF -> PhoneLinkPhase.OFF
     CorePhase.NO_PERMISSION -> PhoneLinkPhase.NO_PERMISSION
     CorePhase.BLUETOOTH_OFF -> PhoneLinkPhase.BLUETOOTH_OFF
     CorePhase.NO_ADAPTER -> PhoneLinkPhase.NO_ADAPTER

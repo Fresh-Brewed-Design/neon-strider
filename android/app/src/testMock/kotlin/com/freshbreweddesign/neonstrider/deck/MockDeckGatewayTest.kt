@@ -103,19 +103,16 @@ class MockDeckGatewayTest {
     }
 
     @Test
-    fun theFakeLinkIsOffUntilItsLabsSwitch() {
+    fun theFakeLinkStartsIdle() {
         val gateway = MockDeckGateway()
         assertFalse(gateway.needsRadioPermissions)
         assertEquals(PhoneLink.OFF, gateway.snapshot.value.link.phone)
-        assertEquals("Turn on HARDWARE_LINK in LABS first.", gateway.scan())
-        assertNull(gateway.setPhoneLinkLab(true))
         assertEquals(PhoneLinkPhase.IDLE, gateway.snapshot.value.link.phone.phase)
     }
 
     @Test
     fun aFakeScanConnectAndForget() {
         val gateway = MockDeckGateway()
-        gateway.setPhoneLinkLab(true)
         assertNull(gateway.scan())
         val found = gateway.snapshot.value.link.phone.found
         assertEquals(SampleSnapshots.foundDecks, found)
@@ -132,13 +129,10 @@ class MockDeckGatewayTest {
     }
 
     @Test
-    fun theFakeLinkShowsBluetoothOffAndTheSwitchOff() {
+    fun theFakeLinkShowsBluetoothOff() {
         val gateway = MockDeckGateway()
-        gateway.setPhoneLinkLab(true)
         gateway.setRadio(Radio.BLUETOOTH_OFF)
         assertEquals("BT OFF", gateway.snapshot.value.link.phone.word)
-        gateway.setPhoneLinkLab(false)
-        assertEquals(PhoneLinkPhase.OFF, gateway.snapshot.value.link.phone.phase)
     }
 
     @Test
@@ -177,8 +171,6 @@ class MockDeckGatewayTest {
     @Test
     fun heartLinkScansPicksAndReads() {
         val gateway = MockDeckGateway(SampleSnapshots.idle)
-        assertEquals("Turn on HEART_LINK in LABS first.", gateway.heartScan())
-        assertNull(gateway.setHeartLab(true))
         assertNull(gateway.heartScan())
         assertEquals(SampleSnapshots.foundSensors, gateway.snapshot.value.heart.found)
         assertNull(gateway.heartPick(SampleSnapshots.foundSensors[0].id))

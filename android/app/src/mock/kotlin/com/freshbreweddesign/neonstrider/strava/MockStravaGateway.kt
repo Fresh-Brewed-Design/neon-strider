@@ -14,11 +14,6 @@ class MockStravaGateway(private val uploads: MockStravaUploads = MockStravaUploa
 
     override fun state(): StravaState = s
 
-    override fun setLabs(on: Boolean): String? {
-        s = s.copy(labsOn = on, authorizing = false)
-        return null
-    }
-
     override fun setAutoSync(on: Boolean): String? {
         s = s.copy(autoSync = on, waiting = if (on) 1 else 0, error = null, retry = null)
         return null
@@ -31,7 +26,6 @@ class MockStravaGateway(private val uploads: MockStravaUploads = MockStravaUploa
     }
 
     override fun connectUrl(): Opened {
-        if (!s.labsOn) return Opened(null, "Switch STRAVA on in Labs first.")
         if (!s.hasApp) return Opened(null, "Save your Strava API app's client ID and secret first.")
         s = s.copy(authorizing = true)
         return Opened("mock", null)
@@ -51,7 +45,7 @@ class MockStravaGateway(private val uploads: MockStravaUploads = MockStravaUploa
     }
 
     override fun upload(manual: Boolean): String? {
-        if (!s.labsOn || !s.autoSync || !s.connected) {
+        if (!s.autoSync || !s.connected) {
             return if (manual) "Switch Strava auto-sync on first." else null
         }
         if (s.waiting == 0) {

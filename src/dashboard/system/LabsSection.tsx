@@ -14,24 +14,17 @@ import { TypingSpeedTable } from "./TypingSpeedTable";
  * the PC a Bluetooth foot pod for a watch (`snapshot.ghost_pod`, Rust's
  * `ghost_pod.rs`). Its power switch, shown while GHOST_POD is on, adds running
  * power for the watch. It only reports the belt; nothing from the watch moves it.
- * ZONE_TILT lets program heart zones trim incline (`heart_rate.incline_trim`,
- * Rust's `programs::ZoneTrim`); off, every zone trims speed only.
  * Typing by speed saves key presses per minute (a count only) with each walk
  * and shows the median per speed band (`typing_speed`, Rust's `typing_speed.rs`).
- * DATA_HAVEN shows the cloud account's section on the LINKS tab (`data_haven`).
  */
 export function LabsSection() {
   const snap = useAppSnapshot();
   const pod = snap?.ghost_pod;
-  const heart = snap?.heart_rate;
   const change = useAction();
   const power = useAction();
-  const tiltChange = useAction();
   const typingChange = useAction();
-  const havenChange = useAction();
   const typing = snap?.typing_speed;
-  const haven = snap?.data_haven;
-  if (!pod || !heart || !typing || !haven) return null;
+  if (!pod || !typing) return null;
 
   const tone = ghostPodTone(pod);
   const reading = ghostPodReading(pod);
@@ -111,22 +104,6 @@ export function LabsSection() {
       </div>
       <div>
         <Toggle
-          label="ZONE_TILT: Let heart zones trim your tilt"
-          description="Zone steps in the program editor can trim speed, tilt or both."
-          hint="Switched off, every heart zone trims the speed only."
-          checked={heart.incline_trim}
-          onChange={(on) => void tiltChange.run(() => dispatch({ type: "heart_rate_incline_trim_set", on }))}
-        />
-        {(tiltChange.pending || tiltChange.error) && (
-          <ActionStatus
-            pending={tiltChange.pending}
-            error={tiltChange.error && `Could not switch ZONE_TILT ${heart.incline_trim ? "off" : "on"}: ${tiltChange.error}`}
-            className="mt-1"
-          />
-        )}
-      </div>
-      <div>
-        <Toggle
           label="Count key presses by walking speed"
           description="Saves how many keys you press in each minute of a walk."
           hint="Only counts are saved, never which keys."
@@ -144,22 +121,6 @@ export function LabsSection() {
         )}
         {typing.enabled && <InputMonitoringNote />}
         {typing.enabled && <TypingSpeedTable data={typing} />}
-      </div>
-      <div>
-        <Toggle
-          label="DATA_HAVEN: Sign in to a cloud account"
-          description="Shows DATA_HAVEN in System, on the LINKS tab."
-          hint="Switching DATA_HAVEN off keeps your sign-in."
-          checked={haven.enabled}
-          onChange={(on) => void havenChange.run(() => dispatch({ type: "data_haven_set", on }))}
-        />
-        {(havenChange.pending || havenChange.error) && (
-          <ActionStatus
-            pending={havenChange.pending}
-            error={havenChange.error && `Could not switch DATA_HAVEN ${haven.enabled ? "off" : "on"}: ${havenChange.error}`}
-            className="mt-1"
-          />
-        )}
       </div>
     </Section>
   );

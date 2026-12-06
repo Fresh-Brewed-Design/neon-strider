@@ -17,7 +17,7 @@ export interface StepDraft {
   zoneHigh: string;
   /** The zone as saved (% of max), so a bpm round trip that changes nothing saves it unchanged. */
   savedZone?: { low_pct: number; high_pct: number };
-  /** What the zone trims with System -> Labs ZONE_TILT on; speed is the default Rust stores as none. */
+  /** What the zone trims (ZONE_TILT); speed is the one Rust stores as none, so older zones read as speed. */
   zoneTrim: ZoneTrim;
   /** What the step is for (WARM_UP, INTERVAL, ...); null for a step with no kind. */
   kind: StepKind | null;
@@ -40,8 +40,8 @@ export interface Draft {
   from?: number;
 }
 
-/** A zone switched on for a step starts at 60 to 70 % of max, a steady aerobic walk. */
-const ZONE_DEFAULT: Pick<StepDraft, "zoneLow" | "zoneHigh" | "zoneTrim"> = { zoneLow: "60", zoneHigh: "70", zoneTrim: "speed" };
+/** A zone switched on for a step starts at 60 to 70 % of max, a steady aerobic walk, trimming incline then speed. */
+const ZONE_DEFAULT: Pick<StepDraft, "zoneLow" | "zoneHigh" | "zoneTrim"> = { zoneLow: "60", zoneHigh: "70", zoneTrim: "both" };
 
 /** A cool-down's pulse target starts at Rust's default share of max (60 %, inside the light band). */
 const PULSE_DEFAULT: Pick<StepDraft, "pulse" | "pulseTarget"> = {

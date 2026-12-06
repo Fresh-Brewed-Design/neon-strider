@@ -105,7 +105,7 @@ object SampleSnapshots {
      * the previews and the mock.
      */
     object Links {
-        val idle = PhoneLink.OFF.copy(labsOn = true, phase = PhoneLinkPhase.IDLE)
+        val idle = PhoneLink.OFF
         val scanning = idle.copy(
             phase = PhoneLinkPhase.SCANNING,
             word = "SCANNING",
@@ -152,7 +152,7 @@ object SampleSnapshots {
 
     /** HEART_LINK in each state, in neon-core's words (`pocket_heart.rs`). */
     object Hearts {
-        val idle = HeartLink.OFF.copy(labsOn = true)
+        val idle = HeartLink.OFF
         val found = idle.copy(found = foundSensors)
         val waiting = idle.copy(
             phase = HeartPhase.WAITING,

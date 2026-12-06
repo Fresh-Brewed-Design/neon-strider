@@ -1,4 +1,4 @@
-//! DECK_SWEEP (a Labs action, off until switched on): steps a walking belt
+//! DECK_SWEEP (System, Diagnostics; out of Labs since its switch went): steps a walking belt
 //! through every speed byte, or every incline level, once, so DECK_PROFILE is
 //! complete without waiting for normal use.
 //!
@@ -24,8 +24,11 @@ use crate::protocol::ControlIntent;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-/// The settings key of the Labs switch.
-pub const KEY_ENABLED: &str = "labs_deck_sweep";
+/// The settings key of DECK_SWEEP's old Labs switch, deleted unread at
+/// start-up: a sweep is always a press of its own on a moving belt, so the
+/// switch guarded nothing the press doesn't, and its value says nothing a
+/// user still needs.
+pub const KEY_OLD_LABS: &str = "labs_deck_sweep";
 
 /// Each speed is held at least this long: the engine files a reply that comes
 /// within 2 s of the target (`TARGET_REPLY_WINDOW`), and 2 s also lets the
@@ -121,8 +124,8 @@ impl OrchestratorState {
             .collect()
     }
 
-    /// DECK_SWEEP over the speeds, the user's press. Refused unless the Labs
-    /// switch is on and the belt is moving.
+    /// DECK_SWEEP over the speeds, the user's press. Refused unless the belt
+    /// is moving.
     pub fn profile_sweep_start(&mut self) -> Result<(), String> {
         self.sweep_begin(SweepKind::Speed)
     }
@@ -134,9 +137,6 @@ impl OrchestratorState {
     }
 
     fn sweep_begin(&mut self, kind: SweepKind) -> Result<(), String> {
-        if !self.profile_sweep_enabled {
-            return Err("Switch on LABS // DECK_SWEEP in System, Diagnostics first.".into());
-        }
         if !self.profile_learning {
             return Err("The simulated deck has no profile of its own to learn.".into());
         }

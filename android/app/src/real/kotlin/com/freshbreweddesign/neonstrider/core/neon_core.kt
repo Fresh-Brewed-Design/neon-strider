@@ -851,13 +851,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_keep_awake(
     ): Int
-    external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_heart(
-    ): Int
-    external fun uniffi_neon_core_checksum_method_deck_set_labs_phone_link(
-    ): Int
     external fun uniffi_neon_core_checksum_method_deck_set_radio(
-    ): Int
-    external fun uniffi_neon_core_checksum_method_deck_set_zone_tilt(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_snapshot(
     ): Int
@@ -880,8 +874,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_neon_core_checksum_method_haven_program_picks(
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_set_bio_feed(
-    ): Int
-    external fun uniffi_neon_core_checksum_method_haven_set_labs(
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_sign_in_google(
     ): Int
@@ -912,8 +904,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_neon_core_checksum_method_strava_save_app(
     ): Int
     external fun uniffi_neon_core_checksum_method_strava_set_auto_sync(
-    ): Int
-    external fun uniffi_neon_core_checksum_method_strava_set_labs(
     ): Int
     external fun uniffi_neon_core_checksum_method_strava_upload(
     ): Int
@@ -1018,13 +1008,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_keep_awake(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_neon_core_fn_method_deck_set_labs_phone_heart(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_neon_core_fn_method_deck_set_labs_phone_link(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_neon_core_fn_method_deck_set_radio(`ptr`: Long,`radio`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_neon_core_fn_method_deck_set_zone_tilt(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1053,8 +1037,6 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_haven_program_picks(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_haven_set_bio_feed(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_neon_core_fn_method_haven_set_labs(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_haven_sign_in_google(`ptr`: Long,`googleIdToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1091,8 +1073,6 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_strava_save_app(`ptr`: Long,`clientId`: RustBuffer.ByValue,`clientSecret`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_strava_set_auto_sync(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_neon_core_fn_method_strava_set_labs(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_strava_upload(`ptr`: Long,`manual`: Byte,uniffi_out_err: Pointer, 
     ): Int
@@ -1320,16 +1300,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_deck_set_keep_awake() and 0xFFFF) != 15586) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_heart() and 0xFFFF) != 35702) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_neon_core_checksum_method_deck_set_labs_phone_link() and 0xFFFF) != 36600) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_neon_core_checksum_method_deck_set_radio() and 0xFFFF) != 32653) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_neon_core_checksum_method_deck_set_zone_tilt() and 0xFFFF) != 15930) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_snapshot() and 0xFFFF) != 62050) {
@@ -1363,9 +1334,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_set_bio_feed() and 0xFFFF) != 63322) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_neon_core_checksum_method_haven_set_labs() and 0xFFFF) != 40577) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_sign_in_google() and 0xFFFF) != 44604) {
@@ -1413,16 +1381,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_neon_core_checksum_method_strava_set_auto_sync() and 0xFFFF) != 11083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_method_strava_set_labs() and 0xFFFF) != 60) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_neon_core_checksum_method_strava_upload() and 0xFFFF) != 43691) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_strava_view() and 0xFFFF) != 13464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_neon_core_checksum_constructor_deck_new() and 0xFFFF) != 49273) {
+    if ((lib.uniffi_neon_core_checksum_constructor_deck_new() and 0xFFFF) != 16875) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_constructor_haven_new() and 0xFFFF) != 45814) {
@@ -2143,24 +2108,9 @@ public interface DeckInterface {
     fun `setKeepAwake`(`on`: kotlin.Boolean)
     
     /**
-     * HEART_LINK's Labs switch, saved in the app's database.
-     */
-    fun `setLabsPhoneHeart`(`on`: kotlin.Boolean)
-    
-    /**
-     * The HARDWARE_LINK Labs switch, saved in the app's database.
-     */
-    fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
-    
-    /**
      * Whether the radio can be used (permissions, Bluetooth on).
      */
     fun `setRadio`(`radio`: RadioState)
-    
-    /**
-     * ZONE_TILT on the phone (a Labs switch, off by default).
-     */
-    fun `setZoneTilt`(`on`: kotlin.Boolean)
     
     /**
      * What to show now.
@@ -2212,8 +2162,8 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
     }
     /**
      * A deck with the default settings and the seeded programs. `data_dir`
-     * is the app's folder for neon-core's database (the Labs switch and the
-     * remembered treadmill); none keeps them in memory only.
+     * is the app's folder for neon-core's database (the remembered
+     * treadmill); none keeps them in memory only.
      */
     constructor(`writer`: DeckWriter, `dataDir`: kotlin.String?) :
         this(UniffiWithHandle, 
@@ -2776,40 +2726,6 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
 
     
     /**
-     * HEART_LINK's Labs switch, saved in the app's database.
-     */
-    @Throws(CoreException::class)override fun `setLabsPhoneHeart`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_deck_set_labs_phone_heart(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The HARDWARE_LINK Labs switch, saved in the app's database.
-     */
-    @Throws(CoreException::class)override fun `setLabsPhoneLink`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_deck_set_labs_phone_link(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
-}
-    }
-    
-    
-
-    
-    /**
      * Whether the radio can be used (permissions, Bluetooth on).
      */override fun `setRadio`(`radio`: RadioState)
         = 
@@ -2819,23 +2735,6 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         it,
         
         FfiConverterTypeRadioState.lower(`radio`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * ZONE_TILT on the phone (a Labs switch, off by default).
-     */
-    @Throws(CoreException::class)override fun `setZoneTilt`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_deck_set_zone_tilt(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
 }
     }
     
@@ -3073,11 +2972,6 @@ public interface HavenInterface {
      * BIO_FEED's switch, saved in the phone's database.
      */
     fun `setBioFeed`(`on`: kotlin.Boolean)
-    
-    /**
-     * DATA_HAVEN's Labs switch, saved in the phone's database.
-     */
-    fun `setLabs`(`on`: kotlin.Boolean)
     
     /**
      * Sign in with the Google ID token Credential Manager gave. Waits for
@@ -3382,23 +3276,6 @@ open class Haven: Disposable, AutoCloseable, HavenInterface
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_neon_core_fn_method_haven_set_bio_feed(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * DATA_HAVEN's Labs switch, saved in the phone's database.
-     */
-    @Throws(CoreException::class)override fun `setLabs`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_haven_set_labs(
         it,
         
         FfiConverterBoolean.lower(`on`),_status)
@@ -3726,11 +3603,6 @@ public interface StravaInterface {
     fun `setAutoSync`(`on`: kotlin.Boolean)
     
     /**
-     * STRAVA's Labs switch, saved in the phone's database.
-     */
-    fun `setLabs`(`on`: kotlin.Boolean)
-    
-    /**
      * One auto-sync pass; `manual` is UPLOAD NOW. Returns the activities
      * sent. Waits for Strava; one pass at a time.
      */
@@ -3953,23 +3825,6 @@ open class Strava: Disposable, AutoCloseable, StravaInterface
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_neon_core_fn_method_strava_set_auto_sync(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * STRAVA's Labs switch, saved in the phone's database.
-     */
-    @Throws(CoreException::class)override fun `setLabs`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_neon_core_fn_method_strava_set_labs(
         it,
         
         FfiConverterBoolean.lower(`on`),_status)
@@ -4835,11 +4690,6 @@ data class CoreSnapshot (
     var `programsVersion`: kotlin.UInt
     , 
     /**
-     * ZONE_TILT (a Labs switch, off by default).
-     */
-    var `zoneTilt`: kotlin.Boolean
-    , 
-    /**
      * GROUND_TRUTH (#561): the calibration card, in Rust's words.
      */
     var `calibration`: CalibrationView
@@ -4873,7 +4723,6 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeHeartLinkView.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterTypeCalibrationView.read(buf),
             FfiConverterTypeDeckProfileView.read(buf),
             FfiConverterTypeTrafficSnapshot.read(buf),
@@ -4888,7 +4737,6 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeHeartLinkView.allocationSize(value.`heartRate`) +
             FfiConverterOptionalString.allocationSize(value.`programMessage`) +
             FfiConverterUInt.allocationSize(value.`programsVersion`) +
-            FfiConverterBoolean.allocationSize(value.`zoneTilt`) +
             FfiConverterTypeCalibrationView.allocationSize(value.`calibration`) +
             FfiConverterTypeDeckProfileView.allocationSize(value.`deckProfile`) +
             FfiConverterTypeTrafficSnapshot.allocationSize(value.`traffic`)
@@ -4902,7 +4750,6 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeHeartLinkView.write(value.`heartRate`, buf)
             FfiConverterOptionalString.write(value.`programMessage`, buf)
             FfiConverterUInt.write(value.`programsVersion`, buf)
-            FfiConverterBoolean.write(value.`zoneTilt`, buf)
             FfiConverterTypeCalibrationView.write(value.`calibration`, buf)
             FfiConverterTypeDeckProfileView.write(value.`deckProfile`, buf)
             FfiConverterTypeTrafficSnapshot.write(value.`traffic`, buf)
@@ -5345,8 +5192,6 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
  * What the phone shows of DATA_HAVEN and BIO_FEED.
  */
 data class HavenView (
-    var `labsOn`: kotlin.Boolean
-    , 
     var `account`: HavenAccount
     , 
     var `project`: HavenProject
@@ -5420,7 +5265,6 @@ data class HavenView (
 public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
     override fun read(buf: ByteBuffer): HavenView {
         return HavenView(
-            FfiConverterBoolean.read(buf),
             FfiConverterTypeHavenAccount.read(buf),
             FfiConverterTypeHavenProject.read(buf),
             FfiConverterBoolean.read(buf),
@@ -5439,7 +5283,6 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
     }
 
     override fun allocationSize(value: HavenView) = (
-            FfiConverterBoolean.allocationSize(value.`labsOn`) +
             FfiConverterTypeHavenAccount.allocationSize(value.`account`) +
             FfiConverterTypeHavenProject.allocationSize(value.`project`) +
             FfiConverterBoolean.allocationSize(value.`builtIn`) +
@@ -5457,7 +5300,6 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
     )
 
     override fun write(value: HavenView, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`labsOn`, buf)
             FfiConverterTypeHavenAccount.write(value.`account`, buf)
             FfiConverterTypeHavenProject.write(value.`project`, buf)
             FfiConverterBoolean.write(value.`builtIn`, buf)
@@ -5481,8 +5323,6 @@ public object FfiConverterTypeHavenView: FfiConverterRustBuffer<HavenView> {
  * HEART_LINK as the screens show it: Rust's words throughout.
  */
 data class HeartLinkView (
-    var `labsOn`: kotlin.Boolean
-    , 
     var `status`: HeartStatus
     , 
     /**
@@ -5546,7 +5386,6 @@ data class HeartLinkView (
 public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkView> {
     override fun read(buf: ByteBuffer): HeartLinkView {
         return HeartLinkView(
-            FfiConverterBoolean.read(buf),
             FfiConverterTypeHeartStatus.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
@@ -5561,7 +5400,6 @@ public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkVie
     }
 
     override fun allocationSize(value: HeartLinkView) = (
-            FfiConverterBoolean.allocationSize(value.`labsOn`) +
             FfiConverterTypeHeartStatus.allocationSize(value.`status`) +
             FfiConverterString.allocationSize(value.`word`) +
             FfiConverterSequenceString.allocationSize(value.`message`) +
@@ -5575,7 +5413,6 @@ public object FfiConverterTypeHeartLinkView: FfiConverterRustBuffer<HeartLinkVie
     )
 
     override fun write(value: HeartLinkView, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`labsOn`, buf)
             FfiConverterTypeHeartStatus.write(value.`status`, buf)
             FfiConverterString.write(value.`word`, buf)
             FfiConverterSequenceString.write(value.`message`, buf)
@@ -5784,8 +5621,8 @@ data class LinkView (
     var `awaitingFirstFrame`: kotlin.Boolean
     , 
     /**
-     * The phone link: its Labs switch, state, words, scan list and the
-     * remembered treadmill.
+     * The phone link: its state, words, scan list and the remembered
+     * treadmill.
      */
     var `phone`: PhoneLinkView
     
@@ -5829,8 +5666,6 @@ public object FfiConverterTypeLinkView: FfiConverterRustBuffer<LinkView> {
  * The phone link as the screens show it: Rust's words throughout.
  */
 data class PhoneLinkView (
-    var `labsOn`: kotlin.Boolean
-    , 
     var `phase`: PhoneLinkPhase
     , 
     /**
@@ -5887,7 +5722,6 @@ data class PhoneLinkView (
 public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkView> {
     override fun read(buf: ByteBuffer): PhoneLinkView {
         return PhoneLinkView(
-            FfiConverterBoolean.read(buf),
             FfiConverterTypePhoneLinkPhase.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -5901,7 +5735,6 @@ public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkVie
     }
 
     override fun allocationSize(value: PhoneLinkView) = (
-            FfiConverterBoolean.allocationSize(value.`labsOn`) +
             FfiConverterTypePhoneLinkPhase.allocationSize(value.`phase`) +
             FfiConverterString.allocationSize(value.`word`) +
             FfiConverterOptionalString.allocationSize(value.`plain`) +
@@ -5914,7 +5747,6 @@ public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkVie
     )
 
     override fun write(value: PhoneLinkView, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`labsOn`, buf)
             FfiConverterTypePhoneLinkPhase.write(value.`phase`, buf)
             FfiConverterString.write(value.`word`, buf)
             FfiConverterOptionalString.write(value.`plain`, buf)
@@ -6085,11 +5917,6 @@ data class ProgramEditorView (
      */
     var `maxHeartRateBpm`: kotlin.UInt
     , 
-    /**
-     * ZONE_TILT: each zone may trim incline too.
-     */
-    var `zoneTilt`: kotlin.Boolean
-    , 
     var `maxSteps`: kotlin.UInt
     , 
     var `maxNameChars`: kotlin.UInt
@@ -6122,7 +5949,6 @@ public object FfiConverterTypeProgramEditorView: FfiConverterRustBuffer<ProgramE
             FfiConverterFloat.read(buf),
             FfiConverterOptionalFloat.read(buf),
             FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterFloat.read(buf),
@@ -6136,7 +5962,6 @@ public object FfiConverterTypeProgramEditorView: FfiConverterRustBuffer<ProgramE
             FfiConverterFloat.allocationSize(value.`maxSpeedKmh`) +
             FfiConverterOptionalFloat.allocationSize(value.`strideFitKmh`) +
             FfiConverterUInt.allocationSize(value.`maxHeartRateBpm`) +
-            FfiConverterBoolean.allocationSize(value.`zoneTilt`) +
             FfiConverterUInt.allocationSize(value.`maxSteps`) +
             FfiConverterUInt.allocationSize(value.`maxNameChars`) +
             FfiConverterFloat.allocationSize(value.`pulseMinPct`) +
@@ -6149,7 +5974,6 @@ public object FfiConverterTypeProgramEditorView: FfiConverterRustBuffer<ProgramE
             FfiConverterFloat.write(value.`maxSpeedKmh`, buf)
             FfiConverterOptionalFloat.write(value.`strideFitKmh`, buf)
             FfiConverterUInt.write(value.`maxHeartRateBpm`, buf)
-            FfiConverterBoolean.write(value.`zoneTilt`, buf)
             FfiConverterUInt.write(value.`maxSteps`, buf)
             FfiConverterUInt.write(value.`maxNameChars`, buf)
             FfiConverterFloat.write(value.`pulseMinPct`, buf)
@@ -6725,8 +6549,6 @@ public object FfiConverterTypeSpeedReading: FfiConverterRustBuffer<SpeedReading>
  * What the phone's STRAVA panel shows.
  */
 data class StravaView (
-    var `labsOn`: kotlin.Boolean
-    , 
     var `autoSync`: kotlin.Boolean
     , 
     /**
@@ -6794,7 +6616,6 @@ public object FfiConverterTypeStravaView: FfiConverterRustBuffer<StravaView> {
     override fun read(buf: ByteBuffer): StravaView {
         return StravaView(
             FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
@@ -6810,7 +6631,6 @@ public object FfiConverterTypeStravaView: FfiConverterRustBuffer<StravaView> {
     }
 
     override fun allocationSize(value: StravaView) = (
-            FfiConverterBoolean.allocationSize(value.`labsOn`) +
             FfiConverterBoolean.allocationSize(value.`autoSync`) +
             FfiConverterOptionalString.allocationSize(value.`clientId`) +
             FfiConverterBoolean.allocationSize(value.`hasApp`) +
@@ -6826,7 +6646,6 @@ public object FfiConverterTypeStravaView: FfiConverterRustBuffer<StravaView> {
     )
 
     override fun write(value: StravaView, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`labsOn`, buf)
             FfiConverterBoolean.write(value.`autoSync`, buf)
             FfiConverterOptionalString.write(value.`clientId`, buf)
             FfiConverterBoolean.write(value.`hasApp`, buf)
@@ -8144,10 +7963,6 @@ public object FfiConverterTypeDeckStatus: FfiConverterRustBuffer<DeckStatus> {
 enum class HavenAccount {
     
     /**
-     * The Labs switch is off.
-     */
-    OFF,
-    /**
      * No project to sign in to: a build without the built-in project and
      * no project of the user's own.
      */
@@ -8604,10 +8419,6 @@ public object FfiConverterTypeLinkStep : FfiConverterRustBuffer<LinkStep>{
 
 enum class PhoneLinkPhase {
     
-    /**
-     * The Labs switch is off.
-     */
-    OFF,
     NO_PERMISSION,
     BLUETOOTH_OFF,
     NO_ADAPTER,

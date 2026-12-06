@@ -170,7 +170,7 @@ intensity the 4x4 studies prescribe.
   constants cover about 86 % of the change and leave half of each 4 minute climb to trim in;
   waiting three (about 3 minutes) would leave one. Without the wait the trim pushed the speed up
   early in each climb, then pulled it back once the pulse caught up.
-- With the Labs switch ZONE_TILT on, a zone step can trim its incline instead of (or as well as)
+- With ZONE_TILT, a zone step can trim its incline instead of (or as well as)
   its speed (#126), for a walk where the speed should stay put. Incline moves one deck level at
   a time, at most every 60 s, within 2 % of the step's incline and only to levels the deck runs
   (DECK_PROFILE). By the ACSM walking equation, 1 km/h at 3 to 4 km/h costs about the same as

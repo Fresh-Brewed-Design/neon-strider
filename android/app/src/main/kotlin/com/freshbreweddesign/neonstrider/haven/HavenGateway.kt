@@ -20,9 +20,6 @@ interface HavenGateway {
 
     fun state(): HavenState
 
-    /** DATA_HAVEN's Labs switch. Null when saved, else why not in words. */
-    fun setLabs(on: Boolean): String?
-
     /** A code scanned from the PC's SHOW QR. Null when taken, else why not in words. */
     fun useScannedProject(payload: String): String?
 
@@ -69,14 +66,13 @@ interface HavenGateway {
 }
 
 /** Where the account stands: neon-core's `HavenAccount`. */
-enum class Account { OFF, NOT_CONFIGURED, SIGNED_OUT, SIGNED_IN }
+enum class Account { NOT_CONFIGURED, SIGNED_OUT, SIGNED_IN }
 
 /** Which project is in use: neon-core's `HavenProject`. */
 enum class ProjectKind { NONE, BUILT_IN, OWN }
 
 /** DATA_HAVEN and BIO_FEED as neon-core words them (`HavenView`). */
 data class HavenState(
-    val labsOn: Boolean,
     val account: Account,
     val project: ProjectKind,
     /** The build carries the built-in project. */
@@ -97,8 +93,7 @@ data class HavenState(
 ) {
     companion object {
         val OFF = HavenState(
-            labsOn = false,
-            account = Account.OFF,
+            account = Account.SIGNED_OUT,
             project = ProjectKind.NONE,
             builtIn = false,
             ownProjectId = null,

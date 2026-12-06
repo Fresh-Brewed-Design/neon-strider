@@ -36,8 +36,4 @@ skipped_levels: Array<number>,
 /**
  * DECK_SWEEP, while it runs.
  */
-sweep: ProfileSweepView | null, 
-/**
- * The DECK_SWEEP Labs switch.
- */
-sweep_enabled: boolean, };
+sweep: ProfileSweepView | null, };

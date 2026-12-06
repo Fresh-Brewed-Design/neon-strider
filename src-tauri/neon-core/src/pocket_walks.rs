@@ -104,7 +104,9 @@ pub fn walk_ended(c: &rusqlite::Connection, id: i64, now_ms: i64) -> rusqlite::R
         .as_deref()
             == Some("true"))
     };
-    let queued = outbox::walk_saved(c, id, on(pocket_haven::KEY_LABS)?, now_ms)?;
+    // Every walk waits in the outbox, signed in or not: a sign-in later
+    // sends it (DATA_HAVEN has no switch since it left Labs).
+    let queued = outbox::walk_saved(c, id, true, now_ms)?;
     if on(pocket_haven::KEY_BIO_FEED)? {
         let cloud_id: Option<String> = c
             .query_row(
@@ -194,22 +196,16 @@ mod tests {
         assert!(id > 0);
         b.sample(id, &Sample::default()).unwrap();
         b.update(id, &record(500.0)).unwrap();
-        assert!(
-            !b.ended(id).unwrap(),
-            "DATA_HAVEN off: kept on the phone only"
-        );
         assert_eq!(count(&b, "SELECT COUNT(*) FROM samples"), 1);
         assert_eq!(
             count(&b, "SELECT COUNT(*) FROM sessions WHERE cloud_id IS NOT NULL AND distance_meters = 500"),
             1
         );
-        assert_eq!(count(&b, "SELECT COUNT(*) FROM cloud_outbox"), 0);
     }
 
     #[test]
-    fn with_data_haven_on_a_walk_waits_in_the_outbox_signed_in_or_not() {
+    fn a_walk_waits_in_the_outbox_signed_in_or_not() {
         let b = book();
-        set(&b, pocket_haven::KEY_LABS, "true");
         let id = b.open().unwrap();
         b.update(id, &record(800.0)).unwrap();
         assert!(b.ended(id).unwrap());

@@ -19,9 +19,6 @@ interface StravaGateway {
 
     fun state(): StravaState
 
-    /** STRAVA's Labs switch. Null when saved, else why not in words. */
-    fun setLabs(on: Boolean): String?
-
     /** The phone's auto-sync. Null when saved, else why not in words. */
     fun setAutoSync(on: Boolean): String?
 
@@ -50,7 +47,6 @@ data class Opened(val url: String?, val refusal: String?)
 
 /** Strava on the phone as neon-core words it (`StravaView`). */
 data class StravaState(
-    val labsOn: Boolean = false,
     val autoSync: Boolean = false,
     val clientId: String? = null,
     val hasApp: Boolean = false,

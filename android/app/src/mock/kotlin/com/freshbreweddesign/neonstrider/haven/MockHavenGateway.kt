@@ -14,9 +14,9 @@ import java.time.Instant
 import kotlin.reflect.KClass
 
 /**
- * DATA_HAVEN with no native library and no network: the Labs switch, a fake
- * Google sign-in, a scanned project and email sign-in (`wrong@example.com`
- * is refused), and [SampleHaven]'s walks after the first sync, marked on
+ * DATA_HAVEN with no native library and no network: a fake Google
+ * sign-in, a scanned project and email sign-in (`wrong@example.com` is
+ * refused), and [SampleHaven]'s walks after the first sync, marked on
  * Strava once the mock Strava has sent them.
  */
 class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUploads()) : HavenGateway {
@@ -30,18 +30,12 @@ class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUpload
 
     override fun state(): HavenState = s.copy(
         account = when {
-            !s.labsOn -> Account.OFF
             s.email != null -> Account.SIGNED_IN
             else -> Account.SIGNED_OUT
         },
         pulledWalks = if (synced) SampleHaven.walks.count { !it.recordedHere } else 0,
         bioFeedWaiting = waiting.size,
     )
-
-    override fun setLabs(on: Boolean): String? {
-        s = s.copy(labsOn = on)
-        return null
-    }
 
     override fun useScannedProject(payload: String): String? {
         s = s.copy(project = ProjectKind.OWN, ownProjectId = "my-walks-1234", email = null)
@@ -63,7 +57,6 @@ class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUpload
         }
 
     private fun signIn(email: String): String? {
-        if (!s.labsOn) return "Switch DATA_HAVEN on in Labs first."
         s = s.copy(email = email, error = null)
         return null
     }

@@ -205,7 +205,7 @@ private fun DockOrInline(
 private fun LinkPanel(s: DeckSnapshot) {
     val link = LiveWords.link(s)
     val linked = s.link.connected && !s.link.awaitingFirstFrame &&
-        (!s.link.phone.labsOn || s.link.phone.phase == PhoneLinkPhase.LINKED)
+        s.link.phone.phase.let { it == PhoneLinkPhase.IDLE || it == PhoneLinkPhase.LINKED }
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -35,7 +35,7 @@
 //! - **Disarmed** while a GROUND_TRUTH belt-mark run is open (the user may
 //!   stand on the rails to tap the mark; `calibration::belt_mark_run`, armed
 //!   again by the first step of the GAIT_SYNC footstep phase) and during
-//!   LABS // DECK_SWEEP speed and incline sweeps.
+//!   DECK_SWEEP speed and incline sweeps.
 //! - **The deck's own step-target stop** is an ordinary stop: the deck leaves
 //!   Running by itself, which disarms.
 //!

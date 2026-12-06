@@ -375,7 +375,6 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             ORCHESTRATOR.lock().await.profile_sweep_stop();
             Ok(())
         }
-        Command::DeckProfileSweepSet { on } => crate::profile_sweep::set_enabled(&app, on).await,
 
         // ---- Easy start ----
         Command::EasyStartSet { on } => crate::easy_start::set_enabled(&app, on).await,
@@ -550,9 +549,6 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::HeartRateMaxSet { bpm } => {
             blocking(move || crate::heart_rate::set_max_heart_rate(&app, bpm)).await
         }
-        Command::HeartRateInclineTrimSet { on } => {
-            blocking(move || crate::heart_rate::set_zone_incline_trim(&app, on)).await
-        }
 
         // ---- Guided tasks ----
         Command::GuidedTaskStart { task } => {
@@ -608,9 +604,6 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         }
 
         // ---- DATA_HAVEN ----
-        Command::DataHavenSet { on } => {
-            blocking(move || crate::data_haven::set_enabled(&app, on)).await
-        }
         Command::DataHavenSignIn => crate::data_haven::sign_in(&app).await,
         Command::DataHavenCancelSignIn => {
             crate::data_haven::cancel_sign_in();

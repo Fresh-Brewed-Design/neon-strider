@@ -176,9 +176,6 @@ pub struct HeartRateSnapshot {
     pub max_bpm: u32,
     /// False while `max_bpm` is still the default estimate.
     pub max_bpm_set: bool,
-    /// Labs, ZONE_TILT (off by default): program zones may trim incline as
-    /// each step asks, not just speed.
-    pub incline_trim: bool,
 }
 
 /// A heart rate zone in beats per minute, and where the pulse sits in it.

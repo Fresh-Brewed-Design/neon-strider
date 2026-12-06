@@ -8,17 +8,13 @@ import type { DataHavenSync } from "./DataHavenSync";
 /**
  * DATA_HAVEN as the windows see it. No token ever appears here.
  */
-export type DataHavenSnapshot = { 
-/**
- * The Labs switch (off by default): DATA_HAVEN shows in System only while on.
- */
-enabled: boolean, account: DataHavenAccount, 
+export type DataHavenSnapshot = { account: DataHavenAccount, 
 /**
  * The last sign-in, sign-out or refresh outcome, for the button that started it.
  */
 last_result: DataHavenResult | null, 
 /**
- * The walk backup, while the switch is on and the account signed in.
+ * The walk backup, while the account is signed in.
  */
 backup: DataHavenBackup | null, 
 /**

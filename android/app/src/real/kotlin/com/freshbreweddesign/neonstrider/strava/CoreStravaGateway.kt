@@ -27,8 +27,6 @@ class CoreStravaGateway(context: Context) : StravaGateway {
 
     override fun state(): StravaState = strava.view().toApp()
 
-    override fun setLabs(on: Boolean): String? = act { strava.setLabs(on) }
-
     override fun setAutoSync(on: Boolean): String? = act { strava.setAutoSync(on) }
 
     override fun saveApp(clientId: String, clientSecret: String): String? = act { strava.saveApp(clientId, clientSecret) }
@@ -90,7 +88,6 @@ class StravaUploadWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 internal fun StravaView.toApp() = StravaState(
-    labsOn = labsOn,
     autoSync = autoSync,
     clientId = clientId,
     hasApp = hasApp,

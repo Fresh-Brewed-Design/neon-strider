@@ -13,8 +13,6 @@ class MockStravaTest {
     @Test
     fun theMockConnectsAndSendsTheWaitingWalkOnce() {
         val g = MockStravaGateway()
-        assertNotNull(g.connectUrl().refusal)
-        g.setLabs(true)
         assertEquals("Save your Strava API app's client ID and secret first.", g.connectUrl().refusal)
         assertNull(g.saveApp("12345", "secret"))
         val opened = g.connectUrl()
@@ -35,13 +33,11 @@ class MockStravaTest {
     fun historyReadsTheSampleWalkAsOnStravaAfterTheUpload() {
         val uploads = MockStravaUploads()
         val haven = MockHavenGateway(uploads)
-        haven.setLabs(true)
         haven.signInGoogle("t")
         haven.sync()
         fun mark() = haven.walks().first { it.cloudId == "w5" }.strava
         assertEquals("Waits for Strava.", HistoryWords.strava(mark()))
         val g = MockStravaGateway(uploads)
-        g.setLabs(true)
         g.saveApp("12345", "secret")
         g.finishConnect(g.connectUrl().url!!)
         g.setAutoSync(true)

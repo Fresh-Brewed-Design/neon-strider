@@ -359,10 +359,6 @@ pub struct OrchestratorState {
     /// and only to trim the speed of a belt already running.
     pub heart_bpm: Option<u32>,
     pub max_heart_rate: u32,
-    /// Labs, ZONE_TILT: zones may trim incline as their step asks
-    /// (`programs::ZoneTrim`); off, every zone trims speed only. Set each
-    /// second from the saved switch.
-    pub zone_incline_trim: bool,
     /// Labs, typing by speed: the switch, set each second from the saved
     /// one; while on, key presses are counted with the belt running.
     pub typing_speed_enabled: bool,
@@ -421,9 +417,6 @@ pub struct OrchestratorState {
     pub press_unsent_since: Option<Instant>,
     /// DECK_SWEEP in progress (`profile_sweep.rs`).
     pub profile_sweep: Option<crate::profile_sweep::ProfileSweep>,
-    /// The DECK_SWEEP Labs switch (persisted, off by default): a sweep starts
-    /// only while it is on.
-    pub profile_sweep_enabled: bool,
 
     pub handshake_step: HandshakeStep,
     /// Whether the handshake under way is a pause (true) or a start. Decided
@@ -618,7 +611,6 @@ impl Default for OrchestratorState {
             program_intent: None,
             heart_bpm: None,
             max_heart_rate: u32::from(crate::heart_rate::DEFAULT_MAX_BPM),
-            zone_incline_trim: false,
             typing_speed_enabled: false,
             typing_minute: crate::typing_speed::MinuteCount::default(),
             typing_minute_done: None,
@@ -683,7 +675,6 @@ impl Default for OrchestratorState {
             profile_learning: true,
             press_unsent_since: None,
             profile_sweep: None,
-            profile_sweep_enabled: false,
             deck_standby: false,
             hold_auto_start: true,
             engage_speed: None,

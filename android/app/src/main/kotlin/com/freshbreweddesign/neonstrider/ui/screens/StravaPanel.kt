@@ -44,7 +44,6 @@ import com.freshbreweddesign.neonstrider.ui.theme.NeonYellow
 
 /** A press on STRAVA's controls. */
 sealed interface StravaAction {
-    data class Labs(val on: Boolean) : StravaAction
     data class AutoSync(val on: Boolean) : StravaAction
     data class SaveApp(val clientId: String, val clientSecret: String) : StravaAction
     data object Connect : StravaAction
@@ -135,31 +134,12 @@ private fun AppFields(s: StravaState, working: Boolean, onStrava: (StravaAction)
     )
 }
 
-/** STRAVA's row in LABS. */
-@Composable
-fun StravaLab(on: Boolean, onStrava: (StravaAction) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CodenameLabel("STRAVA", "phone uploads", NeonCyan)
-        Switch(
-            checked = on,
-            onCheckedChange = { onStrava(StravaAction.Labs(it)) },
-            modifier = Modifier.semantics { contentDescription = "STRAVA" },
-            colors = deckSwitchColors(),
-        )
-    }
-    PlainText("Sends walks from the phone to Strava.")
-}
-
 @Preview(name = "STRAVA, no app saved", heightDp = 700)
 @Composable
 private fun StravaNoAppPreview() {
     NeonStriderTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            StravaPanel(StravaUi(StravaState(labsOn = true)), {})
+            StravaPanel(StravaUi(StravaState()), {})
         }
     }
 }
@@ -172,7 +152,6 @@ private fun StravaSyncingPreview() {
             StravaPanel(
                 StravaUi(
                     StravaState(
-                        labsOn = true,
                         autoSync = true,
                         clientId = "12345",
                         hasApp = true,
@@ -196,7 +175,6 @@ private fun StravaFailedPreview() {
             StravaPanel(
                 StravaUi(
                     StravaState(
-                        labsOn = true,
                         autoSync = true,
                         hasApp = true,
                         connected = true,

@@ -154,7 +154,6 @@ class MainActivity : ComponentActivity() {
             val linkRefusal by deck.linkRefusal.collectAsStateWithLifecycle()
             val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
             val programs by deck.programs.collectAsStateWithLifecycle()
-            val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
             val calibrationRefusal by deck.calibrationRefusal.collectAsStateWithLifecycle()
             val diagnosticsRefusal by deck.diagnosticsRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
@@ -206,7 +205,6 @@ class MainActivity : ComponentActivity() {
                     themeRefusal = themeRefusal,
                     onTheme = theme::pick,
                     editing = programEditing,
-                    zoneTiltRefusal = zoneTiltRefusal,
                     update = updateUi,
                     onUpdate = ::onUpdate,
                     calibrationRefusal = calibrationRefusal,
@@ -282,7 +280,6 @@ class MainActivity : ComponentActivity() {
 
     private fun onLink(action: LinkAction) {
         when (action) {
-            is LinkAction.Labs -> deck.setPhoneLinkLab(action.on)
             LinkAction.AskRadio -> askRadio.launch(LinkPermissions.radio().toTypedArray())
             LinkAction.AskNotifications -> askNotifications.launch(LinkPermissions.notifications().toTypedArray())
             LinkAction.OpenSettings -> startActivity(
@@ -292,12 +289,10 @@ class MainActivity : ComponentActivity() {
             is LinkAction.Connect -> deck.connect(action.id)
             LinkAction.Forget -> deck.forget()
             is LinkAction.KeepAwake -> deck.setKeepAwake(action.on)
-            is LinkAction.HeartLabs -> deck.setHeartLab(action.on)
             LinkAction.HeartScan -> deck.heartScan()
             is LinkAction.HeartPick -> deck.heartPick(action.id)
             LinkAction.HeartForget -> deck.heartForget()
             is LinkAction.HeartSetMax -> deck.heartSetMax(action.bpm)
-            is LinkAction.ZoneTilt -> deck.setZoneTilt(action.on)
         }
     }
 
@@ -310,7 +305,6 @@ class MainActivity : ComponentActivity() {
 
     private fun onHaven(action: HavenAction) {
         when (action) {
-            is HavenAction.Labs -> haven.setLabs(action.on)
             HavenAction.SignInGoogle -> signInWithGoogle()
             is HavenAction.SignInPassword -> haven.signInPassword(action.email, action.password)
             HavenAction.ScanQr -> scanQr()
@@ -327,7 +321,6 @@ class MainActivity : ComponentActivity() {
 
     private fun onStrava(action: StravaAction) {
         when (action) {
-            is StravaAction.Labs -> strava.setLabs(action.on)
             is StravaAction.AutoSync -> strava.setAutoSync(action.on)
             is StravaAction.SaveApp -> strava.saveApp(action.clientId, action.clientSecret)
             StravaAction.Connect -> strava.connect(::openStrava)
