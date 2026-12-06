@@ -88,7 +88,10 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   workflow also checks the bindings match, builds both debug APKs with their unit tests and
   uploads them, on changes under `android/` too. THEME (#563, `phone_theme` via
   `pocket_theme.rs`, NEON by default) picks NEON or MATERIAL_YOU (wallpaper colours, system light or
-  dark); the colour roles stay fixed tones in both, pinned by `ThemeContrastTest` at 4.5:1. Wide
+  dark); the colour roles stay fixed tones in both, pinned by `ThemeContrastTest` at 4.5:1. Home screen widgets (#564, docs/android.md) are
+  Jetpack Glance's (`widget/Widgets.kt`, words in `WidgetWords.kt`): DAILY_TOTAL, LAST 7 DAYS, LIVE (the
+  notification's buttons; ENGAGE and RE-JACK open Live) and the program quick start, which opens
+  Programs with the program PICKED; none runs on a timer. Wide
   windows (600 dp and up) get a navigation rail and two-pane Live; `-Pscreenshots` renders the
   theme previews to `app/build/screenshots`. The phone has none of the desk features (HUD,
   Neural flow, LIGHTS_OUT, eye-break and sit cards, shortcuts, GHOST_POD).

@@ -45,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,6 +94,9 @@ import com.freshbreweddesign.neonstrider.update.UpdateAction
 import com.freshbreweddesign.neonstrider.update.UpdateUi
 
 /** The bottom navigation's tabs, named as the desktop dashboard's pages. */
+/** Where a home screen widget's tap goes (#564): a tab, and on Programs a picked program. [seq] tells two taps apart. */
+data class WidgetJump(val tab: Tab, val program: Int?, val seq: Long)
+
 enum class Tab(val label: String, val icon: ImageVector) {
     LIVE("Live", Icons.Filled.PlayArrow),
     PROGRAMS("Programs", Icons.AutoMirrored.Filled.List),
@@ -138,8 +142,11 @@ fun NeonStriderApp(
     onCalibrate: (CalPress) -> Unit = {},
     diagnosticsRefusal: String? = null,
     onDiagnostics: (DiagnosticsAction) -> Unit = {},
+    jump: WidgetJump? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
+    // A home screen widget's tap (#564) opens its tab.
+    LaunchedEffect(jump) { jump?.let { tab = it.tab } }
     val backScale = remember { Animatable(1f) }
 
     // Predictive back: from another tab, back returns to Live and the screen
@@ -168,7 +175,7 @@ fun NeonStriderApp(
         ) { shown ->
             when (shown) {
                 Tab.LIVE -> LiveScreen(snapshot, refusal, onPress, twoPane = wide, totals = haven.totals)
-                Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, editing = editing)
+                Tab.PROGRAMS -> ProgramsScreen(snapshot, programs, refusal, onPress, editing = editing, picked = jump?.program)
                 Tab.HISTORY -> HistoryScreen(haven, onHaven = onHaven)
                 Tab.SYSTEM -> SystemScreen(
                     engine,

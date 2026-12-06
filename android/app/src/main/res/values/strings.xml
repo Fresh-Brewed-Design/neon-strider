@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Neon Strider</string>
+    <!-- The home screen widgets (#564), as the widget picker names them. -->
+    <string name="widget_daily">DAILY_TOTAL</string>
+    <string name="widget_daily_about">Today\'s km and walking time against your daily target.</string>
+    <string name="widget_week">LAST 7 DAYS</string>
+    <string name="widget_week_about">The last 7 days as bars, with their total.</string>
+    <string name="widget_live">LIVE</string>
+    <string name="widget_live_about">Your walk as it goes, with STASIS and DUMP.</string>
+    <string name="widget_programs">ROUTINE_LIBRARY</string>
+    <string name="widget_programs_about">Pick a program: it opens in the app, ready to run.</string>
 </resources>
