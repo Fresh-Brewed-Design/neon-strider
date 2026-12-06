@@ -1105,7 +1105,7 @@ impl OrchestratorState {
             && self.last_status == MachineStatus::Running
     }
 
-    fn step_intent(&self, step: &ProgramStep) -> ControlIntent {
+    pub fn step_intent(&self, step: &ProgramStep) -> ControlIntent {
         ControlIntent {
             speed: step.speed_kmh,
             incline: self.snap_incline_level(incline_pct_to_level(
@@ -1649,6 +1649,10 @@ impl OrchestratorState {
                 if run.step_index + 1 < run.program.steps.len() {
                     run.step_index += 1;
                     run.target = self.step_intent(&run.program.steps[run.step_index]);
+                    // A new step always goes to the deck, even when its bytes
+                    // match the last ones sent: the deck may be running others
+                    // (its remote), and the step must take the belt.
+                    self.resend_target = true;
                     run.elapsed_s = leftover;
                     let starts = still && run.target.speed >= MOVING_KMH;
                     if run.paused {
@@ -1688,6 +1692,7 @@ impl OrchestratorState {
                 run.phase = ProgramPhase::Walking;
                 run.step_index = 0;
                 run.target = self.step_intent(&run.program.steps[0]);
+                self.resend_target = true;
                 run.paused = false;
                 run.wait = None;
                 run.elapsed_s = leftover;
