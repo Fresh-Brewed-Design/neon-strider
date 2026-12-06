@@ -1,1 +1,0 @@
-- POCKET_DECK's preview build rests between the cycles of a repeating program and waits for GO, as the real app does, instead of ending after one cycle.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.27.0 (2026-12-06)
+
+### New
+
+- BIO_FEED sends walks to Health Connect with the phone app closed: every 15 minutes it syncs and sends, so a walk from the PC arrives the same day without opening the app. Allow reading in the background when Health Connect asks.
+
+### Fixed
+
+- POCKET_DECK keeps an open program editor and its unsaved changes when the phone rotates.
+- POCKET_DECK's preview build rests between the cycles of a repeating program and waits for GO, as the real app does, instead of ending after one cycle.
+
 ## 2.26.2 (2026-12-06)
 
 ### Fixed

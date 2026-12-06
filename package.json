@@ -3,7 +3,7 @@
   "author": "Fresh Brewed Design",
   "private": true,
   "license": "MIT",
-  "version": "2.26.2",
+  "version": "2.27.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
