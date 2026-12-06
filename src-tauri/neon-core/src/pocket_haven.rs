@@ -59,6 +59,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
+/// Settings key: the maximum heart rate was set on the phone and waits to go
+/// up with the profile (`maxHeartRate`, #561).
+pub const KEY_MAX_BPM_DIRTY: &str = "phone_max_heart_rate_dirty";
 /// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
 /// each device keeps its own.
 pub const KEY_LABS: &str = "labs_data_haven";
@@ -1079,6 +1082,11 @@ pub async fn pull_pass<T: Transport, S: Store>(
         }
         Ok(())
     })?;
+    // A maximum heart rate set on the phone goes up, only that field, and
+    // stays here instead of the profile's older one.
+    if send_max_heart_rate(t, store, target, token, profile.is_some(), now_ms).await? {
+        return finish_pull(store, report);
+    }
     // The maximum heart rate the PC syncs (`maxHeartRate`), for HEART_LINK
     // on the phone; one out of range is left out, as the PC leaves it.
     let max_bpm = profile
@@ -1103,7 +1111,11 @@ pub async fn pull_pass<T: Transport, S: Store>(
     if max_changed {
         PROFILE_REV.fetch_add(1, Ordering::Relaxed);
     }
+    finish_pull(store, report)
+}
 
+/// The end of a pull: BIO_FEED queues what changed.
+fn finish_pull<S: Store>(store: &S, report: PassReport) -> Result<PassReport, PassError> {
     // BIO_FEED waits for these.
     let on = store
         .db(|c| get_setting(c, KEY_BIO_FEED))
@@ -1116,6 +1128,57 @@ pub async fn pull_pass<T: Transport, S: Store>(
             .map_err(PassError::Db)?;
     }
     Ok(report)
+}
+
+/// MAX set on the phone: `maxHeartRate` written into the profile with an
+/// update mask (the rules' fields, the rest of the profile kept), then the
+/// mark cleared. The PC takes it as a profile change from another device.
+/// With no profile in the cloud yet it waits for the PC's first one, since a
+/// profile of this field alone would read on the PC as every other setting
+/// cleared. True when the phone's own value stands this pass.
+async fn send_max_heart_rate<T: Transport, S: Store>(
+    t: &T,
+    store: &S,
+    target: &Target,
+    token: &str,
+    profile_exists: bool,
+    now_ms: i64,
+) -> Result<bool, PassError> {
+    let (dirty, max) = store
+        .db(|c| {
+            Ok((
+                get_setting(c, KEY_MAX_BPM_DIRTY)?.is_some(),
+                get_setting(c, crate::heart_rate::KEY_MAX_BPM)?,
+            ))
+        })
+        .map_err(PassError::Db)?;
+    if !dirty {
+        return Ok(false);
+    }
+    if !profile_exists {
+        return Ok(true);
+    }
+    let max = max
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .filter(|b| crate::heart_rate::valid_max(*b));
+    if let Some(bpm) = max {
+        let mut f = serde_json::Map::new();
+        f.insert("uid".into(), serde_json::json!(target.uid));
+        f.insert("maxHeartRate".into(), serde_json::json!(bpm));
+        f.insert("updatedAtMs".into(), serde_json::json!(now_ms.max(0)));
+        let write = firestore::Write::Patch {
+            name: target.user_name(),
+            fields: firestore::fields_of(&f),
+        };
+        firestore::send(t, target, token, &[vec![write]])
+            .await
+            .map_err(PassError::Write)?;
+        log::info!("DATA_HAVEN: the maximum heart rate sent from the phone");
+    }
+    store
+        .db(|c| delete_setting(c, KEY_MAX_BPM_DIRTY))
+        .map_err(PassError::Db)?;
+    Ok(max.is_some())
 }
 
 /// A treadmill's synced settings as stored here, to tell a change.
@@ -2109,6 +2172,87 @@ mod tests {
         assert_eq!(pass(profile(300)), None, "out of range is left out");
         assert_eq!(pass(profile(178)).as_deref(), Some("178"));
         assert_eq!(pass(profile_reply("x")), None, "not set on the PC");
+    }
+
+    #[test]
+    fn a_maximum_heart_rate_set_on_the_phone_goes_up_alone_before_the_profile_is_read() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        store
+            .db(|c| {
+                put_setting(c, crate::heart_rate::KEY_MAX_BPM, "181")?;
+                put_setting(c, KEY_MAX_BPM_DIRTY, "true")
+            })
+            .unwrap();
+        // No profile in the cloud yet: the value waits for the PC's first one.
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(&[]),
+            Ok((404, r#"{"error":{"status":"NOT_FOUND"}}"#.into())),
+        ]);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 6_000)).unwrap();
+        assert!(fake.bodies().iter().all(|b| b.get("writes").is_none()));
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, crate::heart_rate::KEY_MAX_BPM))
+                .unwrap()
+                .as_deref(),
+            Some("181"),
+            "kept while it waits"
+        );
+
+        // The PC's profile, with its older maximum: the phone's goes up.
+        let mut f = std::collections::BTreeMap::new();
+        f.insert("maxHeartRate", serde_json::json!({ "integerValue": "190" }));
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(&[]),
+            Ok((200, rest_doc("x/users/u1", &f).to_string())),
+            Ok((200, "{}".into())),
+        ]);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 7_000)).unwrap();
+        let patch = fake
+            .bodies()
+            .into_iter()
+            .find_map(|b| b.get("writes").and_then(|w| w.as_array()).cloned())
+            .expect("the patch went up");
+        let w = &patch[0];
+        assert_eq!(w["update"]["fields"]["maxHeartRate"]["integerValue"], "181");
+        let mut mask: Vec<String> = w["updateMask"]["fieldPaths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+        mask.sort();
+        assert_eq!(
+            mask,
+            vec!["maxHeartRate", "uid", "updatedAtMs"],
+            "the rest of the profile stays"
+        );
+        let (dirty, max) = store
+            .db(|c| {
+                Ok((
+                    get_setting(c, KEY_MAX_BPM_DIRTY)?,
+                    get_setting(c, crate::heart_rate::KEY_MAX_BPM)?,
+                ))
+            })
+            .unwrap();
+        assert_eq!(dirty, None);
+        assert_eq!(max.as_deref(), Some("181"));
+
+        // Sent: the next pass sends nothing more.
+        f.insert("maxHeartRate", serde_json::json!({ "integerValue": "181" }));
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(&[]),
+            Ok((200, rest_doc("x/users/u1", &f).to_string())),
+        ]);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 8_000)).unwrap();
+        assert!(fake.bodies().iter().all(|b| b.get("writes").is_none()));
     }
 
     #[test]

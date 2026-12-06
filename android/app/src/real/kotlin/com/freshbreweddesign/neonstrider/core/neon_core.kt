@@ -823,6 +823,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_heart_scan_found(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_heart_set_max(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_link_down(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_link_up(
@@ -977,6 +979,8 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_deck_heart_scan_finished(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_heart_scan_found(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`rssi`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_deck_heart_set_max(`ptr`: Long,`bpm`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_link_down(`ptr`: Long,`failure`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1252,6 +1256,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_heart_scan_found() and 0xFFFF) != 4840) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_heart_set_max() and 0xFFFF) != 33174) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_link_down() and 0xFFFF) != 54182) {
@@ -2004,6 +2011,11 @@ public interface DeckInterface {
     fun `heartScanFound`(`id`: kotlin.String, `name`: kotlin.String, `rssi`: kotlin.Int)
     
     /**
+     * MAX: the maximum heart rate (120 to 230 bpm), synced to the PC.
+     */
+    fun `heartSetMax`(`bpm`: kotlin.UInt)
+    
+    /**
      * The link went down, or a connect try failed (`failure` says why).
      */
     fun `linkDown`(`failure`: LinkFailure?)
@@ -2455,6 +2467,23 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
         FfiConverterString.lower(`id`),
         FfiConverterString.lower(`name`),
         FfiConverterInt.lower(`rssi`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * MAX: the maximum heart rate (120 to 230 bpm), synced to the PC.
+     */
+    @Throws(CoreException::class)override fun `heartSetMax`(`bpm`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_heart_set_max(
+        it,
+        
+        FfiConverterUInt.lower(`bpm`),_status)
 }
     }
     
@@ -5056,8 +5085,8 @@ data class HeartLinkView (
     var `bpm`: kotlin.UInt?
     , 
     /**
-     * The maximum heart rate from the profile the PC syncs; none until set
-     * there.
+     * The maximum heart rate, set on the phone or from the profile the PC
+     * syncs; none until set on either.
      */
     var `maxBpm`: kotlin.UInt?
     

@@ -937,6 +937,11 @@ impl PocketDeck {
     }
 
     /// FORGET the sensor.
+    /// MAX on HEART_LINK: the maximum heart rate zones are a share of.
+    pub fn heart_set_max(&mut self, bpm: u32) -> Result<(), String> {
+        self.heart.set_max(bpm, self.store.as_ref())
+    }
+
     pub fn heart_forget(&mut self) -> Result<(), String> {
         self.heart.forget(self.store.as_ref())
     }

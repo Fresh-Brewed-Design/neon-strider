@@ -353,7 +353,7 @@ own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_i
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
 `data_haven_items_uid`, `data_haven_project`, `data_haven_pull_devices`,
 `data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. The phone's
-BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's THEME: `phone_theme`. The
+BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's THEME: `phone_theme`. A maximum heart rate set on the phone waiting to go up: `phone_max_heart_rate_dirty`. The
 phone's walk being recorded and its screen-awake setting: `pocket_open_walk`, `phone_keep_awake`. The
 phone's own Strava auto-sync (#582), apart from the PC's `stravaAutoSync`: `phone_strava_auto_sync`,
 `phone_strava_since`. One-time markers:

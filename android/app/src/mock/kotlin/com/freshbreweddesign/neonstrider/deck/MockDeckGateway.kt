@@ -255,6 +255,12 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
         return null
     }
 
+    override fun heartSetMax(bpm: Int): String? {
+        if (bpm !in MAX_HR_RANGE) return "Pick a maximum heart rate from 120 to 230 bpm."
+        setHeart(state.value.heart.copy(maxBpm = bpm))
+        return null
+    }
+
     /** Taps the mock's tap run has taken. */
     private var taps = 0
 
@@ -561,6 +567,9 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
         const val OFFLINE = "Treadmill offline."
         const val HEART_OFF = "Turn on HEART_LINK in LABS first."
+
+        /** neon-core's `heart_rate::valid_max`. */
+        val MAX_HR_RANGE = 120..230
         const val LABS_OFF = "Turn on HARDWARE_LINK in LABS first."
         const val NO_PROGRAM = "No program is running."
         const val SPEED_REFUSED = "Speed out of range for the sample deck."

@@ -48,7 +48,8 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   `pocket_heart.rs` (the sensor's scan, find, link and backoff beside the treadmill's, one scan at
   a time, `TickPlan.heart`) driven by `link/HeartTransport.kt`; its reading saves with the samples
   and reaches the engine's `heart_bpm` once a second only for a running program's zone, and the
-  max heart rate comes from the synced profile. Programs on the phone (#560) are neon-core's:
+  max heart rate is set on HEART_LINK (MAX_HR) or comes from the synced profile; one set on the
+  phone goes up as `maxHeartRate` alone (#561, `firestore::Write::Patch`). Programs on the phone (#560) are neon-core's:
   `pocket.rs` keeps the list, last run and running program under the PC's keys (a killed process
   carries on at the same step), `Deck::save_program`/`program_editor` back the editor
   (`ui/ProgramDraft.kt` ports `draft.ts`; one step per row, a bottom sheet per step), ZONE_TILT is

@@ -82,6 +82,12 @@ interface DeckGateway : AutoCloseable {
     /** FORGET the heart rate sensor. Null when done, else why not in words. */
     fun heartForget(): String?
 
+    /**
+     * SET on HEART_LINK's MAX_HR: the maximum heart rate zones are a share of,
+     * 120 to 230 bpm, synced to the PC. Null when kept, else why not in words.
+     */
+    fun heartSetMax(bpm: Int): String?
+
     /** A press on GROUND_TRUTH's card. Null when taken, else why not in words. */
     fun calibrate(press: CalPress): String?
 }
@@ -274,7 +280,7 @@ data class HeartLink(
     val scanning: Boolean,
     /** Beats per minute now; null with no fresh reading. */
     val bpm: Int?,
-    /** The maximum heart rate the PC syncs; null until set there. */
+    /** The maximum heart rate, set here or synced from the PC; null until set on either. */
     val maxBpm: Int?,
 ) {
     companion object {

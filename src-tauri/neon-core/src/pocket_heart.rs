@@ -97,8 +97,8 @@ pub struct HeartLinkView {
     pub scanning: bool,
     /// Beats per minute now; none while there is no fresh reading.
     pub bpm: Option<u32>,
-    /// The maximum heart rate from the profile the PC syncs; none until set
-    /// there.
+    /// The maximum heart rate, set on the phone or from the profile the PC
+    /// syncs; none until set on either.
     pub max_bpm: Option<u32>,
 }
 
@@ -198,6 +198,27 @@ impl HeartLink {
             .get(heart_rate::KEY_MAX_BPM)
             .and_then(|v| v.trim().parse::<u16>().ok())
             .filter(|b| heart_rate::valid_max(*b));
+    }
+
+    /// MAX set on the phone (#561): kept here and marked for DATA_HAVEN to
+    /// send with the profile (`pocket_haven::KEY_MAX_BPM_DIRTY`), so the PC
+    /// gets it too. Out of 120 to 230 bpm is refused.
+    pub fn set_max(&mut self, bpm: u32, store: &dyn SettingsStore) -> Result<(), String> {
+        let bpm = u16::try_from(bpm)
+            .ok()
+            .filter(|b| heart_rate::valid_max(*b))
+            .ok_or_else(|| {
+                format!(
+                    "Pick a maximum heart rate from {} to {} bpm.",
+                    heart_rate::MIN_MAX_BPM,
+                    heart_rate::MAX_MAX_BPM
+                )
+            })?;
+        store.put(heart_rate::KEY_MAX_BPM, &bpm.to_string())?;
+        store.put(crate::pocket_haven::KEY_MAX_BPM_DIRTY, "true")?;
+        self.max_bpm = Some(bpm);
+        log::info!("HEART_LINK: maximum heart rate set on the phone");
+        Ok(())
     }
 
     /// The HEART_LINK Labs switch. Off lets the sensor go and stops every try.
@@ -562,6 +583,31 @@ mod tests {
         let v = h.view(RadioState::Ready, t);
         assert_eq!((v.labs_on, v.status), (false, HeartStatus::Off));
         assert_eq!(h.scan(RadioState::Ready).unwrap_err(), LABS_OFF);
+    }
+
+    #[test]
+    fn max_set_on_the_phone_is_kept_and_marked_for_data_haven() {
+        let store = MemoryStore::default();
+        let mut h = HeartLink::load(&store);
+        assert_eq!(h.max_bpm(), None);
+        assert!(h.set_max(300, &store).unwrap_err().contains("120 to 230"));
+        assert_eq!(
+            store.get(heart_rate::KEY_MAX_BPM),
+            None,
+            "a refused value is not kept"
+        );
+        h.set_max(182, &store).unwrap();
+        assert_eq!(h.max_bpm(), Some(182));
+        assert_eq!(store.get(heart_rate::KEY_MAX_BPM).as_deref(), Some("182"));
+        assert_eq!(
+            store.get(crate::pocket_haven::KEY_MAX_BPM_DIRTY).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            HeartLink::load(&store).max_bpm(),
+            Some(182),
+            "kept across a restart"
+        );
     }
 
     #[test]

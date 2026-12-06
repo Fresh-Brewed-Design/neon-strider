@@ -368,6 +368,11 @@ pub enum Write {
     Delete {
         name: String,
     },
+    /// Only these fields, the rest of the document kept (an update mask).
+    Patch {
+        name: String,
+        fields: BTreeMap<String, Value>,
+    },
 }
 
 impl Write {
@@ -378,6 +383,10 @@ impl Write {
                 json!({ "update": { "name": name, "fields": fields } })
             }
             Write::Delete { name } => json!({ "delete": name }),
+            Write::Patch { name, fields } => json!({
+                "update": { "name": name, "fields": fields },
+                "updateMask": { "fieldPaths": fields.keys().collect::<Vec<_>>() },
+            }),
         }
     }
 }

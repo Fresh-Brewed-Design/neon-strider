@@ -1,0 +1,1 @@
+- POCKET_DECK: set your maximum heart rate on the phone's HEART_LINK panel (MAX_HR). It reaches the PC through DATA_HAVEN.

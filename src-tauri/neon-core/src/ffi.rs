@@ -384,6 +384,11 @@ impl Deck {
         Ok(self.lock().heart_pick(&id)?)
     }
 
+    /// MAX: the maximum heart rate (120 to 230 bpm), synced to the PC.
+    pub fn heart_set_max(&self, bpm: u32) -> Result<(), CoreError> {
+        Ok(self.lock().heart_set_max(bpm)?)
+    }
+
     /// FORGET the heart rate sensor.
     pub fn heart_forget(&self) -> Result<(), CoreError> {
         Ok(self.lock().heart_forget()?)
