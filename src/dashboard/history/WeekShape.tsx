@@ -6,13 +6,18 @@ import { DeskDayRepository } from "../../services/db/repositories/deskDayReposit
 import { LINEUP_ITEM, Lineup } from "../lineup";
 import { Label, Panel, PlainLine } from "../ui";
 import { cx } from "../util";
+import { useLocalDate } from "./useLocalDate";
 import { weekdayDays, weekdayHint, weekdayKm, weekdayName, weekShapeText } from "./weekShapeText";
 
 type Fetched = { shape: WeekShape | null; error: string | null };
 
-/** WEEK_SHAPE from Rust, fetched again each time `refresh` changes (a walk saved or deleted). */
+/**
+ * WEEK_SHAPE from Rust, fetched again each time `refresh` changes (a walk saved or deleted) and
+ * when the local date does, since Rust leaves today out of the averages (#605).
+ */
 function useWeekShape(refresh: string): Fetched | null {
   const [got, setGot] = useState<Fetched | null>(null);
+  const today = useLocalDate();
   useEffect(() => {
     let alive = true;
     DeskDayRepository.getWeekShape().then(
@@ -26,7 +31,7 @@ function useWeekShape(refresh: string): Fetched | null {
     return () => {
       alive = false;
     };
-  }, [refresh]);
+  }, [refresh, today]);
   return got;
 }
 

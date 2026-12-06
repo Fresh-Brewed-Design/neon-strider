@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 import type { WeekShape } from "../../ipc";
 import { WeekShapePanel } from "./WeekShape";
+import { LOCAL_DATE_CHECK_MS, localDate } from "./useLocalDate";
 import { weekdayDays, weekdayHint, weekdayKm, weekShapeText } from "./weekShapeText";
 
 function shape(days: [number, number][]): WeekShape {
@@ -78,5 +79,31 @@ describe("WEEK_SHAPE card", () => {
     const { container } = render(<WeekShapePanel refresh="0" />);
     await screen.findByLabelText("Fri: 2.1 km over 6 desk days");
     expect(container.textContent).not.toMatch(/best|record|streak|top/i);
+  });
+});
+
+describe("WEEK_SHAPE at midnight (#605)", () => {
+  it("reads the averages again once the local date changes, with History left open", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 4, 23, 59, 0));
+      vi.mocked(invoke).mockClear();
+      vi.mocked(invoke).mockImplementation((cmd) => (cmd === "week_shape" ? Promise.resolve(USUAL) : Promise.resolve()));
+      render(<WeekShapePanel refresh="0" />);
+      const reads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "week_shape").length;
+      expect(reads()).toBe(1);
+
+      await act(async () => vi.advanceTimersByTime(LOCAL_DATE_CHECK_MS));
+      expect(reads()).toBe(1);
+
+      await act(async () => vi.advanceTimersByTime(LOCAL_DATE_CHECK_MS));
+      expect(reads()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the local date", () => {
+    expect(localDate(new Date(2026, 0, 5, 0, 0, 1))).toBe("2026-01-05");
   });
 });
