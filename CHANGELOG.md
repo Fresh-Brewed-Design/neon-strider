@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.30.0 (2026-12-06)
+
+### New
+
+- POCKET_DECK: calibration saved on the phone now reaches the PC through DATA_HAVEN, and the PC's still reaches the phone, the newer change kept.
+
 ## 2.29.0 (2026-12-06)
 
 ### New

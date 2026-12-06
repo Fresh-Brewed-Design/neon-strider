@@ -1,1 +1,0 @@
-- POCKET_DECK: calibration saved on the phone now reaches the PC through DATA_HAVEN, and the PC's still reaches the phone, the newer change kept.
