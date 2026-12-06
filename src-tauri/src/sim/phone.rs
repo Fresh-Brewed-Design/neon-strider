@@ -18,7 +18,7 @@ use crate::persistence::SettingsStore;
 use crate::protocol::{Control, MachineStatus};
 use neon_core::pocket::{
     DeckCommand, FoundDeck, LinkFailure, LinkStep, MemoryStore, PhoneLinkPhase, PocketDeck,
-    RadioState,
+    RadioState, WallClock,
 };
 use neon_core::pocket_haven::Store;
 use neon_core::pocket_heart::HeartStep;
@@ -96,6 +96,9 @@ struct Phone {
     linked: bool,
     bluetooth: bool,
     t: Instant,
+    /// The phone's clock on the test clock, so time with the process dead
+    /// passes for the saved program too.
+    wall: WallClock,
     sent: Vec<Packet>,
     connects: u32,
     /// The walk's speed once `walking` got the belt up to it.
@@ -118,13 +121,18 @@ impl Phone {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let t = Instant::now();
+        let wall = WallClock::Pinned {
+            at: t,
+            ms: 1_764_950_400_000,
+        };
         let db = Db::default();
         let mut p = Self {
             deck: SimDeck::new(t),
-            pocket: PocketDeck::with_walks(
+            pocket: PocketDeck::with_walks_on(
                 Box::new(db.clone()),
                 Box::new(StoreWalks(book.clone())),
                 t,
+                wall,
             ),
             db,
             book,
@@ -132,6 +140,7 @@ impl Phone {
             linked: false,
             bluetooth: true,
             t,
+            wall,
             sent: vec![],
             connects: 0,
             kmh: 0.0,
@@ -274,13 +283,19 @@ impl Phone {
     /// on. The app opens again: a fresh deck reads the same database, the
     /// permissions check out, and the first beats reconnect.
     fn kill_and_reopen(&mut self) {
+        self.kill_and_reopen_after(5.0);
+    }
+
+    /// [`Phone::kill_and_reopen`] with the process dead for `secs`.
+    fn kill_and_reopen_after(&mut self, secs: f64) {
         self.deck.drop_link();
         self.linked = false;
-        self.run_deck_alone(5.0);
-        self.pocket = PocketDeck::with_walks(
+        self.run_deck_alone(secs);
+        self.pocket = PocketDeck::with_walks_on(
             Box::new(self.db.clone()),
             Box::new(StoreWalks(self.book.clone())),
             self.t,
+            self.wall,
         );
         self.pocket.set_radio(RadioState::Ready, self.t);
     }
@@ -1011,6 +1026,29 @@ fn a_killed_process_carries_the_program_on_at_the_same_step() {
     // And on to its next step on time.
     p.run(90.0);
     assert_eq!(p.program_step(), Some((2, None)));
+    assert!(p.deck.running_at(3.0), "{} km/h", p.deck.speed_kmh());
+}
+
+#[test]
+fn a_killed_process_counts_the_time_it_was_dead_in_the_step() {
+    // Step 2 (4 km/h) runs from 2:00 to 4:00. The process dies 30 s into it
+    // and is dead for 60 s with the belt running, so 30 s of the step are
+    // left at the reopen, as on the wall clock (#611).
+    let mut p = Phone::linked();
+    p.run_program("Phone intervals", intervals());
+    p.run(150.0);
+    assert_eq!(p.program_step(), Some((1, None)));
+    p.kill_and_reopen_after(60.0);
+    p.run(20.0);
+    assert_eq!(p.program_step(), Some((1, None)), "still the same step");
+    assert!(p.deck.running_at(4.0), "{} km/h", p.deck.speed_kmh());
+    p.run(15.0);
+    assert_eq!(
+        p.program_step(),
+        Some((2, None)),
+        "the dead minute counted in the step"
+    );
+    p.run(10.0);
     assert!(p.deck.running_at(3.0), "{} km/h", p.deck.speed_kmh());
 }
 
