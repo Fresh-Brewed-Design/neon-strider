@@ -608,14 +608,12 @@ internal fun StepSheet(
             NumberField("Low, % of max", step.zoneLow, null) { onChange(step.copy(zoneLow = it)) }
             NumberField("High, % of max", step.zoneHigh, errors.zone) { onChange(step.copy(zoneHigh = it)) }
             ProgramDrafts.zoneLine(step, limits.maxHeartRateBpm)?.let { Text(text = wholeParts(it), style = NeonType.plain) }
-            if (limits.zoneTilt) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(ZoneTrim.SPEED to "trim speed", ZoneTrim.INCLINE to "trim incline", ZoneTrim.BOTH to "trim both").forEach { (trim, plain) ->
-                        ChoiceButton(trim.name, plain, step.zoneTrim == trim, NeonYellow, onClick = { onChange(step.copy(zoneTrim = trim)) })
-                    }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ZoneTrim.SPEED to "trim speed", ZoneTrim.INCLINE to "trim incline", ZoneTrim.BOTH to "trim both").forEach { (trim, plain) ->
+                    ChoiceButton(trim.name, plain, step.zoneTrim == trim, NeonYellow, onClick = { onChange(step.copy(zoneTrim = trim)) })
                 }
-                PlainText("Incline trims move at most one deck level a minute, up to 2 % from the step's incline.")
             }
+            PlainText("Incline trims move at most one deck level a minute, up to 2 % from the step's incline.")
             PlainText("A heart zone trims a moving step's speed by up to 1 km/h and never starts the belt.")
             PlainText("Each zone step waits 2 minutes for the pulse to settle before trimming.")
             PlainText("Zones are a share of the ${limits.maxHeartRateBpm} bpm max heart rate set on the PC.")

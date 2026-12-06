@@ -72,13 +72,13 @@ class LiveWordsTest {
     }
 
     @Test
-    fun withHardwareLinkOnTheLinkSpeaksNeonCoresWords() {
+    fun hardwareLinkAtWorkSpeaksNeonCoresWords() {
         val busy = SampleSnapshots.offline.copy(
             link = SampleSnapshots.offline.link.copy(phone = SampleSnapshots.Links.relinkBusy),
         )
         assertEquals(Label("RELINK 30S", "treadmill offline"), LiveWords.link(busy))
         assertEquals("Your treadmill did not take the link.", LiveWords.offline(busy))
-        assertEquals("Turn on HARDWARE_LINK under System, LABS.", LiveWords.offline(SampleSnapshots.offline))
+        assertEquals("Link a treadmill under System, HARDWARE_LINK.", LiveWords.offline(SampleSnapshots.offline))
         assertEquals(null, LiveWords.offline(SampleSnapshots.idle))
     }
 }

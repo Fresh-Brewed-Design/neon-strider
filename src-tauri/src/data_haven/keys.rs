@@ -253,17 +253,13 @@ pub const LOCAL: &[&str] = &[
     // The saved treadmill, the safety stop (DEADMAN_SWITCH stays a choice
     // made at each treadmill) and the heart rate sensor.
     "lastDeviceId",
-    // The phone's remembered treadmill name and its HARDWARE_LINK Labs switch (POCKET_DECK).
+    // The phone's remembered treadmill name (POCKET_DECK).
     "lastDeviceName",
-    "labs_phone_link",
-    // The phone's HEART_LINK Labs switch (#581).
-    "labs_phone_heart",
     // The phone's walk being recorded, ended at the next start if its process died (#559).
     "pocket_open_walk",
     // The phone's screen-awake setting while the belt runs (#559).
     "phone_keep_awake",
-    // The phone's Strava (#582): its Labs switch, its own auto-sync and since when.
-    "labs_phone_strava",
+    // The phone's Strava (#582): its own auto-sync and since when.
     "phone_strava_auto_sync",
     "phone_strava_since",
     "footfall_stop",
@@ -276,9 +272,13 @@ pub const LOCAL: &[&str] = &[
     "ghost_pod_enabled",
     "ghost_pod_power",
     "labs_calibration_targets",
+    "labs_typing_speed",
+    // Switches that left Labs, deleted at start-up (the phone's too).
     "labs_data_haven",
     "labs_deck_sweep",
-    "labs_typing_speed",
+    "labs_phone_heart",
+    "labs_phone_link",
+    "labs_phone_strava",
     "zone_incline_trim",
     // Programs: the list syncs program by program; these are this device's.
     "programs",

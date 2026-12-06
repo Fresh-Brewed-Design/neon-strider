@@ -2,7 +2,7 @@
 
 The phone app (POCKET_DECK): Kotlin, Jetpack Compose and Material 3 on the
 desktop's engine, `neon-core`, through UniFFI. Building, flavors,
-sideloading and the treadmill link (HARDWARE_LINK, a Labs switch) are in
+sideloading and the treadmill link (HARDWARE_LINK) are in
 [docs/android.md](../docs/android.md).
 
 The Bluetooth transport (`app/src/real/.../link/`) only moves bytes and

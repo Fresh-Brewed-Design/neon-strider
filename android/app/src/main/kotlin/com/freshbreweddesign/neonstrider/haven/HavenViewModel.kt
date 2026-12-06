@@ -113,8 +113,6 @@ class HavenViewModel(
         }
     }
 
-    fun setLabs(on: Boolean) = account({ gateway.setLabs(on) }, thenSync = on)
-
     fun signInGoogle(idToken: String) = account({ gateway.signInGoogle(idToken) }, thenSync = true)
 
     fun signInPassword(email: String, password: String) =

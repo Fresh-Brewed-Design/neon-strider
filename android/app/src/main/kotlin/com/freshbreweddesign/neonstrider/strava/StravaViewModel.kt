@@ -64,8 +64,6 @@ class StravaViewModel(
         }
     }
 
-    fun setLabs(on: Boolean) = act({ gateway.setLabs(on) })
-
     fun setAutoSync(on: Boolean) = act({ gateway.setAutoSync(on) }, after = { if (on) pass(manual = false) })
 
     fun saveApp(clientId: String, clientSecret: String) = act({ gateway.saveApp(clientId, clientSecret) })
@@ -159,8 +157,8 @@ class StravaViewModel(
 
 /** The STRAVA panel's sentences that count, and when the phone uploads. */
 object StravaWords {
-    /** Auto-sync will send walks: STRAVA on, auto-sync on, connected. */
-    fun syncs(s: StravaState): Boolean = s.labsOn && s.autoSync && s.connected
+    /** Auto-sync will send walks: auto-sync on and connected. */
+    fun syncs(s: StravaState): Boolean = s.autoSync && s.connected
 
     /** The account line. */
     fun account(s: StravaState): String = when {

@@ -21,9 +21,9 @@
 //! killed and started again) is a new link too, so a moving belt is adopted
 //! and a still one stays still. Nothing in the link plan sends a packet.
 //!
-//! The phone link sits behind its Labs switch (HARDWARE_LINK,
-//! [`KEY_LABS_PHONE_LINK`], off by default): off, the plan asks for nothing
-//! and the deck stays unlinked, as the first Android build was.
+//! The phone link (HARDWARE_LINK) tries a treadmill only once one is picked
+//! (CONNECT after a SCAN) and remembered; with none, the plan asks for
+//! nothing.
 //!
 //! The walks save to the phone's database through [`WalkBook`]
 //! (`pocket_walks.rs`): a row when the belt starts a walk, a sample a second,
@@ -43,9 +43,9 @@
 //! carries on at the same step once the belt is found running (and waits
 //! for GO when it is found still, as after a desktop restart). A list
 //! DATA_HAVEN changed (`pocket_haven::programs_pass`) is read again. The
-//! heart rate reading, the maximum heart rate, STRIDE_FIT and the ZONE_TILT
-//! switch ([`KEY_ZONE_TILT`]) reach the engine each second as on the
-//! desktop, so heart zones trim a moving belt; nothing in them starts,
+//! heart rate reading, the maximum heart rate and STRIDE_FIT reach the
+//! engine each second as on the desktop, so heart zones trim a moving belt
+//! as each step saved (ZONE_TILT); nothing in them starts,
 //! resumes or stops it.
 //!
 //! Built for the Android library (`uniffi`) and for tests (`test-support`,
@@ -67,9 +67,12 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Settings key: the phone's Labs switch for its treadmill link
-/// (HARDWARE_LINK), "true" when on. Off by default.
-pub const KEY_LABS_PHONE_LINK: &str = "labs_phone_link";
+/// Settings key: HARDWARE_LINK's old Labs switch, read once at start-up and
+/// then deleted. "false" with a treadmill remembered is a user who linked one
+/// and switched HARDWARE_LINK off (the switch kept the treadmill): it is
+/// forgotten, so the phone never links the treadmill (and takes it from the
+/// PC) without a new CONNECT. Unset or "true" changes nothing.
+pub const KEY_OLD_LABS_PHONE_LINK: &str = "labs_phone_link";
 /// Settings key: the remembered treadmill's name, as its scan gave it, beside
 /// its id under `KEY_LAST_DEVICE_ID`.
 pub const KEY_LAST_DEVICE_NAME: &str = "lastDeviceName";
@@ -80,9 +83,10 @@ pub const KEY_OPEN_WALK: &str = "pocket_open_walk";
 /// Settings key: keep the phone's screen on while the belt runs, "false"
 /// when switched off. On by default: Live is the phone's treadmill console.
 pub const KEY_KEEP_AWAKE: &str = "phone_keep_awake";
-/// Settings key: ZONE_TILT on the phone, "true" when on (the desktop's key;
-/// each device keeps its own). Off by default: heart zones trim speed only.
-pub const KEY_ZONE_TILT: &str = "zone_incline_trim";
+/// Settings key: ZONE_TILT's old Labs switch on the phone (the desktop's key),
+/// deleted unread at start-up: each zone step saves what it trims, so the
+/// switch only hid that choice in the editor.
+pub const KEY_OLD_ZONE_TILT: &str = "zone_incline_trim";
 
 /// The engine's once-a-second work (programs, heart rate) runs this often,
 /// as the desktop worker's `SECOND_TICK` does.
@@ -199,8 +203,6 @@ pub struct FoundDeck {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum PhoneLinkPhase {
-    /// The Labs switch is off.
-    Off,
     NoPermission,
     BluetoothOff,
     NoAdapter,
@@ -219,7 +221,6 @@ pub enum PhoneLinkPhase {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PhoneLinkView {
-    pub labs_on: bool,
     pub phase: PhoneLinkPhase,
     /// The link's codename: LINKED, SCANNING, LINKING 2/3, RELINK 15S,
     /// NO SIGNAL, BT OFF or NO_CARRIER (the desktop's link words).
@@ -356,7 +357,6 @@ enum Scan {
 
 /// The link's plan: what is remembered, what is under way, when to try again.
 struct Plan {
-    labs_on: bool,
     radio: RadioState,
     /// The app is on screen: retries stay fast, as on a PC in use.
     foreground: bool,
@@ -468,8 +468,6 @@ pub struct PocketDeck {
     run_saved: Option<(Option<SavedRun>, Instant)>,
     /// The last run program as saved ([`programs::KEY_LAST_RUN`]).
     last_run_saved: Option<u32>,
-    /// ZONE_TILT ([`KEY_ZONE_TILT`]).
-    zone_tilt: bool,
     /// The running program DATA_HAVEN was last told of.
     running_published: Option<u32>,
     /// The treadmill last told to DATA_HAVEN as busy (`set_busy_treadmill`).
@@ -550,7 +548,22 @@ impl PocketDeck {
                 Err(why) => log::info!("Program {} not carried on: {why}", saved.program_id),
             }
         }
-        let labs_on = store.get(KEY_LABS_PHONE_LINK).as_deref() == Some("true");
+        // See `KEY_OLD_LABS_PHONE_LINK` and `KEY_OLD_ZONE_TILT`.
+        if let Some(old) = store.get(KEY_OLD_LABS_PHONE_LINK) {
+            if old == "false" {
+                for key in [KEY_LAST_DEVICE_ID, KEY_LAST_DEVICE_NAME] {
+                    if let Err(e) = store.remove(key) {
+                        log::warn!("HARDWARE_LINK: could not forget the treadmill: {e}");
+                    }
+                }
+            }
+            if let Err(e) = store.remove(KEY_OLD_LABS_PHONE_LINK) {
+                log::warn!("HARDWARE_LINK: could not drop the old Labs switch: {e}");
+            }
+        }
+        if let Err(e) = store.remove(KEY_OLD_ZONE_TILT) {
+            log::warn!("ZONE_TILT: could not drop the old Labs switch: {e}");
+        }
         let remembered = store.get(KEY_LAST_DEVICE_ID).map(|id| FoundDeck {
             name: store
                 .get(KEY_LAST_DEVICE_NAME)
@@ -575,13 +588,11 @@ impl PocketDeck {
             programs_version: 0,
             run_saved: None,
             last_run_saved: last_run,
-            zone_tilt: store.get(KEY_ZONE_TILT).as_deref() == Some("true"),
             running_published: None,
             busy_published: None,
             calibration: CalibrationSnapshot::default(),
             traffic: crate::traffic::Recorder::default(),
             plan: Plan {
-                labs_on,
                 // Until the app says otherwise: nothing is tried before it
                 // has checked its permissions.
                 radio: RadioState::NoPermission,
@@ -603,9 +614,7 @@ impl PocketDeck {
             },
             store,
         };
-        if labs_on {
-            deck.aim_at_remembered(now);
-        }
+        deck.aim_at_remembered(now);
         deck
     }
 
@@ -655,20 +664,6 @@ impl PocketDeck {
     }
 
     // ---- The radio and the link ----
-
-    /// The Labs switch. Off drops the link (the belt carries on by itself,
-    /// as when the desktop app closes) and stops every try.
-    pub fn set_labs(&mut self, on: bool, now: Instant) -> Result<(), String> {
-        self.store
-            .put(KEY_LABS_PHONE_LINK, if on { "true" } else { "false" })?;
-        self.plan.labs_on = on;
-        if on {
-            self.aim_at_remembered(now);
-        } else {
-            self.stand_down();
-        }
-        Ok(())
-    }
 
     /// Whether the radio can be used. Coming back (Bluetooth switched on,
     /// Nearby devices allowed) tries the remembered treadmill at once.
@@ -816,7 +811,7 @@ impl PocketDeck {
         let gave_up = std::mem::take(&mut p.gave_up);
         p.linked_at = None;
         p.last_frame = None;
-        let usable = p.labs_on && p.radio == RadioState::Ready;
+        let usable = p.radio == RadioState::Ready;
         if let Some(f) = failure {
             p.problem = Some(f);
         }
@@ -941,11 +936,6 @@ impl PocketDeck {
     }
 
     // ---- HEART_LINK (#581) ----
-
-    /// The HEART_LINK Labs switch, saved in the phone's database.
-    pub fn heart_set_labs(&mut self, on: bool) -> Result<(), String> {
-        self.heart.set_labs(on, self.store.as_ref())
-    }
 
     /// SCAN for heart rate sensors.
     pub fn heart_scan(&mut self) -> Result<(), String> {
@@ -1300,27 +1290,13 @@ impl PocketDeck {
         )
     }
 
-    /// ZONE_TILT: heart zones may trim incline too.
-    pub fn zone_tilt(&self) -> bool {
-        self.zone_tilt
-    }
-
-    /// Switch ZONE_TILT, saved in the phone's database.
-    pub fn set_zone_tilt(&mut self, on: bool) -> Result<(), String> {
-        self.store
-            .put(KEY_ZONE_TILT, if on { "true" } else { "false" })?;
-        self.zone_tilt = on;
-        Ok(())
-    }
-
     /// What the running program reads each second, as the desktop's worker
     /// sets it: the fresh heart rate (zones and a cool-down's pulse target),
-    /// the maximum, ZONE_TILT and STRIDE_FIT. Only a zone trims, and only a
+    /// the maximum and STRIDE_FIT. Only a zone trims, and only a
     /// moving belt.
     fn feed_program_inputs(&mut self, now: Instant) {
         self.state.heart_bpm = self.heart.fresh_bpm(now).map(u32::from);
         self.state.max_heart_rate = self.max_heart_rate();
-        self.state.zone_incline_trim = self.zone_tilt;
         self.state.stride_fit_kmh = self.stride_fit_kmh();
     }
 
@@ -1413,12 +1389,9 @@ impl PocketDeck {
                 ("NO_CARRIER".to_string(), Some("Nearby devices not allowed"))
             }
             PhoneLinkPhase::NoAdapter => ("NO_CARRIER".to_string(), Some("no Bluetooth on phone")),
-            PhoneLinkPhase::Off | PhoneLinkPhase::Idle => {
-                ("NO_CARRIER".to_string(), Some("treadmill offline"))
-            }
+            PhoneLinkPhase::Idle => ("NO_CARRIER".to_string(), Some("treadmill offline")),
         };
         let problem = match phase {
-            PhoneLinkPhase::Off => None,
             PhoneLinkPhase::NoPermission => Some(LinkFailure::NoPermission),
             PhoneLinkPhase::BluetoothOff => Some(LinkFailure::BluetoothOff),
             PhoneLinkPhase::NoAdapter => Some(LinkFailure::NoAdapter),
@@ -1426,7 +1399,6 @@ impl PocketDeck {
             _ => p.problem,
         };
         PhoneLinkView {
-            labs_on: p.labs_on,
             phase,
             word,
             plain: plain.map(str::to_string),
@@ -1445,9 +1417,6 @@ impl PocketDeck {
     // ---- Inside ----
 
     fn usable(&self) -> Result<(), String> {
-        if !self.plan.labs_on {
-            return Err("Turn on HARDWARE_LINK in LABS first.".to_string());
-        }
         match self.plan.radio {
             RadioState::Ready => Ok(()),
             r => Err(failure_lines(match r {
@@ -1666,15 +1635,13 @@ impl PocketDeck {
         p.connected.is_some()
             || p.connecting_since.is_some()
             || p.disconnect_wanted
-            || (p.labs_on && (p.scan != Scan::Idle || p.target.is_some()))
+            || p.scan != Scan::Idle
+            || p.target.is_some()
             || self.heart.keep_alive(&self.heart_beat())
     }
 
     fn phase(&self, now: Instant) -> PhoneLinkPhase {
         let p = &self.plan;
-        if !p.labs_on {
-            return PhoneLinkPhase::Off;
-        }
         match p.radio {
             RadioState::NoPermission => return PhoneLinkPhase::NoPermission,
             RadioState::BluetoothOff => return PhoneLinkPhase::BluetoothOff,
@@ -1727,7 +1694,7 @@ impl PocketDeck {
             }
             return LinkStep::Wait;
         }
-        if !p.labs_on || p.radio != RadioState::Ready {
+        if p.radio != RadioState::Ready {
             return LinkStep::Wait;
         }
         match p.scan {
@@ -1832,10 +1799,9 @@ mod tests {
         }
     }
 
-    /// A deck with the switch on and the radio ready.
+    /// A deck with the radio ready.
     fn ready(store: MemoryStore, now: Instant) -> PocketDeck {
         let mut d = PocketDeck::new(Box::new(store), now);
-        d.set_labs(true, now).unwrap();
         d.set_radio(RadioState::Ready, now);
         d
     }
@@ -1858,7 +1824,7 @@ mod tests {
     }
 
     #[test]
-    fn off_by_default_and_asks_for_nothing() {
+    fn with_no_treadmill_remembered_it_asks_for_nothing() {
         let _globals = globals();
         let now = Instant::now();
         let mut d = PocketDeck::new(Box::new(MemoryStore::default()), now);
@@ -1867,24 +1833,44 @@ mod tests {
         assert_eq!(plan.step, LinkStep::Wait);
         assert!(!plan.keep_alive);
         assert!(packet.is_none());
-        let v = d.link_view(now);
-        assert_eq!((v.labs_on, v.phase), (false, PhoneLinkPhase::Off));
-        assert_eq!(
-            d.scan().unwrap_err(),
-            "Turn on HARDWARE_LINK in LABS first."
-        );
+        assert_eq!(d.link_view(now).phase, PhoneLinkPhase::Idle);
+    }
+
+    /// HARDWARE_LINK left Labs: a switch saved off forgets the treadmill it
+    /// kept, so the phone tries nothing until a new CONNECT; one saved on
+    /// keeps it and tries it. The old keys go either way, ZONE_TILT's too.
+    #[test]
+    fn the_old_labs_switch_saved_off_forgets_its_kept_treadmill() {
+        let _globals = globals();
+        let now = Instant::now();
+        for (old, kept) in [("false", false), ("true", true)] {
+            let store = MemoryStore::default();
+            store.put(KEY_OLD_LABS_PHONE_LINK, old).unwrap();
+            store.put(KEY_OLD_ZONE_TILT, "true").unwrap();
+            store.put(KEY_LAST_DEVICE_ID, ID).unwrap();
+            store.put(KEY_LAST_DEVICE_NAME, "FS-ARES").unwrap();
+            let mut d = ready(store, now);
+            assert_eq!(d.link_view(now).remembered.is_some(), kept, "{old}");
+            let want = if kept {
+                LinkStep::Connect { id: ID.into() }
+            } else {
+                LinkStep::Wait
+            };
+            assert_eq!(step(&mut d, now), want, "{old}");
+            assert_eq!(d.store.get(KEY_LAST_DEVICE_ID).is_some(), kept);
+            assert_eq!(d.store.get(KEY_OLD_LABS_PHONE_LINK), None);
+            assert_eq!(d.store.get(KEY_OLD_ZONE_TILT), None);
+        }
     }
 
     #[test]
-    fn the_switch_and_the_treadmill_are_kept_in_the_store() {
+    fn the_treadmill_is_kept_in_the_store() {
         let _globals = globals();
         let now = Instant::now();
         let d = linked(now);
         let v = d.link_view(now);
         assert_eq!(v.remembered.as_ref().map(|r| r.id.as_str()), Some(ID));
         assert_eq!(v.phase, PhoneLinkPhase::NoSignal, "no frame yet");
-        let store = d.store.get(KEY_LABS_PHONE_LINK);
-        assert_eq!(store.as_deref(), Some("true"));
         assert_eq!(d.store.get(KEY_LAST_DEVICE_ID).as_deref(), Some(ID));
         assert_eq!(
             d.store.get(KEY_LAST_DEVICE_NAME).as_deref(),
@@ -1897,7 +1883,6 @@ mod tests {
         let _globals = globals();
         let now = Instant::now();
         let store = MemoryStore::default();
-        store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
         store.put(KEY_LAST_DEVICE_ID, ID).unwrap();
         let mut d = PocketDeck::new(Box::new(store), now);
         assert_eq!(step(&mut d, now), LinkStep::Wait, "permissions unchecked");
@@ -1912,7 +1897,6 @@ mod tests {
         let _globals = globals();
         let t0 = Instant::now();
         let store = MemoryStore::default();
-        store.put(KEY_LABS_PHONE_LINK, "true").unwrap();
         store.put(KEY_LAST_DEVICE_ID, ID).unwrap();
         let mut d = PocketDeck::new(Box::new(store), t0);
         d.set_radio(RadioState::Ready, t0);
@@ -2031,21 +2015,6 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_off_drops_the_link_and_keeps_the_treadmill() {
-        let _globals = globals();
-        let t = Instant::now();
-        let mut d = linked(t);
-        d.set_labs(false, t).unwrap();
-        assert_eq!(step(&mut d, t), LinkStep::Disconnect);
-        d.link_down(None, t);
-        assert_eq!(step(&mut d, t), LinkStep::Wait);
-        assert!(!d.tick(t).0.keep_alive);
-        assert_eq!(d.link_view(t).phase, PhoneLinkPhase::Off);
-        d.set_labs(true, t).unwrap();
-        assert_eq!(step(&mut d, t), LinkStep::Connect { id: ID.into() });
-    }
-
-    #[test]
     fn bluetooth_off_waits_and_on_tries_at_once() {
         let _globals = globals();
         let t = Instant::now();
@@ -2147,7 +2116,6 @@ mod tests {
 
     /// HEART_LINK on, a watch picked and linked beside the treadmill.
     fn with_watch(d: &mut PocketDeck, t: Instant) {
-        d.heart_set_labs(true).unwrap();
         d.heart_scan().unwrap();
         assert!(matches!(d.tick(t).0.heart, HeartStep::Scan { .. }));
         d.heart_scan_found("W1", "Forerunner", -50);
@@ -2174,7 +2142,6 @@ mod tests {
         let _globals = globals();
         let t = Instant::now();
         let mut d = ready(MemoryStore::default(), t);
-        d.heart_set_labs(true).unwrap();
         d.scan().unwrap();
         d.heart_scan().unwrap();
         let (plan, _) = d.tick(t);
@@ -2300,17 +2267,6 @@ mod tests {
             .any(|q| q.id == id && q.name == "Lunch loop"));
         again.delete_program(id, t).unwrap();
         assert!(!again.programs().iter().any(|q| q.id == id));
-    }
-
-    #[test]
-    fn zone_tilt_is_off_until_switched_on_and_kept() {
-        let _globals = globals();
-        let t = Instant::now();
-        let mut d = PocketDeck::new(Box::new(MemoryStore::default()), t);
-        assert!(!d.zone_tilt());
-        d.set_zone_tilt(true).unwrap();
-        assert!(d.zone_tilt());
-        assert_eq!(d.store.get(KEY_ZONE_TILT).as_deref(), Some("true"));
     }
 
     #[test]

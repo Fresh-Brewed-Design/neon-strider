@@ -1366,7 +1366,92 @@ const MIGRATIONS: &[Migration] = &[
     migration_26_cloud_sync,
     migration_27_limits_per_treadmill,
     migration_28_session_program_ids,
+    migration_29_vo2_max_zone_tilt,
 ];
+
+/// Migration 29: ZONE_TILT left Labs, and the seeded VO2 max's four climbs
+/// hold their 85 to 95 % zone with incline and speed (`ZoneTrim::Both`):
+/// the climbs are incline work already, so the zone moves the incline first,
+/// within 2 % of the climb's 10 %, then the speed. Only a VO2 max exactly as
+/// `seed_programs` and migrations 11 and 24 left it (name, note, repeat,
+/// every step's minutes, speed, incline, zone, kind and pulse target, no
+/// trim on any zone) gets it. An edited copy is left as it is.
+///
+/// Frozen: the values are written out here, not read from `seed_programs`.
+fn migration_29_vo2_max_zone_tilt(tx: &Transaction) -> rusqlite::Result<()> {
+    let Some(raw) = get_setting_str(tx, "programs") else {
+        return Ok(()); // Never seeded: the first start seeds the climbs on both.
+    };
+    if let Some(programs) = vo2_max_zone_tilt_v29(&raw) {
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('programs', ?1)",
+            params![programs],
+        )?;
+    }
+    Ok(())
+}
+
+/// Migration 29's change to the stored programs JSON; `None` when there is
+/// nothing to change or the value can't be read.
+fn vo2_max_zone_tilt_v29(raw: &str) -> Option<String> {
+    use serde_json::{json, Value};
+    let mut list: Vec<Value> = serde_json::from_str(raw).ok()?;
+    // VO2 max's steps as migration 24 left them: minutes, km/h, incline %,
+    // whether the step holds the 85 to 95 % zone, its kind, and its pulse
+    // target (% of max).
+    let mut seed = vec![(5.0, 4.5, 0.0, false, "warm_up", None)];
+    for _ in 0..4 {
+        seed.push((4.0, 6.0, 10.0, true, "interval", None));
+        seed.push((3.0, 4.0, 0.0, false, "rest", None));
+    }
+    seed.push((3.0, 3.0, 0.0, false, "cool_down", Some(60.0)));
+    let num = |v: &Value, x: f64| v.as_f64().is_some_and(|f| (f - x).abs() < 1e-3);
+    let zone_ok = |s: &Value, climb: bool| {
+        let z = &s["zone"];
+        if !climb {
+            return z.is_null();
+        }
+        z["low_pct"].as_f64() == Some(85.0)
+            && z["high_pct"].as_f64() == Some(95.0)
+            && z.get("trim").is_none_or(Value::is_null)
+    };
+    let pulse_ok = |s: &Value, want: Option<f64>| match want {
+        None => s.get("pulse_end").is_none_or(Value::is_null),
+        Some(pct) => num(&s["pulse_end"]["below_pct"], pct),
+    };
+    let mut changed = false;
+    for p in list.iter_mut() {
+        let untouched = p["name"] == "VO2 max"
+            && p["note"] == VO2_MAX_NOTE_V24
+            && p["repeat_every_minutes"].is_null()
+            && p["steps"].as_array().is_some_and(|s| {
+                s.len() == seed.len()
+                    && s.iter()
+                        .zip(&seed)
+                        .all(|(s, &(min, kmh, pct, climb, kind, pulse))| {
+                            num(&s["duration_minutes"], min)
+                                && num(&s["speed_kmh"], kmh)
+                                && num(&s["incline_pct"], pct)
+                                && zone_ok(s, climb)
+                                && s["kind"] == kind
+                                && pulse_ok(s, pulse)
+                        })
+            });
+        if !untouched {
+            continue;
+        }
+        for s in p["steps"].as_array_mut()? {
+            if !s["zone"].is_null() {
+                s["zone"]["trim"] = json!("both");
+            }
+        }
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    serde_json::to_string(&list).ok()
+}
 
 /// Migration 28: the programs a walk ran by id (#603). Walks saved the
 /// program's name only, so a rename started its PROGRAM_TALLY over and took
@@ -4529,6 +4614,10 @@ mod db_tests {
         seeded.retain(|p| p.name != "Workday");
         for p in seeded.iter_mut().filter(|p| p.name == "VO2 max") {
             p.note = Some(VO2_MAX_NOTE_V11.to_string());
+            // Migration 29 gives the climbs their incline trim later.
+            for z in p.steps.iter_mut().filter_map(|s| s.zone.as_mut()) {
+                z.trim = None;
+            }
         }
         let rest: Vec<_> = list
             .iter()
@@ -4843,6 +4932,70 @@ mod db_tests {
             migrate_through(&mut conn, 11);
             assert_eq!(stored_programs(&conn), list, "{}", what);
         }
+    }
+
+    #[test]
+    fn migration_29_gives_an_unedited_vo2_max_its_incline_trim() {
+        use crate::programs::ZoneTrim;
+        let mut conn = seeds_at_v10();
+        migrate_through(&mut conn, 28);
+        let before = stored_programs(&conn);
+        let vo2 = before.iter().find(|p| p.name == "VO2 max").unwrap();
+        assert!(vo2
+            .steps
+            .iter()
+            .filter_map(|s| s.zone)
+            .all(|z| z.trim.is_none()));
+        migrate_through(&mut conn, 29);
+        let list = stored_programs(&conn);
+        let vo2 = list.iter().find(|p| p.name == "VO2 max").unwrap();
+        let trims: Vec<_> = vo2
+            .steps
+            .iter()
+            .filter_map(|s| s.zone)
+            .map(|z| z.trim)
+            .collect();
+        assert_eq!(trims, vec![Some(ZoneTrim::Both); 4]);
+        // Every other program is as it was, and VO2 max is a new install's.
+        for (b, a) in before.iter().zip(&list) {
+            if b.name != "VO2 max" {
+                assert_eq!(a, b, "{}", b.name);
+            }
+        }
+        let seeded = crate::programs::seed_programs();
+        let want = seeded.iter().find(|p| p.name == "VO2 max").unwrap();
+        assert_eq!(vo2.steps, want.steps);
+        // Forced to run again, nothing changes.
+        let raw = get_setting_str(&conn, "programs");
+        conn.execute_batch("PRAGMA user_version = 28").unwrap();
+        migrate_through(&mut conn, 29);
+        assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    #[test]
+    fn migration_29_leaves_an_edited_vo2_max_alone() {
+        use crate::programs::ZoneTrim;
+        type Edit<'a> = (&'a str, &'a dyn Fn(&mut crate::programs::Program));
+        let edits: [Edit; 5] = [
+            ("renamed", &|p| p.name = "My 4x4".to_string()),
+            ("note dropped", &|p| p.note = None),
+            ("faster climb", &|p| p.steps[1].speed_kmh = 6.5),
+            ("own trim", &|p| {
+                p.steps[1].zone.as_mut().unwrap().trim = Some(ZoneTrim::Speed)
+            }),
+            ("no pulse target", &|p| p.steps[9].pulse_end = None),
+        ];
+        for (what, edit) in edits {
+            let mut conn = seeds_at_v10();
+            migrate_through(&mut conn, 28);
+            let mut list = stored_programs(&conn);
+            edit(list.iter_mut().find(|p| p.steps.len() == 10).unwrap());
+            set(&conn, "programs", &serde_json::to_string(&list).unwrap());
+            migrate_through(&mut conn, 29);
+            assert_eq!(stored_programs(&conn), list, "{}", what);
+        }
+        assert_eq!(vo2_max_zone_tilt_v29("[]"), None);
+        assert_eq!(vo2_max_zone_tilt_v29("not json"), None);
     }
 
     #[test]

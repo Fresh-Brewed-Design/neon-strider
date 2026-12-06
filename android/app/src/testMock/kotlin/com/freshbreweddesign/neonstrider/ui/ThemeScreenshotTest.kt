@@ -98,7 +98,7 @@ class ThemeScreenshotTest {
     /** The program editor (#560) on VO2 max, with STRIDE_FIT flagging its climbs. */
     private fun shootEditor(name: String, sheet: Boolean = false) {
         val plan = SampleSnapshots.plans.first { it.name == "VO2 max" }
-        val limits = EditorLimits.DEFAULT.copy(strideFitKmh = 5.5f, zoneTilt = true)
+        val limits = EditorLimits.DEFAULT.copy(strideFitKmh = 5.5f)
         captureRoboImage(File(dir, "$name.png").path) {
             NeonStriderTheme(choice = ThemeChoice.NEON) {
                 Surface(color = MaterialTheme.colorScheme.background) {

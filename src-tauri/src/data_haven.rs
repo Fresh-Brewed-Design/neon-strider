@@ -1,4 +1,4 @@
-//! DATA_HAVEN on the desktop (#551): the Labs switch, sign-in with Google to
+//! DATA_HAVEN on the desktop (#551): sign-in with Google to
 //! the built-in Firebase project, the device name, and the snapshot the
 //! dashboard reads (`snapshot.data_haven`). A project of the user's own
 //! (#568) replaces the built-in one while it is set: its web config is a
@@ -36,15 +36,20 @@ use crate::cloud::{self, check, config, google, pkce, AuthError, Login};
 use crate::persistence;
 use crate::secrets::{self, Secret};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tiny_http::{Response, Server};
 use url::Url;
 
-/// The settings key of the Labs switch.
-const KEY_ENABLED: &str = "labs_data_haven";
+/// DATA_HAVEN's old Labs switch (#551, off by default), read once at
+/// start-up and then deleted. DATA_HAVEN left Labs, so its section always
+/// shows; nothing uploads until the user signs in, so "off" with no sign-in
+/// changes nothing. "false" with a sign-in kept is a user who signed in and
+/// then switched DATA_HAVEN off (the switch kept the sign-in): that sign-in
+/// is dropped, so backups never resume without a new sign-in.
+const KEY_OLD_LABS: &str = "labs_data_haven";
 /// The settings key of the device name.
 const KEY_DEVICE_NAME: &str = "data_haven_device_name";
 /// The settings key of the user's own project's web config (#568), JSON.
@@ -59,8 +64,6 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
 /// sign-in or a cancel replaced it, so a cancelled one lets go within a second.
 const LISTEN_TICK: Duration = Duration::from_secs(1);
 
-/// The Labs switch, off by default.
-static ENABLED: AtomicBool = AtomicBool::new(false);
 /// Bumped by every sign-in, cancel and sign-out, so an older listener or
 /// exchange gives up instead of reporting.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -135,12 +138,10 @@ fn refresh_lock() -> &'static tokio::sync::Mutex<()> {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct DataHavenSnapshot {
-    /// The Labs switch (off by default): DATA_HAVEN shows in System only while on.
-    pub enabled: bool,
     pub account: DataHavenAccount,
     /// The last sign-in, sign-out or refresh outcome, for the button that started it.
     pub last_result: Option<DataHavenResult>,
-    /// The walk backup, while the switch is on and the account signed in.
+    /// The walk backup, while the account is signed in.
     pub backup: Option<backup::DataHavenBackup>,
     /// Sync with the other devices (#554, #553), while signed in.
     pub sync: Option<sync::DataHavenSync>,
@@ -282,7 +283,6 @@ pub fn snapshot() -> DataHavenSnapshot {
     let project = project_snapshot();
     let l = live();
     DataHavenSnapshot {
-        enabled: ENABLED.load(Ordering::Relaxed),
         account: account(configured, &l),
         last_result: l.last_result.clone(),
         backup,
@@ -291,12 +291,9 @@ pub fn snapshot() -> DataHavenSnapshot {
     }
 }
 
-/// Where walks back up to: set while the switch is on and the account is
-/// signed in to the built-in project; `None` otherwise (nothing uploads).
+/// Where walks back up to: set while the account is signed in to the
+/// project in use; `None` otherwise (nothing uploads).
 pub(crate) fn backup_target() -> Option<Target> {
-    if !ENABLED.load(Ordering::Relaxed) {
-        return None;
-    }
     let cfg = project()?;
     let l = live();
     let login = l
@@ -335,40 +332,35 @@ fn default_device_name() -> String {
         .unwrap_or_else(|| crate::platform::WORDS.computer.to_string())
 }
 
-/// Load the switch and the device name; with the switch on, the stored
-/// sign-in too, checked in the background. Blocking; call once after the DB
-/// is initialised.
+/// Load the device name and the stored sign-in, checked in the background.
+/// Blocking; call once after the DB is initialised.
 pub fn init(app: &AppHandle) {
-    let on = persistence::parse_setting(persistence::read_setting(app, KEY_ENABLED).as_deref())
-        .unwrap_or(false);
-    ENABLED.store(on, Ordering::Relaxed);
+    let old = persistence::read_setting(app, KEY_OLD_LABS);
     live().device_name = persistence::read_setting(app, KEY_DEVICE_NAME)
         .and_then(|n| cloud::device_name(&n).ok())
         .unwrap_or_else(default_device_name);
     *own() = persistence::read_setting(app, KEY_PROJECT)
         .and_then(|raw| serde_json::from_str::<config::OwnProject>(&raw).ok())
         .map(own_state);
-    if on {
-        load_login(app);
-        spawn_check(app);
+    if let Some(old) = old {
+        // See `KEY_OLD_LABS`.
+        if drops_sign_in(Some(&old)) {
+            forget_login(app);
+            log::info!("DATA_HAVEN left Labs: it was switched off, so its sign-in is dropped");
+        }
+        if let Err(e) = persistence::delete_setting(app, KEY_OLD_LABS) {
+            log::warn!("DATA_HAVEN: could not drop the old Labs switch: {}", e);
+        }
     }
+    load_login(app);
+    spawn_check(app);
 }
 
-/// The Labs switch, saved. On loads the stored sign-in; off stops a sign-in
-/// under way and keeps the stored one. Blocking.
-pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
-    persistence::write_setting(app, KEY_ENABLED, if on { "true" } else { "false" })?;
-    ENABLED.store(on, Ordering::Relaxed);
-    log::info!("DATA_HAVEN {}", if on { "on" } else { "off" });
-    if on {
-        load_login(app);
-        spawn_check(app);
-        backup::wake();
-        sync::wake();
-    } else {
-        cancel_sign_in();
-    }
-    Ok(())
+/// Whether the old Labs switch's value means the kept sign-in goes: only a
+/// switch saved off (`KEY_OLD_LABS`). Unset (never touched) has no sign-in
+/// to drop, and on carries on as before.
+fn drops_sign_in(old: Option<&str>) -> bool {
+    persistence::parse_setting::<bool>(old) == Some(false)
 }
 
 /// Rename this device. Blocking.
@@ -547,9 +539,6 @@ fn wait_for_callback(server: Server, generation: u64, state: &str) -> WaitEnd {
 /// Open Google's sign-in in the browser. Returns once the browser is open;
 /// the exchange and its outcome follow in the background (`last_result`).
 pub async fn sign_in(app: &AppHandle) -> Result<(), String> {
-    if !ENABLED.load(Ordering::Relaxed) {
-        return Err("Switch DATA_HAVEN on in Labs first.".to_string());
-    }
     if own().is_some() {
         return Err("Sign in with your email and password on your own project.".to_string());
     }
@@ -788,7 +777,7 @@ pub async fn test_project(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// The signed-in uid for the project in use, whatever the Labs switch.
+/// The signed-in uid for the project in use.
 fn backup_target_any() -> Option<String> {
     let cfg = project()?;
     let l = live();
@@ -801,9 +790,6 @@ fn backup_target_any() -> Option<String> {
 /// Email and password sign-in to the user's own project. Only the Firebase
 /// refresh token is kept (`secrets.rs`); the password is dropped here.
 pub async fn sign_in_email(app: &AppHandle, email: &str, password: Password) -> Result<(), String> {
-    if !ENABLED.load(Ordering::Relaxed) {
-        return Err("Switch DATA_HAVEN on in Labs first.".to_string());
-    }
     let cfg = own()
         .as_ref()
         .map(|o| o.project.config())
@@ -871,6 +857,14 @@ pub fn open_setup_guide(app: &AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_switch_saved_off_drops_the_kept_sign_in() {
+        assert!(drops_sign_in(Some("false")));
+        assert!(!drops_sign_in(Some("true")));
+        assert!(!drops_sign_in(None));
+        assert!(!drops_sign_in(Some("garbage")));
+    }
 
     fn login() -> Login {
         Login {

@@ -20,8 +20,7 @@
 //! the phone (#560) can't trim the belt: nothing from the sensor sends to
 //! the treadmill.
 //!
-//! Behind its own Labs switch (HEART_LINK, [`KEY_LABS_PHONE_HEART`], off by
-//! default). The picked sensor is the desktop's setting
+//! Nothing is scanned or linked until a sensor is picked. The picked sensor is the desktop's setting
 //! (`heart_rate::KEY_SENSOR_ID`), kept in the phone's database; the maximum
 //! heart rate is the profile's, which DATA_HAVEN brings from the PC.
 
@@ -34,9 +33,12 @@ use crate::persistence::SettingsStore;
 use crate::pocket::{failure_lines, sentences, LinkFailure, RadioState};
 use std::time::{Duration, Instant};
 
-/// Settings key: the phone's Labs switch for HEART_LINK, "true" when on. Off
-/// by default.
-pub const KEY_LABS_PHONE_HEART: &str = "labs_phone_heart";
+/// Settings key: HEART_LINK's old Labs switch on the phone, read once at
+/// load and then deleted. "false" with a sensor picked is a user who picked
+/// one and switched HEART_LINK off (the switch kept the pick): the pick is
+/// forgotten, so the phone never links a sensor without a new pick. Unset or
+/// "true" changes nothing.
+pub const KEY_OLD_LABS_PHONE_HEART: &str = "labs_phone_heart";
 
 /// A scan the transport never reported back on is over after this long
 /// (three scans' worth), so a lost callback can't leave SCANNING up for good.
@@ -47,7 +49,6 @@ const SCAN_LIMIT: Duration = Duration::from_secs(15);
 /// subscribe 3 s, plus settles), so it only ends a try whose callback was lost.
 const CONNECT_LIMIT: Duration = Duration::from_secs(40);
 
-const LABS_OFF: &str = "Turn on HEART_LINK in LABS first.";
 const NOTHING_FOUND: [&str; 2] = [
     "No heart rate sensor found.",
     "On a watch, switch on Broadcast Heart Rate.",
@@ -79,7 +80,6 @@ pub enum HeartStep {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeartLinkView {
-    pub labs_on: bool,
     pub status: HeartStatus,
     /// The status codename: LINKED, SEEKING, WAITING, FAULT or NO_CARRIER.
     pub word: String,
@@ -126,7 +126,6 @@ pub struct Beat {
 
 /// The sensor's link plan and its latest reading.
 pub struct HeartLink {
-    labs_on: bool,
     sensor: Option<HeartRateSensor>,
     /// The last scan's sensors with their signal, strongest first.
     found: Vec<(i32, HeartRateSensor)>,
@@ -156,8 +155,21 @@ pub struct HeartLink {
 }
 
 impl HeartLink {
-    /// The switch, the picked sensor and the maximum heart rate from `store`.
+    /// The picked sensor and the maximum heart rate from `store`.
     pub fn load(store: &dyn SettingsStore) -> Self {
+        // See `KEY_OLD_LABS_PHONE_HEART`.
+        if let Some(old) = store.get(KEY_OLD_LABS_PHONE_HEART) {
+            if old == "false" {
+                for key in [KEY_SENSOR_ID, KEY_SENSOR_NAME] {
+                    if let Err(e) = store.remove(key) {
+                        log::warn!("HEART_LINK: could not forget the sensor: {e}");
+                    }
+                }
+            }
+            if let Err(e) = store.remove(KEY_OLD_LABS_PHONE_HEART) {
+                log::warn!("HEART_LINK: could not drop the old Labs switch: {e}");
+            }
+        }
         let sensor = store
             .get(KEY_SENSOR_ID)
             .filter(|id| !id.trim().is_empty())
@@ -166,7 +178,6 @@ impl HeartLink {
                 id,
             });
         let mut link = Self {
-            labs_on: store.get(KEY_LABS_PHONE_HEART).as_deref() == Some("true"),
             status: if sensor.is_some() {
                 HeartStatus::Searching
             } else {
@@ -218,21 +229,6 @@ impl HeartLink {
         store.put(crate::pocket_haven::KEY_MAX_BPM_DIRTY, "true")?;
         self.max_bpm = Some(bpm);
         log::info!("HEART_LINK: maximum heart rate set on the phone");
-        Ok(())
-    }
-
-    /// The HEART_LINK Labs switch. Off lets the sensor go and stops every try.
-    pub fn set_labs(&mut self, on: bool, store: &dyn SettingsStore) -> Result<(), String> {
-        store.put(KEY_LABS_PHONE_HEART, if on { "true" } else { "false" })?;
-        self.labs_on = on;
-        if !on {
-            self.scan = Scan::Idle;
-            self.found.clear();
-            self.problem.clear();
-            self.release();
-        }
-        self.retry_at = None;
-        self.failures = 0;
         Ok(())
     }
 
@@ -443,7 +439,7 @@ impl HeartLink {
             }
             return HeartStep::Wait;
         }
-        if !self.labs_on || beat.radio != RadioState::Ready {
+        if beat.radio != RadioState::Ready {
             return HeartStep::Wait;
         }
         match self.scan {
@@ -489,14 +485,13 @@ impl HeartLink {
             RadioState::BluetoothOff => Some(LinkFailure::BluetoothOff),
             RadioState::NoAdapter => Some(LinkFailure::NoAdapter),
         };
-        let (status, error) = match (self.labs_on, &self.sensor, radio_problem) {
-            (false, _, _) | (true, None, _) => (HeartStatus::Off, None),
-            (true, Some(_), Some(f)) => (HeartStatus::Error, Some(failure_lines(f).join(" "))),
-            (true, Some(_), None) => (self.status, self.error.clone()),
+        let (status, error) = match (&self.sensor, radio_problem) {
+            (None, _) => (HeartStatus::Off, None),
+            (Some(_), Some(f)) => (HeartStatus::Error, Some(failure_lines(f).join(" "))),
+            (Some(_), None) => (self.status, self.error.clone()),
         };
         let message = status_message(status, error.as_deref(), bpm.is_some());
         HeartLinkView {
-            labs_on: self.labs_on,
             status,
             word: status_label(status).to_string(),
             message: sentences(&message),
@@ -513,9 +508,6 @@ impl HeartLink {
     // ---- Inside ----
 
     fn usable(&self, radio: RadioState) -> Result<(), String> {
-        if !self.labs_on {
-            return Err(LABS_OFF.to_string());
-        }
         match radio {
             RadioState::Ready => Ok(()),
             r => Err(failure_lines(match r {
@@ -529,7 +521,7 @@ impl HeartLink {
 
     /// The sensor should be linked now.
     fn should_link(&self, beat: &Beat) -> bool {
-        self.labs_on && self.sensor.is_some() && beat.wanted
+        self.sensor.is_some() && beat.wanted
     }
 
     /// Let the link (or the try under way) go on purpose.
@@ -559,10 +551,9 @@ mod tests {
         }
     }
 
-    /// The switch on, a scan that hears the watch, the watch picked.
+    /// A scan that hears the watch, the watch picked.
     fn picked(store: &MemoryStore, t: Instant) -> HeartLink {
         let mut h = HeartLink::load(store);
-        h.set_labs(true, store).unwrap();
         h.scan(RadioState::Ready).unwrap();
         assert_eq!(h.step(&on_screen(), t), HeartStep::Scan { millis: 5000 });
         h.scan_found(WATCH, "Forerunner 265", -55);
@@ -579,15 +570,29 @@ mod tests {
     }
 
     #[test]
-    fn off_by_default_and_asks_for_nothing() {
+    fn with_no_sensor_picked_it_asks_for_nothing() {
         let store = MemoryStore::default();
         let mut h = HeartLink::load(&store);
         let t = Instant::now();
         assert_eq!(h.step(&on_screen(), t), HeartStep::Wait);
         assert!(!h.keep_alive(&on_screen()));
-        let v = h.view(RadioState::Ready, t);
-        assert_eq!((v.labs_on, v.status), (false, HeartStatus::Off));
-        assert_eq!(h.scan(RadioState::Ready).unwrap_err(), LABS_OFF);
+        assert_eq!(h.view(RadioState::Ready, t).status, HeartStatus::Off);
+    }
+
+    /// HEART_LINK left Labs: a switch saved off forgets the sensor it kept
+    /// picked, one saved on keeps it, and the old key goes either way.
+    #[test]
+    fn the_old_labs_switch_saved_off_forgets_its_kept_sensor() {
+        for (old, kept) in [("false", false), ("true", true)] {
+            let store = MemoryStore::default();
+            store.put(KEY_SENSOR_ID, WATCH).unwrap();
+            store.put(KEY_SENSOR_NAME, "Forerunner 265").unwrap();
+            store.put(KEY_OLD_LABS_PHONE_HEART, old).unwrap();
+            let h = HeartLink::load(&store);
+            assert_eq!(h.sensor.is_some(), kept, "{old}");
+            assert_eq!(store.get(KEY_SENSOR_ID).is_some(), kept, "{old}");
+            assert_eq!(store.get(KEY_OLD_LABS_PHONE_HEART), None);
+        }
     }
 
     #[test]
@@ -785,7 +790,6 @@ mod tests {
         let store = MemoryStore::default();
         let t = Instant::now();
         let mut h = HeartLink::load(&store);
-        h.set_labs(true, &store).unwrap();
         h.scan(RadioState::Ready).unwrap();
         let busy = Beat {
             radio_busy: true,
@@ -813,7 +817,6 @@ mod tests {
         let store = MemoryStore::default();
         let t = Instant::now();
         let mut h = HeartLink::load(&store);
-        h.set_labs(true, &store).unwrap();
         h.scan(RadioState::Ready).unwrap();
         h.step(&on_screen(), t);
         h.scan_found("A", "Strap", -80);
@@ -847,22 +850,6 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_off_lets_the_sensor_go_and_keeps_it_picked() {
-        let store = MemoryStore::default();
-        let t = Instant::now();
-        let mut h = picked(&store, t);
-        h.step(&on_screen(), t);
-        h.link_up(WATCH);
-        h.set_labs(false, &store).unwrap();
-        assert_eq!(h.step(&on_screen(), t), HeartStep::Disconnect);
-        h.link_down(None, t);
-        assert_eq!(h.step(&on_screen(), t), HeartStep::Wait);
-        assert_eq!(store.get(KEY_LABS_PHONE_HEART).as_deref(), Some("false"));
-        assert!(h.sensor.is_some());
-        assert!(!h.keep_alive(&on_screen()));
-    }
-
-    #[test]
     fn a_try_with_no_answer_is_given_up_as_waiting() {
         let store = MemoryStore::default();
         let t = Instant::now();
@@ -891,7 +878,6 @@ mod tests {
     #[test]
     fn words_are_short_and_have_no_dashes() {
         for m in [
-            LABS_OFF,
             NOTHING_FOUND[0],
             NOTHING_FOUND[1],
             NO_MEASUREMENT,

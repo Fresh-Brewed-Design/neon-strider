@@ -1,5 +1,5 @@
 //! DATA_HAVEN's sync worker (#554, #553): reads what other devices changed
-//! and brings this one level, while the Labs switch is on and the account
+//! and brings this one level, while the account is
 //! signed in. The backup worker (`backup.rs`) sends this device's walks; this
 //! one pulls everyone's walks, device names, programs, treadmill profiles
 //! and personal settings, and pushes the last three.
@@ -126,7 +126,7 @@ pub fn snapshot() -> DataHavenSync {
     }
 }
 
-/// Have the worker run a pass now (a sign-in, the switch on).
+/// Have the worker run a pass now (a sign-in).
 pub fn wake() {
     WAKE.notify_one();
 }

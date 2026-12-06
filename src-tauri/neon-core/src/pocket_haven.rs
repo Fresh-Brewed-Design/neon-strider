@@ -12,9 +12,8 @@
 //! sign-in in Android Keystore-backed storage through [`Secrets`], and
 //! writes the records Health Connect takes.
 //!
-//! Everything here sits behind DATA_HAVEN's Labs switch ([`KEY_LABS`], the
-//! desktop's key, in the phone's own database), off by default. BIO_FEED is
-//! a setting of its own ([`KEY_BIO_FEED`]), off by default.
+//! Nothing syncs until the account is signed in. BIO_FEED is a setting of
+//! its own ([`KEY_BIO_FEED`]), off by default.
 //!
 //! The phone's own walks (#559, `pocket_walks.rs`) wait in the desktop's
 //! outbox (`cloud::outbox`) and each pass sends them first
@@ -95,9 +94,12 @@ const SHARED_FIELDS: &[(&str, &str, FieldKind)] = &[
     // DAILY_QUOTA, for the DAILY_TOTAL widget (#564).
     ("dailyQuotaKm", KEY_QUOTA_KM, FieldKind::Number),
 ];
-/// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
-/// each device keeps its own.
-pub const KEY_LABS: &str = "labs_data_haven";
+/// Settings key: DATA_HAVEN's old Labs switch (the desktop's key, each device
+/// its own), read once at start-up and then deleted. "false" with a sign-in
+/// kept is a user who signed in and switched DATA_HAVEN off (the switch kept
+/// the sign-in): that sign-in is dropped, so sync never resumes without a
+/// new sign-in. Unset or "true" changes nothing.
+pub const KEY_OLD_LABS: &str = "labs_data_haven";
 /// Settings key: the user's own project (#568), as JSON, while it is in use.
 pub const KEY_PROJECT: &str = "data_haven_project";
 /// Settings key: this install's random id (`sourceDeviceId`).
@@ -137,7 +139,6 @@ pub const HISTORY_LIMIT: u32 = 2_000;
 
 const OVER_BUDGET: &str =
     "DATA_HAVEN used the phone's share of today's free reads, so sync goes on tomorrow.";
-const LABS_OFF: &str = "Switch DATA_HAVEN on in Labs first.";
 const NOT_CONFIGURED: &str = "Scan your own project's code from the PC first.";
 const SIGNED_OUT: &str = "DATA_HAVEN is signed out.";
 const NOT_SAVED: &str = "The phone's secure storage did not keep the sign-in.";
@@ -225,8 +226,6 @@ pub trait Secrets {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum HavenAccount {
-    /// The Labs switch is off.
-    Off,
     /// No project to sign in to: a build without the built-in project and
     /// no project of the user's own.
     NotConfigured,
@@ -247,7 +246,6 @@ pub enum HavenProject {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HavenView {
-    pub labs_on: bool,
     pub account: HavenAccount,
     pub project: HavenProject,
     /// The build carries the built-in project (Google sign-in).
@@ -695,7 +693,6 @@ pub enum TokenPlan {
 /// answer back.
 pub struct PocketHaven {
     built_in: Option<ProjectConfig>,
-    labs_on: bool,
     own: Option<OwnProject>,
     login: Option<Login>,
     id_token: Option<IdToken>,
@@ -750,7 +747,6 @@ impl PocketHaven {
             .and_then(|raw| serde_json::from_str::<OwnProject>(&raw).ok());
         let mut h = Self {
             built_in,
-            labs_on: flag(store, KEY_LABS),
             own,
             login: None,
             id_token: None,
@@ -761,6 +757,16 @@ impl PocketHaven {
             walks_rev: 0,
             generation: 0,
         };
+        // See `KEY_OLD_LABS`.
+        if let Ok(Some(old)) = store.db(|c| get_setting(c, KEY_OLD_LABS)) {
+            if old == "false" {
+                secrets.delete(SECRET_LOGIN);
+                log::info!("DATA_HAVEN left Labs: it was switched off, so its sign-in is dropped");
+            }
+            if let Err(e) = store.db(|c| delete_setting(c, KEY_OLD_LABS)) {
+                log::warn!("DATA_HAVEN: could not drop the old Labs switch: {e}");
+            }
+        }
         let current = h.project().map(|c| c.project_id);
         h.login = secrets
             .get(SECRET_LOGIN)
@@ -777,11 +783,8 @@ impl PocketHaven {
             .or_else(|| self.built_in.clone())
     }
 
-    /// Where the walks are, while the switch is on and the account signed in.
+    /// Where the walks are, while the account is signed in.
     pub fn target(&self) -> Option<Target> {
-        if !self.labs_on {
-            return None;
-        }
         let cfg = self.project()?;
         let login = self
             .login
@@ -799,9 +802,7 @@ impl PocketHaven {
     }
 
     pub fn view(&self, store: &impl Store, now: DateTime<Local>) -> HavenView {
-        let account = if !self.labs_on {
-            HavenAccount::Off
-        } else if self.project().is_none() {
+        let account = if self.project().is_none() {
             HavenAccount::NotConfigured
         } else if self.target().is_some() {
             HavenAccount::SignedIn
@@ -824,7 +825,6 @@ impl PocketHaven {
             })
             .unwrap_or((0, 0, None, 0));
         HavenView {
-            labs_on: self.labs_on,
             account,
             project,
             built_in: self.built_in.is_some(),
@@ -843,15 +843,6 @@ impl PocketHaven {
             bio_feed_waiting: waiting,
             bio_feed_last: last,
         }
-    }
-
-    /// DATA_HAVEN's Labs switch. Off keeps the sign-in and the walks; nothing
-    /// syncs until it is on again.
-    pub fn set_labs(&mut self, on: bool, store: &impl Store) -> Result<(), String> {
-        store.db(|c| put_setting(c, KEY_LABS, if on { "true" } else { "false" }))?;
-        self.labs_on = on;
-        self.error = None;
-        Ok(())
     }
 
     /// BIO_FEED's switch. From on, each walk that reaches the phone waits for
@@ -904,9 +895,6 @@ impl PocketHaven {
     /// The project a sign-in goes to, and the generation its answer must
     /// match.
     pub fn sign_in_ready(&self) -> Result<(ProjectConfig, u64), String> {
-        if !self.labs_on {
-            return Err(LABS_OFF.to_string());
-        }
         let cfg = self.project().ok_or(NOT_CONFIGURED)?;
         Ok((cfg, self.generation))
     }
@@ -2363,17 +2351,32 @@ mod tests {
         Local::now()
     }
 
+    /// DATA_HAVEN left Labs: a switch saved off drops the sign-in it kept,
+    /// one saved on keeps it, and the old key goes either way.
     #[test]
-    fn everything_is_off_until_the_labs_switch_and_a_sign_in() {
+    fn the_old_labs_switch_saved_off_drops_its_kept_sign_in() {
+        for (old, kept) in [("false", false), ("true", true)] {
+            let (store, vault) = (Mem::new(), Vault::default());
+            let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
+            let (cfg, generation) = h.sign_in_ready().unwrap();
+            h.finish_sign_in(&cfg, generation, Ok(signed("u1")), &vault)
+                .unwrap();
+            store.db(|c| put_setting(c, KEY_OLD_LABS, old)).unwrap();
+            let again = PocketHaven::load(Some(built_in()), &store, &vault);
+            assert_eq!(again.target().is_some(), kept, "{old}");
+            assert_eq!(vault.get(SECRET_LOGIN).is_some(), kept, "{old}");
+            assert_eq!(store.db(|c| get_setting(c, KEY_OLD_LABS)).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn nothing_syncs_until_a_sign_in() {
         let (store, vault) = (Mem::new(), Vault::default());
         let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
-        assert_eq!(h.view(&store, now()).account, HavenAccount::Off);
         assert!(
             !h.view(&store, now()).bio_feed_on,
             "BIO_FEED is off by default"
         );
-        assert_eq!(h.sign_in_ready().err().unwrap(), LABS_OFF);
-        h.set_labs(true, &store).unwrap();
         assert_eq!(h.view(&store, now()).account, HavenAccount::SignedOut);
         assert!(h.target().is_none());
         let (cfg, generation) = h.sign_in_ready().unwrap();
@@ -2387,7 +2390,7 @@ mod tests {
         let stored = vault.get(SECRET_LOGIN).unwrap();
         assert!(stored.contains("\"refreshToken\":\"r1\""));
         assert!(!stored.contains("id1"));
-        // A restart reads the switch and the sign-in back.
+        // A restart reads the sign-in back.
         let again = PocketHaven::load(Some(built_in()), &store, &vault);
         assert_eq!(again.target().unwrap().uid, "u1");
         let mut h = again;
@@ -2400,7 +2403,6 @@ mod tests {
     fn a_build_without_the_built_in_project_needs_a_scanned_one() {
         let (store, vault) = (Mem::new(), Vault::default());
         let mut h = PocketHaven::load(None, &store, &vault);
-        h.set_labs(true, &store).unwrap();
         assert_eq!(h.view(&store, now()).account, HavenAccount::NotConfigured);
         assert_eq!(h.sign_in_ready().err().unwrap(), NOT_CONFIGURED);
         h.use_own(OwnProject::from_qr(OWN).unwrap(), &store, &vault)
@@ -2420,7 +2422,6 @@ mod tests {
     fn switching_projects_ends_the_sign_in_and_a_refused_store_keeps_none() {
         let (store, vault) = (Mem::new(), Vault::default());
         let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
-        h.set_labs(true, &store).unwrap();
         let (cfg, g) = h.sign_in_ready().unwrap();
         h.finish_sign_in(&cfg, g, Ok(signed("u1")), &vault).unwrap();
         h.use_own(OwnProject::from_qr(OWN).unwrap(), &store, &vault)
@@ -2448,7 +2449,6 @@ mod tests {
     fn a_dead_refresh_token_signs_out_and_other_failures_keep_the_sign_in() {
         let (store, vault) = (Mem::new(), Vault::default());
         let mut h = PocketHaven::load(Some(built_in()), &store, &vault);
-        h.set_labs(true, &store).unwrap();
         let (cfg, g) = h.sign_in_ready().unwrap();
         h.finish_sign_in(&cfg, g, Ok(signed("u1")), &vault).unwrap();
         assert!(matches!(h.token_plan(0), Ok(TokenPlan::Ready(t)) if t == "id1"));
@@ -3322,7 +3322,6 @@ mod tests {
     fn phone_walk(store: &Mem, samples: usize) -> i64 {
         store
             .db(|c| {
-                put_setting(c, KEY_LABS, "true")?;
                 let id = persistence::create_session(c, 1_000_000)?;
                 for i in 0..samples {
                     persistence::insert_sample(

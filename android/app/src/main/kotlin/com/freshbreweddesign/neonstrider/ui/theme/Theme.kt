@@ -225,7 +225,7 @@ val NeonTypography: Typography = Typography().let { t ->
 data class DeckType(
     /** A codename on a button or a panel's title: Orbitron. */
     val codename: TextStyle,
-    /** A codename over its plain line in a list (DECK_CYCLES, a LABS switch). */
+    /** A codename over its plain line in a list (DECK_CYCLES, a switch). */
     val label: TextStyle,
     /** A ruled section heading (THIS WALK, NOW). */
     val section: TextStyle,

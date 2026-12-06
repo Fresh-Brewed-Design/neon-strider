@@ -9,12 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StravaWordsTest {
-    private val connected = StravaState(labsOn = true, autoSync = true, hasApp = true, connected = true)
+    private val connected = StravaState(autoSync = true, hasApp = true, connected = true)
 
     @Test
-    fun onlyTheThreeSwitchesTogetherUpload() {
+    fun autoSyncAndAConnectionTogetherUpload() {
         assertTrue(StravaWords.syncs(connected))
-        assertFalse(StravaWords.syncs(connected.copy(labsOn = false)))
         assertFalse(StravaWords.syncs(connected.copy(autoSync = false)))
         assertFalse(StravaWords.syncs(connected.copy(connected = false)))
     }

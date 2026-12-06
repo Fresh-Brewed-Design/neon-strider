@@ -49,27 +49,17 @@ describe("ProgramEditor heart zones", () => {
     expect(screen.getByText("70 to 80 % of max")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const [cmd] = saved();
-    expect((cmd.program as typeof p).steps[0].zone).toEqual({ low_pct: 70, high_pct: 80 });
+    // A new zone trims incline then speed (ZONE_TILT).
+    expect((cmd.program as typeof p).steps[0].zone).toEqual({ low_pct: 70, high_pct: 80, trim: "both" });
   });
 
-  it("offers no trim choice while ZONE_TILT is off, and keeps a saved one", async () => {
-    const p = structuredClone(vo2Max());
-    p.steps[1].zone = { ...p.steps[1].zone!, trim: "incline" };
-    render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
-    expect(screen.queryByRole("radiogroup", { name: "Step 2 heart zone trims" })).toBeNull();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-    const [cmd] = saved();
-    expect((cmd.program as typeof p).steps[1].zone?.trim).toBe("incline");
-  });
-
-  it("saves incline or both with ZONE_TILT on, and leaves speed out", async () => {
-    current!.heart_rate = { ...current!.heart_rate, incline_trim: true };
+  it("saves incline or both, and leaves speed out", async () => {
     const p = vo2Max();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
     const trims = (n: number) => screen.getByRole("radiogroup", { name: `Step ${n} heart zone trims` });
-    expect(within(trims(2)).getByRole("radio", { name: "Speed" })).toHaveAttribute("aria-checked", "true");
+    expect(within(trims(2)).getByRole("radio", { name: "Both" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(trims(2)).getByRole("radio", { name: "Incline" }));
-    fireEvent.click(within(trims(4)).getByRole("radio", { name: "Both" }));
+    fireEvent.click(within(trims(6)).getByRole("radio", { name: "Speed" }));
     expect(screen.getByText("Incline trims move at most one deck level a minute, up to 2 % from the step's incline.")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const steps = (saved()[0].program as typeof p).steps;

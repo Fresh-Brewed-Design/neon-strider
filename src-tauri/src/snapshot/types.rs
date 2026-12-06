@@ -375,8 +375,6 @@ pub struct DeckProfileSnapshot {
     pub skipped_levels: Vec<u8>,
     /// DECK_SWEEP, while it runs.
     pub sweep: Option<crate::profile_sweep::ProfileSweepView>,
-    /// The DECK_SWEEP Labs switch.
-    pub sweep_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -918,11 +916,6 @@ pub enum Command {
     /// End DECK_SWEEP. The belt keeps going, back at the speed or incline
     /// from before the sweep.
     DeckProfileSweepStop,
-    /// Labs: the DECK_SWEEP switch on or off (persisted, off by default). Off
-    /// also ends a sweep; the belt keeps going.
-    DeckProfileSweepSet {
-        on: bool,
-    },
 
     // ---- Easy start ----
     /// System -> Treadmill: every belt start eases up from the slowest speed
@@ -1062,11 +1055,6 @@ pub enum Command {
     HeartRateMaxSet {
         bpm: u16,
     },
-    /// Labs, ZONE_TILT: let program heart rate zones trim incline as each
-    /// step asks (`on`), or speed only (off, the default).
-    HeartRateInclineTrimSet {
-        on: bool,
-    },
 
     // ---- Guided tasks ----
     /// Hold the dashboard open and on top while `task` runs (starting it again
@@ -1135,11 +1123,6 @@ pub enum Command {
     },
 
     // ---- DATA_HAVEN ----
-    /// Labs: DATA_HAVEN on (`on`) or off (the default). Off stops a sign-in
-    /// under way and keeps a stored one.
-    DataHavenSet {
-        on: bool,
-    },
     /// Open Google's sign-in in the browser; Rust catches the redirect, signs
     /// in to Firebase and reports in `data_haven.last_result`.
     DataHavenSignIn,
@@ -1461,8 +1444,6 @@ mod tests {
         assert_eq!(c, Command::GhostPodSet { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"typing_speed_set","on":true}"#).unwrap();
         assert_eq!(c, Command::TypingSpeedSet { on: true });
-        let c: Command = serde_json::from_str(r#"{"type":"data_haven_set","on":true}"#).unwrap();
-        assert_eq!(c, Command::DataHavenSet { on: true });
         let c: Command = serde_json::from_str(r#"{"type":"data_haven_sign_in"}"#).unwrap();
         assert_eq!(c, Command::DataHavenSignIn);
         let c: Command = serde_json::from_str(r#"{"type":"data_haven_cancel_sign_in"}"#).unwrap();

@@ -12,15 +12,14 @@ vi.mock("../../state/useAppState", () => ({
 
 const { snapshot: mock } = await import("../../dev/mockBackend");
 const { DataHavenSection, NOT_CONFIGURED } = await import("./DataHavenSection");
-const { LabsSection } = await import("./LabsSection");
 
 const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "dispatch").map(([, a]) => a);
 const SIGN_IN = /Sign in with Google/i;
 
 const BUILT_IN: DataHavenProject = { built_in: true, own: null, testing: false, test: null, qr: [] };
 
-function show(account: DataHavenAccount, enabled = true, project: DataHavenProject = BUILT_IN) {
-  current!.data_haven = { enabled, account, last_result: null, backup: null, sync: null, project };
+function show(account: DataHavenAccount, project: DataHavenProject = BUILT_IN) {
+  current!.data_haven = { account, last_result: null, backup: null, sync: null, project };
   return render(<DataHavenSection />);
 }
 
@@ -30,11 +29,6 @@ beforeEach(() => {
 });
 
 describe("System -> DATA_HAVEN", () => {
-  it("is hidden while its Labs switch is off", () => {
-    const { container } = show({ state: "signed_out" }, false);
-    expect(container.innerHTML).toBe("");
-  });
-
   it("says when the build has no built-in project, with no button", () => {
     show({ state: "not_configured" });
     expect(screen.getByText(NOT_CONFIGURED)).toBeTruthy();
@@ -105,7 +99,7 @@ describe("DATA_HAVEN's walk backup", () => {
   };
 
   function showBackup(backup: DataHavenBackup, sync: DataHavenSync | null = null) {
-    current!.data_haven = { enabled: true, account: SIGNED_IN, last_result: null, backup, sync, project: BUILT_IN };
+    current!.data_haven = { account: SIGNED_IN, last_result: null, backup, sync, project: BUILT_IN };
     return render(<DataHavenSection />);
   }
 
@@ -184,13 +178,13 @@ describe("USE YOUR OWN PROJECT (#568)", () => {
   });
 
   it("opens the paste box at once in a build without the built-in project", () => {
-    show({ state: "not_configured" }, true, { ...BUILT_IN, built_in: false });
+    show({ state: "not_configured" }, { ...BUILT_IN, built_in: false });
     expect(screen.getByLabelText("Web config")).toBeTruthy();
     expect(screen.queryByText(/DATA_HAVEN sends your data/)).toBeNull();
   });
 
   it("signs in to the own project with email and a masked password that is never kept", async () => {
-    show({ state: "signed_out" }, true, OWN);
+    show({ state: "signed_out" }, OWN);
     expect(screen.queryByRole("button", { name: /Sign in with Google/i })).toBeNull();
     expect(screen.getByText("Using your project my-walks-1234.")).toBeTruthy();
     expect(screen.getByText("DATA_HAVEN sends your data to your Firebase project my-walks-1234 only.")).toBeTruthy();
@@ -207,7 +201,7 @@ describe("USE YOUR OWN PROJECT (#568)", () => {
   });
 
   it("shows TEST's checks under the button, the QR code and USE BUILT-IN", async () => {
-    show({ state: "signed_out" }, true, {
+    show({ state: "signed_out" }, {
       ...OWN,
       test: [
         { state: "ok", sentence: "The project answers." },
@@ -230,19 +224,8 @@ describe("USE YOUR OWN PROJECT (#568)", () => {
   });
 
   it("says TEST is running while Rust checks", () => {
-    show({ state: "signed_out" }, true, { ...OWN, testing: true });
+    show({ state: "signed_out" }, { ...OWN, testing: true });
     expect(screen.getByRole("button", { name: /Testing/i })).toHaveProperty("disabled", true);
     expect(screen.getByText("Testing the project…")).toBeTruthy();
-  });
-});
-
-describe("System -> Labs DATA_HAVEN", () => {
-  const SWITCH = "DATA_HAVEN: Sign in to a cloud account";
-
-  it("is off by default and asks Rust to switch it on", async () => {
-    render(<LabsSection />);
-    expect(screen.getByRole("switch", { name: SWITCH })).toHaveAttribute("aria-checked", "false");
-    await act(async () => fireEvent.click(screen.getByRole("switch", { name: SWITCH })));
-    expect(dispatched()).toEqual([{ command: { type: "data_haven_set", on: true } }]);
   });
 });

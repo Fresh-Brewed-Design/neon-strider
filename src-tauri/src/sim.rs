@@ -2095,7 +2095,6 @@ mod tests {
         r.state.deck_profile.learn_level(4, Outcome::Took(5));
         r.state.deck_profile.learn_level(9, Outcome::Took(6));
         r.state.max_heart_rate = 200;
-        r.state.zone_incline_trim = true;
         r.state.programs.push(Program {
             id: TILT,
             name: "Tilt".into(),
@@ -2226,9 +2225,19 @@ mod tests {
             "settling: {} km/h",
             r.deck.speed_kmh()
         );
+        // ZONE_TILT (#126): the climb trims both, so the incline eases first,
+        // a level a minute at most, and the speed holds while it can.
         r.run(70.0);
-        let speed = r.deck.speed_kmh();
-        assert!((5.0..5.95).contains(&speed), "trimmed down: {} km/h", speed);
+        assert!(
+            r.deck.incline < 10,
+            "incline first: level {}",
+            r.deck.incline
+        );
+        assert!(
+            r.deck.running_at(6.0),
+            "speed held: {} km/h",
+            r.deck.speed_kmh()
+        );
         assert_eq!(controls(&r.commands_since(mark)), vec![]);
 
         // Paused at the treadmill, a pulse below the zone never resumes it.
@@ -3703,7 +3712,6 @@ mod tests {
         let mut r = walking_rig(8, 30);
         r.deck.set_skip(15, 16);
         r.state.max_speed = 3.5;
-        r.state.profile_sweep_enabled = true;
         r.run(3.0);
         let mark = r.mark();
         r.state.profile_sweep_start().unwrap();
@@ -3729,7 +3737,6 @@ mod tests {
         assert!(r.deck.belt_still());
 
         let mut r = walking_rig(0, u8::MAX);
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_start().unwrap();
         r.run(6.0);
         assert!(r.state.profile_sweep.is_some());
@@ -3750,7 +3757,6 @@ mod tests {
     fn sweeping_rig() -> Rig {
         let mut r = walking_rig(0, u8::MAX);
         r.state.max_speed = 6.0;
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_start().unwrap();
         r.run(9.0);
         assert!(r.state.profile_sweep.is_some());
@@ -3820,20 +3826,27 @@ mod tests {
         );
     }
 
-    /// DECK_SWEEP stays off until its Labs switch is on.
+    /// DECK_SWEEP has no switch: a press on a still belt is refused, and
+    /// neither kind of sweep sends a start or any target, so the belt stays
+    /// still.
     #[test]
-    fn a_deck_sweep_is_refused_while_its_switch_is_off() {
-        let mut r = walking_rig(0, u8::MAX);
+    fn a_deck_sweep_on_a_still_belt_is_refused_and_starts_nothing() {
+        let mut r = Rig::new();
+        r.state.max_incline = 15;
+        r.run(1.0);
+        assert!(r.deck.belt_still());
         let mark = r.mark();
         let err = r.state.profile_sweep_start().unwrap_err();
-        assert!(err.contains("DECK_SWEEP"), "{err}");
+        assert!(err.contains("Start your belt first"), "{err}");
+        let err = r.state.profile_sweep_incline_start().unwrap_err();
+        assert!(err.contains("Start your belt first"), "{err}");
         r.run(10.0);
         assert!(r.state.profile_sweep.is_none());
         assert!(r
             .commands_since(mark)
             .iter()
-            .all(|k| *k != PacketKind::ControlSet));
-        assert!(r.deck.running_at(2.0));
+            .all(|k| !matches!(k, PacketKind::ControlSet | PacketKind::HandshakeStart)));
+        assert!(r.deck.belt_still());
     }
 
     /// DECK_SWEEP over the incline levels: on a moving belt it asks every
@@ -3850,7 +3863,6 @@ mod tests {
         r.press(DeckAction::InclineUp);
         r.run(5.0);
         assert_eq!(r.deck.incline, 2);
-        r.state.profile_sweep_enabled = true;
         let mark = r.mark();
         r.state.profile_sweep_incline_start().unwrap();
         assert_eq!(
@@ -3886,7 +3898,6 @@ mod tests {
     fn an_incline_sweep_stops_at_the_highest_incline_level_setting() {
         let mut r = walking_rig(0, u8::MAX);
         r.state.max_incline = 5;
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_incline_start().unwrap();
         assert_eq!(r.state.profile_sweep_view().map(|v| v.total), Some(5));
         let mut highest = 0;
@@ -3905,7 +3916,6 @@ mod tests {
     #[test]
     fn an_incline_sweep_needs_a_moving_belt_and_ends_when_the_belt_is_taken() {
         let mut r = Rig::new();
-        r.state.profile_sweep_enabled = true;
         r.run(5.0);
         assert!(
             r.state.profile_sweep_incline_start().is_err(),
@@ -3915,9 +3925,6 @@ mod tests {
 
         let mut r = walking_rig(0, u8::MAX);
         r.state.max_incline = 15;
-        let err = r.state.profile_sweep_incline_start().unwrap_err();
-        assert!(err.contains("DECK_SWEEP"), "{err}");
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_incline_start().unwrap();
         assert!(
             r.state.profile_sweep_start().is_err(),
@@ -3955,7 +3962,6 @@ mod tests {
     fn incline_sweeping_rig() -> Rig {
         let mut r = walking_rig(0, u8::MAX);
         r.state.max_incline = 15;
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_incline_start().unwrap();
         r.run(9.0);
         assert!(r.state.profile_sweep.is_some());
@@ -5304,7 +5310,6 @@ mod tests {
         r.run(8.0);
         assert!(r.deck.running_at(0.6), "{} km/h", r.deck.speed_kmh());
         assert_eq!(r.state.deck_profile.floor(), None, "floor not learned yet");
-        r.state.profile_sweep_enabled = true;
         r.state.profile_sweep_incline_start().unwrap();
         r.run(60.0);
         assert!(r.state.profile_sweep.is_none(), "the sweep finished");
@@ -7539,7 +7544,7 @@ mod tests {
         stays_stopped(&mut r, mark);
     }
 
-    /// LABS // DECK_SWEEP: the user stands on the rails while the deck is
+    /// DECK_SWEEP: the user stands on the rails while the deck is
     /// asked every speed (or incline level), so the stop is disarmed for the
     /// sweep, and after it only a new step arms it.
     #[test]
@@ -7548,7 +7553,6 @@ mod tests {
             let mut r = deadman_walk();
             r.state.max_speed = 3.5;
             r.state.max_incline = 15;
-            r.state.profile_sweep_enabled = true;
             if incline {
                 r.state.profile_sweep_incline_start().unwrap();
             } else {

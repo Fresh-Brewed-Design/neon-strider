@@ -38,7 +38,6 @@ class CoreMappingTest {
             connected = true,
             awaitingFirstFrame = false,
             phone = PhoneLinkView(
-                labsOn = true,
                 phase = CorePhase.LINKED,
                 word = "LINKED",
                 plain = null,
@@ -89,7 +88,6 @@ class CoreMappingTest {
             passLabel = null,
         ),
         heartRate = HeartLinkView(
-            labsOn = true,
             status = HeartStatus.CONNECTED,
             word = "LINKED",
             message = listOf("Reading heart rate from the sensor."),
@@ -106,7 +104,6 @@ class CoreMappingTest {
         ),
         programMessage = "REST COMPLETE // PRESS GO",
         programsVersion = 3u,
-        zoneTilt = true,
         calibration = CalibrationView(
             treadmill = true,
             linked = true,
@@ -219,10 +216,9 @@ class CoreMappingTest {
     }
 
     @Test
-    fun theSnapshotCarriesTheProgramsVersionAndZoneTilt() {
+    fun theSnapshotCarriesTheProgramsVersion() {
         val app = core.toApp()
         assertEquals(3, app.programsVersion)
-        assertEquals(true, app.zoneTilt)
         assertEquals("WALK", app.program?.kindLabel)
         assertEquals(1392, app.program?.programSecondsRemaining)
     }

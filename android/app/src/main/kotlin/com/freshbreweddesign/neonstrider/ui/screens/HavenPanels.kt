@@ -53,7 +53,6 @@ import java.time.ZoneOffset
 
 /** A press on DATA_HAVEN's or BIO_FEED's controls. */
 sealed interface HavenAction {
-    data class Labs(val on: Boolean) : HavenAction
     data object SignInGoogle : HavenAction
     data class SignInPassword(val email: String, val password: String) : HavenAction
     data object ScanQr : HavenAction
@@ -80,10 +79,6 @@ fun DataHavenPanel(ui: HavenUi, googleReady: Boolean, onHaven: (HavenAction) -> 
     Panel(accent = if (signedIn) NeonCyan else NeonYellow) {
         Text(text = "DATA_HAVEN: Cloud account", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
         when (h.account) {
-            Account.OFF -> {
-                PlainText("Turn on DATA_HAVEN in LABS to sign in.")
-                return@Panel
-            }
             Account.NOT_CONFIGURED -> {
                 PlainText("The app has no built-in cloud project.")
                 PlainText("Scan the code from SHOW QR on your PC.")
@@ -248,22 +243,3 @@ private fun localStartOf(utcMidnightMs: Long, plusDays: Long = 0): Long =
         .atStartOfDay(ZoneId.systemDefault())
         .toInstant()
         .toEpochMilli()
-
-/** DATA_HAVEN's row in LABS. */
-@Composable
-fun DataHavenLab(on: Boolean, onHaven: (HavenAction) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CodenameLabel("DATA_HAVEN", "cloud account", NeonCyan)
-        Switch(
-            checked = on,
-            onCheckedChange = { onHaven(HavenAction.Labs(it)) },
-            modifier = Modifier.semantics { contentDescription = "DATA_HAVEN" },
-            colors = deckSwitchColors(),
-        )
-    }
-    PlainText("Brings walks from your PC to the phone.")
-}

@@ -11,10 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
  * shared with the link's foreground service through [CoreRuntime]. HEART_LINK's
  * presses go to the same `Deck`, and its transport rides the same service.
  *
- * With the HARDWARE_LINK Labs switch off the link stays down, nothing ticks,
- * and the snapshot changes only on a press, as the first build had it. On,
- * the service beats and reads the snapshot each beat; a press that needs the
- * link kept (SCAN, CONNECT, the switch) starts the service.
+ * With nothing linked, remembered or under way, nothing ticks and the snapshot
+ * changes only on a press. Otherwise the service beats and reads the snapshot
+ * each beat; a press that needs the link kept (SCAN, CONNECT) starts the service.
  */
 class CoreDeckGateway(context: Context) : DeckGateway {
     private val runtime = CoreRuntime.get(context)
@@ -50,11 +49,7 @@ class CoreDeckGateway(context: Context) : DeckGateway {
 
     override fun editorLimits(): EditorLimits = runtime.deck.programEditor().toApp()
 
-    override fun setZoneTilt(on: Boolean): String? = act { runtime.deck.setZoneTilt(on) }
-
     override fun press(press: DeckPress): String? = act { runtime.deck.dispatch(press.toCore()) }
-
-    override fun setPhoneLinkLab(on: Boolean): String? = act { runtime.deck.setLabsPhoneLink(on) }
 
     override fun setRadio(radio: Radio) {
         runtime.deck.setRadio(radio.toCore())
@@ -71,8 +66,6 @@ class CoreDeckGateway(context: Context) : DeckGateway {
     override fun forget(): String? = act { runtime.deck.forget() }
 
     override fun setKeepAwake(on: Boolean): String? = act { runtime.deck.setKeepAwake(on) }
-
-    override fun setHeartLab(on: Boolean): String? = act { runtime.deck.setLabsPhoneHeart(on) }
 
     override fun heartScan(): String? = act { runtime.deck.heartScan() }
 

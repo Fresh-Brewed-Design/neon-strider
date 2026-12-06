@@ -4,8 +4,8 @@ An early Android app lives in `android/`
 ([#555](https://github.com/Fresh-Brewed-Design/neon-strider/issues/555)): Kotlin, Jetpack Compose
 and Material 3, on the desktop's engine (`src-tauri/neon-core`) through UniFFI. It builds and
 opens with the Live, Programs, History and System tabs. It links to the treadmill over Bluetooth
-behind a Labs switch ([#558](https://github.com/Fresh-Brewed-Design/neon-strider/issues/558),
-see "Treadmill link" below). Behind another Labs switch it signs in to DATA_HAVEN and shows every
+([#558](https://github.com/Fresh-Brewed-Design/neon-strider/issues/558),
+see "Treadmill link" below). It signs in to DATA_HAVEN and shows every
 walk in History ([#556](https://github.com/Fresh-Brewed-Design/neon-strider/issues/556)), and
 BIO_FEED sends those walks to Health Connect
 ([#557](https://github.com/Fresh-Brewed-Design/neon-strider/issues/557)). A whole walk runs from
@@ -54,9 +54,13 @@ safety and calibration exist only in neon-core, never in the mock.
 
 ## Treadmill link
 
-HARDWARE_LINK on the System tab connects the phone to the FitShow deck. It sits behind its LABS
-switch (System, LABS), off by default; off, the phone links nothing and nothing runs in the
-background.
+HARDWARE_LINK on the System tab connects the phone to the FitShow deck. With no treadmill
+remembered and no scan or link under way, nothing runs in the background. Nothing on the phone
+is behind a Labs switch: the switches the first builds had (`labs_phone_link`,
+`labs_phone_heart`, `labs_data_haven`, `labs_phone_strava`, `zone_incline_trim`) are deleted at
+the first start of a build without them. One saved off also forgets what would have linked or
+signed in by itself: the remembered treadmill, the picked sensor, the DATA_HAVEN sign-in or the
+Strava login.
 
 - **One engine.** The phone has no protocol, belt or link rules of its own. neon-core's
   `pocket.rs` runs the engine on the transport's beat and plans the link: a scan, up to three
@@ -85,7 +89,7 @@ background.
 - **One link at a time.** A FitShow deck takes one link. One held by the PC doesn't advertise, so
   a scan says a treadmill linked to the PC stays hidden from the phone, and a connect it never
   takes says the treadmill takes one link at a time.
-- **Stored.** The Labs switch, the remembered treadmill and the walks are in neon-core's database
+- **Stored.** The remembered treadmill and the walks are in neon-core's database
   (`treadmill.db`, the desktop's schema) in the app's private files. A walk adopted after the
   process was killed, or after a link down for over 30 s, starts a new walk; the one left open
   ends as last saved.
@@ -99,8 +103,7 @@ background.
 
 ## DATA_HAVEN on the phone (#556)
 
-DATA_HAVEN on the System tab signs the phone in to the same cloud account as the PC. It sits
-behind its LABS switch (System, LABS, `labs_data_haven` in the phone's database), off by default.
+DATA_HAVEN on the System tab signs the phone in to the same cloud account as the PC.
 
 - **One implementation.** The phone runs the desktop's cloud code, which lives in neon-core's
   `cloud/`: the project config sources, Firebase Auth REST (`signInWithIdp` for a Google ID token,
@@ -257,7 +260,7 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
 - **Saved.** neon-core's `pocket_walks.rs` writes the walk to the phone's database as the desktop
   writes a PC walk: a row when the belt starts it, a sample a second, the totals every 5 seconds
   and after a 5-minute pause, and the end at the stop. History shows it at once.
-- **To the PC.** A walk that ends while DATA_HAVEN's Labs switch is on joins the outbox
+- **To the PC.** Every walk that ends joins the outbox
   (`cloud/outbox.rs`, the desktop's rows and retry backoff), signed in or not. Each sync pass sends
   it before it pulls, with the desktop's session and sample documents and the phone's own device
   id, so the PC's next pass (5 minutes at most) shows it in History, recorded on the phone. While
@@ -290,8 +293,7 @@ A whole walk runs from the phone with HARDWARE_LINK on, and saves there like a P
 
 HEART_LINK on the System tab reads the heart rate a watch broadcasts (the standard Heart Rate
 service, 0x180D, such as a Garmin with Broadcast Heart Rate on) and saves it with the walk, as the
-PC does. It sits behind its own LABS switch (System, LABS, `labs_phone_heart` in the phone's
-database), off by default.
+PC does. Nothing is read until a sensor is picked.
 
 - **One engine.** neon-core's `pocket_heart.rs` plans the sensor's link beside the treadmill's in
   `pocket.rs`: each beat's `TickPlan.heart` says scan, find and connect, or let go, and
@@ -351,8 +353,8 @@ treadmill linked (HARDWARE_LINK); editing works any time.
   `draft.ts`), SAVE runs the engine's checks, a step faster than STRIDE_FIT is flagged, and
   FIT_TO_DECK is offered on an unedited seed, as on the PC. Zones are a share of the maximum heart
   rate the PC syncs.
-- **ZONE_TILT.** A LABS switch on the phone (`zone_incline_trim` in the phone's database), off by
-  default: on, each zone step picks SPEED, INCLINE or BOTH to trim.
+- **ZONE_TILT.** Each zone step picks SPEED, INCLINE or BOTH to trim; a new zone starts on BOTH,
+  as on the PC.
 - **Live and the notification.** The program card shows the step's kind (`INTERVAL 3/5`), its
   progress, the time left, the heart zone and NEXT, PASS (a repeating program) and END; the main
   button is HOLD or GO. While a program runs the notification's buttons are HOLD or GO, NEXT and
@@ -435,8 +437,7 @@ panel (`GroundTruthPanel.kt`) only draws it.
 ## Strava from the phone (#582)
 
 STRAVA on the System tab sends the walks recorded on the phone to Strava with the phone's own
-sign-in. It sits behind its own LABS switch (System, LABS, `labs_phone_strava` in the phone's
-database), off by default, and uploads only while its AUTO_SYNC switch is on
+sign-in. It uploads only while its AUTO_SYNC switch is on
 (`phone_strava_auto_sync`, the phone's own: the PC's `stravaAutoSync` stays the PC's).
 
 - **One upload per walk.** The device that recorded a walk uploads it. The phone considers only

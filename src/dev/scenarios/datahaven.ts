@@ -170,7 +170,6 @@ export const dataHaven: Scenario = {
   apply() {
     const flag = params.get("datahaven");
     if (flag === null) return;
-    snapshot.data_haven.enabled = true;
     snapshot.data_haven.account = STATES[flag] ?? STATES.signedout;
     if (flag === "unconfigured") snapshot.data_haven.project = { ...snapshot.data_haven.project, built_in: false };
     if (flag.startsWith("own")) snapshot.data_haven.project = ownProject(flag === "owntest" ? CHECKS : null);
@@ -194,17 +193,6 @@ export const dataHaven: Scenario = {
     return true;
   },
   commands: {
-    data_haven_set: (c) => {
-      snapshot.data_haven.enabled = c.on;
-      // Rust reports the backup only while the switch is on and the account signed in.
-      const signedIn = snapshot.data_haven.account.state === "signed_in";
-      snapshot.data_haven.backup = c.on && signedIn ? (snapshot.data_haven.backup ?? SYNCED) : null;
-      snapshot.data_haven.sync = c.on && signedIn ? (snapshot.data_haven.sync ?? SYNC) : null;
-      if (!c.on && snapshot.data_haven.account.state === "signing_in") {
-        stopWaiting();
-        snapshot.data_haven.account = { state: "signed_out" };
-      }
-    },
     data_haven_sign_in: () => {
       if (snapshot.data_haven.account.state === "not_configured") {
         throw "Neon Strider was built without the built-in cloud project.";

@@ -33,11 +33,9 @@ class MockHavenTest {
     }
 
     @Test
-    fun everythingWaitsForTheLabsSwitch() {
+    fun aSignInBringsThePcsWalksOnTheFirstSync() {
         val g = MockHavenGateway()
-        assertEquals(Account.OFF, g.state().account)
-        assertEquals("Switch DATA_HAVEN on in Labs first.", g.signInGoogle("t"))
-        assertNull(g.setLabs(true))
+        assertEquals(Account.SIGNED_OUT, g.state().account)
         assertNull(g.signInGoogle("t"))
         assertEquals(Account.SIGNED_IN, g.state().account)
         assertTrue(g.walks().isEmpty())
@@ -48,7 +46,6 @@ class MockHavenTest {
     @Test
     fun ownProjectSignInRefusesAWrongPassword() {
         val g = MockHavenGateway()
-        g.setLabs(true)
         g.useScannedProject("mock")
         assertEquals(ProjectKind.OWN, g.state().project)
         assertEquals("Firebase did not take the email or password.", g.signInPassword("wrong@example.com", "x"))
@@ -61,8 +58,6 @@ class MockHavenTest {
     fun bioFeedSendsPulledWalksOnceHealthConnectAllowsIt() = runTest(main) {
         val port = FakeHealthPort()
         val vm = HavenViewModel(MockHavenGateway(), port, io = main)
-        vm.setLabs(true)
-        advanceUntilIdle()
         vm.setBioFeed(true)
         vm.signInGoogle("mock")
         advanceUntilIdle()
@@ -84,7 +79,6 @@ class MockHavenTest {
         val vm = HavenViewModel(MockHavenGateway(), FakeHealthPort(), io = main)
         advanceUntilIdle()
         assertNull("no service date from the PC yet", vm.ui.value.belt)
-        vm.setLabs(true)
         vm.signInGoogle("mock")
         advanceUntilIdle()
         assertEquals(SampleHaven.belt, vm.ui.value.belt)
@@ -100,7 +94,6 @@ class MockHavenTest {
     fun theBackgroundPassRunsOnlyWhileBioFeedCanSend() = runTest(main) {
         val schedule = FakeBioFeedScheduler()
         val vm = HavenViewModel(MockHavenGateway(), FakeHealthPort(), io = main, background = schedule)
-        vm.setLabs(true)
         vm.setBioFeed(true)
         advanceUntilIdle()
         assertFalse("signed out: nothing scheduled", schedule.on)

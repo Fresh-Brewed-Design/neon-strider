@@ -30,8 +30,6 @@ class CoreHavenGateway(context: Context) : HavenGateway {
 
     override fun state(): HavenState = haven.view().toApp()
 
-    override fun setLabs(on: Boolean): String? = act { haven.setLabs(on) }
-
     override fun useScannedProject(payload: String): String? = act { haven.useScannedProject(payload) }
 
     override fun useBuiltIn(): String? = act { haven.useBuiltIn() }
@@ -110,9 +108,7 @@ class CoreHavenGateway(context: Context) : HavenGateway {
 }
 
 internal fun HavenView.toApp() = HavenState(
-    labsOn = labsOn,
     account = when (account) {
-        HavenAccount.OFF -> Account.OFF
         HavenAccount.NOT_CONFIGURED -> Account.NOT_CONFIGURED
         HavenAccount.SIGNED_OUT -> Account.SIGNED_OUT
         HavenAccount.SIGNED_IN -> Account.SIGNED_IN

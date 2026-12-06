@@ -86,9 +86,9 @@ class ProgramDraftTest {
         val step = StepDraft(zone = true, zoneLow = "80", zoneHigh = "70")
         val e = ProgramDrafts.errors(ProgramDrafts.new().copy(name = "Z", steps = listOf(step)), limits, true)
         assertEquals("Heart zone low must be less than high.", e.steps[0].zone)
-        val plan = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step.copy(zoneTrim = ZoneTrim.BOTH)))).getOrThrow()
-        assertEquals(ZoneTrim.BOTH, plan.steps[0].zone?.trim)
-        val speed = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step))).getOrThrow()
+        val plan = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step))).getOrThrow()
+        assertEquals("a new zone trims both", ZoneTrim.BOTH, plan.steps[0].zone?.trim)
+        val speed = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step.copy(zoneTrim = ZoneTrim.SPEED)))).getOrThrow()
         assertNull("speed is stored as none", speed.steps[0].zone?.trim)
     }
 

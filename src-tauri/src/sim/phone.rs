@@ -148,7 +148,6 @@ impl Phone {
             watch_linked: false,
             watch_links: 0,
         };
-        p.pocket.set_labs(true, t).unwrap();
         p.pocket.set_radio(RadioState::Ready, t);
         p.pocket.scan().unwrap();
         p.run(1.0);
@@ -321,10 +320,9 @@ impl Phone {
         self.pocket.set_radio(RadioState::Ready, self.t);
     }
 
-    /// HEART_LINK on, a scan that hears the watch, the watch picked and linked.
+    /// A scan that hears the watch, the watch picked and linked.
     fn with_watch(&mut self, bpm: u16) {
         self.watch = Some(bpm);
-        self.pocket.heart_set_labs(true).unwrap();
         self.pocket.heart_scan().unwrap();
         self.run(1.0);
         self.pocket.heart_pick(WATCH).unwrap();
@@ -564,7 +562,6 @@ fn dump_stops_the_belt_and_forget_leaves_the_deck_alone() {
 #[test]
 fn a_phone_walk_saves_and_waits_in_the_outbox() {
     let book = Book::default();
-    book.set("labs_data_haven", "true");
     let mut p = Phone::linked_with(book.clone());
     p.press(DeckCommand::ToggleStart);
     p.run(600.0);
@@ -624,14 +621,15 @@ fn a_phone_walk_saves_and_waits_in_the_outbox() {
     );
 }
 
-/// With DATA_HAVEN off the walk is kept on the phone only.
+/// Signed out, the walk is saved on the phone and waits in the outbox for a
+/// sign-in (DATA_HAVEN has no switch since it left Labs).
 #[test]
-fn with_data_haven_off_a_phone_walk_stays_on_the_phone() {
+fn signed_out_a_phone_walk_waits_for_a_sign_in() {
     let mut p = Phone::walking();
     p.press(DeckCommand::Stop);
     p.run(20.0);
     assert_eq!(p.book.count("SELECT COUNT(*) FROM sessions"), 1);
-    assert_eq!(p.book.count("SELECT COUNT(*) FROM cloud_outbox"), 0);
+    assert_eq!(p.book.count("SELECT COUNT(*) FROM cloud_outbox"), 1);
 }
 
 /// A process killed mid-walk leaves its walk saved as last flushed: the next
@@ -639,7 +637,6 @@ fn with_data_haven_off_a_phone_walk_stays_on_the_phone() {
 #[test]
 fn a_walk_left_open_by_a_killed_process_ends_at_the_next_start() {
     let book = Book::default();
-    book.set("labs_data_haven", "true");
     let mut p = Phone::linked_with(book.clone());
     p.press(DeckCommand::ToggleStart);
     p.run(120.0);
@@ -853,7 +850,6 @@ fn ground_truth_needs_the_treadmill_linked_to_run() {
 #[test]
 fn a_watch_links_beside_the_treadmill_and_its_heart_rate_saves_with_the_walk() {
     let book = Book::default();
-    book.set("labs_data_haven", "true");
     let mut p = Phone::linked_with(book.clone());
     p.with_watch(110);
     assert_eq!(p.connects, 1, "the treadmill's link is untouched");
@@ -953,8 +949,6 @@ fn a_phone_walk_goes_to_strava_once_and_a_pc_walk_never_from_the_phone() {
     use std::sync::atomic::Ordering;
 
     let book = Book::default();
-    book.set("labs_data_haven", "true");
-    book.set(pocket_strava::KEY_LABS, "true");
     book.set(pocket_strava::KEY_AUTO_SYNC, "true");
     book.set(
         pocket_strava::KEY_SINCE,

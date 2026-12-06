@@ -11,7 +11,8 @@ and a Firebase project of the user's own (#568; the setup guide is docs/cloud-se
 The rules for every DATA_HAVEN step:
 
 - **Offline first.** The desktop app and belt control never wait on the cloud.
-- **Labs.** Everything new sits behind a Labs switch, off by default.
+- **Labs.** Each new step started behind a Labs switch, off by default; DATA_HAVEN has since
+  left Labs on the PC and the phone.
 - **Free plan.** Nothing costs beyond Firebase's free plan.
 - **Tokens** live only in the OS credential store: never in the WebView, never logged.
 - **Rust owns cloud I/O and state.** The desktop's Content Security Policy stays closed.
@@ -170,7 +171,9 @@ Never commit `firebase-applet-config.json`, `android/app/google-services.json`, 
 
 ## Sign-in on the desktop (#551)
 
-System -> Labs -> DATA_HAVEN (off by default) shows a DATA_HAVEN section on System's LINKS tab.
+System's LINKS tab has a DATA_HAVEN section. (It started behind a Labs switch, `labs_data_haven`;
+the first start of a build without it deletes the key, and a switch saved off also drops the kept
+sign-in, so nobody who had it off is signed in by the change.)
 **SIGN IN WITH GOOGLE** signs in to the built-in project. All of it runs in Rust:
 
 1. `data_haven.rs` opens a one-time listener on `127.0.0.1` (a port the OS picks; Google accepts
@@ -214,7 +217,7 @@ release workflow passes the Actions variables to both builds.
 
 ## Walk backup (#552)
 
-While DATA_HAVEN's Labs switch is on and the account is signed in, every walk saved at its end
+While the account is signed in, every walk saved at its end
 uploads to `users/{uid}/sessions/{cloud_id}` with its samples in `sampleChunks/{n}`. What leaves
 the PC: the walk's totals (start, end, duration, distance, steps, calories, average speed and
 incline, climb, heart rate, cadence, the programs it ran, its Strava activity id and state), its
@@ -347,8 +350,9 @@ treadmill, DEADMAN_SWITCH and the heart rate sensor:
 `lastDeviceId`, `lastDeviceName`, `footfall_stop`,
 `heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
 app-wide keys the first treadmill adopts: `calibrationPoints`, `deckProfile`. Labs switches:
-`ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_data_haven`,
-`labs_deck_sweep`, `labs_phone_heart`, `labs_phone_link`, `labs_phone_strava`, `labs_typing_speed`, `zone_incline_trim`. This device's program list and
+`ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_typing_speed`.
+Switches that left Labs, deleted at start-up: `labs_data_haven`, `labs_deck_sweep`,
+`labs_phone_heart`, `labs_phone_link`, `labs_phone_strava`, `zone_incline_trim`. This device's program list and
 runs: `programs`, `program_next_id`, `program_last_run_id`, `program_active_run`. DATA_HAVEN's
 own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_id`,
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,

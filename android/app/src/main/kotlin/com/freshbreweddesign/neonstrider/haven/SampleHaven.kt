@@ -25,7 +25,6 @@ object SampleHaven {
     val programs = listOf(QuickProgram(2, "Workday", lastRun = true), QuickProgram(1, "Brisk", lastRun = false), QuickProgram(3, "VO2 max", lastRun = false))
 
     val signedIn = HavenState.OFF.copy(
-        labsOn = true,
         account = Account.SIGNED_IN,
         project = ProjectKind.BUILT_IN,
         builtIn = true,
@@ -36,17 +35,16 @@ object SampleHaven {
         bioFeedLast = "Last walk sent: NEON STRIDER // 2.41 KM UPLINK, 3 Dec.",
     )
 
-    val signedOut = HavenState.OFF.copy(labsOn = true, account = Account.SIGNED_OUT, project = ProjectKind.BUILT_IN, builtIn = true)
+    val signedOut = HavenState.OFF.copy(account = Account.SIGNED_OUT, project = ProjectKind.BUILT_IN, builtIn = true)
 
     val ownSignedOut = HavenState.OFF.copy(
-        labsOn = true,
         account = Account.SIGNED_OUT,
         project = ProjectKind.OWN,
         builtIn = true,
         ownProjectId = "my-walks-1234",
     )
 
-    val notConfigured = HavenState.OFF.copy(labsOn = true, account = Account.NOT_CONFIGURED)
+    val notConfigured = HavenState.OFF.copy(account = Account.NOT_CONFIGURED)
 
     /** A walk as BIO_FEED sends it, with a minute of heart rate. */
     fun healthWalk(cloudId: String = "w4", version: Long = 10) = HealthWalk(

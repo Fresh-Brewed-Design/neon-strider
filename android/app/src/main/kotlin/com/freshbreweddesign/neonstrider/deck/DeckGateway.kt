@@ -34,11 +34,8 @@ interface DeckGateway : AutoCloseable {
     /** FIT_TO_DECK, once confirmed. Null when done, else why not in words. */
     fun fitToDeck(id: Int): String?
 
-    /** What the editor needs: the speed range, STRIDE_FIT, the maximum heart rate, ZONE_TILT. */
+    /** What the editor needs: the speed range, STRIDE_FIT, the maximum heart rate. */
     fun editorLimits(): EditorLimits
-
-    /** The ZONE_TILT Labs switch. Null when saved, else why not in words. */
-    fun setZoneTilt(on: Boolean): String?
 
     /** A user's press. Null when the engine took it, else its reason in words. */
     fun press(press: DeckPress): String?
@@ -48,9 +45,6 @@ interface DeckGateway : AutoCloseable {
      * links nothing, so it needs none.
      */
     val needsRadioPermissions: Boolean
-
-    /** The HARDWARE_LINK Labs switch. Null when saved, else why not in words. */
-    fun setPhoneLinkLab(on: Boolean): String?
 
     /** Whether the radio can be used: permissions and Bluetooth, from the activity and the service. */
     fun setRadio(radio: Radio)
@@ -69,9 +63,6 @@ interface DeckGateway : AutoCloseable {
 
     /** The screen-awake setting while the belt runs. Null when saved, else why not in words. */
     fun setKeepAwake(on: Boolean): String?
-
-    /** The HEART_LINK Labs switch. Null when saved, else why not in words. */
-    fun setHeartLab(on: Boolean): String?
 
     /** SCAN for heart rate sensors. Null when a scan begins, else why not in words. */
     fun heartScan(): String?
@@ -124,13 +115,12 @@ data class LinkState(
     val connected: Boolean,
     /** Linked, but no status frame yet. */
     val awaitingFirstFrame: Boolean,
-    /** The phone's own Bluetooth link (HARDWARE_LINK, a Labs switch). */
+    /** The phone's own Bluetooth link (HARDWARE_LINK). */
     val phone: PhoneLink = PhoneLink.OFF,
 )
 
 /** Where the phone link stands: neon-core's `PhoneLinkPhase`. */
 enum class PhoneLinkPhase {
-    OFF,
     NO_PERMISSION,
     BLUETOOTH_OFF,
     NO_ADAPTER,
@@ -151,7 +141,6 @@ data class FoundDeck(val id: String, val name: String, val rssi: Int)
  * the remembered treadmill.
  */
 data class PhoneLink(
-    val labsOn: Boolean,
     val phase: PhoneLinkPhase,
     val word: String,
     val plain: String?,
@@ -166,10 +155,9 @@ data class PhoneLink(
     val keepAlive: Boolean = false,
 ) {
     companion object {
-        /** The Labs switch off: the phone links nothing. */
+        /** Nothing linked or remembered yet. */
         val OFF = PhoneLink(
-            labsOn = false,
-            phase = PhoneLinkPhase.OFF,
+            phase = PhoneLinkPhase.IDLE,
             word = "NO_CARRIER",
             plain = "treadmill offline",
             problem = emptyList(),
@@ -255,8 +243,6 @@ data class DeckSnapshot(
     val heart: HeartLink = HeartLink.OFF,
     /** Bumped on each change to the program list: read [DeckGateway.programs] again. */
     val programsVersion: Int = 0,
-    /** ZONE_TILT, a Labs switch: heart zones may trim incline too. */
-    val zoneTilt: Boolean = false,
     /** GROUND_TRUTH: the calibration card, in the engine's words. */
     val calibration: Calibration = Calibration.NONE,
     /** Diagnostics: DECK_PROFILE and the traffic recorder. */
@@ -277,7 +263,6 @@ data class HeartSensor(val id: String, val name: String)
  * its sentence, the picked sensor, the scan list and the reading.
  */
 data class HeartLink(
-    val labsOn: Boolean,
     val phase: HeartPhase,
     val word: String,
     /** The status in plain words, one sentence a line. */
@@ -296,9 +281,8 @@ data class HeartLink(
     val maxBpm: Int?,
 ) {
     companion object {
-        /** The Labs switch off: nothing is read. */
+        /** No sensor picked: nothing is read. */
         val OFF = HeartLink(
-            labsOn = false,
             phase = HeartPhase.OFF,
             word = "NO_CARRIER",
             message = listOf("Scan for a heart rate sensor and pick your watch to show heart rate."),
@@ -338,7 +322,7 @@ enum class StepKind(val code: String) {
     COOL_DOWN("COOL_DOWN"),
 }
 
-/** What a heart zone trims while ZONE_TILT is on. */
+/** What a heart zone trims: speed, incline or both. */
 enum class ZoneTrim { SPEED, INCLINE, BOTH }
 
 /** A heart rate zone as % of the maximum heart rate; [trim] null trims speed. */
@@ -377,7 +361,6 @@ data class EditorLimits(
     val maxSpeedKmh: Float,
     val strideFitKmh: Float?,
     val maxHeartRateBpm: Int,
-    val zoneTilt: Boolean,
     val maxSteps: Int,
     val maxNameChars: Int,
     val pulseMinPct: Float,
@@ -391,7 +374,6 @@ data class EditorLimits(
             maxSpeedKmh = 6.0f,
             strideFitKmh = null,
             maxHeartRateBpm = 190,
-            zoneTilt = false,
             maxSteps = 20,
             maxNameChars = 40,
             pulseMinPct = 50f,

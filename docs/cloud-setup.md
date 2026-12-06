@@ -5,7 +5,7 @@ built-in project only accepts Fresh Brewed Design's own account, so anyone else 
 of their own. It takes about 10 minutes in the Firebase console, needs a Google account and
 costs nothing: no card, no paid plan.
 
-You need Neon Strider with DATA_HAVEN switched on (System -> Labs -> DATA_HAVEN).
+You need Neon Strider with its DATA_HAVEN section (System, LINKS).
 
 ## 1. Create a project
 

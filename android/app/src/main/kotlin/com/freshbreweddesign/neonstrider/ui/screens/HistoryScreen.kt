@@ -69,7 +69,6 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier, onHaven: (HavenAct
             item {
                 Panel(Modifier.padding(bottom = PanelGap)) {
                     when (ui.haven.account) {
-                        Account.OFF -> PlainText("Turn on DATA_HAVEN in LABS to see your walks.")
                         Account.SIGNED_IN -> {
                             PlainText("No walks yet.")
                             PlainText("Walks from your PC show after the next sync.")

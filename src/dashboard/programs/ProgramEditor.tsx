@@ -36,7 +36,7 @@ const ZONE_UNITS: readonly { value: ZoneUnit; label: string }[] = [
   { value: "bpm", label: "bpm" },
 ];
 
-/** What a zone step trims, offered while System -> Labs ZONE_TILT is on. */
+/** What a zone step trims (ZONE_TILT). */
 const ZONE_TRIMS: readonly { value: ZoneTrim; label: string }[] = [
   { value: "speed", label: "Speed" },
   { value: "incline", label: "Incline" },
@@ -197,7 +197,6 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
   const ids = useId();
   const deck = useAppState((snap) => snap.deck);
   const maxBpm = useAppState((snap) => snap.heart_rate.max_bpm) || FALLBACK_MAX_BPM;
-  const inclineTrim = useAppState((snap) => snap.heart_rate.incline_trim) ?? false;
   // STRIDE_FIT (System, Calibration): steps above it get a yellow speed and one line under the list, nothing more.
   const strideFit = useAppState((snap) => snap.deck.stride_fit_kmh) ?? null;
   const aboveFit = d.steps.flatMap((s, i) => (aboveStrideFit(s.speed, strideFit) ? [i + 1] : []));
@@ -436,7 +435,6 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               n={i + 1}
               unit={d.zoneUnit}
               maxBpm={maxBpm}
-              inclineTrim={inclineTrim}
               error={e.zone}
               errorId={`${rowId}-zone`}
               onChange={(patch) => patchStep(i, patch)}
@@ -487,7 +485,7 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               <Hint>With no heart rate reading, the cool-down step ends on its minutes.</Hint>
             </>
           )}
-          {inclineTrim && <Hint>Incline trims move at most one deck level a minute, up to 2 % from the step&apos;s incline.</Hint>}
+          <Hint>Incline trims move at most one deck level a minute, up to 2 % from the step&apos;s incline.</Hint>
         </div>
       )}
 
@@ -610,7 +608,6 @@ function ZoneRow({
   n,
   unit,
   maxBpm,
-  inclineTrim,
   error,
   errorId,
   onChange,
@@ -619,8 +616,6 @@ function ZoneRow({
   n: number;
   unit: ZoneUnit;
   maxBpm: number;
-  /** ZONE_TILT is on: offer what the zone trims. Off, it trims speed whatever was saved. */
-  inclineTrim: boolean;
   error: string | undefined;
   errorId: string;
   onChange: (patch: Partial<StepDraft>) => void;
@@ -654,17 +649,15 @@ function ZoneRow({
         <span>{unitText}</span>
         {other && <span className="text-white/60">{other}</span>}
         {/* "trims" and its choices on a line of their own under the zone. */}
-        {inclineTrim && (
-          <span className="flex basis-full flex-wrap items-center gap-2">
-            <span>trims</span>
-            <ChoiceGroup
-              label={`Step ${n} heart zone trims`}
-              options={ZONE_TRIMS}
-              value={step.zoneTrim}
-              onChange={(zoneTrim) => onChange({ zoneTrim })}
-            />
-          </span>
-        )}
+        <span className="flex basis-full flex-wrap items-center gap-2">
+          <span>trims</span>
+          <ChoiceGroup
+            label={`Step ${n} heart zone trims`}
+            options={ZONE_TRIMS}
+            value={step.zoneTrim}
+            onChange={(zoneTrim) => onChange({ zoneTrim })}
+          />
+        </span>
       </div>
     </UnderStep>
     <FieldErrors id={errorId} lines={[error]} />

@@ -54,7 +54,6 @@ import com.freshbreweddesign.neonstrider.ui.components.LinesText
 import com.freshbreweddesign.neonstrider.ui.components.NeonButton
 import com.freshbreweddesign.neonstrider.ui.components.Panel
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
-import com.freshbreweddesign.neonstrider.ui.components.RefusalLine
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
@@ -77,9 +76,8 @@ data class LinkPermissionsUi(
     }
 }
 
-/** A press on the connect screen or the Labs switch. */
+/** A press on the connect screen, LIGHTS_ON or HEART_LINK. */
 sealed interface LinkAction {
-    data class Labs(val on: Boolean) : LinkAction
     data object AskRadio : LinkAction
     data object AskNotifications : LinkAction
     data object OpenSettings : LinkAction
@@ -90,11 +88,6 @@ sealed interface LinkAction {
     /** LIGHTS_ON: keep the screen on while the belt runs. */
     data class KeepAwake(val on: Boolean) : LinkAction
 
-    /** HEART_LINK's Labs switch. */
-    data class HeartLabs(val on: Boolean) : LinkAction
-
-    /** ZONE_TILT's Labs switch: heart zones may trim incline too. */
-    data class ZoneTilt(val on: Boolean) : LinkAction
     data object HeartScan : LinkAction
     data class HeartPick(val id: String) : LinkAction
     data object HeartForget : LinkAction
@@ -127,8 +120,6 @@ fun SystemScreen(
     heartRefusal: String? = null,
     strava: StravaUi = StravaUi(),
     onStrava: (StravaAction) -> Unit = {},
-    zoneTilt: Boolean = false,
-    zoneTiltRefusal: String? = null,
     update: UpdateUi = UpdateUi(),
     onUpdate: (UpdateAction) -> Unit = {},
     calibration: Calibration = Calibration.NONE,
@@ -147,15 +138,14 @@ fun SystemScreen(
     ) {
         ScreenHeading("SYSTEM_CONFIG", "System")
         HardwareLink(link, permissions, linkRefusal, onLink)
-        if (link.labsOn) LightsOn(keepAwake, onLink)
-        if (link.labsOn) GroundTruthPanel(calibration, calibrationRefusal, onCalibrate)
-        if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
+        LightsOn(keepAwake, onLink)
+        GroundTruthPanel(calibration, calibrationRefusal, onCalibrate)
+        HeartLinkPanel(heart, permissions, heartRefusal, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
-        if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)
-        if (strava.state.labsOn) StravaPanel(strava, onStrava)
+        BioFeedPanel(haven, onHaven)
+        StravaPanel(strava, onStrava)
         ThemePanel(theme, themeRefusal, onTheme)
-        Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava, zoneTilt, zoneTiltRefusal)
-        if (link.labsOn) DiagnosticsPanel(diagnostics, diagnosticsRefusal, onDiagnostics)
+        DiagnosticsPanel(diagnostics, diagnosticsRefusal, onDiagnostics)
         UpdatesPanel(update, onUpdate)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
@@ -184,10 +174,6 @@ private fun HardwareLink(
     val linked = link.phase == PhoneLinkPhase.LINKED
     Panel(accent = if (linked) NeonCyan else NeonYellow) {
         Text(text = "HARDWARE_LINK: Connect treadmill", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
-        if (!link.labsOn) {
-            PlainText("Turn on HARDWARE_LINK in LABS to link a treadmill.")
-            return@Panel
-        }
         CodenameLabel(link.word, link.plain, if (linked) NeonCyan else NeonYellow)
         link.remembered?.let { deck ->
             Column {
@@ -442,70 +428,7 @@ private fun ThemePanel(theme: ThemeChoice, refusal: String?, onTheme: (ThemeChoi
     }
 }
 
-/** LABS: switches for what is new and untested, each off by default. */
-@Composable
-private fun Labs(
-    phoneLinkOn: Boolean,
-    heartOn: Boolean,
-    onLink: (LinkAction) -> Unit,
-    havenOn: Boolean,
-    onHaven: (HavenAction) -> Unit,
-    stravaOn: Boolean,
-    onStrava: (StravaAction) -> Unit,
-    zoneTilt: Boolean,
-    zoneTiltRefusal: String?,
-) {
-    Panel {
-        Text(text = "LABS", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CodenameLabel("HARDWARE_LINK", "phone Bluetooth link", NeonCyan)
-            Switch(
-                checked = phoneLinkOn,
-                onCheckedChange = { onLink(LinkAction.Labs(it)) },
-                modifier = Modifier.semantics { contentDescription = "HARDWARE_LINK" },
-                colors = deckSwitchColors(),
-            )
-        }
-        PlainText("Links your treadmill to your phone over Bluetooth.")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CodenameLabel("HEART_LINK", "watch heart rate", NeonCyan)
-            Switch(
-                checked = heartOn,
-                onCheckedChange = { onLink(LinkAction.HeartLabs(it)) },
-                modifier = Modifier.semantics { contentDescription = "HEART_LINK" },
-                colors = deckSwitchColors(),
-            )
-        }
-        PlainText("Reads heart rate from your watch over Bluetooth.")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CodenameLabel("ZONE_TILT", "incline heart zones", NeonCyan)
-            Switch(
-                checked = zoneTilt,
-                onCheckedChange = { onLink(LinkAction.ZoneTilt(it)) },
-                modifier = Modifier.semantics { contentDescription = "ZONE_TILT" },
-                colors = deckSwitchColors(),
-            )
-        }
-        PlainText("Lets a program's heart zone trim incline as well as speed.")
-        RefusalLine(zoneTiltRefusal)
-        DataHavenLab(havenOn, onHaven)
-        StravaLab(stravaOn, onStrava)
-    }
-}
-
-@Preview(name = "System, link off")
+@Preview(name = "System, nothing linked")
 @Composable
 private fun SystemPreview() {
     NeonStriderTheme {

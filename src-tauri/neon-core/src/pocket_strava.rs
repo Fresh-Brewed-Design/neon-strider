@@ -27,9 +27,9 @@
 //! secret and the token set go to the Android Keystore through [`Secrets`]:
 //! never in the database, never synced, never logged.
 //!
-//! Everything here sits behind STRAVA's own Labs switch ([`KEY_LABS`]), off
-//! by default, and uploads only while the phone's auto-sync switch
-//! ([`KEY_AUTO_SYNC`], its own, not the PC's) is on.
+//! Nothing uploads until the phone is connected to Strava, and by itself
+//! only while the phone's auto-sync switch ([`KEY_AUTO_SYNC`], its own, not
+//! the PC's) is on.
 
 use crate::cloud::firestore::Doc;
 use crate::cloud::outbox;
@@ -47,8 +47,12 @@ use std::future::Future;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-/// Settings key: STRAVA's Labs switch on the phone, "true" when on. Off by default.
-pub const KEY_LABS: &str = "labs_phone_strava";
+/// Settings key: STRAVA's old Labs switch on the phone, read once when the
+/// phone's Strava starts ([`graduate`]) and then deleted. "false" with a
+/// Strava sign-in kept is a user who connected and switched STRAVA off (the
+/// switch kept the sign-in): the sign-in is dropped, so nothing uploads
+/// without a new CONNECT. Unset or "true" changes nothing.
+pub const KEY_OLD_LABS: &str = "labs_phone_strava";
 /// Settings key: the phone's auto-sync, "true" when on. Its own: the PC's
 /// `stravaAutoSync` stays the PC's.
 pub const KEY_AUTO_SYNC: &str = "phone_strava_auto_sync";
@@ -86,7 +90,6 @@ const MAX_CLIENT_SECRET_CHARS: usize = 200;
 
 const API: &str = "https://www.strava.com/api/v3";
 
-const LABS_OFF: &str = "Switch STRAVA on in Labs first.";
 const NO_APP: &str = "Save your Strava API app's client ID and secret first.";
 /// `strava_status::describe` reads "is not connected" as a reconnect.
 const NOT_CONNECTED: &str = "Strava is not connected.";
@@ -181,7 +184,7 @@ pub struct WaitRule {
 
 impl WaitRule {
     pub fn read(c: &Connection) -> rusqlite::Result<WaitRule> {
-        let on = flag(c, KEY_LABS)? && flag(c, KEY_AUTO_SYNC)?;
+        let on = flag(c, KEY_AUTO_SYNC)?;
         let since = get(c, KEY_SINCE)?.and_then(|v| v.trim().parse::<i64>().ok());
         Ok(WaitRule {
             since_ms: since.filter(|_| on),
@@ -209,7 +212,6 @@ impl WaitRule {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StravaView {
-    pub labs_on: bool,
     pub auto_sync: bool,
     /// The API app's client ID, while one is saved.
     pub client_id: Option<String>,
@@ -349,14 +351,37 @@ pub fn phone_sentence(raw: &str) -> (String, bool) {
     (message, issue.permanent)
 }
 
+/// STRAVA left Labs: read its old switch once ([`KEY_OLD_LABS`]), drop a
+/// sign-in it kept while switched off, and delete it. Call when the phone's
+/// Strava starts.
+pub fn graduate(store: &impl Store, secrets: &impl Secrets) {
+    let old = match store.db(|c| get(c, KEY_OLD_LABS)) {
+        Ok(Some(old)) => old,
+        Ok(None) => return,
+        Err(e) => {
+            log::warn!("STRAVA: could not read the old Labs switch: {e}");
+            return;
+        }
+    };
+    if old == "false" {
+        secrets.delete(SECRET_AUTH);
+        log::info!("STRAVA left Labs: it was switched off, so its sign-in is dropped");
+    }
+    if let Err(e) = store.db(|c| {
+        c.execute("DELETE FROM settings WHERE key = ?1", params![KEY_OLD_LABS])
+            .map(|_| ())
+    }) {
+        log::warn!("STRAVA: could not drop the old Labs switch: {e}");
+    }
+}
+
 impl PocketStrava {
     pub fn view(&self, store: &impl Store, secrets: &impl Secrets, now_ms: i64) -> StravaView {
-        let (labs_on, auto_sync, client_id, waiting, merge) = store
+        let (auto_sync, client_id, waiting, merge) = store
             .db(|c| {
                 let rule = WaitRule::read(c)?;
                 let walks = recorded_here_not_uploaded(c)?;
                 Ok((
-                    flag(c, KEY_LABS)?,
                     flag(c, KEY_AUTO_SYNC)?,
                     text(c, KEY_CLIENT_ID)?.filter(|s| !s.is_empty()),
                     walks
@@ -366,7 +391,7 @@ impl PocketStrava {
                     prefs(c)?.merge_minutes,
                 ))
             })
-            .unwrap_or((false, false, None, 0, plan::parse_merge_minutes(None)));
+            .unwrap_or((false, None, 0, plan::parse_merge_minutes(None)));
         let auth = load_auth(secrets);
         let retry = if self.paused {
             Some("Strava auto-sync waits for UPLOAD NOW.".to_string())
@@ -377,7 +402,6 @@ impl PocketStrava {
             })
         };
         StravaView {
-            labs_on,
             auto_sync,
             has_app: credentials(store, secrets).is_some(),
             client_id,
@@ -398,16 +422,6 @@ impl PocketStrava {
     fn clear_backoff(&mut self) {
         self.backoff_until_ms = None;
         self.paused = false;
-    }
-
-    /// STRAVA's Labs switch. Off keeps the sign-in; nothing uploads.
-    pub fn set_labs(&mut self, on: bool, store: &impl Store) -> Result<(), String> {
-        store.db(|c| put(c, KEY_LABS, if on { "true" } else { "false" }))?;
-        self.error = None;
-        if !on {
-            self.pending = None;
-        }
-        Ok(())
     }
 
     /// The phone's auto-sync. Switched on, only walks that end from now on go.
@@ -470,9 +484,6 @@ impl PocketStrava {
         store: &impl Store,
         secrets: &impl Secrets,
     ) -> Result<String, String> {
-        if !store.db(|c| flag(c, KEY_LABS))? {
-            return Err(LABS_OFF.to_string());
-        }
         let (client_id, _) = credentials(store, secrets).ok_or(NO_APP)?;
         let state = oauth::new_state();
         let url = oauth::authorize_url(
@@ -1103,18 +1114,14 @@ pub async fn pass(
     now: impl Fn() -> DateTime<Local>,
 ) -> Result<u32, String> {
     let now_ms = || now().timestamp_millis();
-    let (labs, auto, since, prefs) = store.db(|c| {
+    let (auto, since, prefs) = store.db(|c| {
         Ok((
-            flag(c, KEY_LABS)?,
             flag(c, KEY_AUTO_SYNC)?,
             get(c, KEY_SINCE)?.and_then(|v| v.trim().parse::<i64>().ok()),
             prefs(c)?,
         ))
     })?;
     let refuse = |why: &str| if manual { Err(why.to_string()) } else { Ok(0) };
-    if !labs {
-        return refuse(LABS_OFF);
-    }
     if !auto {
         return refuse(AUTO_OFF);
     }
@@ -1289,12 +1296,11 @@ mod tests {
         chrono::TimeZone::timestamp_millis_opt(&Local, NOW_MS).unwrap()
     }
 
-    /// A phone with STRAVA on, auto-sync on since an hour ago, an API app
-    /// saved and a login.
+    /// A phone with auto-sync on since an hour ago, an API app saved and a
+    /// login.
     fn phone() -> (Mem, Keys) {
         let store = Mem(Mutex::new(persistence::memory_db()));
         let keys = Keys::default();
-        set(&store, KEY_LABS, "true");
         set(&store, KEY_AUTO_SYNC, "true");
         set(&store, KEY_SINCE, &(NOW_MS - 3_600_000).to_string());
         set(&store, KEY_CLIENT_ID, "12345");
@@ -1304,6 +1310,21 @@ mod tests {
             r#"{"accessToken":"a","refreshToken":"r","expiresAt":9999999999,"scope":"read,activity:write,activity:read,profile:read_all"}"#,
         );
         (store, keys)
+    }
+
+    /// STRAVA left Labs: a switch saved off drops the sign-in it kept, one
+    /// saved on keeps it, and the old key goes either way.
+    #[test]
+    fn the_old_labs_switch_saved_off_drops_its_kept_sign_in() {
+        for (old, kept) in [("false", false), ("true", true)] {
+            let (store, keys) = phone();
+            set(&store, KEY_OLD_LABS, old);
+            graduate(&store, &keys);
+            assert_eq!(keys.get(SECRET_AUTH).is_some(), kept, "{old}");
+            assert_eq!(store.db(|c| get(c, KEY_OLD_LABS)).unwrap(), None);
+            let view = PocketStrava::default().view(&store, &keys, NOW_MS);
+            assert_eq!(view.connected, kept, "{old}");
+        }
     }
 
     /// A walk recorded here, ended 30 minutes ago, with a sample a second.
@@ -1457,11 +1478,11 @@ mod tests {
     }
 
     #[test]
-    fn nothing_goes_while_a_switch_is_off_or_signed_out() {
-        for (key, value) in [(KEY_LABS, "false"), (KEY_AUTO_SYNC, "false")] {
+    fn nothing_goes_with_auto_sync_off_or_signed_out() {
+        {
             let (store, keys) = phone();
             walk(&store, 1.0, None);
-            set(&store, key, value);
+            set(&store, KEY_AUTO_SYNC, "false");
             let live = Mutex::new(PocketStrava::default());
             let fake = FakeStrava::default();
             assert_eq!(
@@ -1554,7 +1575,6 @@ mod tests {
     #[test]
     fn an_upload_queues_the_totals_for_the_pc() {
         let (store, keys) = phone();
-        set(&store, crate::pocket_haven::KEY_LABS, "true");
         let id = walk(&store, 1.0, None);
         // The walk reached the cloud before its upload.
         store

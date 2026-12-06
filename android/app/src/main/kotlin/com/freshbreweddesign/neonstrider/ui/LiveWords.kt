@@ -3,6 +3,7 @@ package com.freshbreweddesign.neonstrider.ui
 import com.freshbreweddesign.neonstrider.deck.BeltStatus
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import com.freshbreweddesign.neonstrider.deck.PhoneLinkPhase
 import com.freshbreweddesign.neonstrider.deck.ProgramState
 
 /** A button's codename, its plain line, and the press it sends. */
@@ -17,11 +18,11 @@ data class Label(val word: String, val plain: String?)
  */
 object LiveWords {
     /**
-     * The link chip: LINKED, NO SIGNAL or NO_CARRIER. With HARDWARE_LINK on,
-     * neon-core's phone link words (SCANNING, LINKING 1/3, RELINK 15S, BT OFF too).
+     * The link chip: LINKED, NO SIGNAL or NO_CARRIER. While HARDWARE_LINK is at
+     * work, neon-core's phone link words (SCANNING, LINKING 1/3, RELINK 15S, BT OFF too).
      */
     fun link(s: DeckSnapshot): Label = when {
-        s.link.phone.labsOn -> Label(s.link.phone.word, s.link.phone.plain)
+        s.link.phone.phase != PhoneLinkPhase.IDLE -> Label(s.link.phone.word, s.link.phone.plain)
         !s.link.connected -> Label("NO_CARRIER", "treadmill offline")
         s.link.awaitingFirstFrame -> Label("NO SIGNAL", "no data from your treadmill")
         else -> Label("LINKED", null)
@@ -69,7 +70,6 @@ object LiveWords {
     /** The line under the link chip while no treadmill is linked. */
     fun offline(s: DeckSnapshot): String? = when {
         s.link.connected -> null
-        !s.link.phone.labsOn -> "Turn on HARDWARE_LINK under System, LABS."
         else -> s.link.phone.problem.firstOrNull() ?: "Link a treadmill under System, HARDWARE_LINK."
     }
 

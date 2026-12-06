@@ -29,16 +29,12 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
 
     private val linkRefusalState = MutableStateFlow<String?>(null)
 
-    /** A refused link press (SCAN, CONNECT, FORGET, the Labs switch), shown under the link's controls. */
+    /** A refused link press (SCAN, CONNECT, FORGET), shown under the link's controls. */
     val linkRefusal: StateFlow<String?> = linkRefusalState.asStateFlow()
 
     /** Send a press; a refusal shows under [source] until the next press. */
     fun press(source: String, press: DeckPress) {
         refusalState.value = gateway.press(press)?.let { Refusal(source, it) }
-    }
-
-    fun setPhoneLinkLab(on: Boolean) {
-        linkRefusalState.value = gateway.setPhoneLinkLab(on)
     }
 
     fun scan() {
@@ -60,12 +56,8 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
 
     private val heartRefusalState = MutableStateFlow<String?>(null)
 
-    /** A refused HEART_LINK press (SCAN, PICK, FORGET, its Labs switch), shown under HEART_LINK's controls. */
+    /** A refused HEART_LINK press (SCAN, PICK, FORGET), shown under HEART_LINK's controls. */
     val heartRefusal: StateFlow<String?> = heartRefusalState.asStateFlow()
-
-    fun setHeartLab(on: Boolean) {
-        heartRefusalState.value = gateway.setHeartLab(on)
-    }
 
     fun heartScan() {
         heartRefusalState.value = gateway.heartScan()
@@ -125,15 +117,6 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
 
     /** FIT_TO_DECK on a program, once confirmed: null when done, else why not. */
     fun fitToDeck(id: Int): String? = gateway.fitToDeck(id).also { refreshPrograms() }
-
-    private val zoneTiltRefusalState = MutableStateFlow<String?>(null)
-
-    /** A refused ZONE_TILT switch, under it. */
-    val zoneTiltRefusal: StateFlow<String?> = zoneTiltRefusalState.asStateFlow()
-
-    fun setZoneTilt(on: Boolean) {
-        zoneTiltRefusalState.value = gateway.setZoneTilt(on)
-    }
 
     private val calibrationRefusalState = MutableStateFlow<String?>(null)
 

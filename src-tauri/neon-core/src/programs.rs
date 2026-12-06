@@ -333,13 +333,10 @@ impl ZoneTrim {
 }
 
 impl HeartZone {
-    /// What the zone trims, with ZONE_TILT on (`incline_allowed`); off,
-    /// every zone trims speed only, as before #126.
-    fn trims(self, incline_allowed: bool) -> ZoneTrim {
-        match self.trim {
-            Some(t) if incline_allowed => t,
-            _ => ZoneTrim::Speed,
-        }
+    /// What the zone trims: the step's choice (ZONE_TILT), speed when it
+    /// saved none.
+    fn trims(self) -> ZoneTrim {
+        self.trim.unwrap_or(ZoneTrim::Speed)
     }
 
     /// The zone's bounds in beats per minute for a maximum heart rate.
@@ -934,11 +931,12 @@ const WORKDAY_INCLINE_PCT: f32 = 5.0;
 /// by 3 minutes of easy walking, cool-down. The deck tops out at 8 km/h and
 /// 10 %, so the hard part is the incline (docs/research.md). Each climb holds
 /// 85 to 95 % of maximum heart rate, the intensity the 4x4 is prescribed at:
-/// with a heart rate reading the zone trims the climb's speed within 1 km/h,
-/// and without one the climb runs its set speed. Existing installs get the
+/// with a heart rate reading the zone trims the climb's incline within 2 %,
+/// then its speed within 1 km/h, and without one the climb runs as set. Existing installs get the
 /// program from `persistence::migration_4_vo2_max_program`, the zones from
-/// `migration_7_vo2_max_zones` and the cool-down's pulse target from
-/// `migration_11_cool_down_pulse`, which keep their own copies.
+/// `migration_7_vo2_max_zones`, the cool-down's pulse target from
+/// `migration_11_cool_down_pulse` and the climbs' incline trim from
+/// `migration_29_vo2_max_zone_tilt`, which keep their own copies.
 fn vo2_max_program(id: u32) -> Program {
     let step = |minutes: f32, speed_kmh: f32, incline_pct: f32, zone, kind| ProgramStep {
         duration_minutes: Some(minutes),
@@ -948,10 +946,12 @@ fn vo2_max_program(id: u32) -> Program {
         kind: Some(kind),
         pulse_end: None,
     };
+    // ZONE_TILT: the climbs are incline work, so the zone moves the incline
+    // first, then the speed (`migration_29_vo2_max_zone_tilt`).
     let climb_zone = Some(HeartZone {
         low_pct: 85.0,
         high_pct: 95.0,
-        trim: None,
+        trim: Some(ZoneTrim::Both),
     });
     let mut steps = vec![step(5.0, 4.5, 0.0, None, StepKind::WarmUp)];
     for _ in 0..4 {
@@ -2056,7 +2056,7 @@ impl OrchestratorState {
         } else {
             return;
         };
-        let trims = zone.trims(self.zone_incline_trim);
+        let trims = zone.trims();
         let speed = self.zone_speed(&step, run.target.speed, harder);
         let incline = match trims {
             ZoneTrim::Speed => None,
@@ -5216,12 +5216,10 @@ mod tests {
     }
 
     /// A 60 minute step at 4.0 km/h and 5 % (level 5 at 1 % a level) holding
-    /// 85 to 95 % of 200 bpm, trimming `trim`, with ZONE_TILT on and past the
-    /// settle.
+    /// 85 to 95 % of 200 bpm, trimming `trim`, past the settle.
     fn incline_zone_state(t0: Instant, trim: ZoneTrim) -> OrchestratorState {
         let mut s = state();
         s.max_heart_rate = 200;
-        s.zone_incline_trim = true;
         s.programs.push(Program {
             id: 9,
             name: "Tilt".to_string(),
@@ -5415,19 +5413,6 @@ mod tests {
         }
         seen.dedup();
         assert_eq!(seen, vec![6, 5, 3], "level 4 is skipped");
-    }
-
-    /// With ZONE_TILT off, a step set to trim incline trims speed, as
-    /// before #126.
-    #[test]
-    fn with_the_labs_switch_off_every_zone_trims_speed() {
-        let t0 = Instant::now();
-        let mut s = incline_zone_state(t0, ZoneTrim::Incline);
-        s.zone_incline_trim = false;
-        s.heart_bpm = Some(195);
-        run_ticks(&mut s, t0, 0, 1);
-        assert_eq!(program_speed(&s), 4.0 - ZONE_TRIM_KMH);
-        assert_eq!(program_incline(&s), 5);
     }
 
     /// Both: incline first away from the step, speed once the incline is at
@@ -5730,7 +5715,8 @@ mod tests {
         }
     }
 
-    /// The seeded VO2 max holds 85 to 95 % on its four climbs and nowhere else.
+    /// The seeded VO2 max holds 85 to 95 % on its four climbs and nowhere
+    /// else, trimming incline then speed (ZONE_TILT).
     #[test]
     fn the_seeded_vo2_max_holds_its_climbs_in_the_zone() {
         let p = seed_programs()
@@ -5746,7 +5732,7 @@ mod tests {
                 climb.then_some(HeartZone {
                     low_pct: 85.0,
                     high_pct: 95.0,
-                    trim: None,
+                    trim: Some(ZoneTrim::Both),
                 }),
                 "{:?}",
                 s

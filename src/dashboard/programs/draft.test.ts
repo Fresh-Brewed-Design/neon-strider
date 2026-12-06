@@ -70,7 +70,7 @@ describe("program drafts", () => {
 
   it("saves a zone typed in bpm as % of the max heart rate", () => {
     const d = { ...NEW_PROGRAM, zoneUnit: "bpm" as const, steps: [{ ...NEW_PROGRAM.steps[0], zone: true, zoneLow: "153", zoneHigh: "171" }] };
-    expect((fromDraft(d, 180) as Program).steps[0].zone).toEqual({ low_pct: 85, high_pct: 95 });
+    expect((fromDraft(d, 180) as Program).steps[0].zone).toEqual({ low_pct: 85, high_pct: 95, trim: "both" });
   });
 
   it("converts the zones when the unit changes and back", () => {

@@ -1,5 +1,5 @@
 //! DATA_HAVEN's backup worker (#552): sends the outbox (`outbox.rs`) to
-//! Firestore while the Labs switch is on and the account signed in.
+//! Firestore while the account is signed in.
 //!
 //! It runs on its own task, apart from the belt, the session save and
 //! Strava: a save only adds a row (one small SQLite write in the save's own

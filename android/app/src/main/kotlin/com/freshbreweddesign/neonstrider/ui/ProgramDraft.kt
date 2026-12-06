@@ -22,7 +22,7 @@ data class StepDraft(
     /** The zone's bounds, % of max. */
     val zoneLow: String = ZONE_LOW,
     val zoneHigh: String = ZONE_HIGH,
-    val zoneTrim: ZoneTrim = ZoneTrim.SPEED,
+    val zoneTrim: ZoneTrim = ZoneTrim.BOTH,
     val kind: StepKind? = null,
     /** A COOL_DOWN step walks on after its minutes until the pulse is down. */
     val pulse: Boolean = false,
@@ -79,7 +79,7 @@ object ProgramDrafts {
                 zone = s.zone != null,
                 zoneLow = s.zone?.let { number(it.lowPct) } ?: StepDraft.ZONE_LOW,
                 zoneHigh = s.zone?.let { number(it.highPct) } ?: StepDraft.ZONE_HIGH,
-                zoneTrim = s.zone?.trim ?: ZoneTrim.SPEED,
+                zoneTrim = s.zone?.let { it.trim ?: ZoneTrim.SPEED } ?: ZoneTrim.BOTH,
                 kind = s.kind,
                 pulse = s.pulseEndPct != null,
                 pulseTarget = s.pulseEndPct?.let(::number) ?: "",
