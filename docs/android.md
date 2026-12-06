@@ -554,7 +554,9 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
 - **DAILY_TOTAL** (small): today's km and walking time, with DAILY_QUOTA's bar when the PC set a
   target (`dailyQuotaKm`, taken from the profile), and with BIO_FEED on, whether Health Connect (so
   Cadence) has the walks: `BIO_FEED // 2 WAITING`, or `BIO_FEED // SENT` once today has a walk and
-  none waits (`WidgetWords.feed`; the line shows from 120 dp tall). A tap opens History.
+  none waits (`WidgetWords.feed`; the line shows from 120 dp tall). A tap opens History. From 250 dp
+  wide it grows into TODAY: the program run last (LAST_RUN) beside it, with its length and tally and
+  PICK, which opens Programs with it PICKED; nothing starts from the home screen.
 - **LAST 7 DAYS** (medium): a bar a day, today last, and their total
   (`HavenTotals.days_m`), with DAILY_QUOTA's target as a line across the bars (the scale reaches it,
   so it always shows). A screen reader reads each bar as its day and km ("Monday, 2.41 km"). A tap
@@ -595,6 +597,7 @@ Android limits how often an app may set them); earlier versions keep the preview
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] With DAILY_QUOTA set on the PC, LAST 7 DAYS draws its line across the bars; TalkBack reads each bar's day and km.
+- [ ] Widen DAILY_TOTAL to 4×2: TODAY shows the last program beside the km, and PICK opens Programs with it PICKED.
 - [ ] Shrink DAILY_TOTAL to 1×1 and 2×1: the km alone; DAILY_QUOTA's bar where it fits.
 - [ ] Android 15+: the widget picker's previews show your own km, week and programs.
 - [ ] Make ROUTINE_LIBRARY tall: each program shows its length and how often it ran, matching the PC's Programs page.
