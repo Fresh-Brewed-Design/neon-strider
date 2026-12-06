@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.31.0 (2026-12-06)
+
+### New
+
+- POCKET_DECK: set your maximum heart rate on the phone's HEART_LINK panel (MAX_HR). It reaches the PC through DATA_HAVEN.
+
 ## 2.30.0 (2026-12-06)
 
 ### New
