@@ -1,0 +1,1 @@
+- The desktop app's icon, tray icon and installer now use the phone's logo: the two neon slashes of NEON STRIDER //, cyan and magenta, on black.

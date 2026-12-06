@@ -10,26 +10,27 @@
 //!
 //! The macOS menu bar takes template images instead: black, with the shape in
 //! alpha, which macOS tints to suit a light or dark menu bar (`template`). The
-//! tile goes; the chevrons stay. Idle is the chevrons, running adds the belt
-//! line under them, offline dims the chevrons, and the update dot is a solid
-//! dot with a clear ring cut round it (`template_dot`).
+//! tile goes; the two slashes stay. Running is both slashes solid, idle dims
+//! the magenta one (the belt's half of the mark), offline dims both, and the
+//! update dot is a solid dot with a clear ring cut round it (`template_dot`).
 //!
 //! Pure, no dependencies: `build.rs` includes this file (`#[path]`) to write
 //! the variants into `OUT_DIR` at build time, and the tests run against it from
 //! `tray.rs`.
 
-/// The rim colour: the cyan of the chevrons (#00f3ff).
+/// The rim colour: the cyan of the first slash (#00f3ff).
 const RIM: [u8; 3] = [0x00, 0xf3, 0xff];
 /// Rim width, px at 32 px.
 const RIM_PX: i32 = 2;
 /// A pixel at least this opaque is part of the tile.
 const SOLID: u8 = 128;
 
-/// The dot's colour: the magenta of the belt line (#ff2bd6).
+/// The dot's colour: NEON's pink (#ff2bd6), a touch warmer than the second
+/// slash's magenta so the ring still sets it apart where they meet.
 const DOT: [u8; 3] = [0xff, 0x2b, 0xd6];
-/// The ring round the dot: the tile's colour (#060a10), so the dot stands
-/// apart from the chevron and from a light taskbar.
-const DOT_RING: [u8; 3] = [0x06, 0x0a, 0x10];
+/// The ring round the dot: the tile's colour (#050505), so the dot stands
+/// apart from the slash under it and from a light taskbar.
+const DOT_RING: [u8; 3] = [0x05, 0x05, 0x05];
 /// Dot centre and radii, as fractions of the icon's size (32 px: centre
 /// (26, 6), dot radius 3.75 px, ring out to 5.25 px). At 16 px that is a
 /// dot about 4 px across.
@@ -99,23 +100,28 @@ fn ramp(v: u8, floor: u8, top: u8) -> f32 {
     ((v as f32 - floor as f32) / (top as f32 - floor as f32)).clamp(0.0, 1.0)
 }
 
-/// Opacity of the offline template's chevrons.
+/// Opacity of the offline template's slashes.
 pub const TEMPLATE_OFFLINE_ALPHA: f32 = 0.4;
+/// Opacity of the magenta slash on the idle template: the belt's half of the
+/// mark, lit only while the belt runs.
+pub const TEMPLATE_IDLE_BELT_ALPHA: f32 = 0.45;
 
 /// The macOS template variant of the colour art: black pixels whose alpha
-/// is the chevrons (cyan) and, with `belt`, the belt line (magenta), scaled
-/// by `opacity`. The dark tile becomes clear.
+/// is the cyan slash and the magenta one, the magenta one at
+/// `TEMPLATE_IDLE_BELT_ALPHA` unless `belt` (the belt runs), all scaled by
+/// `opacity`. The dark tile becomes clear.
 pub fn template(rgba: &mut [u8], belt: bool, opacity: f32) {
+    let belt_alpha = if belt { 1.0 } else { TEMPLATE_IDLE_BELT_ALPHA };
     for px in rgba.as_chunks_mut::<4>().0 {
         let [r, g, b, a] = *px;
         // Cyan: green and blue both high, red low. Magenta: red high, green low.
-        let chevron = ramp(g.min(b), 0x10, 0xf3) * (1.0 - ramp(r, 0x06, 0xff));
-        let belt_line = if belt && r > g {
-            ramp(r, 0x06, 0xff)
+        let cyan = ramp(g.min(b), 0x10, 0xf3) * (1.0 - ramp(r, 0x05, 0xff));
+        let magenta = if r > g {
+            ramp(r, 0x05, 0xff) * belt_alpha
         } else {
             0.0
         };
-        let shape = chevron.max(belt_line) * (a as f32 / 255.0) * opacity;
+        let shape = cyan.max(magenta) * (a as f32 / 255.0) * opacity;
         *px = [0, 0, 0, (shape * 255.0).round().clamp(0.0, 255.0) as u8];
     }
 }

@@ -562,9 +562,9 @@ mod tests {
             let i = ((y * w + x) * 4) as usize;
             [p[i], p[i + 1], p[i + 2], p[i + 3]]
         };
-        // The dot's centre is the belt line's magenta.
+        // The dot's centre is NEON's pink.
         assert_eq!(at(&dotted, 26, 6), [0xff, 0x2b, 0xd6, 255]);
-        // The rest of the icon, chevrons and belt line included, is untouched.
+        // The rest of the icon, the slashes included, is untouched.
         assert_eq!(at(&dotted, 8, 8), at(&px, 8, 8));
         assert_eq!(at(&dotted, 16, 25), at(&px, 16, 25));
         assert_eq!(at(&dotted, 20, 14), at(&px, 20, 14));
@@ -593,22 +593,23 @@ mod tests {
     }
 
     #[test]
-    fn template_art_keeps_the_chevrons_and_drops_the_tile() {
-        let tile = [6u8, 10, 16, 255];
-        let chevron = [0x00, 0xf3, 0xff, 255];
-        let belt = [0xff, 0x2b, 0xd6, 255];
-        let mut px = [tile, chevron, belt, [0x00, 0xf3, 0xff, 128]].concat();
+    fn template_art_keeps_the_slashes_and_drops_the_tile() {
+        let tile = [5u8, 5, 5, 255];
+        let cyan = [0x00, 0xf3, 0xff, 255];
+        let magenta = [0xff, 0x00, 0xff, 255];
+        let mut px = [tile, cyan, magenta, [0x00, 0xf3, 0xff, 128]].concat();
         let mut running = px.clone();
         tray_art::template(&mut px, false, 1.0);
+        // Idle: the cyan slash solid, the magenta one dimmed.
         assert_eq!(
             px,
-            [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 0], [0, 0, 0, 128]].concat()
+            [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 115], [0, 0, 0, 128]].concat()
         );
-        // Running adds the belt line.
+        // Running lights the magenta slash too.
         tray_art::template(&mut running, true, 1.0);
         assert_eq!(running[8..12], [0, 0, 0, 255]);
-        // Offline dims the chevrons.
-        let mut dim = chevron.to_vec();
+        // Offline dims the slashes.
+        let mut dim = cyan.to_vec();
         tray_art::template(&mut dim, false, tray_art::TEMPLATE_OFFLINE_ALPHA);
         assert_eq!(dim, [0, 0, 0, 102]);
     }
