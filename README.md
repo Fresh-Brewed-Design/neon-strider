@@ -120,7 +120,8 @@ app (it's free and takes a minute):
 4. Optional, in the same section: choose your **shoes**, whether walks are **muted** from your
    home feed (all, only short ones, or none), and edit the **title and description
    templates**. Uploads are marked as indoor walks, and a walk another app already put on
-   Strava is skipped rather than duplicated.
+   Strava (a watch recording the same walk) is skipped rather than duplicated. Auto-sync waits
+   at least 15 minutes after a walk ends, so the watch's copy gets there first.
 
 Connecting asks for permission to upload, to read your recent activities (the duplicate
 check) and your profile (the shoe list). If you connected before these existed, disconnect and

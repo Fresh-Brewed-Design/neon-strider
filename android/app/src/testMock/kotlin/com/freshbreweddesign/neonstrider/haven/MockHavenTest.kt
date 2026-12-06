@@ -66,7 +66,7 @@ class MockHavenTest {
         vm.signInGoogle("mock")
         advanceUntilIdle()
         // Health Connect has not allowed anything yet: the walks wait.
-        assertEquals("Allow Health Connect to take walks.", vm.ui.value.healthNote)
+        assertEquals("Allow Health Connect to take walks and read workouts.", vm.ui.value.healthNote)
         assertEquals(SampleHaven.walks.size, vm.ui.value.haven.bioFeedWaiting)
         vm.grantFake()
         advanceUntilIdle()
@@ -75,5 +75,6 @@ class MockHavenTest {
         assertTrue(port.records.keys.any { it.startsWith("neon-strider:w4:") })
         assertTrue(port.records.isNotEmpty())
         assertTrue(HealthPermissions.WRITE.size == 5)
+        assertTrue(HealthPermissions.NEEDED.containsAll(HealthPermissions.READ))
     }
 }

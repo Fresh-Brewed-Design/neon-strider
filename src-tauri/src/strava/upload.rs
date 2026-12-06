@@ -201,7 +201,12 @@ async fn find_existing(
     live().checking_duplicates = true;
     let (after, before) = plan::duplicate_window(activity.start_ms, activity.end_ms);
     let rows = api::with_token(app, |t| api::list_activities(t, after, before)).await?;
-    Ok(plan::find_duplicate(&plan::parse_activities(&rows), activity.start_ms).cloned())
+    Ok(plan::find_duplicate(
+        &plan::parse_activities(&rows),
+        activity.start_ms,
+        activity.end_ms,
+    )
+    .cloned())
 }
 
 /// Send the plan to Strava and return the activity id. File uploads are

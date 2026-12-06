@@ -48,7 +48,8 @@ class CoreStravaGateway(context: Context) : StravaGateway {
     override fun upload(manual: Boolean): String? = act { strava.upload(manual) }
 
     override fun scheduleAfterWalk(mergeMinutes: Int) {
-        // One minute past the merge window, so a walk resumed inside it joins first.
+        // One minute past the wait (the merge window, at least the watch grace), so a
+        // walk resumed inside it joins first and a watch's copy reaches Strava first.
         val request = OneTimeWorkRequestBuilder<StravaUploadWorker>()
             .setInitialDelay(mergeMinutes + 1L, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
