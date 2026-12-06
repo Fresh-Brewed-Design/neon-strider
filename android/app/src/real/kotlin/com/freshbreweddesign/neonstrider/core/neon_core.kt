@@ -4731,6 +4731,54 @@ public object FfiConverterTypeCalibrationView: FfiConverterRustBuffer<Calibratio
 
 
 /**
+ * A stretch of a walk that climbed, whole minutes from the walk's start,
+ * with the metres it rose by ALTITUDE_GAIN's rule (`climb.rs`): Health
+ * Connect's elevation gained, so an app can tell a climb from a stroll.
+ */
+data class ClimbSpan (
+    var `startMs`: kotlin.Long
+    , 
+    var `endMs`: kotlin.Long
+    , 
+    var `metres`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClimbSpan: FfiConverterRustBuffer<ClimbSpan> {
+    override fun read(buf: ByteBuffer): ClimbSpan {
+        return ClimbSpan(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClimbSpan) = (
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`endMs`) +
+            FfiConverterDouble.allocationSize(value.`metres`)
+    )
+
+    override fun write(value: ClimbSpan, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`endMs`, buf)
+            FfiConverterDouble.write(value.`metres`, buf)
+    }
+}
+
+
+
+/**
  * What to show: a subset of the desktop's `AppSnapshot`.
  */
 data class CoreSnapshot (
@@ -6537,6 +6585,48 @@ public object FfiConverterTypeSessionView: FfiConverterRustBuffer<SessionView> {
 
 
 /**
+ * One belt speed reading of a walk, calibrated km/h (0 while the belt is
+ * still). Health Connect's speed series.
+ */
+data class SpeedReading (
+    var `atMs`: kotlin.Long
+    , 
+    var `kmh`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSpeedReading: FfiConverterRustBuffer<SpeedReading> {
+    override fun read(buf: ByteBuffer): SpeedReading {
+        return SpeedReading(
+            FfiConverterLong.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SpeedReading) = (
+            FfiConverterLong.allocationSize(value.`atMs`) +
+            FfiConverterDouble.allocationSize(value.`kmh`)
+    )
+
+    override fun write(value: SpeedReading, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`atMs`, buf)
+            FfiConverterDouble.write(value.`kmh`, buf)
+    }
+}
+
+
+
+/**
  * What the phone's STRAVA panel shows.
  */
 data class StravaView (
@@ -6923,6 +7013,26 @@ data class WalkExport (
      * Its moderate and vigorous stretches ([`intensity_spans`]).
      */
     var `active`: List<IntensitySpan>
+    , 
+    /**
+     * The belt's speed, each reading inside the walk.
+     */
+    var `speed`: List<SpeedReading>
+    , 
+    /**
+     * Its climbing stretches ([`climb_spans`]).
+     */
+    var `climbs`: List<ClimbSpan>
+    , 
+    /**
+     * Walking and still stretches, end to end ([`walk_segments`]).
+     */
+    var `segments`: List<WalkSegment>
+    , 
+    /**
+     * [`walk_notes`].
+     */
+    var `notes`: kotlin.String
     
 ){
     
@@ -6949,6 +7059,10 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterDouble.read(buf),
             FfiConverterSequenceTypeHeartReading.read(buf),
             FfiConverterSequenceTypeIntensitySpan.read(buf),
+            FfiConverterSequenceTypeSpeedReading.read(buf),
+            FfiConverterSequenceTypeClimbSpan.read(buf),
+            FfiConverterSequenceTypeWalkSegment.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -6962,7 +7076,11 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterLong.allocationSize(value.`steps`) +
             FfiConverterDouble.allocationSize(value.`calories`) +
             FfiConverterSequenceTypeHeartReading.allocationSize(value.`heart`) +
-            FfiConverterSequenceTypeIntensitySpan.allocationSize(value.`active`)
+            FfiConverterSequenceTypeIntensitySpan.allocationSize(value.`active`) +
+            FfiConverterSequenceTypeSpeedReading.allocationSize(value.`speed`) +
+            FfiConverterSequenceTypeClimbSpan.allocationSize(value.`climbs`) +
+            FfiConverterSequenceTypeWalkSegment.allocationSize(value.`segments`) +
+            FfiConverterString.allocationSize(value.`notes`)
     )
 
     override fun write(value: WalkExport, buf: ByteBuffer) {
@@ -6976,6 +7094,10 @@ public object FfiConverterTypeWalkExport: FfiConverterRustBuffer<WalkExport> {
             FfiConverterDouble.write(value.`calories`, buf)
             FfiConverterSequenceTypeHeartReading.write(value.`heart`, buf)
             FfiConverterSequenceTypeIntensitySpan.write(value.`active`, buf)
+            FfiConverterSequenceTypeSpeedReading.write(value.`speed`, buf)
+            FfiConverterSequenceTypeClimbSpan.write(value.`climbs`, buf)
+            FfiConverterSequenceTypeWalkSegment.write(value.`segments`, buf)
+            FfiConverterString.write(value.`notes`, buf)
     }
 }
 
@@ -7077,6 +7199,53 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
             FfiConverterString.write(value.`fromDevice`, buf)
             FfiConverterBoolean.write(value.`recordedHere`, buf)
             FfiConverterTypeWalkStrava.write(value.`strava`, buf)
+    }
+}
+
+
+
+/**
+ * A part of a walk, walking or with the belt still: Health Connect's
+ * exercise segments (walking and pause).
+ */
+data class WalkSegment (
+    var `startMs`: kotlin.Long
+    , 
+    var `endMs`: kotlin.Long
+    , 
+    var `paused`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkSegment: FfiConverterRustBuffer<WalkSegment> {
+    override fun read(buf: ByteBuffer): WalkSegment {
+        return WalkSegment(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WalkSegment) = (
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`endMs`) +
+            FfiConverterBoolean.allocationSize(value.`paused`)
+    )
+
+    override fun write(value: WalkSegment, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`endMs`, buf)
+            FfiConverterBoolean.write(value.`paused`, buf)
     }
 }
 
@@ -9622,6 +9791,34 @@ public object FfiConverterSequenceTypeCalReading: FfiConverterRustBuffer<List<Ca
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeClimbSpan: FfiConverterRustBuffer<List<ClimbSpan>> {
+    override fun read(buf: ByteBuffer): List<ClimbSpan> {
+        val len = buf.getInt()
+        return List<ClimbSpan>(len) {
+            FfiConverterTypeClimbSpan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ClimbSpan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeClimbSpan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ClimbSpan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeClimbSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<FoundDeck>> {
     override fun read(buf: ByteBuffer): List<FoundDeck> {
         val len = buf.getInt()
@@ -9818,6 +10015,34 @@ public object FfiConverterSequenceTypeProgramSummary: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSpeedReading: FfiConverterRustBuffer<List<SpeedReading>> {
+    override fun read(buf: ByteBuffer): List<SpeedReading> {
+        val len = buf.getInt()
+        return List<SpeedReading>(len) {
+            FfiConverterTypeSpeedReading.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SpeedReading>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSpeedReading.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SpeedReading>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSpeedReading.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWalkExport: FfiConverterRustBuffer<List<WalkExport>> {
     override fun read(buf: ByteBuffer): List<WalkExport> {
         val len = buf.getInt()
@@ -9864,6 +10089,34 @@ public object FfiConverterSequenceTypeWalkRow: FfiConverterRustBuffer<List<WalkR
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWalkRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWalkSegment: FfiConverterRustBuffer<List<WalkSegment>> {
+    override fun read(buf: ByteBuffer): List<WalkSegment> {
+        val len = buf.getInt()
+        return List<WalkSegment>(len) {
+            FfiConverterTypeWalkSegment.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WalkSegment>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWalkSegment.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WalkSegment>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWalkSegment.write(it, buf)
         }
     }
 }

@@ -144,6 +144,10 @@ internal fun WalkExport.toApp() = HealthWalk(
     calories = calories,
     heart = heart.map { HeartPoint(it.atMs, it.bpm.toLong()) },
     active = active.map { ActiveSpan(it.startMs, it.endMs, it.vigorous) },
+    speed = speed.map { SpeedPoint(it.atMs, it.kmh) },
+    climbs = climbs.map { ClimbSpan(it.startMs, it.endMs, it.metres) },
+    parts = segments.map { WalkPart(it.startMs, it.endMs, it.paused) },
+    notes = notes,
 )
 
 /**

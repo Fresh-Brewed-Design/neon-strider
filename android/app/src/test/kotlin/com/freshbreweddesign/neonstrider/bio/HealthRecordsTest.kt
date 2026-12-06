@@ -2,14 +2,18 @@ package com.freshbreweddesign.neonstrider.bio
 
 import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import com.freshbreweddesign.neonstrider.haven.ActiveSpan
 import com.freshbreweddesign.neonstrider.haven.HeartPoint
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
+import com.freshbreweddesign.neonstrider.haven.WalkPart
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,8 +26,8 @@ import kotlin.reflect.KClass
  * Health Connect stand-in: one record per clientRecordId, replaced only by a
  * higher clientRecordVersion, as Health Connect keeps them.
  */
-class FakeHealthStore(private val intensity: Boolean = false) : HealthStore {
-    override suspend fun intensityAllowed() = intensity
+class FakeHealthStore(private val extras: Set<HealthExtra> = emptySet()) : HealthStore {
+    override suspend fun extrasAllowed() = extras
 
     val records = mutableMapOf<String, Record>()
     var writes = 0
@@ -97,7 +101,8 @@ class HealthRecordsTest {
             ),
             records.map { it.metadata.clientRecordId },
         )
-        assertTrue(records.all { it.metadata.clientRecordVersion == 77L })
+        // The cloud's version plus the records' format, so a format change replaces walks already sent.
+        assertTrue(records.all { it.metadata.clientRecordVersion == 77L + HealthRecords.RECORD_FORMAT })
         // A delete names every id a walk may have.
         val ids = HealthRecords.idsByType("c1").values.flatten()
         assertTrue(ids.containsAll(records.map { it.metadata.clientRecordId!! }))
@@ -161,7 +166,7 @@ class HealthRecordsTest {
     fun intensityStretchesGoInOnlyWhereHealthConnectTakesThem() = runTest {
         val walk = SampleHaven.healthWalk("c1")
         assertTrue(HealthRecords.build(walk, zone).none { it is ActivityIntensityRecord })
-        val active = HealthRecords.build(walk, zone, intensity = true).filterIsInstance<ActivityIntensityRecord>()
+        val active = HealthRecords.build(walk, zone, setOf(HealthExtra.INTENSITY)).filterIsInstance<ActivityIntensityRecord>()
         assertEquals(
             listOf(ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_MODERATE, ActivityIntensityRecord.ACTIVITY_INTENSITY_TYPE_VIGOROUS),
             active.map { it.activityIntensityType },
@@ -170,13 +175,90 @@ class HealthRecordsTest {
         assertEquals(walk.startMs + 60_000, active[0].startTime.toEpochMilli())
         // A stretch outside the walk is never sent.
         val stray = walk.copy(active = walk.active + ActiveSpan(walk.endMs, walk.endMs + 60_000, vigorous = true))
-        assertEquals(2, HealthRecords.build(stray, zone, intensity = true).count { it is ActivityIntensityRecord })
+        assertEquals(2, HealthRecords.build(stray, zone, setOf(HealthExtra.INTENSITY)).count { it is ActivityIntensityRecord })
 
-        val store = FakeHealthStore(intensity = true)
+        val store = FakeHealthStore(setOf(HealthExtra.INTENSITY))
         val sender = BioFeedSender(store, zone)
         sender.send(walk)
         assertEquals(7, store.records.size)
         sender.delete("c1")
         assertTrue(store.records.isEmpty())
+    }
+
+    @Test
+    fun theSessionStaysAWalkWithItsNotesAndPauses() {
+        val walk = SampleHaven.healthWalk()
+        val session = HealthRecords.build(walk, zone).filterIsInstance<ExerciseSessionRecord>().single()
+        assertEquals(ExerciseSessionRecord.EXERCISE_TYPE_WALKING, session.exerciseType)
+        assertEquals("Treadmill walk recorded by Neon Strider. Program: VO2 max.", session.notes)
+        assertEquals(
+            listOf(ExerciseSegment.EXERCISE_SEGMENT_TYPE_WALKING, ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE),
+            session.segments.map { it.segmentType },
+        )
+        // A part outside the walk, or overlapping the one before, is left out.
+        val odd = walk.copy(
+            parts = walk.parts + WalkPart(walk.endMs - 10_000, walk.endMs + 10_000, paused = true) +
+                WalkPart(walk.startMs + 1_000, walk.startMs + 2_000, paused = true),
+            notes = "",
+        )
+        val oddSession = HealthRecords.build(odd, zone).filterIsInstance<ExerciseSessionRecord>().single()
+        assertEquals(2, oddSession.segments.size)
+        assertEquals(null, oddSession.notes)
+    }
+
+    @Test
+    fun speedAndClimbGoInOnlyWhereHealthConnectTakesThem() = runTest {
+        val walk = SampleHaven.healthWalk("c1")
+        assertTrue(HealthRecords.build(walk, zone).none { it is SpeedRecord || it is ElevationGainedRecord })
+        val extras = setOf(HealthExtra.SPEED, HealthExtra.ELEVATION)
+        val records = HealthRecords.build(walk, zone, extras)
+        val speed = records.filterIsInstance<SpeedRecord>().single()
+        assertEquals("neon-strider:c1:speed:0", speed.metadata.clientRecordId)
+        assertEquals(60, speed.samples.size)
+        assertEquals(4.5, speed.samples.first().speed.inKilometersPerHour, 0.001)
+        val climb = records.filterIsInstance<ElevationGainedRecord>().single()
+        assertEquals("neon-strider:c1:climb:0", climb.metadata.clientRecordId)
+        assertEquals(6.5, climb.elevation.inMeters, 0.001)
+
+        val store = FakeHealthStore(extras)
+        val sender = BioFeedSender(store, zone)
+        sender.send(walk)
+        assertEquals(7, store.records.size)
+        sender.delete("c1")
+        assertTrue(store.records.isEmpty())
+    }
+
+    @Test
+    fun aWatchsWalkKeepsTheBeltsSpeedAndClimbBesideIt() = runTest {
+        val walk = SampleHaven.healthWalk("c1")
+        val store = FakeHealthStore(setOf(HealthExtra.SPEED, HealthExtra.ELEVATION, HealthExtra.INTENSITY))
+        store.others += SessionSpan(
+            Instant.ofEpochMilli(walk.startMs),
+            Instant.ofEpochMilli(walk.endMs),
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+            ours = false,
+            clientId = null,
+        )
+        val sender = BioFeedSender(store, zone)
+        assertEquals(false, sender.send(walk))
+        assertEquals(setOf("neon-strider:c1:speed:0", "neon-strider:c1:climb:0"), store.records.keys)
+    }
+
+    @Test
+    fun aTakeBackKeepsTheSpeedAndClimb() = runTest {
+        val walk = SampleHaven.healthWalk("c1")
+        val store = FakeHealthStore(setOf(HealthExtra.SPEED, HealthExtra.ELEVATION))
+        val sender = BioFeedSender(store, zone)
+        assertTrue(sender.send(walk))
+        store.others += SessionSpan(
+            Instant.ofEpochMilli(walk.startMs),
+            Instant.ofEpochMilli(walk.endMs),
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+            ours = false,
+            clientId = null,
+        )
+        val from = Instant.ofEpochMilli(walk.startMs).minus(SameWalk.LOOK_BACK)
+        assertEquals(1, sender.takeBack(from, Instant.ofEpochMilli(walk.endMs).plusSeconds(60)))
+        assertEquals(setOf("neon-strider:c1:speed:0", "neon-strider:c1:climb:0"), store.records.keys)
     }
 }

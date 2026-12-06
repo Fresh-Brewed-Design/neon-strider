@@ -369,6 +369,179 @@ pub fn intensity_spans(samples: &[Sample], start_ms: i64, end_ms: i64) -> Vec<In
     spans
 }
 
+/// One belt speed reading of a walk, calibrated km/h (0 while the belt is
+/// still). Health Connect's speed series.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SpeedReading {
+    pub at_ms: i64,
+    pub kmh: f64,
+}
+
+/// A stretch of a walk that climbed, whole minutes from the walk's start,
+/// with the metres it rose by ALTITUDE_GAIN's rule (`climb.rs`): Health
+/// Connect's elevation gained, so an app can tell a climb from a stroll.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ClimbSpan {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub metres: f64,
+}
+
+/// A part of a walk, walking or with the belt still: Health Connect's
+/// exercise segments (walking and pause).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct WalkSegment {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub paused: bool,
+}
+
+/// The walk's climbing stretches: each sample's rise (the metres walked
+/// since the sample before at its incline, as `climb::climb_over` counts
+/// them) goes to its minute from the start, and neighbouring minutes that
+/// rose join into one span. The spans' metres add up to the walk's climb
+/// over its samples.
+pub fn climb_spans(samples: &[Sample], start_ms: i64, end_ms: i64) -> Vec<ClimbSpan> {
+    const MINUTE_MS: i64 = 60_000;
+    if end_ms <= start_ms {
+        return Vec::new();
+    }
+    let minutes = ((end_ms - start_ms) + MINUTE_MS - 1) / MINUTE_MS;
+    let mut rise = vec![0.0f64; minutes as usize];
+    let mut last = 0.0f64;
+    for s in samples {
+        let distance = s.distance as f64;
+        let gained = if distance > last {
+            crate::climb::rise_m(distance - last, s.incline as f64)
+        } else {
+            0.0
+        };
+        last = distance;
+        let Some(at) = s.timestamp else { continue };
+        if at < start_ms || at >= end_ms || !gained.is_finite() {
+            continue;
+        }
+        rise[((at - start_ms) / MINUTE_MS) as usize] += gained;
+    }
+    let mut spans: Vec<ClimbSpan> = Vec::new();
+    for (i, metres) in rise.iter().enumerate() {
+        if *metres <= 0.0 {
+            continue;
+        }
+        let from = start_ms + i as i64 * MINUTE_MS;
+        let to = (from + MINUTE_MS).min(end_ms);
+        match spans.last_mut() {
+            Some(last) if last.end_ms == from => {
+                last.end_ms = to;
+                last.metres += metres;
+            }
+            _ => spans.push(ClimbSpan {
+                start_ms: from,
+                end_ms: to,
+                metres: *metres,
+            }),
+        }
+    }
+    spans
+}
+
+/// How long the belt stays still before the stretch counts as a pause.
+pub const PAUSE_MIN_MS: i64 = 10_000;
+
+/// The walk cut into walking and still stretches, end to end over its whole
+/// time: a still stretch is samples at 0 km/h for [`PAUSE_MIN_MS`] or more,
+/// from its first still sample to the next moving one (or the walk's end).
+/// One walking segment for a walk that never stopped.
+pub fn walk_segments(samples: &[Sample], start_ms: i64, end_ms: i64) -> Vec<WalkSegment> {
+    if end_ms <= start_ms {
+        return Vec::new();
+    }
+    let mut pauses: Vec<(i64, i64)> = Vec::new();
+    let mut still_from: Option<i64> = None;
+    let close = |from: i64, to: i64, pauses: &mut Vec<(i64, i64)>| {
+        if to - from >= PAUSE_MIN_MS {
+            pauses.push((from, to));
+        }
+    };
+    for s in samples {
+        let Some(at) = s.timestamp else { continue };
+        if at < start_ms || at >= end_ms {
+            continue;
+        }
+        let still = s.speed.is_nan() || s.speed <= 0.0;
+        match (still, still_from) {
+            (true, None) => still_from = Some(at),
+            (false, Some(from)) => {
+                close(from, at, &mut pauses);
+                still_from = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = still_from {
+        close(from, end_ms, &mut pauses);
+    }
+    let mut segments = Vec::new();
+    let mut at = start_ms;
+    for (from, to) in pauses {
+        if from > at {
+            segments.push(WalkSegment {
+                start_ms: at,
+                end_ms: from,
+                paused: false,
+            });
+        }
+        segments.push(WalkSegment {
+            start_ms: from,
+            end_ms: to,
+            paused: true,
+        });
+        at = to;
+    }
+    if at < end_ms {
+        segments.push(WalkSegment {
+            start_ms: at,
+            end_ms,
+            paused: false,
+        });
+    }
+    segments
+}
+
+/// The session's notes in Health Connect: where the walk came from, the
+/// programs it ran and its climb, in plain words.
+pub fn walk_notes(session: &Session) -> String {
+    let mut lines = vec!["Treadmill walk recorded by Neon Strider.".to_string()];
+    let programs: Vec<&str> = if session.program_runs.is_empty() {
+        session
+            .program_name
+            .as_deref()
+            .map(|n| n.split(" + ").filter(|n| !n.trim().is_empty()).collect())
+            .unwrap_or_default()
+    } else {
+        session
+            .program_runs
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect()
+    };
+    match programs.len() {
+        0 => {}
+        1 => lines.push(format!("Program: {}.", programs[0])),
+        _ => lines.push(format!("Programs: {}.", programs.join(", "))),
+    }
+    if session.climb_m >= 0.5 {
+        lines.push(format!(
+            "Climbed {:.0} m at an average incline of {:.1} %.",
+            session.climb_m, session.avg_incline
+        ));
+    }
+    lines.join(" ")
+}
+
 /// A walk as BIO_FEED sends it to Health Connect.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -391,6 +564,14 @@ pub struct WalkExport {
     pub heart: Vec<HeartReading>,
     /// Its moderate and vigorous stretches ([`intensity_spans`]).
     pub active: Vec<IntensitySpan>,
+    /// The belt's speed, each reading inside the walk.
+    pub speed: Vec<SpeedReading>,
+    /// Its climbing stretches ([`climb_spans`]).
+    pub climbs: Vec<ClimbSpan>,
+    /// Walking and still stretches, end to end ([`walk_segments`]).
+    pub segments: Vec<WalkSegment>,
+    /// [`walk_notes`].
+    pub notes: String,
 }
 
 /// What BIO_FEED has to do.
@@ -1992,6 +2173,20 @@ pub fn export_of(
         })
         .collect();
     let active = intensity_spans(&samples, start_ms, end_ms);
+    let speed: Vec<SpeedReading> = samples
+        .iter()
+        .filter_map(|s| {
+            let at_ms = s.timestamp?;
+            let kmh = s.speed as f64;
+            (at_ms >= start_ms && at_ms < end_ms && kmh.is_finite()).then_some(SpeedReading {
+                at_ms,
+                kmh: kmh.max(0.0),
+            })
+        })
+        .collect();
+    let climbs = climb_spans(&samples, start_ms, end_ms);
+    let segments = walk_segments(&samples, start_ms, end_ms);
+    let notes = walk_notes(&session);
     let templates = Templates::from_stored(title_template, None, None);
     let (distance_m, steps, calories) = (
         session.distance_meters.max(0.0),
@@ -2011,6 +2206,10 @@ pub fn export_of(
         calories,
         heart,
         active,
+        speed,
+        climbs,
+        segments,
+        notes,
     })
 }
 
@@ -2807,6 +3006,191 @@ mod tests {
         );
         s.duration_seconds = 0;
         assert!(export_of("c9", 3, s, vec![], None).is_none());
+    }
+
+    fn bare_session() -> Session {
+        Session {
+            start_time: 0,
+            end_time: 0,
+            duration_seconds: 0,
+            distance_meters: 0.0,
+            steps: 0.0,
+            raw_distance_meters: 0.0,
+            calories: 0.0,
+            raw_steps: 0.0,
+            estimated_steps: 0.0,
+            avg_speed: 0.0,
+            raw_avg_speed: 0.0,
+            avg_incline: 0.0,
+            strava_id: None,
+            neural_heat: 0.0,
+            neural_ticks: 0,
+            last_hardware_time: 0,
+            hardware_time_offset: 0,
+            avg_heart_rate: None,
+            max_heart_rate: None,
+            program_name: None,
+            program_runs: Vec::new(),
+            avg_cadence: None,
+            climb_m: 0.0,
+            backed_up: false,
+            from_device: None,
+            id: Some(1),
+        }
+    }
+
+    /// One reading a second: `(speed km/h, incline %)` for each second, with
+    /// the distance it walks.
+    fn belt(start: i64, seconds: &[(f32, f32)]) -> Vec<Sample> {
+        let mut distance = 0.0f32;
+        seconds
+            .iter()
+            .enumerate()
+            .map(|(i, (speed, incline))| {
+                distance += speed / 3.6;
+                Sample {
+                    timestamp: Some(start + i as i64 * 1000),
+                    speed: *speed,
+                    incline: *incline,
+                    distance,
+                    ..Sample::default()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn climb_spans_join_climbing_minutes_and_add_up_to_the_climb() {
+        let start = 1_000_000;
+        // A flat minute, two minutes at 3.6 km/h and 10 % (6 m each), a flat
+        // minute, then a minute at 5 %.
+        let mut secs = vec![(3.6, 0.0); 60];
+        secs.extend(vec![(3.6, 10.0); 120]);
+        secs.extend(vec![(3.6, 0.0); 60]);
+        secs.extend(vec![(3.6, 5.0); 60]);
+        let samples = belt(start, &secs);
+        let spans = climb_spans(&samples, start, start + 300_000);
+        assert_eq!(spans.len(), 2, "{spans:?}");
+        assert_eq!(
+            (spans[0].start_ms, spans[0].end_ms),
+            (start + 60_000, start + 180_000)
+        );
+        assert!((spans[0].metres - 12.0).abs() < 0.01, "{spans:?}");
+        assert_eq!(
+            (spans[1].start_ms, spans[1].end_ms),
+            (start + 240_000, start + 300_000)
+        );
+        assert!((spans[1].metres - 3.0).abs() < 0.01, "{spans:?}");
+        let total: f64 = spans.iter().map(|s| s.metres).sum();
+        let climb = crate::climb::climb_over(
+            samples
+                .iter()
+                .map(|s| (s.distance as f64, s.incline as f64)),
+        );
+        assert!((total - climb).abs() < 1e-6);
+        assert!(climb_spans(&belt(start, &[(3.6, 0.0); 90]), start, start + 90_000).is_empty());
+    }
+
+    #[test]
+    fn walk_segments_mark_the_belt_standing_still() {
+        let start = 1_000_000;
+        // 30 s walking, 20 s still, 5 s still is too short to count, then
+        // walking, then 15 s still at the end.
+        let mut secs = vec![(4.0, 0.0); 30];
+        secs.extend(vec![(0.0, 0.0); 20]);
+        secs.extend(vec![(4.0, 0.0); 30]);
+        secs.extend(vec![(0.0, 0.0); 5]);
+        secs.extend(vec![(4.0, 0.0); 30]);
+        secs.extend(vec![(0.0, 0.0); 15]);
+        let end = start + secs.len() as i64 * 1000;
+        let segments = walk_segments(&belt(start, &secs), start, end);
+        let shape: Vec<_> = segments
+            .iter()
+            .map(|s| {
+                (
+                    (s.start_ms - start) / 1000,
+                    (s.end_ms - start) / 1000,
+                    s.paused,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (0, 30, false),
+                (30, 50, true),
+                (50, 115, false),
+                (115, 130, true)
+            ]
+        );
+        // A walk that never stopped is one walking segment.
+        let steady = walk_segments(&belt(start, &[(4.0, 0.0); 60]), start, start + 60_000);
+        assert_eq!(
+            steady,
+            vec![WalkSegment {
+                start_ms: start,
+                end_ms: start + 60_000,
+                paused: false
+            }]
+        );
+    }
+
+    #[test]
+    fn walk_notes_name_the_programs_and_the_climb() {
+        let mut s = Session {
+            climb_m: 61.4,
+            avg_incline: 4.25,
+            ..bare_session()
+        };
+        assert_eq!(
+            walk_notes(&s),
+            "Treadmill walk recorded by Neon Strider. Climbed 61 m at an average incline of 4.2 %."
+        );
+        s.program_runs = vec![crate::programs::ProgramRan {
+            id: Some(3),
+            name: "VO2 max".into(),
+        }];
+        s.climb_m = 0.0;
+        assert_eq!(
+            walk_notes(&s),
+            "Treadmill walk recorded by Neon Strider. Program: VO2 max."
+        );
+        s.program_runs.clear();
+        s.program_name = Some("Workday + Brisk".into());
+        assert_eq!(
+            walk_notes(&s),
+            "Treadmill walk recorded by Neon Strider. Programs: Workday, Brisk."
+        );
+    }
+
+    #[test]
+    fn an_export_carries_speed_climbs_segments_and_notes() {
+        let start = 1_000_000;
+        let mut secs = vec![(4.5, 0.0); 60];
+        secs.extend(vec![(4.0, 10.0); 120]);
+        secs.extend(vec![(0.0, 0.0); 30]);
+        let samples = belt(start, &secs);
+        let session = Session {
+            start_time: start,
+            end_time: start + 210_000,
+            duration_seconds: 210,
+            climb_m: 13.3,
+            avg_incline: 5.7,
+            program_name: Some("VO2 max".into()),
+            ..bare_session()
+        };
+        let w = export_of("c1", 5, session, samples, None).unwrap();
+        assert_eq!(w.speed.len(), 210);
+        assert_eq!(
+            w.speed[0],
+            SpeedReading {
+                at_ms: start,
+                kmh: 4.5
+            }
+        );
+        assert_eq!(w.climbs.len(), 1);
+        assert_eq!(w.segments.iter().filter(|s| s.paused).count(), 1);
+        assert!(w.notes.contains("Program: VO2 max."), "{}", w.notes);
     }
 
     /// A phone walk of `samples` seconds, saved and queued as `pocket_walks`

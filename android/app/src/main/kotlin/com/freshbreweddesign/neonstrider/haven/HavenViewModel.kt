@@ -37,6 +37,11 @@ data class HavenUi(
     /** Null until checked. */
     val health: HealthAvailability? = null,
     val healthGranted: Boolean = false,
+    /**
+     * BIO_FEED's records are allowed, but an optional kind (speed, climb,
+     * intensity, background) is not yet: ALLOW MORE offers it.
+     */
+    val healthMore: Boolean = false,
     /** A problem under BIO_FEED's switch. */
     val healthNote: String? = null,
     /** SEND HISTORY's progress or result, under its button. */
@@ -196,8 +201,14 @@ class HavenViewModel(
             val availability = health.availability()
             val granted = availability == HealthAvailability.AVAILABLE &&
                 runCatching { health.granted().containsAll(HealthPermissions.NEEDED) }.getOrDefault(false)
+            val more = granted && health.optionalMissing()
             state.update {
-                it.copy(health = availability, healthGranted = granted, healthNote = healthProblem(availability, granted, it.healthNote))
+                it.copy(
+                    health = availability,
+                    healthGranted = granted,
+                    healthMore = more,
+                    healthNote = healthProblem(availability, granted, it.healthNote),
+                )
             }
             reschedule()
         }

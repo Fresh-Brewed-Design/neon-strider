@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
+import com.freshbreweddesign.neonstrider.bio.HealthExtra
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.bio.HealthPort
 import com.freshbreweddesign.neonstrider.bio.HealthStore
@@ -126,10 +127,16 @@ class FakeHealthPort : HealthPort {
     override suspend fun granted(): Set<String> = allowed
 
     override fun grantAll() {
-        allowed = HealthPermissions.NEEDED
+        allowed = HealthPermissions.NEEDED + HealthExtra.entries.map { it.permission }
     }
 
+    override suspend fun optionalMissing(): Boolean =
+        allowed.isNotEmpty() && !allowed.containsAll(HealthExtra.entries.map { it.permission })
+
     override fun store(): HealthStore = object : HealthStore {
+        override suspend fun extrasAllowed(): Set<HealthExtra> =
+            HealthExtra.entries.filter { it.permission in allowed }.toSet()
+
         override suspend fun upsert(records: List<Record>) {
             records.forEach { this@FakeHealthPort.records[it.metadata.clientRecordId ?: ""] = it }
         }

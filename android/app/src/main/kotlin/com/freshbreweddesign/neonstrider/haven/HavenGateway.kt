@@ -162,6 +162,15 @@ data class HeartPoint(val atMs: Long, val bpm: Long)
 /** A moderate (3+ METs) or vigorous (6+) stretch of a walk: neon-core's `IntensitySpan`. */
 data class ActiveSpan(val startMs: Long, val endMs: Long, val vigorous: Boolean)
 
+/** One belt speed reading, calibrated km/h: neon-core's `SpeedReading`. */
+data class SpeedPoint(val atMs: Long, val kmh: Double)
+
+/** A stretch of a walk that climbed, with the metres it rose: neon-core's `ClimbSpan`. */
+data class ClimbSpan(val startMs: Long, val endMs: Long, val metres: Double)
+
+/** A walking or belt-still part of a walk: neon-core's `WalkSegment`. */
+data class WalkPart(val startMs: Long, val endMs: Long, val paused: Boolean)
+
 /** A walk as BIO_FEED sends it: neon-core's `WalkExport`. */
 data class HealthWalk(
     val cloudId: String,
@@ -176,6 +185,14 @@ data class HealthWalk(
     val heart: List<HeartPoint>,
     /** Its moderate and vigorous stretches, for Health Connect's activity intensity. */
     val active: List<ActiveSpan> = emptyList(),
+    /** The belt's speed through the walk, for Health Connect's speed series. */
+    val speed: List<SpeedPoint> = emptyList(),
+    /** Its climbing stretches, for Health Connect's elevation gained. */
+    val climbs: List<ClimbSpan> = emptyList(),
+    /** Walking and belt-still parts, end to end: the session's segments. */
+    val parts: List<WalkPart> = emptyList(),
+    /** The session's notes: the programs it ran and its climb, in plain words. */
+    val notes: String = "",
 )
 
 data class BioFeedWork(val send: List<HealthWalk>, val delete: List<String>)

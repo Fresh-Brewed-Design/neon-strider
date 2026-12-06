@@ -59,8 +59,8 @@ use crate::pocket::{MemoryStore, PocketDeck};
 pub use crate::pocket_calibration::{CalibrationPress, CalibrationView};
 use crate::pocket_haven::{self, PassError, PocketHaven, ReadBudget, TokenPlan};
 pub use crate::pocket_haven::{
-    BeltReminder, BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading,
-    IntensitySpan, WalkExport, WalkRow,
+    BeltReminder, BioFeedWork, ClimbSpan, HavenAccount, HavenProject, HavenTotals, HavenView,
+    HeartReading, IntensitySpan, SpeedReading, WalkExport, WalkRow, WalkSegment,
 };
 pub use crate::pocket_heart::{HeartLinkView, HeartStep};
 use crate::pocket_strava::{self, PocketStrava};
