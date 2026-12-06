@@ -21,8 +21,8 @@ from source.
 ## What it does on a Mac
 
 - **Menu bar app.** No Dock icon and no ⌘-Tab entry. The icon is a template image, so macOS tints it
-  for a light or dark menu bar: chevrons when connected, chevrons with the belt line under them
-  while the belt runs, faint chevrons offline, and a dot when an update waits. Click it for the
+  for a light or dark menu bar: the two slashes when connected, the magenta one dimmed until
+  the belt runs, faint slashes offline, and a dot when an update waits. Click it for the
   dashboard, which drops down under the icon and closes when you click elsewhere, like other menu bar
   apps. Right-click (or Control-click) for the menu.
 - **HUD.** Floats over every app, on every Space and over full-screen apps, and stays out of
