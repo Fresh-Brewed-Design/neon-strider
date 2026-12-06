@@ -912,6 +912,52 @@ mod mic {
 
 pub use peripheral::{peripheral_add, peripheral_notify, peripheral_remove, peripheral_stop};
 
+/// Pair with a Bluetooth LE device by address (HEART_LINK's HRM 600, which
+/// links only with devices it is paired with). Custom pairing that accepts
+/// the confirm-only ceremony itself, so no Windows dialog asks; a device
+/// that wants a PIN, or is not in pairing mode, is refused.
+pub fn ble_pair(address: u64) -> Result<bool, String> {
+    use windows::core::Ref;
+    use windows::Devices::Bluetooth::BluetoothLEDevice;
+    use windows::Devices::Enumeration::{
+        DeviceInformationCustomPairing, DevicePairingKinds, DevicePairingRequestedEventArgs,
+        DevicePairingResultStatus,
+    };
+    use windows::Foundation::TypedEventHandler;
+
+    let win = |e: windows::core::Error| e.message().to_string();
+    let device = BluetoothLEDevice::FromBluetoothAddressAsync(address)
+        .and_then(|op| op.get())
+        .map_err(win)?;
+    let pairing = device
+        .DeviceInformation()
+        .and_then(|info| info.Pairing())
+        .map_err(win)?;
+    if pairing.IsPaired().map_err(win)? {
+        return Ok(true);
+    }
+    if !pairing.CanPair().map_err(win)? {
+        return Err("the device offers no pairing".to_string());
+    }
+    let custom = pairing.Custom().map_err(win)?;
+    let token = custom
+        .PairingRequested(&TypedEventHandler::new(
+            |_: Ref<DeviceInformationCustomPairing>, args: Ref<DevicePairingRequestedEventArgs>| {
+                args.ok()?.Accept()
+            },
+        ))
+        .map_err(win)?;
+    let result = custom
+        .PairAsync(DevicePairingKinds::ConfirmOnly)
+        .and_then(|op| op.get())
+        .and_then(|r| r.Status());
+    let _ = custom.RemovePairingRequested(token);
+    match result.map_err(win)? {
+        DevicePairingResultStatus::Paired | DevicePairingResultStatus::AlreadyPaired => Ok(true),
+        status => Err(format!("pairing refused (status {})", status.0)),
+    }
+}
+
 mod peripheral {
     use super::super::{
         uuid_text, PeripheralBeacon, PeripheralCharacteristic, PeripheralEvent, PeripheralEvents,

@@ -1,0 +1,1 @@
+- HEART_LINK pairs with a chest strap that only links to paired devices, such as a Garmin HRM 600. If the strap turns the PC away, HEART_LINK says to hold its button until it flashes purple, pairs with it once on the next try, and then links by itself without pairing mode (Windows).

@@ -293,6 +293,16 @@ pub fn input_idle_for() -> Option<std::time::Duration> {
     imp::input_idle_for()
 }
 
+/// Pair (bond) with the Bluetooth LE device at `address`, for a sensor such
+/// as a Garmin HRM 600 that links only with devices it is paired with.
+/// `Ok(true)`: paired now or already; `Ok(false)`: this OS pairs by itself
+/// when a link needs it, so there is nothing to do. The error is the OS's
+/// reason, for the log (a device outside pairing mode refuses). Blocking:
+/// call it through `util::blocking`.
+pub fn ble_pair(address: u64) -> Result<bool, String> {
+    imp::ble_pair(address)
+}
+
 /// A 16-bit Bluetooth SIG number as a full UUID (on the Bluetooth base UUID).
 pub const fn sig_uuid(short: u16) -> u128 {
     0x0000_0000_0000_1000_8000_0080_5f9b_34fb | ((short as u128) << 96)

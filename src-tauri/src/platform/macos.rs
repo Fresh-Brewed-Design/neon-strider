@@ -1045,6 +1045,11 @@ mod core_audio {
 // Not yet on macOS
 // ---------------------------------------------------------------------------
 
+/// Core Bluetooth pairs by itself when a link needs it.
+pub fn ble_pair(_address: u64) -> Result<bool, String> {
+    Ok(false)
+}
+
 pub fn peripheral_add(
     _service: &super::PeripheralService,
     _events: super::PeripheralEvents,
