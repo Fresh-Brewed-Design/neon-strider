@@ -9,7 +9,8 @@ Optional arguments: a base URL (default http://localhost:5192), a folder to save
 Each view is opened in the 760x600 dashboard preview with ?textscale=<n>, the page zoom
 WebView2 applies for that Windows text size (src/dev/textScale.ts). A view passes when the
 document doesn't scroll sideways, no text runs past the window or out of a box that hides
-its overflow, no word wraps one letter per line, and no two elements' text overlap.
+its overflow (an ellipsis is a cut on purpose), no word wraps one letter per line, and no two
+elements' text overlap.
 It is not a project dependency, like scripts/screenshots.py.
 """
 import sys
@@ -109,14 +110,23 @@ PROBE = r"""() => {
       if ((oy === "auto" || oy === "scroll") && a.scrollHeight > a.clientHeight) box = a;
     }
     const dy = box ? box.scrollTop - box.getBoundingClientRect().top : 0;
-    if (!floating) for (const r of rects) lines.push({ el, label, box, r: { left: r.left, right: r.right, top: r.top + dy, bottom: r.bottom + dy, height: r.height } });
+    // A line that ends in an ellipsis is cut on purpose (a one-line readout, whole in its tooltip):
+    // its text is seen only inside the box that cuts it.
+    let cut = null;
+    for (let a = el; a && a !== document.body && !cut; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.textOverflow === "ellipsis" && s.overflowX !== "visible") cut = a.getBoundingClientRect();
+    }
+    const seenR = (r) => (cut ? { left: Math.max(r.left, cut.left), right: Math.min(r.right, cut.right) } : r);
+    if (!floating) for (const r of rects) lines.push({ el, label, box, r: { left: seenR(r).left, right: seenR(r).right, top: r.top + dy, bottom: r.bottom + dy, height: r.height } });
     const report = (kind) => {
       const key = kind + label;
       if (!seen.has(key)) { seen.add(key); out.problems.push(kind + ": " + label); }
     };
     if (right > vw + 0.5 || left < -0.5) report("off the window");
-    // Clipped: an ancestor that hides horizontal overflow and doesn't hold the text.
-    for (let a = el; a && a !== document.body; a = a.parentElement) {
+    // Clipped: an ancestor that hides horizontal overflow and doesn't hold the text, unless it
+    // ends the text in an ellipsis.
+    for (let a = cut ? null : el; a && a !== document.body; a = a.parentElement) {
       const s = getComputedStyle(a);
       if (s.overflowX === "visible") continue;
       const r = a.getBoundingClientRect();

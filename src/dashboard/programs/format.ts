@@ -233,14 +233,26 @@ export function activeLabel(a: ActiveProgram): string {
  * "WALK · 5 min · cycle 4".
  */
 export function describeActive(a: ActiveProgram): string {
-  if (a.wait) return waitParts(a).filter((p): p is string => p !== null).join(" · ");
-  const now = nowReading(a);
-  // The number stays with the word that says what it is ("114 bpm", "02:08 left"); the words
-  // before it ("pulse to") may wrap apart from it.
-  const reading = [now.lead, [now.glance, now.tail].filter(Boolean).join(NBSP)].filter(Boolean).join(" ") || null;
-  if (a.phase === "resting") return [now.code, reading].filter(Boolean).join(" · ");
+  if (a.wait) return activeParts(a).head;
+  const { code } = nowReading(a);
   const { place, cycle } = stepParts(a);
-  return [now.code, place, reading, cycle].filter(Boolean).join(" · ");
+  const reading = activeParts(a).tail;
+  return (a.phase === "resting" ? [code, reading] : [code, place, reading, cycle]).filter(Boolean).join(" · ");
+}
+
+/**
+ * The Live card's step line in its two parts: what the step is (`head`: the code, its place, the
+ * cycle, in the order they give way) and the reading (`tail`: "02:08 left"), so the card can keep
+ * the reading whole at one place and cut the head from its end. A wait for GO is all head.
+ */
+export function activeParts(a: ActiveProgram): { head: string; tail: string | null } {
+  if (a.wait) return { head: waitParts(a).filter((p): p is string => p !== null).join(" · "), tail: null };
+  const now = nowReading(a);
+  // The number stays with the word that says what it is ("114 bpm", "02:08 left").
+  const reading = [now.lead, [now.glance, now.tail].filter(Boolean).join(NBSP)].filter(Boolean).join(" ") || null;
+  if (a.phase === "resting") return { head: now.code, tail: reading };
+  const { place, cycle } = stepParts(a);
+  return { head: [now.code, place, cycle].filter(Boolean).join(" · "), tail: reading };
 }
 
 /** The PC clock `seconds` after `now`, in the user's time format with no seconds: "15:40" or "3:40 PM". */

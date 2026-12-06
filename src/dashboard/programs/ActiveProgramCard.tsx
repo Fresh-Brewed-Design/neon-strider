@@ -7,9 +7,53 @@ import { isMoving, startOf } from "../../state/linkStatus";
 import { useAppSnapshot } from "../../state/useAppState";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WRAP_ITEM, WrapRow } from "../lineup";
 import { Joined, Label, Panel } from "../ui";
+import type { ActiveProgram } from "../../ipc";
 import { cx, post } from "../util";
-import { activeLabel, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
-import { heldRun } from "./stepMap";
+import { activeLabel, activeParts, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
+import { heldRun, stepCode } from "./stepMap";
+
+/**
+ * Every head the NOW line can show for this run (`activeParts`): each step's code, place and
+ * cycle, and the rest between cycles when it repeats.
+ */
+function heldHeads(a: ActiveProgram): string[] {
+  // A long desk day's cycle count, so cycle 9 to 10 never grows the part.
+  const run = heldRun(a);
+  const heads = a.steps.map(
+    (s, i) =>
+      activeParts({ ...run, wait: null, phase: "walking", step_index: i, kind: s.kind ? { kind: s.kind, nth: 0, of: 0, label: stepCode(a.steps, i) } : undefined }).head,
+  );
+  if (a.repeat_every_minutes != null) heads.push(activeParts({ ...run, wait: null, phase: "resting" }).head);
+  return heads;
+}
+
+/**
+ * The NOW line on one line, never two: what the step is (its code, place and cycle), then its
+ * reading. The step's part keeps the room of the widest any step of the run has and the reading
+ * the room of its longest form (`heldRun`), so a tick or a new step never moves anything; where
+ * the line is narrower, the step's part gives way to an ellipsis from its end (the cycle first),
+ * whole in the tooltip. A wait for GO is one part, cut the same way.
+ */
+function NowLine({ a }: { a: ActiveProgram }) {
+  const { head, tail } = activeParts(a);
+  const heads = a.wait ? [] : heldHeads(a);
+  const held = activeParts(heldRun(a)).tail;
+  return (
+    <span className="flex min-w-0 items-baseline gap-x-2 whitespace-nowrap font-mono text-xs text-white/80" title={describeActive(a)}>
+      <span className="grid min-w-0 grid-cols-[minmax(0,max-content)] *:col-start-1 *:row-start-1 *:truncate">
+        <span>{head}</span>
+        {heads.map((h) => (
+          <span key={h} className="ghost invisible" data-text={h} aria-hidden="true" />
+        ))}
+      </span>
+      {tail && (
+        <span className="shrink-0">
+          <Swap shown={tail} all={held && held !== tail ? [held] : []} align="end" />
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** The Live page's STEP_MAP switch: whether the step map shows in place of the stats. */
 export interface StepMapToggle {
@@ -255,7 +299,7 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
             <div className="contents" data-testid="program-now">
               <Label tight>{activeLabel(a)}</Label>
-              <Joined className="min-w-0 font-mono text-xs text-white/80" text={describeActive(a)} hold={describeActive(heldRun(a))} />
+              <NowLine a={a} />
             </div>
             {timeLeft && (
               <div className="contents" data-testid="program-time-left">
