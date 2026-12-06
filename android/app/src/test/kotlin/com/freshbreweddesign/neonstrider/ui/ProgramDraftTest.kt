@@ -14,6 +14,42 @@ class ProgramDraftTest {
     private val limits = EditorLimits.DEFAULT.copy(minSpeedKmh = 0.6f, maxSpeedKmh = 6.0f)
 
     @Test
+    fun anOpenDraftSurvivesARotation() {
+        for (plan in SampleSnapshots.plans) {
+            val draft = ProgramDrafts.of(plan)
+            assertEquals(draft, DraftSaving.restore(DraftSaving.save(draft)))
+        }
+        // Half-typed edits, every field off its default (#609).
+        val typed = ProgramDraft(
+            id = 0,
+            name = "Half typed",
+            repeat = true,
+            repeatMinutes = "4",
+            steps = listOf(
+                StepDraft(minutes = "", speed = "3.", incline = "1", kind = StepKind.WARM_UP),
+                StepDraft(
+                    open = true,
+                    zone = true,
+                    zoneLow = "65",
+                    zoneHigh = "8",
+                    zoneTrim = ZoneTrim.BOTH,
+                    kind = StepKind.COOL_DOWN,
+                    pulse = true,
+                    pulseTarget = "60",
+                ),
+            ),
+        )
+        assertEquals(typed, DraftSaving.restore(DraftSaving.save(typed)))
+    }
+
+    @Test
+    fun aValueThatIsNoDraftOpensNothing() {
+        assertNull(DraftSaving.restore("draft"))
+        assertNull(DraftSaving.restore(arrayListOf(1, "x")))
+        assertNull(DraftSaving.restore(null))
+    }
+
+    @Test
     fun everySeededProgramComesBackAsSaved() {
         for (plan in SampleSnapshots.plans) {
             val draft = ProgramDrafts.of(plan)

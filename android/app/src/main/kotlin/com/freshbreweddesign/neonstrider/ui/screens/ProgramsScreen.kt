@@ -37,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.deck.SaveResult
 import com.freshbreweddesign.neonstrider.deck.StepKind
 import com.freshbreweddesign.neonstrider.deck.ZoneTrim
+import com.freshbreweddesign.neonstrider.ui.DraftSaving
 import com.freshbreweddesign.neonstrider.ui.ProgramDraft
 import com.freshbreweddesign.neonstrider.ui.ProgramDrafts
 import com.freshbreweddesign.neonstrider.ui.PressWords
@@ -132,7 +135,8 @@ fun ProgramsScreen(
     editing: ProgramEditing = ProgramEditing.SAMPLE,
     startDraft: ProgramDraft? = null,
 ) {
-    var draft by remember { mutableStateOf(startDraft) }
+    // The open editor and its draft outlive a rotation (#609).
+    var draft by rememberSaveable(stateSaver = OpenDraftSaver) { mutableStateOf(startDraft) }
     val open = draft
     if (open != null) {
         ProgramEditor(
@@ -276,12 +280,13 @@ fun ProgramEditor(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var d by remember(opened) { mutableStateOf(opened) }
-    var tried by remember(opened) { mutableStateOf(false) }
-    var sheet by remember(opened) { mutableStateOf<Int?>(null) }
+    // The edits, the step sheet and a question being asked outlive a rotation (#609).
+    var d by rememberSaveable(opened, stateSaver = DraftSaver) { mutableStateOf(opened) }
+    var tried by rememberSaveable(opened) { mutableStateOf(false) }
+    var sheet by rememberSaveable(opened) { mutableStateOf<Int?>(null) }
     var saveNote by remember(opened) { mutableStateOf<String?>(null) }
     var engineStep by remember(opened) { mutableStateOf<Pair<Int, String>?>(null) }
-    var asking by remember(opened) { mutableStateOf<Ask?>(null) }
+    var asking by rememberSaveable(opened) { mutableStateOf<Ask?>(null) }
     val changed = ProgramDrafts.changed(opened, d)
     val errors = ProgramDrafts.errors(d, limits, tried)
     val above = ProgramDrafts.aboveFitSteps(d, limits.strideFitKmh)
@@ -452,6 +457,18 @@ fun ProgramEditor(
 }
 
 private enum class Ask { DISCARD, DELETE }
+
+/** A draft in saved instance state, through [DraftSaving]. */
+private val DraftSaver = Saver<ProgramDraft, Any>(
+    save = { DraftSaving.save(it) },
+    restore = { DraftSaving.restore(it) },
+)
+
+/** The open draft, or none: a closed editor saves nothing and opens closed. */
+private val OpenDraftSaver = Saver<ProgramDraft?, Any>(
+    save = { d -> d?.let { DraftSaving.save(it) } },
+    restore = { DraftSaving.restore(it) },
+)
 
 /** One program step on its row: its number and kind, its minutes, speed and tilt, its zone. */
 @Composable
