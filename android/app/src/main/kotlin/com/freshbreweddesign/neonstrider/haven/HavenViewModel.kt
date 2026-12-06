@@ -26,6 +26,10 @@ data class HavenUi(
     val haven: HavenState = HavenState.OFF,
     val walks: List<WalkEntry> = emptyList(),
     val totals: HavenTotals = HavenTotals(),
+    /** BELT_SERVICE, or null until the PC's service date reached the phone. */
+    val belt: BeltService? = null,
+    /** MARK SERVICED's refusal, under it. */
+    val beltNote: String? = null,
     /** A sign-in or a sync is waiting on the network. */
     val busy: Boolean = false,
     /** A refusal or a problem under the account's buttons. */
@@ -74,7 +78,8 @@ class HavenViewModel(
         val haven = withContext(io) { gateway.state() }
         val list = if (walks) withContext(io) { gateway.walks() } else state.value.walks
         val totals = withContext(io) { gateway.totals() }
-        state.update { it.copy(haven = haven, walks = list, totals = totals) }
+        val belt = withContext(io) { gateway.beltService() }
+        state.update { it.copy(haven = haven, walks = list, totals = totals, belt = belt) }
         reschedule()
     }
 
@@ -162,6 +167,16 @@ class HavenViewModel(
             }
         }
         checkHealth()
+    }
+
+    /** MARK SERVICED: the count starts over here, and a sync sends the date to the PC. */
+    fun markServiced() {
+        viewModelScope.launch {
+            val note = withContext(io) { gateway.markServiced() }
+            state.update { it.copy(beltNote = note) }
+            reload(walks = false)
+            if (note == null && state.value.haven.account == Account.SIGNED_IN) pass()
+        }
     }
 
     // ---- BIO_FEED ----

@@ -1,0 +1,1 @@
+The belt reminder is shared by the PC and the phone: it counts every walk on the belt, whichever device recorded it, and MARK SERVICED on either resets it on both after the next DATA_HAVEN sync. The phone's History shows it as BELT_SERVICE, with MARK SERVICED. Before updating, publish the Firestore rules again (docs/cloud.md), or the PC's settings stop syncing.

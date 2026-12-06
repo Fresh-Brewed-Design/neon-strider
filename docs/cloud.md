@@ -60,7 +60,7 @@ test. Every limit's reason is written beside it in `cloud/firestore.rules`.
 | `maxHeartRate` | int, 120 to 230 | HEART_LINK's maximum heart rate |
 | `beltReminderKm`, `beltReminderDays`, `beltReminderHours` | 50 to 5000 km, 0 to 730 days, 5 to 1000 hours | the belt reminder's intervals |
 | `beltReminderBasis` | `distance`, `hours` | what the belt reminder counts |
-| `beltServiceAtMs` | int, epoch ms from 2020 | the belt reminder's last service, shared (#561); the rules take it, the app writes it from the next change on |
+| `beltServiceAtMs` | int, epoch ms from 2020 | the belt reminder's last service, shared by every device (#561) |
 | `bodyMassKg` | number, 30 to 250 | METABOLIC_BURN's body mass (#578) |
 | `updatedAtMs` | int | |
 
@@ -303,7 +303,7 @@ last sync.
 Personal settings, in `users/{uid}`: `daily_quota_km` (`dailyQuotaKm`), `max_heart_rate`
 (`maxHeartRate`), `maintenance_interval_km` (`beltReminderKm`), `maintenance_interval_days`
 (`beltReminderDays`), `maintenance_basis` (`beltReminderBasis`), `maintenance_interval_hours`
-(`beltReminderHours`), `easy_start` (`easyStart`), `easy_stop` (`easyStop`),
+(`beltReminderHours`), `maintenance_last_service_ms` (`beltServiceAtMs`), `easy_start` (`easyStart`), `easy_stop` (`easyStop`),
 `session_merge_threshold_minutes` (`sessionMergeGapS`), `stravaAutoSync` (`stravaAutoSync`),
 `strava_daily_rollup_enabled` (`stravaDailyRollup`), `shift_end_time` (`stravaShiftEnd`),
 `strava_gear_id` (`stravaGearId`), `strava_mute_mode` (`stravaMuteMode`),
@@ -343,8 +343,8 @@ setting). Neural flow, LIGHTS_OUT and the desk features: `neuralFloorPct`, `neur
 `walkaway_idle_enabled`, `walkaway_idle_minutes`, `walkaway_lock_enabled`,
 `walkaway_steps_input`, `labs_walkaway_steps`, `weekly_summary_ack`, `speed_drift_enabled`,
 `speed_drift_every_minutes`, `speed_drift_high_kmh`, `speed_drift_low_kmh`. The saved
-treadmill, DEADMAN_SWITCH, the belt reminder's service date and the heart rate sensor:
-`lastDeviceId`, `lastDeviceName`, `footfall_stop`, `maintenance_last_service_ms`,
+treadmill, DEADMAN_SWITCH and the heart rate sensor:
+`lastDeviceId`, `lastDeviceName`, `footfall_stop`,
 `heart_rate_sensor_id`, `heart_rate_sensor_name`. The old
 app-wide keys the first treadmill adopts: `calibrationPoints`, `deckProfile`. Labs switches:
 `ghost_pod_enabled`, `ghost_pod_power`, `labs_calibration_targets`, `labs_data_haven`,
@@ -354,7 +354,7 @@ own bookkeeping: `dataHavenLogin`, `data_haven_backup_uid`, `data_haven_device_i
 `data_haven_device_name`, `data_haven_device_pushed`, `data_haven_history_total`,
 `data_haven_items_uid`, `data_haven_project`, `data_haven_pull_devices`,
 `data_haven_pull_programs`, `data_haven_pull_treadmills`, `data_haven_pull_walks`. The phone's
-BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's THEME: `phone_theme`. A maximum heart rate set on the phone waiting to go up: `phone_max_heart_rate_dirty`. The
+BIO_FEED: `bio_feed_enabled`, `bio_feed_last`, `bio_feed_queue`. The phone's THEME: `phone_theme`. A maximum heart rate set on the phone waiting to go up: `phone_max_heart_rate_dirty`. MARK SERVICED pressed on the phone waiting to go up: `phone_belt_service_dirty`. The
 phone's walk being recorded and its screen-awake setting: `pocket_open_walk`, `phone_keep_awake`. The
 phone's own Strava auto-sync (#582), apart from the PC's `stravaAutoSync`: `phone_strava_auto_sync`,
 `phone_strava_since`. One-time markers:
@@ -388,9 +388,12 @@ What a walk does here (`data_haven/pull.rs`):
 - **DESK_SYNC** counts only days this PC was used. A walk from another device makes its day a
   walked day only when the PC had input that day; on any other day it counts toward the totals
   alone.
-- **The odometer and the belt reminder** stay per treadmill: they count only walks recorded
-  here, since another device may walk on another treadmill. A walk from another device is never
-  resumed as this one's either.
+- **The odometer** stays per device: it counts only walks recorded here. A walk from another
+  device is never resumed as this one's either.
+- **The belt reminder** counts every walk, whichever device recorded it (#561): the PC and the
+  phone walk on one belt, so they share one service date (`beltServiceAtMs` in the profile).
+  MARK SERVICED on either resets it on both after the next sync; a profile from a build before
+  #561, which has no service date, leaves the one here as it is.
 - **Strava.** Its `stravaActivityId` comes with it. Auto-sync and UPLINK TODAY only ever upload
   walks recorded here (`strava_plan`'s `candidates` and `plan_today`), so a phone walk is never
   uploaded twice.
@@ -463,7 +466,8 @@ For the official project (the one made for the prototype), once:
    Rules, check the deployed rules match the file. #578 added `bodyMassKg` to the profile rule:
    publish the rules again after it merges, or every profile push with a body mass is refused.
    #561 added `beltServiceAtMs` (the belt reminder's service date, shared by every device):
-   publish the rules once this merges, before the app change that writes it.
+   publish the rules before updating the app to a version that writes it, or every profile
+   push is refused.
 2. **Restrict the web API key.** Google Cloud console, APIs & Services, Credentials, the
    project's browser key: under API restrictions pick "Restrict key" and allow only the
    Firebase APIs DATA_HAVEN uses: Identity Toolkit API, Token Service API and Cloud Firestore

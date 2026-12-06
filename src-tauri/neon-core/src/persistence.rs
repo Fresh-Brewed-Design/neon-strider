@@ -2863,7 +2863,8 @@ pub fn daily_totals(app: &impl DbHost, since_ms: i64, exclude_id: Option<i64>) -
 
 /// (metres, seconds) summed over sessions started at or after `since_ms` (epoch
 /// ms), optionally skipping one session (the live one). The seconds are the
-/// deck's own timer, which runs while the belt does. For the maintenance reminder.
+/// deck's own timer, which runs while the belt does. For the maintenance
+/// reminder: every device's walks count (see `usage_since_on`).
 pub fn usage_since(app: &impl DbHost, since_ms: i64, exclude_id: Option<i64>) -> (f64, i64) {
     with_conn(app, |conn| usage_since_on(conn, since_ms, exclude_id)).unwrap_or_else(|e| {
         log::warn!("usage-since query failed: {}", e);
@@ -2898,8 +2899,10 @@ pub fn lifetime_totals(
 }
 
 /// `usage_since` on a connection. The belt's share a cut walk no longer
-/// counts (`belt_extra_*`) is added: the belt ran it.
-fn usage_since_on(
+/// counts (`belt_extra_*`) is added: the belt ran it. Every walk here counts,
+/// whichever device recorded it (#561): the PC and the phone share one belt
+/// and one service date. The phone's belt reminder calls it directly.
+pub fn usage_since_on(
     conn: &Connection,
     since_ms: i64,
     exclude_id: Option<i64>,
@@ -2908,7 +2911,7 @@ fn usage_since_on(
         "SELECT COALESCE(SUM(distance_meters + COALESCE(belt_extra_meters, 0)), 0.0),
                 CAST(COALESCE(SUM(duration_seconds + COALESCE(belt_extra_seconds, 0)), 0) AS INTEGER)
          FROM sessions
-         WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2) AND source_device_id IS NULL",
+         WHERE start_time >= ?1 AND (?2 IS NULL OR id != ?2)",
         params![since_ms, exclude_id],
         |row| Ok((row.get::<_, f64>(0)?, row.get::<_, i64>(1)?)),
     )
@@ -4796,9 +4799,10 @@ mod db_tests {
         };
         assert_eq!(rows[0].from_device, None, "recorded here");
         assert_eq!(rows[1].from_device.as_deref(), Some("Pixel"));
-        // The odometer and the belt reminder count only this PC's walks.
+        // The odometer counts only this PC's walks; the belt reminder every
+        // walk on the one belt (#561).
         assert_eq!(lifetime_totals_on(&conn, None).unwrap().0, 500.0);
-        assert_eq!(usage_since_on(&conn, 0, None).unwrap(), (500.0, 60));
+        assert_eq!(usage_since_on(&conn, 0, None).unwrap(), (1300.0, 180));
         // DAILY_TOTAL and History count both.
         assert_eq!(daily_totals_on(&conn, 0, None).unwrap(), (1300.0, 180));
         // A device not known yet reads as an empty name.

@@ -865,6 +865,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_traffic_record(
     ): Int
+    external fun uniffi_neon_core_checksum_method_haven_belt_mark_serviced(
+    ): Int
+    external fun uniffi_neon_core_checksum_method_haven_belt_reminder(
+    ): Int
     external fun uniffi_neon_core_checksum_method_haven_bio_feed_done(
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_bio_feed_range(
@@ -1032,6 +1036,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_constructor_haven_new(`dataDir`: RustBuffer.ByValue,`builtIn`: RustBuffer.ByValue,`secrets`: Long,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_neon_core_fn_method_haven_belt_mark_serviced(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_neon_core_fn_method_haven_belt_reminder(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_haven_bio_feed_done(`ptr`: Long,`sent`: RustBuffer.ByValue,`deleted`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_haven_bio_feed_range(`ptr`: Long,`fromMs`: Long,`toMs`: Long,uniffi_out_err: Pointer, 
@@ -1327,6 +1335,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_traffic_record() and 0xFFFF) != 52802) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_belt_mark_serviced() and 0xFFFF) != 62229) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_belt_reminder() and 0xFFFF) != 20747) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_done() and 0xFFFF) != 4309) {
@@ -3014,6 +3028,16 @@ public object FfiConverterTypeDeck: FfiConverter<Deck, Long> {
 public interface HavenInterface {
     
     /**
+     * MARK SERVICED: the service date is now, and goes up with the next sync.
+     */
+    fun `beltMarkServiced`()
+    
+    /**
+     * The belt reminder (#561), or none until the PC's service date reached the phone.
+     */
+    fun `beltReminder`(): BeltReminder?
+    
+    /**
      * Health Connect took these sends and deletes.
      */
     fun `bioFeedDone`(`sent`: List<kotlin.String>, `deleted`: List<kotlin.String>)
@@ -3218,6 +3242,38 @@ open class Haven: Disposable, AutoCloseable, HavenInterface
             }
         }
     }
+
+    
+    /**
+     * MARK SERVICED: the service date is now, and goes up with the next sync.
+     */
+    @Throws(CoreException::class)override fun `beltMarkServiced`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_belt_mark_serviced(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The belt reminder (#561), or none until the PC's service date reached the phone.
+     */override fun `beltReminder`(): BeltReminder? {
+            return FfiConverterOptionalTypeBeltReminder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_belt_reminder(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -3960,6 +4016,107 @@ public object FfiConverterTypeStrava: FfiConverter<Strava, Long> {
 
     override fun write(value: Strava, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * The belt reminder on the phone: the PC's, over every walk here.
+ */
+data class BeltReminder (
+    var `due`: kotlin.Boolean
+    , 
+    /**
+     * The larger of the usage and time shares; 1 or more is due.
+     */
+    var `progress`: kotlin.Float
+    , 
+    /**
+     * Belt hours count instead of distance.
+     */
+    var `byHours`: kotlin.Boolean
+    , 
+    var `distanceSinceKm`: kotlin.Float
+    , 
+    var `intervalKm`: kotlin.Float
+    , 
+    var `hoursSince`: kotlin.Float
+    , 
+    var `intervalHours`: kotlin.Float
+    , 
+    var `daysSince`: kotlin.UInt
+    , 
+    /**
+     * 0 is no time limit.
+     */
+    var `intervalDays`: kotlin.UInt
+    , 
+    /**
+     * What counts against what, in one line: "142 of 200 km · 41 of 90 days".
+     */
+    var `line`: kotlin.String
+    , 
+    /**
+     * MARK SERVICED pressed here, waiting for the next sync.
+     */
+    var `waiting`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBeltReminder: FfiConverterRustBuffer<BeltReminder> {
+    override fun read(buf: ByteBuffer): BeltReminder {
+        return BeltReminder(
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BeltReminder) = (
+            FfiConverterBoolean.allocationSize(value.`due`) +
+            FfiConverterFloat.allocationSize(value.`progress`) +
+            FfiConverterBoolean.allocationSize(value.`byHours`) +
+            FfiConverterFloat.allocationSize(value.`distanceSinceKm`) +
+            FfiConverterFloat.allocationSize(value.`intervalKm`) +
+            FfiConverterFloat.allocationSize(value.`hoursSince`) +
+            FfiConverterFloat.allocationSize(value.`intervalHours`) +
+            FfiConverterUInt.allocationSize(value.`daysSince`) +
+            FfiConverterUInt.allocationSize(value.`intervalDays`) +
+            FfiConverterString.allocationSize(value.`line`) +
+            FfiConverterBoolean.allocationSize(value.`waiting`)
+    )
+
+    override fun write(value: BeltReminder, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`due`, buf)
+            FfiConverterFloat.write(value.`progress`, buf)
+            FfiConverterBoolean.write(value.`byHours`, buf)
+            FfiConverterFloat.write(value.`distanceSinceKm`, buf)
+            FfiConverterFloat.write(value.`intervalKm`, buf)
+            FfiConverterFloat.write(value.`hoursSince`, buf)
+            FfiConverterFloat.write(value.`intervalHours`, buf)
+            FfiConverterUInt.write(value.`daysSince`, buf)
+            FfiConverterUInt.write(value.`intervalDays`, buf)
+            FfiConverterString.write(value.`line`, buf)
+            FfiConverterBoolean.write(value.`waiting`, buf)
     }
 }
 
@@ -8743,6 +8900,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeBeltReminder: FfiConverterRustBuffer<BeltReminder?> {
+    override fun read(buf: ByteBuffer): BeltReminder? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBeltReminder.read(buf)
+    }
+
+    override fun allocationSize(value: BeltReminder?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBeltReminder.allocationSize(value)
+        }
+    }
+
+    override fun write(value: BeltReminder?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBeltReminder.write(value, buf)
         }
     }
 }

@@ -48,8 +48,9 @@ use crate::cloud::programs::{
 };
 use crate::cloud::treadmills::{self, KEY_TREADMILLS_CURSOR};
 use crate::cloud::{outbox, pull, AuthError, Login};
+use crate::maintenance::{self, MaintenanceBasis};
 use crate::persistence::{self, Sample, Session, SESSION_COLS};
-use crate::pocket_strava::{self, WaitRule, WalkStrava};
+use crate::pocket_strava::{self, FieldKind, WaitRule, WalkStrava};
 use crate::programs::{self, Program};
 use crate::strava_plan::{self, Naming};
 use crate::strava_template::Templates;
@@ -62,6 +63,29 @@ use std::sync::Mutex;
 /// Settings key: the maximum heart rate was set on the phone and waits to go
 /// up with the profile (`maxHeartRate`, #561).
 pub const KEY_MAX_BPM_DIRTY: &str = "phone_max_heart_rate_dirty";
+/// Settings key: MARK SERVICED was pressed on the phone and the service date
+/// waits to go up with the profile (`beltServiceAtMs`, #561).
+pub const KEY_BELT_SERVICE_DIRTY: &str = "phone_belt_service_dirty";
+/// The belt reminder's settings the PC syncs in the profile, stored on the
+/// phone under the PC's keys. The service date goes both ways apart.
+const BELT_FIELDS: &[(&str, &str, FieldKind)] = &[
+    (
+        "beltReminderKm",
+        maintenance::KEY_INTERVAL_KM,
+        FieldKind::Number,
+    ),
+    (
+        "beltReminderDays",
+        maintenance::KEY_INTERVAL_DAYS,
+        FieldKind::Int,
+    ),
+    ("beltReminderBasis", maintenance::KEY_BASIS, FieldKind::Text),
+    (
+        "beltReminderHours",
+        maintenance::KEY_INTERVAL_HOURS,
+        FieldKind::Number,
+    ),
+];
 /// Settings key: DATA_HAVEN's Labs switch, "true" when on. The desktop's key;
 /// each device keeps its own.
 pub const KEY_LABS: &str = "labs_data_haven";
@@ -1082,9 +1106,35 @@ pub async fn pull_pass<T: Transport, S: Store>(
         }
         Ok(())
     })?;
-    // A maximum heart rate set on the phone goes up, only that field, and
-    // stays here instead of the profile's older one.
-    if send_max_heart_rate(t, store, target, token, profile.is_some(), now_ms).await? {
+    // A maximum heart rate or a service date set on the phone goes up, only
+    // those fields, and stays here instead of the profile's older one.
+    let stands = send_phone_settings(t, store, target, token, profile.is_some(), now_ms).await?;
+    // The belt reminder (#561): its intervals, and the service date unless
+    // the phone's own stands. Absent, the phone shows no reminder.
+    let service = profile
+        .as_ref()
+        .and_then(|d| d.int("beltServiceAtMs"))
+        .filter(|ms| *ms >= maintenance::MIN_LAST_SERVICE_MS)
+        .map(|ms| ms.to_string());
+    db(&|c| {
+        for (field, key, kind) in BELT_FIELDS {
+            match profile
+                .as_ref()
+                .and_then(|d| pocket_strava::profile_value(d, field, *kind))
+            {
+                Some(v) => put_setting(c, key, &v)?,
+                None => delete_setting(c, key)?,
+            }
+        }
+        if !stands.service {
+            match &service {
+                Some(v) => put_setting(c, maintenance::KEY_LAST_SERVICE_MS, v)?,
+                None => delete_setting(c, maintenance::KEY_LAST_SERVICE_MS)?,
+            }
+        }
+        Ok(())
+    })?;
+    if stands.max_bpm {
         return finish_pull(store, report);
     }
     // The maximum heart rate the PC syncs (`maxHeartRate`), for HEART_LINK
@@ -1130,41 +1180,61 @@ fn finish_pull<S: Store>(store: &S, report: PassReport) -> Result<PassReport, Pa
     Ok(report)
 }
 
-/// MAX set on the phone: `maxHeartRate` written into the profile with an
-/// update mask (the rules' fields, the rest of the profile kept), then the
-/// mark cleared. The PC takes it as a profile change from another device.
-/// With no profile in the cloud yet it waits for the PC's first one, since a
-/// profile of this field alone would read on the PC as every other setting
-/// cleared. True when the phone's own value stands this pass.
-async fn send_max_heart_rate<T: Transport, S: Store>(
+/// Which of the phone's own settings stand this pass instead of the profile's.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Stands {
+    max_bpm: bool,
+    service: bool,
+}
+
+/// MAX and MARK SERVICED on the phone: `maxHeartRate` and `beltServiceAtMs`
+/// written into the profile with an update mask (the rules' fields, the rest
+/// of the profile kept), then the marks cleared. The PC takes them as a
+/// profile change from another device. With no profile in the cloud yet they
+/// wait for the PC's first one, since a profile of these fields alone would
+/// read on the PC as every other setting cleared.
+async fn send_phone_settings<T: Transport, S: Store>(
     t: &T,
     store: &S,
     target: &Target,
     token: &str,
     profile_exists: bool,
     now_ms: i64,
-) -> Result<bool, PassError> {
-    let (dirty, max) = store
+) -> Result<Stands, PassError> {
+    let (bpm_dirty, max, service_dirty, service) = store
         .db(|c| {
             Ok((
                 get_setting(c, KEY_MAX_BPM_DIRTY)?.is_some(),
                 get_setting(c, crate::heart_rate::KEY_MAX_BPM)?,
+                get_setting(c, KEY_BELT_SERVICE_DIRTY)?.is_some(),
+                get_setting(c, maintenance::KEY_LAST_SERVICE_MS)?,
             ))
         })
         .map_err(PassError::Db)?;
-    if !dirty {
-        return Ok(false);
+    if !bpm_dirty && !service_dirty {
+        return Ok(Stands::default());
     }
     if !profile_exists {
-        return Ok(true);
+        return Ok(Stands {
+            max_bpm: bpm_dirty,
+            service: service_dirty,
+        });
     }
     let max = max
         .and_then(|v| v.trim().parse::<u16>().ok())
-        .filter(|b| crate::heart_rate::valid_max(*b));
-    if let Some(bpm) = max {
+        .filter(|b| bpm_dirty && crate::heart_rate::valid_max(*b));
+    let service = service
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|ms| service_dirty && *ms >= maintenance::MIN_LAST_SERVICE_MS);
+    if max.is_some() || service.is_some() {
         let mut f = serde_json::Map::new();
         f.insert("uid".into(), serde_json::json!(target.uid));
-        f.insert("maxHeartRate".into(), serde_json::json!(bpm));
+        if let Some(bpm) = max {
+            f.insert("maxHeartRate".into(), serde_json::json!(bpm));
+        }
+        if let Some(ms) = service {
+            f.insert("beltServiceAtMs".into(), serde_json::json!(ms));
+        }
         f.insert("updatedAtMs".into(), serde_json::json!(now_ms.max(0)));
         let write = firestore::Write::Patch {
             name: target.user_name(),
@@ -1173,12 +1243,101 @@ async fn send_max_heart_rate<T: Transport, S: Store>(
         firestore::send(t, target, token, &[vec![write]])
             .await
             .map_err(PassError::Write)?;
-        log::info!("DATA_HAVEN: the maximum heart rate sent from the phone");
+        log::info!("DATA_HAVEN: settings set on the phone sent");
     }
     store
-        .db(|c| delete_setting(c, KEY_MAX_BPM_DIRTY))
+        .db(|c| {
+            delete_setting(c, KEY_MAX_BPM_DIRTY)?;
+            delete_setting(c, KEY_BELT_SERVICE_DIRTY)
+        })
         .map_err(PassError::Db)?;
-    Ok(max.is_some())
+    Ok(Stands {
+        max_bpm: max.is_some(),
+        service: service.is_some(),
+    })
+}
+
+// ---- The belt reminder (#561) ----
+
+/// The belt reminder on the phone: the PC's, over every walk here.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct BeltReminder {
+    pub due: bool,
+    /// The larger of the usage and time shares; 1 or more is due.
+    pub progress: f32,
+    /// Belt hours count instead of distance.
+    pub by_hours: bool,
+    pub distance_since_km: f32,
+    pub interval_km: f32,
+    pub hours_since: f32,
+    pub interval_hours: f32,
+    pub days_since: u32,
+    /// 0 is no time limit.
+    pub interval_days: u32,
+    /// What counts against what, in one line: "142 of 200 km · 41 of 90 days".
+    pub line: String,
+    /// MARK SERVICED pressed here, waiting for the next sync.
+    pub waiting: bool,
+}
+
+/// The belt reminder, or none until the PC's service date reached the phone.
+pub fn belt_reminder(c: &Connection, now_ms: i64) -> rusqlite::Result<Option<BeltReminder>> {
+    let Some(service) = get_setting(c, maintenance::KEY_LAST_SERVICE_MS)? else {
+        return Ok(None);
+    };
+    let (cfg, first_run) = maintenance::config_from_raw(
+        Some(&service),
+        get_setting(c, maintenance::KEY_INTERVAL_KM)?.as_deref(),
+        get_setting(c, maintenance::KEY_INTERVAL_DAYS)?.as_deref(),
+        get_setting(c, maintenance::KEY_BASIS)?.as_deref(),
+        get_setting(c, maintenance::KEY_INTERVAL_HOURS)?.as_deref(),
+        now_ms,
+    );
+    if first_run {
+        return Ok(None);
+    }
+    // The open walk is in the database too (`pocket_walks`), so it counts.
+    let (m, s) = persistence::usage_since_on(c, cfg.last_service_ms, None)?;
+    let snap = maintenance::compute(&cfg, m, s, 0.0, 0, now_ms);
+    let by_hours = snap.basis == MaintenanceBasis::Hours;
+    let usage = if by_hours {
+        format!("{:.1} of {} h", snap.hours_since, snap.interval_hours)
+    } else {
+        format!(
+            "{} of {} km",
+            snap.distance_since_km.round(),
+            snap.interval_km
+        )
+    };
+    let days = match snap.interval_days {
+        0 => format!("{} days", snap.days_since),
+        n => format!("{} of {n} days", snap.days_since),
+    };
+    Ok(Some(BeltReminder {
+        due: snap.due,
+        progress: snap.progress,
+        by_hours,
+        distance_since_km: snap.distance_since_km,
+        interval_km: snap.interval_km,
+        hours_since: snap.hours_since,
+        interval_hours: snap.interval_hours,
+        days_since: snap.days_since,
+        interval_days: snap.interval_days,
+        line: format!("{usage} · {days}"),
+        waiting: get_setting(c, KEY_BELT_SERVICE_DIRTY)?.is_some(),
+    }))
+}
+
+/// MARK SERVICED on the phone: the service date is now, here at once and on
+/// every device after the next sync.
+pub fn belt_mark_serviced(c: &Connection, now_ms: i64) -> rusqlite::Result<()> {
+    put_setting(
+        c,
+        maintenance::KEY_LAST_SERVICE_MS,
+        &now_ms.max(maintenance::MIN_LAST_SERVICE_MS).to_string(),
+    )?;
+    put_setting(c, KEY_BELT_SERVICE_DIRTY, "true")
 }
 
 /// A treadmill's synced settings as stored here, to tell a change.
@@ -2346,6 +2505,171 @@ mod tests {
         assert_eq!(err, PassError::OverBudget);
         assert!(fake.requests.lock().unwrap().is_empty());
         assert!(budget.spend(1, 86_400_000), "a new day starts over");
+    }
+
+    const SERVICED: i64 = 1_800_000_000_000;
+    const DAY_MS: i64 = 86_400_000;
+
+    #[test]
+    fn the_belt_reminder_counts_every_walk_here_since_the_service() {
+        let store = Mem::new();
+        assert_eq!(
+            store.db(|c| belt_reminder(c, SERVICED)).unwrap(),
+            None,
+            "no service date from the PC yet"
+        );
+        store
+            .db(|c| {
+                put_setting(c, maintenance::KEY_LAST_SERVICE_MS, &SERVICED.to_string())?;
+                put_setting(c, maintenance::KEY_INTERVAL_KM, "200")?;
+                // Before the service, one of the phone's, one from the PC.
+                c.execute(
+                    "INSERT INTO sessions (start_time, end_time, distance_meters, duration_seconds, source_device_id)
+                     VALUES (?1, ?1, 5000, 3600, NULL), (?2, ?2, 141500, 72000, 'pc'), (?3, ?3, 9000, 3600, 'pc')",
+                    params![SERVICED + 1, SERVICED + 2, SERVICED - 1],
+                )
+                .map(|_| ())
+            })
+            .unwrap();
+        let now = SERVICED + 41 * DAY_MS;
+        let b = store.db(|c| belt_reminder(c, now)).unwrap().unwrap();
+        assert_eq!(b.distance_since_km, 146.5);
+        assert!(!b.due && !b.by_hours && !b.waiting);
+        assert_eq!(b.line, "147 of 200 km · 41 of 90 days");
+
+        // The PC counts belt hours.
+        store
+            .db(|c| {
+                put_setting(c, maintenance::KEY_BASIS, "hours")?;
+                put_setting(c, maintenance::KEY_INTERVAL_HOURS, "20")
+            })
+            .unwrap();
+        let b = store.db(|c| belt_reminder(c, now)).unwrap().unwrap();
+        assert!(b.by_hours && b.due, "21 of 20 hours");
+        assert_eq!(b.line, "21.0 of 20 h · 41 of 90 days");
+
+        // MARK SERVICED: from now, nothing counts, and it waits to go up.
+        store.db(|c| belt_mark_serviced(c, now)).unwrap();
+        let b = store.db(|c| belt_reminder(c, now)).unwrap().unwrap();
+        assert!(!b.due && b.waiting);
+        assert_eq!(b.line, "0.0 of 20 h · 0 of 90 days");
+    }
+
+    #[test]
+    fn a_pass_takes_the_belt_reminder_and_sends_mark_serviced_back() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let profile = |service: i64| {
+            let mut f = std::collections::BTreeMap::new();
+            f.insert(
+                "beltServiceAtMs",
+                serde_json::json!({ "integerValue": service.to_string() }),
+            );
+            f.insert(
+                "beltReminderKm",
+                serde_json::json!({ "doubleValue": 300.0 }),
+            );
+            f.insert(
+                "beltReminderDays",
+                serde_json::json!({ "integerValue": "60" }),
+            );
+            f.insert(
+                "beltReminderBasis",
+                serde_json::json!({ "stringValue": "distance" }),
+            );
+            Ok((200, rest_doc("x/users/u1", &f).to_string()))
+        };
+        let replies = |reply, extra: bool| {
+            let mut r = vec![query_reply(&[]), query_reply(&[]), query_reply(&[]), reply];
+            if extra {
+                r.push(Ok((200, "{}".into())));
+            }
+            FakeFirestore::answering(r)
+        };
+        let stored = |k: &str| store.db(|c| get_setting(c, k)).unwrap();
+
+        let fake = replies(profile(SERVICED), false);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        assert_eq!(
+            stored(maintenance::KEY_LAST_SERVICE_MS),
+            Some(SERVICED.to_string())
+        );
+        assert_eq!(stored(maintenance::KEY_INTERVAL_KM).as_deref(), Some("300"));
+        assert_eq!(
+            stored(maintenance::KEY_INTERVAL_DAYS).as_deref(),
+            Some("60")
+        );
+        assert_eq!(stored(maintenance::KEY_BASIS).as_deref(), Some("distance"));
+        assert_eq!(stored(maintenance::KEY_INTERVAL_HOURS), None);
+
+        // MARK SERVICED here: the profile's older date doesn't win, the new one goes up alone.
+        let marked = SERVICED + 30 * DAY_MS;
+        store.db(|c| belt_mark_serviced(c, marked)).unwrap();
+        let fake = replies(profile(SERVICED), true);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
+        let patch = fake
+            .bodies()
+            .into_iter()
+            .find_map(|b| b.get("writes").and_then(|w| w.as_array()).cloned())
+            .expect("the patch went up");
+        let w = &patch[0];
+        assert_eq!(
+            w["update"]["fields"]["beltServiceAtMs"]["integerValue"],
+            marked.to_string()
+        );
+        let mut mask: Vec<String> = w["updateMask"]["fieldPaths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+        mask.sort();
+        assert_eq!(mask, vec!["beltServiceAtMs", "uid", "updatedAtMs"]);
+        assert_eq!(
+            stored(maintenance::KEY_LAST_SERVICE_MS),
+            Some(marked.to_string())
+        );
+        assert_eq!(stored(KEY_BELT_SERVICE_DIRTY), None);
+
+        // The PC marked it later still: the phone takes it.
+        let fake = replies(profile(marked + DAY_MS), false);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 3)).unwrap();
+        assert!(fake.bodies().iter().all(|b| b.get("writes").is_none()));
+        assert_eq!(
+            stored(maintenance::KEY_LAST_SERVICE_MS),
+            Some((marked + DAY_MS).to_string())
+        );
+
+        // A profile without it (an older PC build): no reminder on the phone.
+        let fake = replies(profile_reply("x"), false);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 4)).unwrap();
+        assert_eq!(stored(maintenance::KEY_LAST_SERVICE_MS), None);
+        assert_eq!(stored(maintenance::KEY_INTERVAL_KM), None);
+    }
+
+    #[test]
+    fn mark_serviced_waits_for_the_pcs_first_profile() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        store.db(|c| belt_mark_serviced(c, SERVICED)).unwrap();
+        let fake = FakeFirestore::answering(vec![
+            query_reply(&[]),
+            query_reply(&[]),
+            query_reply(&[]),
+            Ok((404, r#"{"error":{"status":"NOT_FOUND"}}"#.into())),
+        ]);
+        run(pull_pass(&fake, &store, &target(), "tok", &budget, 1)).unwrap();
+        assert!(fake.bodies().iter().all(|b| b.get("writes").is_none()));
+        let (date, dirty) = store
+            .db(|c| {
+                Ok((
+                    get_setting(c, maintenance::KEY_LAST_SERVICE_MS)?,
+                    get_setting(c, KEY_BELT_SERVICE_DIRTY)?,
+                ))
+            })
+            .unwrap();
+        assert_eq!(date, Some(SERVICED.to_string()), "kept while it waits");
+        assert!(dirty.is_some());
     }
 
     #[test]

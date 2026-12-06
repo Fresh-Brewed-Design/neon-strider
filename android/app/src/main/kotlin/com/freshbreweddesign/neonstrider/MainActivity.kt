@@ -292,6 +292,7 @@ class MainActivity : ComponentActivity() {
             HavenAction.AllowHealth -> if (haven.fake) haven.grantFake() else askHealth.launch(HealthPermissions.toAsk(this))
             HavenAction.InstallHealth -> installHealthConnect()
             is HavenAction.SendHistory -> haven.sendHistory(action.fromMs, action.toMs)
+            HavenAction.MarkServiced -> haven.markServiced()
         }
     }
 

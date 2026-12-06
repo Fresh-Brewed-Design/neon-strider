@@ -14,6 +14,11 @@ object SampleHaven {
         WalkEntry("w1", BASE_MS - 3 * DAY_MS, 3_600, 4_600.0, 5_990.0, 270.0, "Desk PC", avgSpeedKmh = 4.6, climbM = 61.0),
     )
 
+    /** BELT_SERVICE 73 % of the PC's 200 km in. */
+    val belt = BeltService(due = false, progress = 0.73f, line = "146 of 200 km · 41 of 90 days")
+
+    val beltDue = BeltService(due = true, progress = 1.04f, line = "208 of 200 km · 63 of 90 days")
+
     val totals = HavenTotals(todayM = 5_760.0, todayS = 4_630, weekM = 11_840.0, weekS = 9_430, weekWalks = 4, lifetimeM = 412_600.0)
 
     val signedIn = HavenState.OFF.copy(

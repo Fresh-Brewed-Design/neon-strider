@@ -83,6 +83,16 @@ class MockHavenGateway(private val uploads: MockStravaUploads = MockStravaUpload
 
     override fun totals(): HavenTotals = if (synced) SampleHaven.totals else HavenTotals()
 
+    /** The PC's reminder after the first sync; MARK SERVICED starts it over and waits for the next. */
+    private var belt: BeltService = SampleHaven.belt
+
+    override fun beltService(): BeltService? = if (synced) belt else null
+
+    override fun markServiced(): String? {
+        belt = BeltService(due = false, progress = 0f, line = "0 of 200 km · 0 of 90 days", waiting = s.email == null)
+        return null
+    }
+
     override fun setBioFeed(on: Boolean): String? {
         s = s.copy(bioFeedOn = on)
         return null

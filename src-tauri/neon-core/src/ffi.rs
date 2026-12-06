@@ -59,8 +59,8 @@ use crate::pocket::{MemoryStore, PocketDeck};
 pub use crate::pocket_calibration::{CalibrationPress, CalibrationView};
 use crate::pocket_haven::{self, PassError, PocketHaven, ReadBudget, TokenPlan};
 pub use crate::pocket_haven::{
-    BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading, IntensitySpan,
-    WalkExport, WalkRow,
+    BeltReminder, BioFeedWork, HavenAccount, HavenProject, HavenTotals, HavenView, HeartReading,
+    IntensitySpan, WalkExport, WalkRow,
 };
 pub use crate::pocket_heart::{HeartLinkView, HeartStep};
 use crate::pocket_strava::{self, PocketStrava};
@@ -950,6 +950,23 @@ impl Haven {
     pub fn totals(&self) -> HavenTotals {
         persistence::with_conn(&self.db, |c| pocket_haven::totals(c, chrono::Local::now()))
             .unwrap_or_default()
+    }
+
+    /// The belt reminder (#561), or none until the PC's service date reached the phone.
+    pub fn belt_reminder(&self) -> Option<BeltReminder> {
+        persistence::with_conn(&self.db, |c| {
+            pocket_haven::belt_reminder(c, crate::util::now_ms())
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// MARK SERVICED: the service date is now, and goes up with the next sync.
+    pub fn belt_mark_serviced(&self) -> Result<(), CoreError> {
+        persistence::with_conn(&self.db, |c| {
+            pocket_haven::belt_mark_serviced(c, crate::util::now_ms())
+        })
+        .map_err(|e| format!("The phone's database refused it ({e}).").into())
     }
 
     /// BIO_FEED's switch, saved in the phone's database.
