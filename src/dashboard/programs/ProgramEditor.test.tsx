@@ -209,7 +209,7 @@ describe("ProgramEditor STRIDE_FIT flag", () => {
     current!.deck.stride_fit_kmh = 4.5;
     const p = brisk();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
-    expect(flag()?.textContent).toBe("Program step 1 is faster than STRIDE_FIT 4.5 km/h.");
+    expect(flag()?.textContent).toBe("Program step 1 is faster than STRIDE_FIT 4.5 km/h. It runs at STRIDE_FIT with more incline.");
     expect(screen.getByLabelText("Step 1 speed in km/h")).toHaveClass("text-neon-yellow");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const [cmd] = saved();

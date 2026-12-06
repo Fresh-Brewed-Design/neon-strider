@@ -97,8 +97,8 @@ class ProgramDraftTest {
         val d = ProgramDrafts.new().copy(steps = listOf(StepDraft(speed = "4.5"), StepDraft(speed = "4.54"), StepDraft(speed = "5.0"), StepDraft(speed = "6")))
         val above = ProgramDrafts.aboveFitSteps(d, 4.5f)
         assertEquals(listOf(3, 4), above)
-        assertEquals("Program steps 3 and 4 are faster than STRIDE_FIT 4.5 km/h.", ProgramDrafts.strideFitLine(above, 4.5f))
-        assertEquals("Program step 3 is faster than STRIDE_FIT 4.5 km/h.", ProgramDrafts.strideFitLine(listOf(3), 4.5f))
+        assertEquals("Program steps 3 and 4 are faster than STRIDE_FIT 4.5 km/h. They run at STRIDE_FIT with more incline.", ProgramDrafts.strideFitLine(above, 4.5f))
+        assertEquals("Program step 3 is faster than STRIDE_FIT 4.5 km/h. It runs at STRIDE_FIT with more incline.", ProgramDrafts.strideFitLine(listOf(3), 4.5f))
         assertNull(ProgramDrafts.strideFitLine(above, null))
     }
 
