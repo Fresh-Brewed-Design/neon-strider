@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.26.1 (2026-12-06)
+
+### Fixed
+
+- A walk your watch also recorded no longer shows twice. Strava's duplicate check now also catches a watch started well before or stopped well after the belt, and auto-sync waits at least 15 minutes after a walk so the watch's copy gets there first.
+- BIO_FEED on the phone leaves a walk to Health Connect when another app (such as Garmin Connect) already sent it, and takes its own copy back when the watch's arrives later. Tap ALLOW once more: BIO_FEED now also reads workouts to check.
+- Renaming a program keeps its walks: PROGRAM_TALLY carries on counting, and History's program filter and the program tags on each walk use the new name. Two programs with the same name now each keep their own tally.
+- History's totals and PROGRAM_TALLY no longer join a walk from your phone with a walk on this PC that ran right before or after it, so they match the History list.
+
 ## 2.26.0 (2026-12-05)
 
 ### Changed
