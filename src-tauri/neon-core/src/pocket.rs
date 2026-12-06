@@ -383,8 +383,35 @@ struct Plan {
 }
 
 /// One treadmill and the engine that drives it, on the phone.
+/// Where a [`PocketDeck`] reads epoch milliseconds: the phone's clock, or in
+/// the scenarios the test clock, so the time a killed process was dead counts
+/// in the running program's step (#611).
+#[derive(Clone, Copy, Debug)]
+pub enum WallClock {
+    System,
+    /// `ms` at `at`, moving with the deck's `Instant`s.
+    Pinned {
+        at: Instant,
+        ms: i64,
+    },
+}
+
+impl WallClock {
+    pub fn ms(self, now: Instant) -> i64 {
+        match self {
+            WallClock::System => crate::util::now_ms(),
+            WallClock::Pinned { at, ms } => {
+                let since = now.saturating_duration_since(at).as_millis() as i64;
+                let before = at.saturating_duration_since(now).as_millis() as i64;
+                ms + since - before
+            }
+        }
+    }
+}
+
 pub struct PocketDeck {
     state: OrchestratorState,
+    wall: WallClock,
     engine: ProtocolEngine,
     config: AppConfig,
     last_second: Instant,
@@ -435,6 +462,16 @@ impl PocketDeck {
         walks: Box<dyn WalkBook>,
         now: Instant,
     ) -> Self {
+        Self::with_walks_on(store, walks, now, WallClock::System)
+    }
+
+    /// [`PocketDeck::with_walks`] reading epoch milliseconds from `wall`.
+    pub fn with_walks_on(
+        store: Box<dyn SettingsStore + Send>,
+        walks: Box<dyn WalkBook>,
+        now: Instant,
+        wall: WallClock,
+    ) -> Self {
         if let Some(id) = store
             .get(KEY_OPEN_WALK)
             .and_then(|v| v.trim().parse::<i64>().ok())
@@ -471,7 +508,7 @@ impl PocketDeck {
             .and_then(|v| serde_json::from_str::<Option<SavedRun>>(&v).ok())
             .flatten()
         {
-            match state.restore_run(&saved, crate::util::now_ms(), now) {
+            match state.restore_run(&saved, wall.ms(now), now) {
                 Ok(()) => log::info!("Program {} carries on after a restart", saved.program_id),
                 Err(why) => log::info!("Program {} not carried on: {why}", saved.program_id),
             }
@@ -486,6 +523,7 @@ impl PocketDeck {
         });
         let mut deck = Self {
             state,
+            wall,
             engine: ProtocolEngine::new(),
             config,
             last_second: now,
@@ -1131,7 +1169,7 @@ impl PocketDeck {
             crate::pocket_haven::set_running_program(running);
             self.running_published = running;
         }
-        let current = self.state.saved_run(crate::util::now_ms());
+        let current = self.state.saved_run(self.wall.ms(now));
         if programs::active_run_save_due_at(self.run_saved.as_ref(), current.as_ref(), now) {
             let value = match &current {
                 Some(run) => serde_json::to_string(run).unwrap_or_default(),
