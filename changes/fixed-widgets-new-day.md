@@ -1,1 +1,0 @@
-- Phone: the DAILY_TOTAL and LAST 7 DAYS widgets start the new day at 0 just after midnight, and redraw after a background Health Connect send.

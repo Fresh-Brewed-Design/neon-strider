@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.36.1 (2026-12-06)
+
+### Fixed
+
+- Phone: the DAILY_TOTAL and LAST 7 DAYS widgets start the new day at 0 just after midnight, and redraw after a background Health Connect send.
+
 ## 2.36.0 (2026-12-06)
 
 ### Changed
