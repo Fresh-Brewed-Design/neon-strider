@@ -4,4 +4,9 @@
          light mode: MATERIAL_YOU's light fallback surface. NEON never shows it,
          because ThemeMode pins the app to night mode while NEON is picked. -->
     <color name="launch_background">#FFFFFBFE</color>
+    <!-- The widget picker's previews (#564): NEON's panel, cyan, white and grey. -->
+    <color name="widget_preview_panel">#FF0D0D14</color>
+    <color name="widget_preview_cyan">#FF00F3FF</color>
+    <color name="widget_preview_text">#FFFFFFFF</color>
+    <color name="widget_preview_plain">#FF9C9C9C</color>
 </resources>

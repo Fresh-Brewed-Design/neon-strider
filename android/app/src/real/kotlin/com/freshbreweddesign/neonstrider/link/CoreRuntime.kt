@@ -60,8 +60,22 @@ class CoreRuntime private constructor(context: Context) {
     companion object {
         @Volatile private var made: CoreRuntime? = null
 
+        private val madeState = MutableStateFlow<CoreRuntime?>(null)
+
+        /**
+         * The runtime once the app made it, else null: the home screen
+         * widgets read it without making one, so a widget never opens a
+         * Bluetooth link by itself (#564).
+         */
+        val current: StateFlow<CoreRuntime?> = madeState.asStateFlow()
+
         fun get(context: Context): CoreRuntime =
-            made ?: synchronized(this) { made ?: CoreRuntime(context).also { made = it } }
+            made ?: synchronized(this) {
+                made ?: CoreRuntime(context).also {
+                    made = it
+                    madeState.value = it
+                }
+            }
 
         /** The radio now: permissions granted, an adapter, Bluetooth on. */
         fun radioNow(context: Context): Radio {
