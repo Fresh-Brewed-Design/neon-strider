@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.freshbreweddesign.neonstrider.BuildConfig
 import com.freshbreweddesign.neonstrider.deck.CalPress
 import com.freshbreweddesign.neonstrider.deck.Calibration
 import com.freshbreweddesign.neonstrider.deck.Diagnostics
@@ -55,6 +54,7 @@ import com.freshbreweddesign.neonstrider.ui.components.NeonButton
 import com.freshbreweddesign.neonstrider.ui.components.Panel
 import com.freshbreweddesign.neonstrider.ui.components.PlainText
 import com.freshbreweddesign.neonstrider.ui.components.ScreenHeading
+import com.freshbreweddesign.neonstrider.ui.components.SectionHeading
 import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonMagenta
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
@@ -137,25 +137,24 @@ fun SystemScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ScreenHeading("SYSTEM_CONFIG", "System")
+        // The PC's System tabs, as headings: the treadmill, then the other links, then the app.
+        SectionHeading("DECK")
         HardwareLink(link, permissions, linkRefusal, onLink)
         LightsOn(keepAwake, onLink)
         GroundTruthPanel(calibration, calibrationRefusal, onCalibrate)
+        SectionHeading("LINKS")
         HeartLinkPanel(heart, permissions, heartRefusal, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
         BioFeedPanel(haven, onHaven)
         StravaPanel(strava, onStrava)
+        SectionHeading("CORE")
         ThemePanel(theme, themeRefusal, onTheme)
-        DiagnosticsPanel(diagnostics, diagnosticsRefusal, onDiagnostics)
         UpdatesPanel(update, onUpdate)
+        DiagnosticsPanel(diagnostics, diagnosticsRefusal, onDiagnostics)
         Panel {
+            // The version is on UPDATES.
             Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
-            PlainText("Version ${BuildConfig.VERSION_NAME}.")
-            PlainText(
-                when (engine) {
-                    EngineKind.MOCK -> "Sample data with no treadmill."
-                    EngineKind.CORE -> "Runs the desktop's engine, neon-core."
-                },
-            )
+            if (engine == EngineKind.MOCK) PlainText("Sample data with no treadmill.")
             PlainText("Orbitron font under the SIL Open Font License 1.1.")
             PlainText("Cascadia Mono font under the SIL Open Font License 1.1.")
         }

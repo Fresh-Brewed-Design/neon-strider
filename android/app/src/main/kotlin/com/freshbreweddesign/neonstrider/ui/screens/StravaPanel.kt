@@ -63,8 +63,7 @@ fun StravaPanel(ui: StravaUi, onStrava: (StravaAction) -> Unit) {
     val syncing = StravaWords.syncs(s)
     Panel(accent = if (syncing && s.error == null) NeonCyan else NeonYellow) {
         Text(text = "STRAVA: Walks to Strava", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
-        PlainText("The phone sends walks recorded on the phone.")
-        PlainText("The PC sends its own walks.")
+        PlainText("Sends the walks recorded on this phone. The PC sends its own.")
         if (!s.hasApp || !s.connected) AppFields(s, ui.working, onStrava)
         PlainText(StravaWords.account(s))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

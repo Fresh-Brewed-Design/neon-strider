@@ -613,10 +613,9 @@ internal fun StepSheet(
                     ChoiceButton(trim.name, plain, step.zoneTrim == trim, NeonYellow, onClick = { onChange(step.copy(zoneTrim = trim)) })
                 }
             }
-            PlainText("Incline trims move at most one deck level a minute, up to 2 % from the step's incline.")
-            PlainText("A heart zone trims a moving step's speed by up to 1 km/h and never starts the belt.")
-            PlainText("Each zone step waits 2 minutes for the pulse to settle before trimming.")
-            PlainText("Zones are a share of the ${limits.maxHeartRateBpm} bpm max heart rate set on the PC.")
+            PlainText("A zone trims speed by up to 1 km/h, and incline one deck level a minute, up to 2 % from the step's.")
+            PlainText("It waits 2 minutes for the pulse to settle and never starts the belt.")
+            PlainText("Zones are a share of the ${limits.maxHeartRateBpm} bpm MAX_HR, set under System.")
         }
         if (step.kind == StepKind.COOL_DOWN) {
             SwitchRow("Pulse target", "walk on until the pulse is down", step.pulse) {
