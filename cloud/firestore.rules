@@ -61,7 +61,7 @@ service cloud.firestore {
           'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
           'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
           'maxHeartRate', 'beltReminderKm', 'beltReminderDays', 'beltReminderHours',
-          'beltReminderBasis', 'bodyMassKg', 'updatedAtMs'
+          'beltReminderBasis', 'beltServiceAtMs', 'bodyMassKg', 'updatedAtMs'
         ])
         && data.uid == uid
         && isEpochMs(data.updatedAtMs)
@@ -100,6 +100,9 @@ service cloud.firestore {
         && (!('beltReminderDays' in data) || (data.beltReminderDays is int && data.beltReminderDays >= 0 && data.beltReminderDays <= 730))
         && (!('beltReminderHours' in data) || (data.beltReminderHours is number && data.beltReminderHours >= 5 && data.beltReminderHours <= 1000))
         && (!('beltReminderBasis' in data) || data.beltReminderBasis in ['distance', 'hours'])
+        // The belt reminder's service date, shared by every device (#561): maintenance.rs
+        // MIN_LAST_SERVICE_MS, 2020-01-01; earlier "service dates" are typos.
+        && (!('beltServiceAtMs' in data) || (isEpochMs(data.beltServiceAtMs) && data.beltServiceAtMs >= 1577836800000))
         // METABOLIC_BURN's body mass (#578): persistence.rs MIN_BODY_MASS_KG to
         // MAX_BODY_MASS_KG, 30 to 250 kg (limits.rs body_mass_kg), the range the
         // dashboard offers and the calorie estimate clamps to.
@@ -304,7 +307,7 @@ service cloud.firestore {
           'stravaShiftEnd', 'stravaGearId', 'stravaMuteMode', 'stravaMuteUnderMinutes',
           'stravaTitleTemplate', 'stravaRollupTitleTemplate', 'stravaDescriptionTemplate',
           'maxHeartRate', 'beltReminderKm', 'beltReminderDays', 'beltReminderHours',
-          'beltReminderBasis', 'bodyMassKg', 'updatedAtMs'
+          'beltReminderBasis', 'beltServiceAtMs', 'bodyMassKg', 'updatedAtMs'
         ]);
       // The owner may delete their own profile, so "delete my cloud data" can remove it all.
       allow delete: if isValidId(uid) && isOwner(uid);

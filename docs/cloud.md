@@ -60,6 +60,7 @@ test. Every limit's reason is written beside it in `cloud/firestore.rules`.
 | `maxHeartRate` | int, 120 to 230 | HEART_LINK's maximum heart rate |
 | `beltReminderKm`, `beltReminderDays`, `beltReminderHours` | 50 to 5000 km, 0 to 730 days, 5 to 1000 hours | the belt reminder's intervals |
 | `beltReminderBasis` | `distance`, `hours` | what the belt reminder counts |
+| `beltServiceAtMs` | int, epoch ms from 2020 | the belt reminder's last service, shared (#561); the rules take it, the app writes it from the next change on |
 | `bodyMassKg` | number, 30 to 250 | METABOLIC_BURN's body mass (#578) |
 | `updatedAtMs` | int | |
 
@@ -461,6 +462,8 @@ For the official project (the one made for the prototype), once:
    Deploy again after any change to `cloud/firestore.rules`. In the Firebase console, Firestore,
    Rules, check the deployed rules match the file. #578 added `bodyMassKg` to the profile rule:
    publish the rules again after it merges, or every profile push with a body mass is refused.
+   #561 added `beltServiceAtMs` (the belt reminder's service date, shared by every device):
+   publish the rules once this merges, before the app change that writes it.
 2. **Restrict the web API key.** Google Cloud console, APIs & Services, Credentials, the
    project's browser key: under API restrictions pick "Restrict key" and allow only the
    Firebase APIs DATA_HAVEN uses: Identity Toolkit API, Token Service API and Cloud Firestore
