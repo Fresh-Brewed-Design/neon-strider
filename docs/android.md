@@ -173,7 +173,8 @@ phone's database (`bio_feed_enabled`), off by default.
   INSTALL (the Play Store, Android 13 and older); Android 14 and later carry Health Connect.
 - **Permissions.** Write exercise sessions, distance, steps, total calories and heart rate, and
   read exercise sessions (`HealthPermissions.NEEDED`; the read is only for the same-walk check
-  below). ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what
+  below). Where Health Connect has them, ALLOW also asks for activity intensity and for reading in
+  the background (`HealthPermissions.toAsk`); both are optional. ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what
   BIO_FEED writes and reads; the real flavor's manifest offers it for `ACTION_SHOW_PERMISSIONS_RATIONALE` and, on
   Android 14 and later, as `VIEW_PERMISSION_USAGE` (the privacy policy Health Connect links).
 - **Per walk** (`HealthRecords.build`): an `ExerciseSessionRecord` (walking, titled from the
@@ -187,6 +188,20 @@ phone's database (`bio_feed_enabled`), off by default.
 - **When.** After each pass that brought new or changed walks (neon-core queues them while
   BIO_FEED is on, `bio_feed_queue`), and SEND HISTORY for a date range, with its progress under the
   button. A walk another device deleted is deleted from Health Connect too.
+- **With the app closed** (#614). A walk from the PC has to reach Health Connect before local
+  midnight to count in Cadence that day, so a WorkManager job runs the same pass every 15 minutes
+  on a network (`haven/BioFeedWorker.kt`, unique work `bio-feed-background`, KEEP): a sync, then
+  a BIO_FEED round. `HavenViewModel` schedules it while signed in with BIO_FEED on and the
+  permissions held (`BioFeedScheduler.wanted`), and cancels it on sign-out or BIO_FEED off. The
+  worker also cancels itself when it finds either. WorkManager keeps it across a reboot and an
+  update; the app has to be opened once to sign in and allow. The same-walk check reads other apps'
+  workouts, which Health Connect refuses off screen without `READ_HEALTH_DATA_IN_BACKGROUND`.
+  Without that permission, or on a Health Connect that lacks the feature, the job only syncs and
+  the walks wait for the app on screen. Writing needs no extra permission. With the permissions
+  revoked, the job ends quietly and the reason shows under BIO_FEED the next time the app opens.
+  The screens and the job share one `Haven` per process (`createHavenGateway`) and one BIO_FEED
+  lock (`BioFeedRound.lock`), so the queue's bookkeeping never races. The on-screen 5-minute timer
+  is unchanged, and there's no foreground service.
 - **Same walk from a watch** (`bio/SameWalk.kt`). A watch that recorded the walk too (Garmin
   Connect writes its activities to Health Connect) would make two sessions of the same minutes.
   Before each send, BIO_FEED reads the exercise sessions around the walk; another app's walking,
@@ -206,6 +221,16 @@ phone's database (`bio_feed_enabled`), off by default.
 - [ ] SEND HISTORY twice leaves no duplicates.
 - [ ] A treadmill walk recorded on the watch too shows once in Health Connect (the watch's),
   whichever reaches Health Connect first.
+
+### Try on hardware: #614
+
+- [ ] ALLOW asks for reading in the background (Android 15 or a recent Health Connect).
+- [ ] With BIO_FEED on, close the phone app. Walk on the PC: within about 15 minutes, the walk
+  appears in Health Connect without opening the app.
+- [ ] Reboot the phone without opening the app, walk on the PC: it still arrives.
+- [ ] With Cadence's "ignore walking" off, a 20-minute PC walk links to a matching Cadence
+  movement task the same day, without opening Neon Strider.
+- [ ] Turn BIO_FEED off: nothing more is sent in the background.
 
 ## Walks on the phone (#559)
 

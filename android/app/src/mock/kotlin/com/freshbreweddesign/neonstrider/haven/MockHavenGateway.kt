@@ -141,3 +141,18 @@ fun createHavenGateway(context: Context? = null): HavenGateway = MockHavenGatewa
 
 @Suppress("UNUSED_PARAMETER")
 fun createHealthPort(context: Context? = null): HealthPort = FakeHealthPort()
+
+/** BIO_FEED's background pass faked (#614): whether it would be scheduled, and each change. */
+class FakeBioFeedScheduler : BioFeedScheduler {
+    var on = false
+        private set
+    val calls = mutableListOf<Boolean>()
+
+    override fun set(on: Boolean) {
+        this.on = on
+        calls += on
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
+fun createBioFeedScheduler(context: Context? = null): BioFeedScheduler = FakeBioFeedScheduler()

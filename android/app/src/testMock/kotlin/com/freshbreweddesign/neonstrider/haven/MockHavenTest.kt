@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,5 +77,41 @@ class MockHavenTest {
         assertTrue(port.records.isNotEmpty())
         assertTrue(HealthPermissions.WRITE.size == 5)
         assertTrue(HealthPermissions.NEEDED.containsAll(HealthPermissions.READ))
+    }
+
+    @Test
+    fun theBackgroundPassRunsOnlyWhileBioFeedCanSend() = runTest(main) {
+        val schedule = FakeBioFeedScheduler()
+        val vm = HavenViewModel(MockHavenGateway(), FakeHealthPort(), io = main, background = schedule)
+        vm.setLabs(true)
+        vm.setBioFeed(true)
+        advanceUntilIdle()
+        assertFalse("signed out: nothing scheduled", schedule.on)
+        vm.signInGoogle("mock")
+        advanceUntilIdle()
+        assertFalse("Health Connect has allowed nothing yet", schedule.on)
+        vm.grantFake()
+        advanceUntilIdle()
+        assertTrue("signed in, BIO_FEED on, allowed", schedule.on)
+        vm.setBioFeed(false)
+        advanceUntilIdle()
+        assertFalse("BIO_FEED off cancels it", schedule.on)
+        vm.setBioFeed(true)
+        advanceUntilIdle()
+        assertTrue(schedule.on)
+        vm.signOut()
+        advanceUntilIdle()
+        assertFalse("sign-out cancels it", schedule.on)
+        // Told only of a change.
+        assertEquals(schedule.calls.zipWithNext().count { (a, b) -> a == b }, 0)
+    }
+
+    @Test
+    fun theBackgroundRule() {
+        val signedIn = HavenState.OFF.copy(account = Account.SIGNED_IN, bioFeedOn = true)
+        assertTrue(BioFeedScheduler.wanted(signedIn, healthGranted = true))
+        assertFalse(BioFeedScheduler.wanted(signedIn, healthGranted = false))
+        assertFalse(BioFeedScheduler.wanted(signedIn.copy(bioFeedOn = false), healthGranted = true))
+        assertFalse(BioFeedScheduler.wanted(signedIn.copy(account = Account.SIGNED_OUT), healthGranted = true))
     }
 }

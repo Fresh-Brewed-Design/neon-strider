@@ -33,6 +33,7 @@ import com.freshbreweddesign.neonstrider.deck.LinkPermissions
 import com.freshbreweddesign.neonstrider.deck.PermissionState
 import com.freshbreweddesign.neonstrider.deck.createDeckGateway
 import com.freshbreweddesign.neonstrider.haven.HavenViewModel
+import com.freshbreweddesign.neonstrider.haven.createBioFeedScheduler
 import com.freshbreweddesign.neonstrider.haven.createHavenGateway
 import com.freshbreweddesign.neonstrider.haven.createHealthPort
 import com.freshbreweddesign.neonstrider.strava.StravaRedirects
@@ -65,7 +66,13 @@ class MainActivity : ComponentActivity() {
 
     private val haven: HavenViewModel by viewModels {
         viewModelFactory {
-            initializer { HavenViewModel(createHavenGateway(applicationContext), createHealthPort(applicationContext)) }
+            initializer {
+                HavenViewModel(
+                    createHavenGateway(applicationContext),
+                    createHealthPort(applicationContext),
+                    background = createBioFeedScheduler(applicationContext),
+                )
+            }
         }
     }
 
