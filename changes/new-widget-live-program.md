@@ -1,0 +1,1 @@
+- Phone: the LIVE widget shows a running program's step bar and how far it has to go, and with no walk, today's km and a button for the program you ran last.

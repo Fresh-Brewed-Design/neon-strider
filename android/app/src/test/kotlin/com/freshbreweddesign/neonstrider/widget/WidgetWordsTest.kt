@@ -78,6 +78,29 @@ class WidgetWordsTest {
     }
 
     @Test
+    fun aProgramShowsItsStepBar() {
+        val v = WidgetWords.live(linked(SampleSnapshots.programRunning))
+        // Step 2 of 3: one step done.
+        assertEquals(1f / 3, v.stepShare!!, 0.001f)
+        assertTrue(v.stepLine!!.startsWith("step 2 of 3"))
+        // A manual walk has no bar.
+        assertNull(WidgetWords.live(linked(SampleSnapshots.walking)).stepShare)
+    }
+
+    @Test
+    fun withNoWalkTodayAndTheLastProgramShowAndNeitherPresses() {
+        val last = QuickProgram(2, "Workday", lastRun = true)
+        val v = WidgetWords.live(linked(SampleSnapshots.idle), today = HavenTotals(todayM = 5_760.0), last = last)
+        assertFalse(v.walking)
+        assertEquals(listOf("TODAY" to "5.76 km", "LAST_RUN" to "Workday"), v.readings)
+        // ENGAGE opens Live; the program opens Programs with it picked. Neither sends a press.
+        assertEquals(listOf(WidgetWords.ENGAGE, WidgetButton("WORKDAY", null, 2)), v.buttons)
+        assertTrue(v.buttons.all { it.press == null })
+        // Offline too.
+        assertEquals(v.buttons, WidgetWords.live(null, today = HavenTotals(), last = last).buttons)
+    }
+
+    @Test
     fun nothingOnTheWidgetStartsAManualWalk() {
         // No walk: ENGAGE opens Live.
         val idle = WidgetWords.live(linked(SampleSnapshots.idle))

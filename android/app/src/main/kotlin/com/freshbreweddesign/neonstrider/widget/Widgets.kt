@@ -110,7 +110,7 @@ object Widgets {
     @Synchronized
     fun deckChanged(context: Context, s: DeckSnapshot) {
         val app = context.applicationContext
-        val view = WidgetWords.live(s, liveNote.value)
+        val view = liveView(s, liveNote.value)
         if (view != lastLive) {
             lastLive = view
             scope.launch { runCatching { LiveWidget().updateAll(app) } }
@@ -119,6 +119,10 @@ object Widgets {
         if (lastSaved != null && saved != lastSaved) refreshSoon(app)
         lastSaved = saved
     }
+
+    /** LIVE's words: the deck, with today's km and the program run last for when no walk is under way. */
+    internal fun liveView(s: DeckSnapshot?, note: String?): LiveView =
+        WidgetWords.live(s, note, totals.value, programs.value?.firstOrNull { it.lastRun })
 
     /** The first draw of a widget in this process reads what it needs. */
     internal suspend fun loadIfNeeded(context: Context) {
@@ -361,19 +365,22 @@ class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
 
 /**
  * During a walk: TIME, DIST, VEL and TILT with STASIS and DUMP, or a
- * program's HOLD or GO, NEXT and END. With no walk: the link and ENGAGE,
- * which opens Live; the belt only starts from inside the app.
+ * program's HOLD or GO, NEXT and END, its step bar and how far it has to go.
+ * With no walk: the link, today's km and ENGAGE, which opens Live, beside
+ * the program run last, which opens Programs with it picked; the belt only
+ * starts from inside the app.
  */
 class LiveWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
-        val views = createWidgetSource(context).deck()
-            .combine(Widgets.liveNote) { s, note -> WidgetWords.live(s, note) }
-            .distinctUntilChanged()
+        // Today's km and the program run last show while no walk is under way.
+        val views = combine(createWidgetSource(context).deck(), Widgets.liveNote, Widgets.totals, Widgets.programs) { s, note, _, _ ->
+            Widgets.liveView(s, note)
+        }.distinctUntilChanged()
         provideContent {
-            val view by remember { views }.collectAsState(initial = WidgetWords.live(null))
+            val view by remember { views }.collectAsState(initial = Widgets.liveView(null, null))
             Themed { LiveContent(view) }
         }
     }
@@ -387,6 +394,16 @@ private fun LiveContent(v: LiveView) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Codename(v.title)
             v.program?.let { Plain(it) }
+            if (v.stepShare != null) {
+                Spacer(GlanceModifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = v.stepShare,
+                    modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+                    color = GlanceTheme.colors.primary,
+                    backgroundColor = GlanceTheme.colors.surfaceVariant,
+                )
+                v.stepLine?.let { Plain(it) }
+            }
             if (v.readings.isNotEmpty()) {
                 Spacer(GlanceModifier.height(4.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
@@ -408,6 +425,7 @@ private fun LiveContent(v: LiveView) {
                 v.buttons.forEachIndexed { i, b ->
                     if (i > 0) Spacer(GlanceModifier.width(6.dp))
                     val action = b.press?.let { actionRunCallback<WidgetPressCallback>(actionParametersOf(WidgetPressCallback.PressKey to it.name)) }
+                        ?: b.program?.let { actionStartActivity(Widgets.open(context, Widgets.TAB_PROGRAMS, it)) }
                         ?: actionStartActivity(Widgets.open(context, Widgets.TAB_LIVE))
                     Press(b.word, action)
                 }

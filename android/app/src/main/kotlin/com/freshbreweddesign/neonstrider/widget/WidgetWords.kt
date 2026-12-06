@@ -35,8 +35,11 @@ enum class WidgetPress(val press: DeckPress, val startsBelt: Boolean = false) {
     }
 }
 
-/** A widget button: its codename, and the press it sends, or null to open Live. */
-data class WidgetButton(val word: String, val press: WidgetPress?)
+/**
+ * A widget button: its codename, and the press it sends, or null to open
+ * the app: Live, or Programs with [program] picked.
+ */
+data class WidgetButton(val word: String, val press: WidgetPress?, val program: Int? = null)
 
 /** DAILY_TOTAL's widget: today's km and walking time, and the bar against DAILY_QUOTA. */
 data class DailyView(
@@ -72,6 +75,10 @@ data class LiveView(
     val buttons: List<WidgetButton>,
     /** The last refused press, in the engine's words. */
     val note: String?,
+    /** A running program's share of its steps done, 0 to 1, for the bar under its line; else null. */
+    val stepShare: Float? = null,
+    /** Under the bar: "step 2 of 5 · program ends in 24:10". */
+    val stepLine: String? = null,
 )
 
 /** The home screen widgets' words (#564): pure, so the rules run on the JVM. */
@@ -119,11 +126,16 @@ object WidgetWords {
      * Live. Otherwise the link, and ENGAGE opening Live: the belt only
      * starts from inside the app.
      */
-    fun live(s: DeckSnapshot?, note: String? = null): LiveView {
-        if (s == null) return LiveView("NO_CARRIER // treadmill offline", false, emptyList(), null, listOf(ENGAGE), note)
+    fun live(
+        s: DeckSnapshot?,
+        note: String? = null,
+        today: HavenTotals? = null,
+        last: QuickProgram? = null,
+    ): LiveView {
+        if (s == null) return idle("NO_CARRIER // treadmill offline", note, today, last)
         val title = NotificationWords.title(s)
         val walking = s.link.connected && (s.walk.active || s.program != null)
-        if (!walking) return LiveView(title, false, emptyList(), null, listOf(ENGAGE), note)
+        if (!walking) return idle(title, note, today, last)
         val readings = listOf(
             "TIME" to Format.clock(s.walk.durationS),
             "DIST" to "${Format.km(s.walk.distanceM)} km",
@@ -139,8 +151,30 @@ object WidgetWords {
         }
         val rejack = s.program == null && s.belt.status == BeltStatus.PAUSED
         val buttons = (if (rejack) listOf(REJACK) else emptyList()) + pressed
-        return LiveView(title, true, readings, program, buttons.take(3), note)
+        val p = s.program
+        return LiveView(
+            title, true, readings, program, buttons.take(3), note,
+            stepShare = p?.takeIf { it.stepCount > 0 }?.let { (it.stepIndex.toFloat() / it.stepCount).coerceIn(0f, 1f) },
+            stepLine = p?.let { listOfNotNull(LiveWords.progress(it), LiveWords.runLeft(it)).joinToString(" · ") },
+        )
     }
+
+    /**
+     * No walk: the link, today's km, and ENGAGE, which opens Live, beside the
+     * program run last, which opens Programs with it picked. Neither starts
+     * the belt.
+     */
+    private fun idle(title: String, note: String?, today: HavenTotals?, last: QuickProgram?): LiveView {
+        val readings = listOfNotNull(
+            today?.let { "TODAY" to "${Format.km(it.todayM)} km" },
+            last?.let { "LAST_RUN" to it.name },
+        )
+        val pick = last?.let { WidgetButton(it.name.uppercase().take(PICK_MAX), null, it.id) }
+        return LiveView(title, false, readings, null, listOfNotNull(ENGAGE, pick), note)
+    }
+
+    /** The program button's longest name before it would crowd ENGAGE. */
+    private const val PICK_MAX = 12
 
     /** ENGAGE on the widget opens Live; the belt starts there. */
     val ENGAGE = WidgetButton("ENGAGE", null)
