@@ -58,11 +58,15 @@ data class DailyView(
 
 /** The week widget: the last 7 days as bars, today last. */
 data class WeekView(
-    /** Each day's km against the longest day, 0 to 1. */
+    /** Each day's km against the longest day or DAILY_QUOTA's target, whichever is more, 0 to 1. */
     val bars: List<Float>,
     /** Each day's initial ("M"), under its bar. */
     val days: List<String>,
     val totalKm: String,
+    /** DAILY_QUOTA's line across the bars, on the same scale; null with no target. */
+    val quota: Float? = null,
+    /** What a screen reader says for each bar: "Monday, 2.41 km". */
+    val spoken: List<String> = emptyList(),
 )
 
 /** The Live widget: the link or the walk, with its buttons. */
@@ -115,11 +119,19 @@ object WidgetWords {
     /** [today] is the last bar; days with no data read as 0. */
     fun week(t: HavenTotals, today: LocalDate, locale: Locale = Locale.getDefault()): WeekView {
         val metres = List(7) { i -> t.daysM.getOrNull(t.daysM.size - 7 + i) ?: 0.0 }
-        val top = metres.maxOrNull()?.takeIf { it > 0 }
+        val target = t.quotaKm?.takeIf { it > 0 }?.let { it * 1000 }
+        // The scale reaches the target too, so its line always sits on the chart.
+        val top = maxOf(metres.maxOrNull() ?: 0.0, target ?: 0.0).takeIf { it > 0 }
+        val dates = (6 downTo 0).map { back -> today.minusDays(back.toLong()) }
         return WeekView(
             bars = metres.map { m -> if (top == null) 0f else (m / top).toFloat() },
-            days = (6 downTo 0).map { back -> initial(today.minusDays(back.toLong()).dayOfWeek, locale) },
+            days = dates.map { initial(it.dayOfWeek, locale) },
             totalKm = Format.km(metres.sum()),
+            quota = if (target != null && top != null) (target / top).toFloat() else null,
+            spoken = dates.mapIndexed { i, d ->
+                val name = if (i == 6) "Today" else d.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+                "$name, ${Format.km(metres[i])} km"
+            },
         )
     }
 

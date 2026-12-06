@@ -556,7 +556,9 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
   Cadence) has the walks: `BIO_FEED // 2 WAITING`, or `BIO_FEED // SENT` once today has a walk and
   none waits (`WidgetWords.feed`; the line shows from 120 dp tall). A tap opens History.
 - **LAST 7 DAYS** (medium): a bar a day, today last, and their total
-  (`HavenTotals.days_m`). A tap opens History.
+  (`HavenTotals.days_m`), with DAILY_QUOTA's target as a line across the bars (the scale reaches it,
+  so it always shows). A screen reader reads each bar as its day and km ("Monday, 2.41 km"). A tap
+  opens History.
 - **LIVE** (medium): during a walk TIME, DIST, VEL and TILT (VEL and TILT once it is wide enough)
   with the link notification's buttons: STASIS and DUMP, or a program's HOLD or GO, NEXT and END.
   A running program adds a bar of its steps done and `step 2 of 5 · program ends in 24:10`.
@@ -592,6 +594,7 @@ Android limits how often an app may set them); earlier versions keep the preview
 - [ ] Run a program: LIVE shows its step bar and `step 1 of N`; with no walk, LIVE shows today's km and the last program, whose button opens Programs with it PICKED.
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
+- [ ] With DAILY_QUOTA set on the PC, LAST 7 DAYS draws its line across the bars; TalkBack reads each bar's day and km.
 - [ ] Shrink DAILY_TOTAL to 1×1 and 2×1: the km alone; DAILY_QUOTA's bar where it fits.
 - [ ] Android 15+: the widget picker's previews show your own km, week and programs.
 - [ ] Make ROUTINE_LIBRARY tall: each program shows its length and how often it ran, matching the PC's Programs page.

@@ -47,15 +47,32 @@ class WidgetWordsTest {
     @Test
     fun theWeekEndsTodayWithBarsAgainstTheLongestDay() {
         // Saturday 5 December 2026.
-        val v = WidgetWords.week(SampleHaven.totals, LocalDate.of(2026, 12, 5), Locale.UK)
+        val v = WidgetWords.week(SampleHaven.totals.copy(quotaKm = null), LocalDate.of(2026, 12, 5), Locale.UK)
         assertEquals(listOf("S", "M", "T", "W", "T", "F", "S"), v.days)
         assertEquals(1f, v.bars.last(), 0f)
         assertEquals(0f, v.bars[1], 0f)
         assertEquals("17.60", v.totalKm)
+        assertNull(v.quota)
+        assertEquals("Sunday, 2.41 km", v.spoken.first())
+        assertEquals("Today, 5.76 km", v.spoken.last())
         // No walks: flat bars, no division by zero.
         val empty = WidgetWords.week(HavenTotals(), LocalDate.of(2026, 12, 5), Locale.UK)
         assertEquals(List(7) { 0f }, empty.bars)
         assertEquals("0.00", empty.totalKm)
+    }
+
+    @Test
+    fun theWeekDrawsDailyQuotasLineOnTheBarsScale() {
+        // An 8 km target over a 5.76 km best day: the scale reaches the target.
+        val v = WidgetWords.week(SampleHaven.totals, LocalDate.of(2026, 12, 5), Locale.UK)
+        assertEquals(1f, v.quota!!, 0f)
+        assertEquals(0.72f, v.bars.last(), 0.001f)
+        // A 4 km target under the best day sits inside the chart.
+        val low = WidgetWords.week(SampleHaven.totals.copy(quotaKm = 4.0), LocalDate.of(2026, 12, 5), Locale.UK)
+        assertEquals(4.0f / 5.76f, low.quota!!, 0.001f)
+        assertEquals(1f, low.bars.last(), 0f)
+        // The target alone, with no walks yet, still draws.
+        assertEquals(1f, WidgetWords.week(HavenTotals(quotaKm = 5.0), LocalDate.of(2026, 12, 5), Locale.UK).quota!!, 0f)
     }
 
     @Test
