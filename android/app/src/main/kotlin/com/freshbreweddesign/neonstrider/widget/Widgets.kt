@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -91,6 +92,7 @@ object Widgets {
         WeekWidget().updateAll(app)
         ProgramWidget().updateAll(app)
         LiveWidget().updateAll(app)
+        runCatching { WidgetPreviews.publishIfDue(app) }
     }
 
     /** [refresh] from code that has no coroutine: a walk saved, a sync done, THEME picked. */
@@ -196,12 +198,12 @@ private val NeonColours = ColorProviders(scheme = NeonScheme)
 
 /** The widget's panel: the theme's surface with rounded corners. */
 @Composable
-private fun Frame(onClick: Action?, content: @Composable () -> Unit) {
+private fun Frame(onClick: Action?, pad: Dp = 12.dp, content: @Composable () -> Unit) {
     val base = GlanceModifier
         .fillMaxSize()
         .background(GlanceTheme.colors.widgetBackground)
         .cornerRadius(16.dp)
-        .padding(12.dp)
+        .padding(pad)
     Box(modifier = if (onClick != null) base.clickable(onClick) else base) { content() }
 }
 
@@ -258,20 +260,48 @@ private fun Press(word: String, onClick: Action) {
 /** DAILY_TOTAL: today's km and walking time, with DAILY_QUOTA's bar and BIO_FEED's line. A tap opens History. */
 class DailyWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
-        provideContent {
-            val totals by Widgets.totals.collectAsState()
-            val bio by Widgets.bioFeed.collectAsState()
-            Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals(), bio ?: BioFeedMark())) }
-        }
+        provideContent { Daily() }
     }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadIfNeeded(context)
+        provideContent { Daily() }
+    }
+}
+
+@Composable
+private fun Daily() {
+    val totals by Widgets.totals.collectAsState()
+    val bio by Widgets.bioFeed.collectAsState()
+    Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals(), bio ?: BioFeedMark())) }
 }
 
 @Composable
 private fun DailyContent(v: DailyView) {
     val context = LocalContext.current
+    val size = LocalSize.current
+    if (size.height < COMPACT_HEIGHT) {
+        // 1×1 or 2×1: the km alone, its unit and the quota bar where they fit.
+        Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_HISTORY)), pad = 8.dp) {
+            Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Big(v.km, if (size.width >= COMPACT_UNIT_WIDTH) "km" else null)
+                if (v.share != null && size.height >= COMPACT_BAR_HEIGHT) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = v.share,
+                        modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+                        color = GlanceTheme.colors.primary,
+                        backgroundColor = GlanceTheme.colors.surfaceVariant,
+                    )
+                }
+            }
+        }
+        return
+    }
     Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_HISTORY))) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Codename("DAILY_TOTAL")
@@ -298,6 +328,15 @@ private fun DailyContent(v: DailyView) {
 /** The smallest DAILY_TOTAL that has room for BIO_FEED's line under the bar. */
 private val FEED_MIN_HEIGHT = 120.dp
 
+/** Under this height (a 1×1 or 2×1 cell) DAILY_TOTAL shows only the km. */
+private val COMPACT_HEIGHT = 100.dp
+
+/** A compact DAILY_TOTAL this wide or more keeps "km" beside the number. */
+private val COMPACT_UNIT_WIDTH = 100.dp
+
+/** A compact DAILY_TOTAL this tall or more keeps DAILY_QUOTA's bar. */
+private val COMPACT_BAR_HEIGHT = 64.dp
+
 class DailyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DailyWidget()
 }
@@ -307,14 +346,23 @@ class DailyWidgetReceiver : GlanceAppWidgetReceiver() {
 /** The last 7 days as bars, today last, with their total. A tap opens History. */
 class WeekWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
-        provideContent {
-            val totals by Widgets.totals.collectAsState()
-            Themed { WeekContent(WidgetWords.week(totals ?: HavenTotals(), LocalDate.now())) }
-        }
+        provideContent { Week() }
     }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadIfNeeded(context)
+        provideContent { Week() }
+    }
+}
+
+@Composable
+private fun Week() {
+    val totals by Widgets.totals.collectAsState()
+    Themed { WeekContent(WidgetWords.week(totals ?: HavenTotals(), LocalDate.now())) }
 }
 
 @Composable
@@ -372,6 +420,7 @@ class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
  */
 class LiveWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
@@ -383,6 +432,13 @@ class LiveWidget : GlanceAppWidget() {
             val view by remember { views }.collectAsState(initial = Widgets.liveView(null, null))
             Themed { LiveContent(view) }
         }
+    }
+
+    /** The picker shows LIVE as it looks with no walk: today's km and the program run last. */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadIfNeeded(context)
+        val view = Widgets.liveView(null, null)
+        provideContent { Themed { LiveContent(view) } }
     }
 }
 
@@ -447,14 +503,23 @@ class LiveWidgetReceiver : GlanceAppWidgetReceiver() {
  */
 class ProgramWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 110.dp), DpSize(180.dp, 250.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Widgets.loadIfNeeded(context)
-        provideContent {
-            val programs by Widgets.programs.collectAsState()
-            Themed { ProgramContent(WidgetWords.programs(programs.orEmpty())) }
-        }
+        provideContent { Programs() }
     }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadIfNeeded(context)
+        provideContent { Programs() }
+    }
+}
+
+@Composable
+private fun Programs() {
+    val programs by Widgets.programs.collectAsState()
+    Themed { ProgramContent(WidgetWords.programs(programs.orEmpty())) }
 }
 
 @Composable

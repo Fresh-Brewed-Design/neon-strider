@@ -1,0 +1,1 @@
+- Phone: DAILY_TOTAL shrinks to a single cell showing just the km, and on Android 15 and later the widget picker previews show your own numbers.
