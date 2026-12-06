@@ -565,6 +565,12 @@ pub struct ProgramRun {
     /// `ActiveProgram::pass_note`. Cleared when the next cycle begins. Not
     /// saved: after a restart the rest's own countdown says enough.
     pub passed: Option<(u32, u32)>,
+    /// STRIDE_FIT this run's copy of the steps was fitted to (`fit_to_stride`):
+    /// each step faster than it runs at it with the incline FIT_TO_DECK would
+    /// add, and the saved program stays as it is. None until fitted; a run
+    /// restored after a restart is fitted on its first tick, once the
+    /// treadmill's STRIDE_FIT is known.
+    pub stride_fit: Option<f32>,
 }
 
 /// What the deck has reported since the run began holding the belt still: a
@@ -1432,7 +1438,10 @@ impl OrchestratorState {
             fit_minutes: minutes,
             cycle_s: 0.0,
             passed: None,
+            stride_fit: None,
         };
+        let mut run = run;
+        self.fit_to_stride(&mut run);
         self.set_program_intent_from(&run);
         self.program = Some(run);
         self.program_last_run_id = Some(id);
@@ -1707,6 +1716,9 @@ impl OrchestratorState {
     /// ending, and once when the program starts waiting for GO.
     pub fn tick_program(&mut self, now: Instant) -> Option<ProgramToast> {
         let mut run = self.program.take()?;
+        if self.fit_to_stride(&mut run) && self.program_intent.is_some() {
+            self.set_program_intent_from(&run);
+        }
         let waiting_before = run.wait.is_some();
 
         // Something outside the program (deck stop, connection reset) wiped the
@@ -2266,6 +2278,48 @@ impl OrchestratorState {
         )
     }
 
+    /// STRIDE_FIT at run time: the run's copy of the steps with each step
+    /// faster than STRIDE_FIT set to it and the incline that keeps its effort
+    /// (`fit_to_deck::fit_steps`, held to the deck's top incline), so no step
+    /// asks the belt for more than the stride fits. Only the running copy
+    /// changes: the saved program, and with it a seeded program's later
+    /// updates, stays as it is. Runs when STRIDE_FIT is set and differs from
+    /// the one the run was fitted to (a run just started or restored, or a
+    /// STRIDE_FIT set mid-run); a walking step that changed takes its new
+    /// target at once, and a zone trims from there. True when the target
+    /// changed. Unset, programs run as saved.
+    fn fit_to_stride(&self, run: &mut ProgramRun) -> bool {
+        let Some(fit) = self.stride_fit_kmh else {
+            return false;
+        };
+        if run.stride_fit == Some(fit) {
+            return false;
+        }
+        run.stride_fit = Some(fit);
+        let (steps, changes) =
+            fit_to_deck::fit_steps(&run.program.steps, fit, self.top_incline_pct());
+        if changes.is_empty() {
+            return false;
+        }
+        let was = run.program.steps.get(run.step_index).cloned();
+        run.program.steps = steps;
+        let now = run.program.steps.get(run.step_index);
+        if run.phase != ProgramPhase::Walking || now.is_none() || now.cloned() == was {
+            return false;
+        }
+        let target = self.step_intent(&run.program.steps[run.step_index]);
+        if target == run.target {
+            return false;
+        }
+        log::info!(
+            "STRIDE_FIT {:.1} km/h: program step runs at {:.1} km/h",
+            fit,
+            target.speed
+        );
+        run.target = target;
+        true
+    }
+
     /// FIT_TO_DECK (#225): the dashboard's offers, one per unedited seeded
     /// program with a step above STRIDE_FIT. None while it is unset.
     pub fn fit_to_deck_offers(&self, fit_kmh: Option<f32>) -> Vec<fit_to_deck::FitToDeckOffer> {
@@ -2474,6 +2528,7 @@ impl OrchestratorState {
             // The time the app was closed is wall-clock time too.
             cycle_s: saved.cycle_s + age as f64 / 1000.0,
             passed: None,
+            stride_fit: None,
         };
         self.set_program_intent_from(&run);
         self.program = Some(run);
@@ -5153,6 +5208,9 @@ mod tests {
         {
             let run = s.program.as_mut().unwrap();
             run.target.incline = 2;
+            // A target above the fit that the run-time fit left alone (the
+            // run counts as fitted), so the zone's own easing is what moves.
+            run.stride_fit = Some(4.5);
         }
         let run = s.program.clone().unwrap();
         s.set_program_intent_from(&run);
@@ -5392,6 +5450,75 @@ mod tests {
 
     fn program_speed(s: &OrchestratorState) -> f32 {
         s.program_intent.expect("program intent").speed
+    }
+
+    /// Two 10 minute steps, 4.0 km/h then 6.0 km/h, both flat.
+    fn fast_program(s: &mut OrchestratorState) -> u32 {
+        let step = |speed_kmh: f32| ProgramStep {
+            duration_minutes: Some(10.0),
+            speed_kmh,
+            incline_pct: 0.0,
+            zone: None,
+            kind: None,
+            pulse_end: None,
+        };
+        s.programs.push(Program {
+            id: 20,
+            name: "Fast".to_string(),
+            steps: vec![step(6.0), step(4.0), step(6.0)],
+            repeat_every_minutes: None,
+            note: None,
+        });
+        20
+    }
+
+    #[test]
+    fn a_step_above_stride_fit_runs_at_it_with_more_incline_and_the_saved_program_keeps_its_speed()
+    {
+        let t0 = Instant::now();
+        let mut s = state();
+        let id = fast_program(&mut s);
+        s.stride_fit_kmh = Some(4.5);
+        moving(&mut s, 3.0, 0);
+        s.run_program(id, t0).unwrap();
+        let first = s.program_intent.expect("program intent");
+        assert_eq!(first.speed, 4.5);
+        assert!(first.incline > 0, "the fit adds incline: {first:?}");
+        let run = s.program.as_ref().unwrap();
+        assert_eq!(
+            run.program.steps[1].speed_kmh, 4.0,
+            "a step under the fit stays"
+        );
+        assert_eq!(run.program.steps[2].speed_kmh, 4.5);
+        let saved = s.programs.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(saved.steps[0].speed_kmh, 6.0);
+        assert_eq!(saved.steps[0].incline_pct, 0.0);
+    }
+
+    #[test]
+    fn without_stride_fit_a_program_runs_as_saved() {
+        let t0 = Instant::now();
+        let mut s = state();
+        let id = fast_program(&mut s);
+        moving(&mut s, 3.0, 0);
+        s.run_program(id, t0).unwrap();
+        assert_eq!(program_speed(&s), 6.0);
+        run_ticks(&mut s, t0, 0, 5);
+        assert_eq!(program_speed(&s), 6.0);
+    }
+
+    #[test]
+    fn stride_fit_known_after_the_start_fits_the_running_step_on_the_next_tick() {
+        let t0 = Instant::now();
+        let mut s = state();
+        let id = fast_program(&mut s);
+        moving(&mut s, 3.0, 0);
+        s.run_program(id, t0).unwrap();
+        assert_eq!(program_speed(&s), 6.0);
+        s.stride_fit_kmh = Some(5.0);
+        run_ticks(&mut s, t0, 0, 1);
+        assert_eq!(program_speed(&s), 5.0);
+        assert_eq!(s.program.as_ref().unwrap().stride_fit, Some(5.0));
     }
 
     #[test]
