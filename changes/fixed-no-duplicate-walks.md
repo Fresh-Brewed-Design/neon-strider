@@ -1,0 +1,2 @@
+- A walk your watch also recorded no longer shows twice. Strava's duplicate check now also catches a watch started well before or stopped well after the belt, and auto-sync waits at least 15 minutes after a walk so the watch's copy gets there first.
+- BIO_FEED on the phone leaves a walk to Health Connect when another app (such as Garmin Connect) already sent it, and takes its own copy back when the watch's arrives later. Tap ALLOW once more: BIO_FEED now also reads workouts to check.

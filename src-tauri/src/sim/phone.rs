@@ -828,10 +828,10 @@ fn a_phone_walk_goes_to_strava_once_and_a_pc_walk_never_from_the_phone() {
     };
     assert_eq!(push(&firestore), 1, "the walk reaches the cloud");
 
-    // Past the merge window, the phone's pass sends it once.
+    // Past the merge window and the watch grace, the phone's pass sends it once.
     let strava = FakeStrava::default();
     let live = std::sync::Mutex::new(PocketStrava::default());
-    let later = || chrono::Local::now() + chrono::Duration::minutes(11);
+    let later = || chrono::Local::now() + chrono::Duration::minutes(16);
     let sent = |manual| {
         rt.block_on(pocket_strava::pass(
             &strava, &live, &book, &keys, manual, later,

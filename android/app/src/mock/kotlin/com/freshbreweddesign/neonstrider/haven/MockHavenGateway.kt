@@ -1,12 +1,15 @@
 package com.freshbreweddesign.neonstrider.haven
 
 import android.content.Context
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import com.freshbreweddesign.neonstrider.bio.HealthAvailability
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
 import com.freshbreweddesign.neonstrider.bio.HealthPort
 import com.freshbreweddesign.neonstrider.bio.HealthStore
+import com.freshbreweddesign.neonstrider.bio.SessionSpan
 import com.freshbreweddesign.neonstrider.strava.MockStravaUploads
+import java.time.Instant
 import kotlin.reflect.KClass
 
 /**
@@ -113,7 +116,7 @@ class FakeHealthPort : HealthPort {
     override suspend fun granted(): Set<String> = allowed
 
     override fun grantAll() {
-        allowed = HealthPermissions.WRITE
+        allowed = HealthPermissions.NEEDED
     }
 
     override fun store(): HealthStore = object : HealthStore {
@@ -124,6 +127,12 @@ class FakeHealthPort : HealthPort {
         override suspend fun delete(type: KClass<out Record>, clientIds: List<String>) {
             clientIds.forEach { records.remove(it) }
         }
+
+        /** Only the mock's own walks: no watch writes to the fake. */
+        override suspend fun sessions(from: Instant, to: Instant): List<SessionSpan> =
+            records.values.filterIsInstance<ExerciseSessionRecord>()
+                .filter { it.endTime > from && it.startTime < to }
+                .map { SessionSpan(it.startTime, it.endTime, it.exerciseType, ours = true, clientId = it.metadata.clientRecordId) }
     }
 }
 

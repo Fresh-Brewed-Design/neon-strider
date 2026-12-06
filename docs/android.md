@@ -171,9 +171,10 @@ phone's database (`bio_feed_enabled`), off by default.
 
 - **Availability.** `HealthConnectClient.getSdkStatus`: not installed or out of date offers
   INSTALL (the Play Store, Android 13 and older); Android 14 and later carry Health Connect.
-- **Permissions.** Write only: exercise sessions, distance, steps, total calories and heart rate.
-  ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what BIO_FEED
-  writes; the real flavor's manifest offers it for `ACTION_SHOW_PERMISSIONS_RATIONALE` and, on
+- **Permissions.** Write exercise sessions, distance, steps, total calories and heart rate, and
+  read exercise sessions (`HealthPermissions.NEEDED`; the read is only for the same-walk check
+  below). ALLOW opens Health Connect's own screen. `bio/PermissionsRationaleActivity` says what
+  BIO_FEED writes and reads; the real flavor's manifest offers it for `ACTION_SHOW_PERMISSIONS_RATIONALE` and, on
   Android 14 and later, as `VIEW_PERMISSION_USAGE` (the privacy policy Health Connect links).
 - **Per walk** (`HealthRecords.build`): an `ExerciseSessionRecord` (walking, titled from the
   Strava title template through neon-core's `strava_plan`, the template the PC syncs to the
@@ -186,6 +187,15 @@ phone's database (`bio_feed_enabled`), off by default.
 - **When.** After each pass that brought new or changed walks (neon-core queues them while
   BIO_FEED is on, `bio_feed_queue`), and SEND HISTORY for a date range, with its progress under the
   button. A walk another device deleted is deleted from Health Connect too.
+- **Same walk from a watch** (`bio/SameWalk.kt`). A watch that recorded the walk too (Garmin
+  Connect writes its activities to Health Connect) would make two sessions of the same minutes.
+  Before each send, BIO_FEED reads the exercise sessions around the walk; another app's walking,
+  running, treadmill, hiking or other-workout session covering at least half the walk's time
+  means the walk is left to that app (any copy of ours is deleted, and the walk counts as done).
+  After each pass, walks BIO_FEED sent in the last 3 days that another app has sent since are
+  taken back the same way. Health Connect refuses reading other apps' data with the app off
+  screen; then nothing is sent and the walk waits for the next pass, with its sentence under the
+  switch. The Strava side has the same rule (`strava_plan::find_duplicate`).
 - **Status.** The last walk sent, and any problem in one sentence under the switch.
 
 ### Try on hardware: #557
@@ -194,6 +204,8 @@ phone's database (`bio_feed_enabled`), off by default.
 - [ ] Editing the walk updates it.
 - [ ] Deleting it removes it.
 - [ ] SEND HISTORY twice leaves no duplicates.
+- [ ] A treadmill walk recorded on the watch too shows once in Health Connect (the watch's),
+  whichever reaches Health Connect first.
 
 ## Walks on the phone (#559)
 
@@ -339,8 +351,9 @@ database), off by default, and uploads only while its AUTO_SYNC switch is on
   PC's Strava settings from the synced profile at each DATA_HAVEN pass: the title, roll-up
   title and description templates, the shoe, the mute, the daily roll-up and its shift end, and
   the merge gap. With DATA_HAVEN off the phone uses the defaults.
-- **When.** A walk goes once its merge window (10 min by default) has passed after it ends, as
-  on the PC: each minute while the app is on screen, and once through WorkManager after a walk
+- **When.** A walk goes once its merge window (10 min by default), and at least 15 minutes
+  (`strava_plan::WATCH_GRACE_MINUTES`, so a watch's copy of the walk gets to Strava first and
+  the duplicate check links to it), has passed after it ends, as on the PC: each minute while the app is on screen, and once through WorkManager after a walk
   ends with the app closed (a network connection required). UPLOAD NOW sends what waits at once
   and clears a back-off. A failure waits 15 minutes (Strava's rate window); one retrying can't
   fix (an API app Strava turned off) waits for UPLOAD NOW. Only walks that end after AUTO_SYNC
