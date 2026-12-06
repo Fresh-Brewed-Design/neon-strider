@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.34.0 (2026-12-06)
+
+### New
+
+Home screen widgets on the phone: DAILY_TOTAL with your daily target, the last 7 days, LIVE with STASIS and DUMP during a walk, and a program quick start that opens the program ready to run. They follow THEME, and nothing on them starts the belt by itself.
+
 ## 2.33.1 (2026-12-06)
 
 ### Fixed
