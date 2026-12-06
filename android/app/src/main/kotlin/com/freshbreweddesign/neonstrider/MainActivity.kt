@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.freshbreweddesign.neonstrider.bio.HealthPermissions
+import com.freshbreweddesign.neonstrider.deck.CalPress
 import com.freshbreweddesign.neonstrider.deck.DeckViewModel
 import com.freshbreweddesign.neonstrider.deck.LinkPermissions
 import com.freshbreweddesign.neonstrider.deck.PermissionState
@@ -145,6 +147,7 @@ class MainActivity : ComponentActivity() {
             val heartRefusal by deck.heartRefusal.collectAsStateWithLifecycle()
             val programs by deck.programs.collectAsStateWithLifecycle()
             val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
+            val calibrationRefusal by deck.calibrationRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
             val updateUi by updates.ui.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
@@ -193,9 +196,29 @@ class MainActivity : ComponentActivity() {
                     zoneTiltRefusal = zoneTiltRefusal,
                     update = updateUi,
                     onUpdate = ::onUpdate,
+                    calibrationRefusal = calibrationRefusal,
+                    onCalibrate = deck::calibrate,
                 )
             }
         }
+    }
+
+    /**
+     * Volume down is GROUND_TRUTH's TAP while a run listens, so a pass can be
+     * tapped without looking at the screen. Taken on the press, as the TAP
+     * target; held down it taps once. Otherwise the volume works as ever.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && deck.snapshot.value.calibration.listening) {
+            if (event.repeatCount == 0) deck.calibrate(CalPress.Tap)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && deck.snapshot.value.calibration.listening) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

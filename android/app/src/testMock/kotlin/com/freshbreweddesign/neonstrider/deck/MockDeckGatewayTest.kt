@@ -288,4 +288,28 @@ class MockDeckGatewayTest {
         assertNull(gateway.deleteProgram(5))
         assertNull(gateway.program(5))
     }
+
+    @Test
+    fun groundTruthWalksThroughItsSampleStates() {
+        val gateway = MockDeckGateway(SampleSnapshots.idle)
+        assertNotNull(gateway.calibrate(CalPress.SetBelt(10f)))
+        assertNull(gateway.calibrate(CalPress.SetBelt(280f)))
+        assertEquals(280f, gateway.snapshot.value.calibration.beltCm)
+        assertNotNull("no run open", gateway.calibrate(CalPress.Tap))
+        assertNull(gateway.calibrate(CalPress.GuideStart(5f)))
+        assertTrue(gateway.snapshot.value.calibration.listening)
+        repeat(8) { assertNull(gateway.calibrate(CalPress.Tap)) }
+        val cal = gateway.snapshot.value.calibration
+        assertFalse(cal.listening)
+        assertEquals("MEASURED", cal.run?.word)
+        assertNull(gateway.calibrate(CalPress.GuideEnd))
+        assertNull(gateway.snapshot.value.calibration.run)
+        assertEquals(SampleSnapshots.idle.belt, gateway.snapshot.value.belt)
+    }
+
+    @Test
+    fun groundTruthNeedsATreadmill() {
+        val gateway = MockDeckGateway(SampleSnapshots.offline)
+        assertNotNull(gateway.calibrate(CalPress.SetBelt(280f)))
+    }
 }

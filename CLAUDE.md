@@ -63,7 +63,10 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   sends a pulled one, except in the daily roll-up of a day whose first walk it recorded, which
   takes the other device's walks of that day (#593, `strava_plan::select_rollup_days`). Kotlin opens Strava's mobile sign-in, gets the redirect
   (`StravaCallbackActivity`), keeps the client secret and tokens in `KeystoreSecrets` and runs a
-  pass each minute on screen and once after a walk through WorkManager. Live docks
+  pass each minute on screen and once after a walk through WorkManager. GROUND_TRUTH on the phone (#561, part one) is neon-core's
+  `pocket_calibration.rs` (`CalibrationView`, `Deck::calibrate`: the desktop's calibration calls, Rust's
+  words and the buttons each moment offers) drawn by `GroundTruthPanel.kt` on System; volume down taps
+  while a run listens, and the points save under the treadmill's keys in the phone's database. Live docks
   the belt controls at the bottom for one thumb; LIGHTS_ON
   (`phone_keep_awake`, on by default) keeps the screen on while the belt runs
   (`DeckView.keep_screen_on`); the notification shows time, distance and speed with STASIS

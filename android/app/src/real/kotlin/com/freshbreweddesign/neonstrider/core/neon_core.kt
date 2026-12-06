@@ -795,6 +795,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_func_set_phone_theme(
     ): Int
+    external fun uniffi_neon_core_checksum_method_deck_calibrate(
+    ): Int
     external fun uniffi_neon_core_checksum_method_deck_connect(
     ): Int
     external fun uniffi_neon_core_checksum_method_deck_delete_program(
@@ -948,6 +950,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_constructor_deck_new(`writer`: Long,`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_neon_core_fn_method_deck_calibrate(`ptr`: Long,`press`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_neon_core_fn_method_deck_connect(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_neon_core_fn_method_deck_delete_program(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
@@ -1206,6 +1210,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_func_set_phone_theme() and 0xFFFF) != 63281) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_deck_calibrate() and 0xFFFF) != 7355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_deck_connect() and 0xFFFF) != 17803) {
@@ -1925,6 +1932,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface DeckInterface {
     
     /**
+     * A press on GROUND_TRUTH's card. A tap is timed here, as it arrives,
+     * before waiting on the engine.
+     */
+    fun `calibrate`(`press`: CalibrationPress)
+    
+    /**
      * CONNECT pressed on a listed treadmill.
      */
     fun `connect`(`id`: kotlin.String)
@@ -2212,6 +2225,24 @@ open class Deck: Disposable, AutoCloseable, DeckInterface
             }
         }
     }
+
+    
+    /**
+     * A press on GROUND_TRUTH's card. A tap is timed here, as it arrives,
+     * before waiting on the engine.
+     */
+    @Throws(CoreException::class)override fun `calibrate`(`press`: CalibrationPress)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_deck_calibrate(
+        it,
+        
+        FfiConverterTypeCalibrationPress.lower(`press`),_status)
+}
+    }
+    
+    
 
     
     /**
@@ -3916,6 +3947,520 @@ public object FfiConverterTypeBuiltInProject: FfiConverterRustBuffer<BuiltInProj
 
 
 /**
+ * A button the card offers now, with Rust's label.
+ */
+data class CalButton (
+    var `press`: CalibrationPress
+    , 
+    var `label`: kotlin.String
+    , 
+    /**
+     * What the press does, a verb and its object, lower case.
+     */
+    var `plain`: kotlin.String
+    , 
+    /**
+     * The way on (filled); the others are second thoughts (outlined).
+     */
+    var `primary`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalButton: FfiConverterRustBuffer<CalButton> {
+    override fun read(buf: ByteBuffer): CalButton {
+        return CalButton(
+            FfiConverterTypeCalibrationPress.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalButton) = (
+            FfiConverterTypeCalibrationPress.allocationSize(value.`press`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`plain`) +
+            FfiConverterBoolean.allocationSize(value.`primary`)
+    )
+
+    override fun write(value: CalButton, buf: ByteBuffer) {
+            FfiConverterTypeCalibrationPress.write(value.`press`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`plain`, buf)
+            FfiConverterBoolean.write(value.`primary`, buf)
+    }
+}
+
+
+
+/**
+ * The guided walk from the deck's slowest speed to the user's top speed.
+ */
+data class CalGuideCard (
+    /**
+     * "WALK 0.6 TO 5.0 km/h".
+     */
+    var `title`: kotlin.String
+    , 
+    var `chips`: List<GuideChip>
+    , 
+    var `note`: kotlin.String?
+    , 
+    /**
+     * One line per midpoint check.
+     */
+    var `checks`: List<kotlin.String>
+    , 
+    /**
+     * Once every speed is done: what was calibrated and how far off it is.
+     */
+    var `summary`: List<kotlin.String>
+    , 
+    /**
+     * What RUN does next, while no run is open.
+     */
+    var `hint`: kotlin.String?
+    , 
+    var `buttons`: List<CalButton>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalGuideCard: FfiConverterRustBuffer<CalGuideCard> {
+    override fun read(buf: ByteBuffer): CalGuideCard {
+        return CalGuideCard(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeGuideChip.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCalButton.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalGuideCard) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeGuideChip.allocationSize(value.`chips`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
+            FfiConverterSequenceString.allocationSize(value.`checks`) +
+            FfiConverterSequenceString.allocationSize(value.`summary`) +
+            FfiConverterOptionalString.allocationSize(value.`hint`) +
+            FfiConverterSequenceTypeCalButton.allocationSize(value.`buttons`)
+    )
+
+    override fun write(value: CalGuideCard, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterSequenceTypeGuideChip.write(value.`chips`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+            FfiConverterSequenceString.write(value.`checks`, buf)
+            FfiConverterSequenceString.write(value.`summary`, buf)
+            FfiConverterOptionalString.write(value.`hint`, buf)
+            FfiConverterSequenceTypeCalButton.write(value.`buttons`, buf)
+    }
+}
+
+
+
+/**
+ * One saved point.
+ */
+data class CalPointRow (
+    /**
+     * Deck km/h.
+     */
+    var `kmh`: kotlin.Float
+    , 
+    var `readings`: List<CalReading>
+    , 
+    /**
+     * DECK_GAIT's lines, when the stride was learned.
+     */
+    var `lines`: List<kotlin.String>
+    , 
+    /**
+     * RUN's label (ADD RUN on a point a belt run timed, RUN on a
+     * stride-only one); none while a run or walk is open or nothing is linked.
+     */
+    var `runLabel`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalPointRow: FfiConverterRustBuffer<CalPointRow> {
+    override fun read(buf: ByteBuffer): CalPointRow {
+        return CalPointRow(
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeCalReading.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalPointRow) = (
+            FfiConverterFloat.allocationSize(value.`kmh`) +
+            FfiConverterSequenceTypeCalReading.allocationSize(value.`readings`) +
+            FfiConverterSequenceString.allocationSize(value.`lines`) +
+            FfiConverterOptionalString.allocationSize(value.`runLabel`)
+    )
+
+    override fun write(value: CalPointRow, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`kmh`, buf)
+            FfiConverterSequenceTypeCalReading.write(value.`readings`, buf)
+            FfiConverterSequenceString.write(value.`lines`, buf)
+            FfiConverterOptionalString.write(value.`runLabel`, buf)
+    }
+}
+
+
+
+/**
+ * One reading on the card: a codename over its value.
+ */
+data class CalReading (
+    var `label`: kotlin.String
+    , 
+    var `value`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalReading: FfiConverterRustBuffer<CalReading> {
+    override fun read(buf: ByteBuffer): CalReading {
+        return CalReading(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalReading) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: CalReading, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
+/**
+ * A tap run.
+ */
+data class CalRunCard (
+    /**
+     * SPIN_UP, TAPPING or MEASURED.
+     */
+    var `word`: kotlin.String
+    , 
+    var `readings`: List<CalReading>
+    , 
+    /**
+     * 0 to 1: agreeing times between passes, while tapping.
+     */
+    var `progress`: kotlin.Float
+    , 
+    var `lines`: List<kotlin.String>
+    , 
+    var `note`: kotlin.String?
+    , 
+    var `buttons`: List<CalButton>
+    , 
+    /**
+     * GAIT_SYNC, once the run's point is saved or its steps started.
+     */
+    var `steps`: CalStepsCard?
+    , 
+    /**
+     * The phase's line and the button that starts it, before it starts.
+     */
+    var `stepsOffer`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalRunCard: FfiConverterRustBuffer<CalRunCard> {
+    override fun read(buf: ByteBuffer): CalRunCard {
+        return CalRunCard(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCalReading.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCalButton.read(buf),
+            FfiConverterOptionalTypeCalStepsCard.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalRunCard) = (
+            FfiConverterString.allocationSize(value.`word`) +
+            FfiConverterSequenceTypeCalReading.allocationSize(value.`readings`) +
+            FfiConverterFloat.allocationSize(value.`progress`) +
+            FfiConverterSequenceString.allocationSize(value.`lines`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
+            FfiConverterSequenceTypeCalButton.allocationSize(value.`buttons`) +
+            FfiConverterOptionalTypeCalStepsCard.allocationSize(value.`steps`) +
+            FfiConverterOptionalString.allocationSize(value.`stepsOffer`)
+    )
+
+    override fun write(value: CalRunCard, buf: ByteBuffer) {
+            FfiConverterString.write(value.`word`, buf)
+            FfiConverterSequenceTypeCalReading.write(value.`readings`, buf)
+            FfiConverterFloat.write(value.`progress`, buf)
+            FfiConverterSequenceString.write(value.`lines`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+            FfiConverterSequenceTypeCalButton.write(value.`buttons`, buf)
+            FfiConverterOptionalTypeCalStepsCard.write(value.`steps`, buf)
+            FfiConverterOptionalString.write(value.`stepsOffer`, buf)
+    }
+}
+
+
+
+/**
+ * GAIT_SYNC, the footstep phase on a measured run.
+ */
+data class CalStepsCard (
+    var `readings`: List<CalReading>
+    , 
+    /**
+     * 0 to 1: agreeing footsteps, or the seconds the deck has counted.
+     */
+    var `progress`: kotlin.Float
+    , 
+    var `lines`: List<kotlin.String>
+    , 
+    var `note`: kotlin.String?
+    , 
+    var `buttons`: List<CalButton>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalStepsCard: FfiConverterRustBuffer<CalStepsCard> {
+    override fun read(buf: ByteBuffer): CalStepsCard {
+        return CalStepsCard(
+            FfiConverterSequenceTypeCalReading.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCalButton.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalStepsCard) = (
+            FfiConverterSequenceTypeCalReading.allocationSize(value.`readings`) +
+            FfiConverterFloat.allocationSize(value.`progress`) +
+            FfiConverterSequenceString.allocationSize(value.`lines`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
+            FfiConverterSequenceTypeCalButton.allocationSize(value.`buttons`)
+    )
+
+    override fun write(value: CalStepsCard, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCalReading.write(value.`readings`, buf)
+            FfiConverterFloat.write(value.`progress`, buf)
+            FfiConverterSequenceString.write(value.`lines`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+            FfiConverterSequenceTypeCalButton.write(value.`buttons`, buf)
+    }
+}
+
+
+
+/**
+ * GROUND_TRUTH as the phone's System screen shows it.
+ */
+data class CalibrationView (
+    /**
+     * A treadmill is known, so a belt loop and points are kept for it.
+     */
+    var `treadmill`: kotlin.Boolean
+    , 
+    /**
+     * The treadmill is linked, so RUN can set the belt.
+     */
+    var `linked`: kotlin.Boolean
+    , 
+    var `beltCm`: kotlin.Float?
+    , 
+    var `minBeltCm`: kotlin.Float
+    , 
+    var `maxBeltCm`: kotlin.Float
+    , 
+    /**
+     * The guided walk's top speed: from the deck's slowest to its top.
+     */
+    var `slowKmh`: kotlin.Float
+    , 
+    var `maxKmh`: kotlin.Float
+    , 
+    /**
+     * What the card asks for now, in plain words.
+     */
+    var `lines`: List<kotlin.String>
+    , 
+    /**
+     * "What's the fastest you'll walk?" is offered.
+     */
+    var `guideOffered`: kotlin.Boolean
+    , 
+    var `points`: List<CalPointRow>
+    , 
+    /**
+     * Under the points, once, while any shows DECK_GAIT.
+     */
+    var `learnedNote`: kotlin.String?
+    , 
+    /**
+     * START FRESH, RESTORE or KEEP NEW, with their lines.
+     */
+    var `freshLines`: List<kotlin.String>
+    , 
+    var `freshButtons`: List<CalButton>
+    , 
+    var `guide`: CalGuideCard?
+    , 
+    var `run`: CalRunCard?
+    , 
+    /**
+     * The big TAP target and the volume-down key take a tap now.
+     */
+    var `listening`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalibrationView: FfiConverterRustBuffer<CalibrationView> {
+    override fun read(buf: ByteBuffer): CalibrationView {
+        return CalibrationView(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeCalPointRow.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeCalButton.read(buf),
+            FfiConverterOptionalTypeCalGuideCard.read(buf),
+            FfiConverterOptionalTypeCalRunCard.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalibrationView) = (
+            FfiConverterBoolean.allocationSize(value.`treadmill`) +
+            FfiConverterBoolean.allocationSize(value.`linked`) +
+            FfiConverterOptionalFloat.allocationSize(value.`beltCm`) +
+            FfiConverterFloat.allocationSize(value.`minBeltCm`) +
+            FfiConverterFloat.allocationSize(value.`maxBeltCm`) +
+            FfiConverterFloat.allocationSize(value.`slowKmh`) +
+            FfiConverterFloat.allocationSize(value.`maxKmh`) +
+            FfiConverterSequenceString.allocationSize(value.`lines`) +
+            FfiConverterBoolean.allocationSize(value.`guideOffered`) +
+            FfiConverterSequenceTypeCalPointRow.allocationSize(value.`points`) +
+            FfiConverterOptionalString.allocationSize(value.`learnedNote`) +
+            FfiConverterSequenceString.allocationSize(value.`freshLines`) +
+            FfiConverterSequenceTypeCalButton.allocationSize(value.`freshButtons`) +
+            FfiConverterOptionalTypeCalGuideCard.allocationSize(value.`guide`) +
+            FfiConverterOptionalTypeCalRunCard.allocationSize(value.`run`) +
+            FfiConverterBoolean.allocationSize(value.`listening`)
+    )
+
+    override fun write(value: CalibrationView, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`treadmill`, buf)
+            FfiConverterBoolean.write(value.`linked`, buf)
+            FfiConverterOptionalFloat.write(value.`beltCm`, buf)
+            FfiConverterFloat.write(value.`minBeltCm`, buf)
+            FfiConverterFloat.write(value.`maxBeltCm`, buf)
+            FfiConverterFloat.write(value.`slowKmh`, buf)
+            FfiConverterFloat.write(value.`maxKmh`, buf)
+            FfiConverterSequenceString.write(value.`lines`, buf)
+            FfiConverterBoolean.write(value.`guideOffered`, buf)
+            FfiConverterSequenceTypeCalPointRow.write(value.`points`, buf)
+            FfiConverterOptionalString.write(value.`learnedNote`, buf)
+            FfiConverterSequenceString.write(value.`freshLines`, buf)
+            FfiConverterSequenceTypeCalButton.write(value.`freshButtons`, buf)
+            FfiConverterOptionalTypeCalGuideCard.write(value.`guide`, buf)
+            FfiConverterOptionalTypeCalRunCard.write(value.`run`, buf)
+            FfiConverterBoolean.write(value.`listening`, buf)
+    }
+}
+
+
+
+/**
  * What to show: a subset of the desktop's `AppSnapshot`.
  */
 data class CoreSnapshot (
@@ -3946,6 +4491,11 @@ data class CoreSnapshot (
      * ZONE_TILT (a Labs switch, off by default).
      */
     var `zoneTilt`: kotlin.Boolean
+    , 
+    /**
+     * GROUND_TRUTH (#561): the calibration card, in Rust's words.
+     */
+    var `calibration`: CalibrationView
     
 ){
     
@@ -3970,6 +4520,7 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypeCalibrationView.read(buf),
         )
     }
 
@@ -3981,7 +4532,8 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterTypeHeartLinkView.allocationSize(value.`heartRate`) +
             FfiConverterOptionalString.allocationSize(value.`programMessage`) +
             FfiConverterUInt.allocationSize(value.`programsVersion`) +
-            FfiConverterBoolean.allocationSize(value.`zoneTilt`)
+            FfiConverterBoolean.allocationSize(value.`zoneTilt`) +
+            FfiConverterTypeCalibrationView.allocationSize(value.`calibration`)
     )
 
     override fun write(value: CoreSnapshot, buf: ByteBuffer) {
@@ -3993,6 +4545,7 @@ public object FfiConverterTypeCoreSnapshot: FfiConverterRustBuffer<CoreSnapshot>
             FfiConverterOptionalString.write(value.`programMessage`, buf)
             FfiConverterUInt.write(value.`programsVersion`, buf)
             FfiConverterBoolean.write(value.`zoneTilt`, buf)
+            FfiConverterTypeCalibrationView.write(value.`calibration`, buf)
     }
 }
 
@@ -4202,6 +4755,50 @@ public object FfiConverterTypeFoundDeck: FfiConverterRustBuffer<FoundDeck> {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterInt.write(value.`rssi`, buf)
+    }
+}
+
+
+
+/**
+ * One speed of the guided walk.
+ */
+data class GuideChip (
+    /**
+     * "2.8", the speed the deck ran once measured.
+     */
+    var `label`: kotlin.String
+    , 
+    var `mark`: ChipMark
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGuideChip: FfiConverterRustBuffer<GuideChip> {
+    override fun read(buf: ByteBuffer): GuideChip {
+        return GuideChip(
+            FfiConverterString.read(buf),
+            FfiConverterTypeChipMark.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GuideChip) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterTypeChipMark.allocationSize(value.`mark`)
+    )
+
+    override fun write(value: GuideChip, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterTypeChipMark.write(value.`mark`, buf)
     }
 }
 
@@ -6013,6 +6610,389 @@ public object FfiConverterTypeWalkRow: FfiConverterRustBuffer<WalkRow> {
 
 
 
+/**
+ * A press on the phone's GROUND_TRUTH card: the desktop's calibration
+ * `Command`s that the phone offers.
+ */
+sealed class CalibrationPress {
+    
+    /**
+     * BELT_LOOP: the belt loop's length for this treadmill, cm.
+     */
+    data class SetBelt(
+        val `cm`: kotlin.Float) : CalibrationPress()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * START on "What's the fastest you'll walk?": open the guided walk.
+     */
+    data class GuideStart(
+        val `topKmh`: kotlin.Float) : CalibrationPress()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * RUN on the walk's next speed: sets the belt there.
+     */
+    object GuideRun : CalibrationPress()
+    
+    
+    /**
+     * NEXT on the walk's next speed: no run there.
+     */
+    object GuideSkip : CalibrationPress()
+    
+    
+    /**
+     * END WALK, or CLOSE once every speed is done.
+     */
+    object GuideEnd : CalibrationPress()
+    
+    
+    /**
+     * RUN (ADD RUN) on a saved point: a tap run at its speed.
+     */
+    data class RunAt(
+        val `kmh`: kotlin.Float) : CalibrationPress()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * TAP: the belt mark (or a footstep) passed.
+     */
+    object Tap : CalibrationPress()
+    
+    
+    /**
+     * TAP AGAIN on a measured run.
+     */
+    object TapAgain : CalibrationPress()
+    
+    
+    /**
+     * UNDO on a saved run.
+     */
+    object Undo : CalibrationPress()
+    
+    
+    /**
+     * END RUN (leaves the belt going), NEXT in the walk, or CLOSE.
+     */
+    object RunClose : CalibrationPress()
+    
+    
+    /**
+     * TAP STEPS or COUNT STEPS (TAP AGAIN, COUNT AGAIN on a saved stride).
+     */
+    object StepsStart : CalibrationPress()
+    
+    
+    /**
+     * KEEP STRIDE: the stride stays as it was.
+     */
+    object StepsSkip : CalibrationPress()
+    
+    
+    /**
+     * UNDO on the stride.
+     */
+    object StepsUndo : CalibrationPress()
+    
+    
+    /**
+     * START FRESH: the points go aside for a new walk.
+     */
+    object StartFresh : CalibrationPress()
+    
+    
+    /**
+     * RESTORE: the points set aside come back.
+     */
+    object Restore : CalibrationPress()
+    
+    
+    /**
+     * KEEP NEW: the points set aside are deleted.
+     */
+    object KeepNew : CalibrationPress()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalibrationPress : FfiConverterRustBuffer<CalibrationPress>{
+    override fun read(buf: ByteBuffer): CalibrationPress {
+        return when(buf.getInt()) {
+            1 -> CalibrationPress.SetBelt(
+                FfiConverterFloat.read(buf),
+                )
+            2 -> CalibrationPress.GuideStart(
+                FfiConverterFloat.read(buf),
+                )
+            3 -> CalibrationPress.GuideRun
+            4 -> CalibrationPress.GuideSkip
+            5 -> CalibrationPress.GuideEnd
+            6 -> CalibrationPress.RunAt(
+                FfiConverterFloat.read(buf),
+                )
+            7 -> CalibrationPress.Tap
+            8 -> CalibrationPress.TapAgain
+            9 -> CalibrationPress.Undo
+            10 -> CalibrationPress.RunClose
+            11 -> CalibrationPress.StepsStart
+            12 -> CalibrationPress.StepsSkip
+            13 -> CalibrationPress.StepsUndo
+            14 -> CalibrationPress.StartFresh
+            15 -> CalibrationPress.Restore
+            16 -> CalibrationPress.KeepNew
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CalibrationPress): ULong = when(value) {
+        is CalibrationPress.SetBelt -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterFloat.allocationSize(value.`cm`)
+            )
+        }
+        is CalibrationPress.GuideStart -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterFloat.allocationSize(value.`topKmh`)
+            )
+        }
+        is CalibrationPress.GuideRun -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.GuideSkip -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.GuideEnd -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.RunAt -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterFloat.allocationSize(value.`kmh`)
+            )
+        }
+        is CalibrationPress.Tap -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.TapAgain -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.Undo -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.RunClose -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.StepsStart -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.StepsSkip -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.StepsUndo -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.StartFresh -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.Restore -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CalibrationPress.KeepNew -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: CalibrationPress, buf: ByteBuffer) {
+        when(value) {
+            is CalibrationPress.SetBelt -> {
+                buf.putInt(1)
+                FfiConverterFloat.write(value.`cm`, buf)
+                Unit
+            }
+            is CalibrationPress.GuideStart -> {
+                buf.putInt(2)
+                FfiConverterFloat.write(value.`topKmh`, buf)
+                Unit
+            }
+            is CalibrationPress.GuideRun -> {
+                buf.putInt(3)
+                Unit
+            }
+            is CalibrationPress.GuideSkip -> {
+                buf.putInt(4)
+                Unit
+            }
+            is CalibrationPress.GuideEnd -> {
+                buf.putInt(5)
+                Unit
+            }
+            is CalibrationPress.RunAt -> {
+                buf.putInt(6)
+                FfiConverterFloat.write(value.`kmh`, buf)
+                Unit
+            }
+            is CalibrationPress.Tap -> {
+                buf.putInt(7)
+                Unit
+            }
+            is CalibrationPress.TapAgain -> {
+                buf.putInt(8)
+                Unit
+            }
+            is CalibrationPress.Undo -> {
+                buf.putInt(9)
+                Unit
+            }
+            is CalibrationPress.RunClose -> {
+                buf.putInt(10)
+                Unit
+            }
+            is CalibrationPress.StepsStart -> {
+                buf.putInt(11)
+                Unit
+            }
+            is CalibrationPress.StepsSkip -> {
+                buf.putInt(12)
+                Unit
+            }
+            is CalibrationPress.StepsUndo -> {
+                buf.putInt(13)
+                Unit
+            }
+            is CalibrationPress.StartFresh -> {
+                buf.putInt(14)
+                Unit
+            }
+            is CalibrationPress.Restore -> {
+                buf.putInt(15)
+                Unit
+            }
+            is CalibrationPress.KeepNew -> {
+                buf.putInt(16)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * How a speed of the guided walk stands.
+ */
+
+enum class ChipMark {
+    
+    /**
+     * The speed RUN goes to next.
+     */
+    NEXT,
+    PENDING,
+    SAVED,
+    SKIPPED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChipMark: FfiConverterRustBuffer<ChipMark> {
+    override fun read(buf: ByteBuffer) = try {
+        ChipMark.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ChipMark) = 4UL
+
+    override fun write(value: ChipMark, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -7458,6 +8438,102 @@ public object FfiConverterOptionalTypeBuiltInProject: FfiConverterRustBuffer<Bui
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCalGuideCard: FfiConverterRustBuffer<CalGuideCard?> {
+    override fun read(buf: ByteBuffer): CalGuideCard? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCalGuideCard.read(buf)
+    }
+
+    override fun allocationSize(value: CalGuideCard?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCalGuideCard.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CalGuideCard?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCalGuideCard.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCalRunCard: FfiConverterRustBuffer<CalRunCard?> {
+    override fun read(buf: ByteBuffer): CalRunCard? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCalRunCard.read(buf)
+    }
+
+    override fun allocationSize(value: CalRunCard?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCalRunCard.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CalRunCard?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCalRunCard.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCalStepsCard: FfiConverterRustBuffer<CalStepsCard?> {
+    override fun read(buf: ByteBuffer): CalStepsCard? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCalStepsCard.read(buf)
+    }
+
+    override fun allocationSize(value: CalStepsCard?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCalStepsCard.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CalStepsCard?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCalStepsCard.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFitToDeckOffer: FfiConverterRustBuffer<FitToDeckOffer?> {
     override fun read(buf: ByteBuffer): FitToDeckOffer? {
         if (buf.get().toInt() == 0) {
@@ -7870,6 +8946,90 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCalButton: FfiConverterRustBuffer<List<CalButton>> {
+    override fun read(buf: ByteBuffer): List<CalButton> {
+        val len = buf.getInt()
+        return List<CalButton>(len) {
+            FfiConverterTypeCalButton.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CalButton>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCalButton.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CalButton>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCalButton.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCalPointRow: FfiConverterRustBuffer<List<CalPointRow>> {
+    override fun read(buf: ByteBuffer): List<CalPointRow> {
+        val len = buf.getInt()
+        return List<CalPointRow>(len) {
+            FfiConverterTypeCalPointRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CalPointRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCalPointRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CalPointRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCalPointRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCalReading: FfiConverterRustBuffer<List<CalReading>> {
+    override fun read(buf: ByteBuffer): List<CalReading> {
+        val len = buf.getInt()
+        return List<CalReading>(len) {
+            FfiConverterTypeCalReading.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CalReading>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCalReading.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CalReading>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCalReading.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<FoundDeck>> {
     override fun read(buf: ByteBuffer): List<FoundDeck> {
         val len = buf.getInt()
@@ -7888,6 +9048,34 @@ public object FfiConverterSequenceTypeFoundDeck: FfiConverterRustBuffer<List<Fou
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFoundDeck.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGuideChip: FfiConverterRustBuffer<List<GuideChip>> {
+    override fun read(buf: ByteBuffer): List<GuideChip> {
+        val len = buf.getInt()
+        return List<GuideChip>(len) {
+            FfiConverterTypeGuideChip.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GuideChip>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGuideChip.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GuideChip>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGuideChip.write(it, buf)
         }
     }
 }

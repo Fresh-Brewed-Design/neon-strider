@@ -356,6 +356,40 @@ treadmill linked (HARDWARE_LINK); editing works any time.
 - [ ] A program made on the phone shows on the PC after a sync.
 - [ ] Swipe the app away mid-program: on opening it again the program carries on at the same step.
 
+## GROUND_TRUTH on the phone (#561)
+
+System shows GROUND_TRUTH under HARDWARE_LINK: the PC's belt calibration, run from the phone at
+the treadmill. neon-core's `calibration.rs` does it all, as on the PC; `pocket_calibration.rs`
+turns a press into the calibration's call and its state into the phone's card, with Rust's
+words and the buttons each moment offers (`CalibrationView`, `Deck::calibrate`), so the Compose
+panel (`GroundTruthPanel.kt`) only draws it.
+
+- **BELT_LOOP**, then **the guided walk.** The belt loop is kept per treadmill once one is linked.
+  "What's the fastest you'll walk?" picks the top speed; RUN sets the belt to each speed in turn
+  (the deck's slowest, the top, then the midpoint checks), and NEXT skips one. Only RUN moves the
+  belt; END WALK, END RUN, UNDO and the taps leave it as it is.
+- **Tapping.** A big TAP target takes a pass on the press, and volume down taps too while a run
+  listens (`MainActivity.onKeyDown`), so a pass can be tapped without looking. Rust times the tap
+  as it arrives (`Deck::calibrate`). The run ends by itself once the times agree and saves its
+  point, with UNDO and TAP AGAIN.
+- **GAIT_SYNC.** On a measured run, COUNT STEPS (a deck whose counter is live: just walk) or TAP
+  STEPS (tap each footstep) measures the stride and saves it with the point.
+- **Points, START FRESH, DECK_GAIT.** Each saved point has ADD RUN. START FRESH sets the points
+  aside for a new walk; RESTORE and KEEP NEW settle them. Walks on the phone teach DECK_GAIT as
+  on the PC (`calibration::learn_after_walk` after each walk).
+- **Where it saves.** The phone's database, under the treadmill's keys (`beltLoop:<id>`,
+  `calibrationPoints:<id>`, `calibrationPointsAside:<id>`, `strideTally:<id>`). DATA_HAVEN still
+  only takes the PC's treadmill profile, so a calibration made on the phone stays on the phone,
+  and the PC's copy wins at its next change; sending the phone's up is the next part of #561.
+
+### Try on hardware: #561
+
+- [ ] Enter the belt loop, START a walk to 5 km/h and tap the mark with the TAP target: the run
+      measures and saves.
+- [ ] Tap a run with volume down only.
+- [ ] COUNT STEPS on a measured run: the stride saves about a minute in.
+- [ ] END WALK mid-walk: the belt keeps its speed.
+
 ## Strava from the phone (#582)
 
 STRAVA on the System tab sends the walks recorded on the phone to Strava with the phone's own

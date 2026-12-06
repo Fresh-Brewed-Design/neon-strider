@@ -31,7 +31,10 @@ object SampleSnapshots {
     )
 
     /** Linked, belt still, no walk. */
-    val idle = offline.copy(link = LinkState(connected = true, awaitingFirstFrame = false))
+    val idle = offline.copy(
+        link = LinkState(connected = true, awaitingFirstFrame = false),
+        calibration = SampleCalibration.ready,
+    )
 
     /** A manual walk 23 minutes in. */
     val walking = idle.copy(

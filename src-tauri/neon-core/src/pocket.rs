@@ -52,10 +52,12 @@
 //! desktop app never uses it.
 
 use crate::calibration;
+use crate::calibration::CalibrationSnapshot;
 use crate::deck_profile::{self, DeckProfile};
 use crate::engine::{self, DeckAction, OrchestratorState, Packet, ProtocolEngine};
 use crate::link::{self, LinkErrorKind, LinkWords};
 use crate::persistence::{self, AppConfig, Sample, SettingsStore, KEY_LAST_DEVICE_ID};
+use crate::pocket_calibration::{self, CalibrationPress, CalibrationView, Saved};
 use crate::pocket_heart::{Beat, HeartLink, HeartLinkView, HeartStep};
 use crate::pocket_walks::{MemoryWalks, WalkBook};
 use crate::programs::{self, fit_to_deck::FitToDeckOffer, Program, SavedRun};
@@ -444,6 +446,10 @@ pub struct PocketDeck {
     zone_tilt: bool,
     /// The running program DATA_HAVEN was last told of.
     running_published: Option<u32>,
+    /// GROUND_TRUTH as of the last status frame or press
+    /// (`calibration::snapshot`, which also samples the deck's speed into a
+    /// tap run, so it is taken once a frame).
+    calibration: CalibrationSnapshot,
     store: Box<dyn SettingsStore + Send>,
 }
 
@@ -540,6 +546,7 @@ impl PocketDeck {
             last_run_saved: last_run,
             zone_tilt: store.get(KEY_ZONE_TILT).as_deref() == Some("true"),
             running_published: None,
+            calibration: CalibrationSnapshot::default(),
             plan: Plan {
                 labs_on,
                 // Until the app says otherwise: nothing is tried before it
@@ -827,12 +834,75 @@ impl PocketDeck {
             return;
         };
         self.plan.last_frame = Some(now);
-        engine::apply_telemetry(&mut self.state, &t);
+        let found = engine::apply_telemetry(&mut self.state, &t);
+        // GAIT_SYNC counting the deck's footsteps: the frame that settles
+        // the cadence saved the stride.
+        if let Some(points) = calibration::on_footfalls(&mut self.state, &found) {
+            self.store_points(&points);
+        }
         self.state.update_physics();
         if self.state.should_start_session() {
             self.open_session();
         }
         self.walk_lifecycle(now);
+        // A walk that just ended: DECK_GAIT learns from its steady stretches
+        // now the belt is still, as on the desktop.
+        if let Some(walk) = self.state.stride_walk.take() {
+            if let Some(learned) = calibration::learn_after_walk(&mut self.state, &walk) {
+                calibration::store_learned(&Dyn(self.store.as_ref()), learned);
+            }
+        }
+        self.calibration = calibration::snapshot(&self.state);
+    }
+
+    // ---- GROUND_TRUTH (#561) ----
+
+    /// A press on the GROUND_TRUTH card, timed `at` (a tap's moment).
+    pub fn calibrate(&mut self, press: &CalibrationPress, at: Instant) -> Result<(), String> {
+        self.set_now(at);
+        // RUN is a press that drives the belt, as the desktop's
+        // `takes_the_belt` lists GROUND_TRUTH's.
+        if matches!(
+            press,
+            CalibrationPress::RunAt { .. } | CalibrationPress::GuideRun
+        ) {
+            self.state.user_took_over();
+        }
+        let linked = self.connected();
+        let saved =
+            pocket_calibration::press(&mut self.state, press, &self.calibration, linked, at);
+        let result = match saved {
+            Ok(Saved::Nothing) => Ok(()),
+            Ok(Saved::Points(points)) => {
+                self.store_points(&points);
+                Ok(())
+            }
+            Ok(Saved::Fresh(save)) => {
+                calibration::persist_fresh_to(&Dyn(self.store.as_ref()), &save)
+            }
+            Ok(Saved::Belt(cm)) => calibration::set_belt(&Dyn(self.store.as_ref()), cm),
+            Err(e) => Err(e),
+        };
+        self.calibration = calibration::snapshot(&self.state);
+        result
+    }
+
+    /// GROUND_TRUTH's card.
+    pub fn calibration_view(&self) -> CalibrationView {
+        pocket_calibration::view(
+            &self.state,
+            &self.calibration,
+            self.connected(),
+            calibration::slowest(&self.state),
+            self.state.max_speed,
+        )
+    }
+
+    /// Keep calibration points a run or DECK_GAIT changed.
+    fn store_points(&self, points: &[protocol::CalibrationPoint]) {
+        if let Err(e) = calibration::store_points(&Dyn(self.store.as_ref()), points) {
+            log::warn!("could not save the calibration points: {e}");
+        }
     }
 
     // ---- HEART_LINK (#581) ----
@@ -1309,6 +1379,7 @@ impl PocketDeck {
         self.state.set_calibration_points(points);
         self.state.deck_profile = profile;
         self.state.deck_profile_key = Some(profile_key);
+        self.calibration = calibration::snapshot(&self.state);
         // The limits set on the PC for this treadmill (#578); none stored: the defaults.
         let limits = persistence::config_from_settings(|k| store.get(k), Some(&key));
         self.state.set_treadmill_limits(&limits);

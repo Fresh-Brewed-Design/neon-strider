@@ -37,6 +37,9 @@ import com.freshbreweddesign.neonstrider.ui.ProgramDrafts
  * program rests after each cycle with the belt put back as it was before the
  * cycle, and the next cycle waits for GO on a still belt (#610).
  */
+/** Taps that measure the mock's tap run. */
+private const val MEASURED_AFTER = 8
+
 class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Boolean = false) : DeckGateway {
     private val state = MutableStateFlow(start)
     override val snapshot: StateFlow<DeckSnapshot> = state.asStateFlow()
@@ -249,6 +252,52 @@ class MockDeckGateway(start: DeckSnapshot = SampleSnapshots.walking, ticking: Bo
 
     override fun heartForget(): String? {
         setHeart(hearts.idle.copy(found = state.value.heart.found))
+        return null
+    }
+
+    /** Taps the mock's tap run has taken. */
+    private var taps = 0
+
+    /**
+     * GROUND_TRUTH with no treadmill: the sample states in turn. A belt loop
+     * saves, the walk opens tapping, eight taps measure, and closing goes back
+     * to the list. Nothing here moves the fake belt.
+     */
+    override fun calibrate(press: CalPress): String? {
+        val cal = state.value.calibration
+        if (!cal.treadmill) return "Link your treadmill first."
+        val ready = SampleCalibration.ready
+        val next = when (press) {
+            is CalPress.SetBelt -> {
+                if (press.cm !in cal.minBeltCm..cal.maxBeltCm) {
+                    return "Belt length must be ${cal.minBeltCm.toInt()} to ${cal.maxBeltCm.toInt()} cm."
+                }
+                ready.copy(beltCm = press.cm)
+            }
+            is CalPress.GuideStart, CalPress.GuideRun, is CalPress.RunAt -> {
+                taps = 0
+                SampleCalibration.tapping
+            }
+            CalPress.Tap -> {
+                if (!cal.listening) return "Press RUN on a speed first."
+                taps += 1
+                if (taps >= MEASURED_AFTER) SampleCalibration.measured else cal
+            }
+            CalPress.StartFresh -> ready.copy(
+                points = emptyList(),
+                freshLines = listOf(
+                    "POINTS_ASIDE: 1 old point kept.",
+                    "RESTORE brings the old points back. KEEP NEW deletes them.",
+                ),
+                freshButtons = listOf(
+                    CalButton(CalPress.Restore, "RESTORE", "bring points back", false),
+                    CalButton(CalPress.KeepNew, "KEEP NEW", "delete old points", false),
+                ),
+            )
+            CalPress.KeepNew -> ready.copy(points = emptyList(), freshLines = emptyList(), freshButtons = emptyList())
+            else -> ready
+        }
+        state.value = state.value.copy(calibration = next)
         return null
     }
 

@@ -118,6 +118,15 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
         zoneTiltRefusalState.value = gateway.setZoneTilt(on)
     }
 
+    private val calibrationRefusalState = MutableStateFlow<String?>(null)
+
+    /** Why the last GROUND_TRUTH press was refused, in words; null when it was taken. */
+    val calibrationRefusal: StateFlow<String?> = calibrationRefusalState.asStateFlow()
+
+    fun calibrate(press: CalPress) {
+        calibrationRefusalState.value = gateway.calibrate(press)
+    }
+
     override fun onCleared() {
         gateway.close()
     }

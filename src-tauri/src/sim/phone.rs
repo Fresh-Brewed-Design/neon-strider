@@ -690,6 +690,161 @@ fn a_calibration_from_the_pc_waits_for_a_still_belt() {
     assert!(!p.moved_belt_since(mark), "loading it starts nothing");
 }
 
+/// GROUND_TRUTH on the phone (#561): BELT_LOOP, the guided walk's RUN on
+/// the slowest speed, taps as the belt mark passes, the point saved under the
+/// treadmill's key in the phone's database, and GAIT_SYNC offered next. Only
+/// RUN moves the belt; the taps, UNDO and closing the run send nothing that
+/// could, and the walk's own STOP is the one stop.
+#[test]
+fn ground_truth_on_the_phone_measures_and_saves_a_point() {
+    use neon_core::pocket_calibration::CalibrationPress as Cal;
+    let mut p = Phone::linked();
+    neon_core::calibration::close_all();
+    let at = p.t;
+    p.pocket.calibrate(&Cal::SetBelt { cm: 300.0 }, at).unwrap();
+    assert_eq!(p.db.get("beltLoop:C0FFEE001122").as_deref(), Some("300"));
+    let view = p.pocket.calibration_view();
+    assert_eq!(view.belt_cm, Some(300.0));
+    assert!(view.guide_offered);
+
+    let mark = p.mark();
+    p.pocket
+        .calibrate(&Cal::GuideStart { top_kmh: 4.0 }, at)
+        .unwrap();
+    p.run(5.0);
+    assert!(!p.moved_belt_since(mark), "the walk plans, RUN moves");
+    let guide = p.pocket.calibration_view().guide.expect("the walk is open");
+    assert!(
+        guide.buttons[0].label.starts_with("RUN "),
+        "{:?}",
+        guide.buttons
+    );
+
+    p.pocket.calibrate(&Cal::GuideRun, p.t).unwrap();
+    p.run(25.0);
+    let kmh = p.deck.speed_kmh();
+    assert!(p.deck.running_at(kmh) && kmh > 0.0, "{kmh} km/h");
+    let view = p.pocket.calibration_view();
+    assert!(view.listening);
+    assert_eq!(view.run.as_ref().unwrap().word, "SPIN_UP");
+
+    // The belt really runs 5 % slower than the deck says.
+    let mark = p.mark();
+    for _ in 0..12 {
+        let real_ms = p.pocket.state().hardware_speed / 1.05 / 3.6;
+        p.pocket.calibrate(&Cal::Tap, p.t).unwrap();
+        p.run(3.0 / f64::from(real_ms));
+    }
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    let view = p.pocket.calibration_view();
+    let run = view.run.expect("the run stays open on its result");
+    assert_eq!(run.word, "MEASURED");
+    assert!(run.lines[0].contains("slower"), "{:?}", run.lines);
+    assert!(run.steps_offer.is_some(), "GAIT_SYNC is offered");
+    assert_eq!(
+        run.buttons[0].label, "COUNT STEPS",
+        "the sim deck counts the walker"
+    );
+    assert!(!view.listening);
+    let saved = p.db.get("calibrationPoints:C0FFEE001122").expect("saved");
+    assert!(saved.contains("distance_scale"), "{saved}");
+    assert_eq!(p.pocket.state().calibration_points.len(), 1);
+    assert!(view
+        .guide
+        .unwrap()
+        .chips
+        .iter()
+        .any(|c| c.mark == neon_core::pocket_calibration::ChipMark::Saved));
+
+    // UNDO takes the point back, and nothing moves the belt.
+    let mark = p.mark();
+    p.pocket.calibrate(&Cal::Undo, p.t).unwrap();
+    p.run(3.0);
+    assert!(p.pocket.state().calibration_points.is_empty());
+    assert_eq!(
+        p.db.get("calibrationPoints:C0FFEE001122").as_deref(),
+        Some("[]")
+    );
+    p.pocket.calibrate(&Cal::RunClose, p.t).unwrap();
+    p.pocket.calibrate(&Cal::GuideEnd, p.t).unwrap();
+    p.run(3.0);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    assert!(p.deck.running_at(kmh), "closing leaves the belt going");
+    assert!(p.pocket.calibration_view().run.is_none());
+    p.press(DeckCommand::Stop);
+    p.run(15.0);
+    assert!(p.deck.belt_still());
+}
+
+/// GAIT_SYNC on the phone: COUNT STEPS on a measured run, then the user
+/// only walks; the deck's count settles the stride about a minute in and it
+/// saves with the point, never moving the belt.
+#[test]
+fn gait_sync_on_the_phone_counts_the_decks_steps() {
+    use neon_core::pocket_calibration::CalibrationPress as Cal;
+    let mut p = Phone::linked();
+    neon_core::calibration::close_all();
+    p.pocket
+        .calibrate(&Cal::SetBelt { cm: 300.0 }, p.t)
+        .unwrap();
+    p.pocket
+        .calibrate(&Cal::GuideStart { top_kmh: 4.0 }, p.t)
+        .unwrap();
+    p.pocket.calibrate(&Cal::GuideRun, p.t).unwrap();
+    p.run(25.0);
+    for _ in 0..12 {
+        let real_ms = p.pocket.state().hardware_speed / 0.95 / 3.6;
+        p.pocket.calibrate(&Cal::Tap, p.t).unwrap();
+        p.run(3.0 / f64::from(real_ms));
+    }
+    let stride_before = p.pocket.state().calibration_points[0].stride_length_cm;
+    let mark = p.mark();
+    p.pocket.calibrate(&Cal::StepsStart, p.t).unwrap();
+    assert!(
+        p.pocket.calibration_view().listening,
+        "TAP INSTEAD stays open"
+    );
+    p.run(150.0);
+    assert!(!p.moved_belt_since(mark), "{:?}", p.commands_since(mark));
+    let view = p.pocket.calibration_view();
+    let steps = view.run.unwrap().steps.expect("the footstep phase");
+    assert!(
+        steps.lines[0].contains("from your treadmill's count. Saved."),
+        "{:?}",
+        steps.lines
+    );
+    let point = &p.pocket.state().calibration_points[0];
+    assert_eq!(point.stride_runs, 1);
+    assert_ne!(point.stride_length_cm, stride_before);
+    let saved = p.db.get("calibrationPoints:C0FFEE001122").unwrap();
+    assert!(saved.contains("\"stride_runs\":1"), "{saved}");
+    neon_core::calibration::close_all();
+}
+
+/// Unlinked, RUN is refused with a sentence and nothing is sent.
+#[test]
+fn ground_truth_needs_the_treadmill_linked_to_run() {
+    use neon_core::pocket_calibration::CalibrationPress as Cal;
+    let mut p = Phone::linked();
+    neon_core::calibration::close_all();
+    let at = p.t;
+    p.pocket.calibrate(&Cal::SetBelt { cm: 300.0 }, at).unwrap();
+    p.pocket
+        .calibrate(&Cal::GuideStart { top_kmh: 4.0 }, at)
+        .unwrap();
+    p.pocket.forget().unwrap();
+    p.run(3.0);
+    assert!(!p.linked);
+    assert_eq!(
+        p.pocket.calibrate(&Cal::GuideRun, p.t).unwrap_err(),
+        "Link your treadmill first."
+    );
+    let guide = p.pocket.calibration_view().guide.unwrap();
+    assert!(guide.buttons.iter().all(|b| b.press != Cal::GuideRun));
+    assert!(p.pocket.calibrate(&Cal::SetBelt { cm: 20.0 }, p.t).is_err());
+    neon_core::calibration::close_all();
+}
+
 /// HEART_LINK on the phone (#581): a watch broadcasting heart rate links
 /// beside the treadmill. Its reading saves with each sample and the walk's
 /// average and maximum, and waits in the outbox with the walk. It only

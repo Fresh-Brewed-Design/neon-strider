@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.freshbreweddesign.neonstrider.BuildConfig
+import com.freshbreweddesign.neonstrider.deck.CalPress
+import com.freshbreweddesign.neonstrider.deck.Calibration
 import com.freshbreweddesign.neonstrider.deck.EngineKind
 import com.freshbreweddesign.neonstrider.deck.FoundDeck
 import com.freshbreweddesign.neonstrider.deck.HeartLink
@@ -119,6 +121,9 @@ fun SystemScreen(
     zoneTiltRefusal: String? = null,
     update: UpdateUi = UpdateUi(),
     onUpdate: (UpdateAction) -> Unit = {},
+    calibration: Calibration = Calibration.NONE,
+    calibrationRefusal: String? = null,
+    onCalibrate: (CalPress) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -130,6 +135,7 @@ fun SystemScreen(
         ScreenHeading("SYSTEM_CONFIG", "System")
         HardwareLink(link, permissions, linkRefusal, onLink)
         if (link.labsOn) LightsOn(keepAwake, onLink)
+        if (link.labsOn) GroundTruthPanel(calibration, calibrationRefusal, onCalibrate)
         if (heart.labsOn) HeartLinkPanel(heart, permissions, heartRefusal, onLink)
         DataHavenPanel(haven, googleReady, onHaven)
         if (haven.haven.labsOn) BioFeedPanel(haven, onHaven)

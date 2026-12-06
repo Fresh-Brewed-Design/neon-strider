@@ -1,0 +1,1 @@
+- POCKET_DECK: GROUND_TRUTH on the phone. Calibrate your belt from System at the treadmill: the guided walk, tap runs with a big TAP target or volume down, GAIT_SYNC and START FRESH, run by the same engine as the PC.
