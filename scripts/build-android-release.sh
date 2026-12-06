@@ -85,7 +85,7 @@ if ! echo "$certs" | grep -E 'certificate (DN|SHA-1 digest|SHA-256 digest):'; th
   echo "error: apksigner printed no signer certificate" >&2
   exit 1
 fi
-if echo "$certs" | grep -q 'CN=Android Debug'; then
+if grep -q 'CN=Android Debug' <<<"$certs"; then
   echo "error: the APK is signed with a debug key" >&2
   exit 1
 fi
@@ -93,18 +93,18 @@ fi
 # The version the phone sees, and the engine for each ABI.
 badging="$("$build_tools/aapt2" dump badging "$apk" | head -n1)"
 echo "$badging"
-if ! echo "$badging" | grep -q "versionName='$version'"; then
+if ! grep -q "versionName='$version'" <<<"$badging"; then
   echo "error: the APK's versionName is not $version" >&2
   exit 1
 fi
 package="${NEON_STRIDER_APPLICATION_ID:-com.freshbreweddesign.neonstrider}"
-if ! echo "$badging" | grep -q "name='$package'"; then
+if ! grep -q "name='$package'" <<<"$badging"; then
   echo "error: the APK's package is not $package" >&2
   exit 1
 fi
 listing="$(unzip -l "$apk")"
 for abi in arm64-v8a x86_64; do
-  if ! echo "$listing" | grep -q "lib/$abi/libneon_core.so"; then
+  if ! grep -q "lib/$abi/libneon_core.so" <<<"$listing"; then
     echo "error: the APK has no lib/$abi/libneon_core.so" >&2
     exit 1
   fi

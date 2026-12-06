@@ -24,6 +24,7 @@ import com.freshbreweddesign.neonstrider.core.LinkFailure
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.toCore
 import com.freshbreweddesign.neonstrider.ui.NotificationWords
+import com.freshbreweddesign.neonstrider.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,6 +124,7 @@ class LinkService : Service() {
                 return
             }
             updateNotification()
+            Widgets.deckChanged(this, runtime.snapshot.value)
             delay(plan.nextTickMs.toLong())
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,6 +136,8 @@ fun ProgramsScreen(
     modifier: Modifier = Modifier,
     editing: ProgramEditing = ProgramEditing.SAMPLE,
     startDraft: ProgramDraft? = null,
+    /** The program a home screen widget picked (#564): outlined and scrolled to, ready for RUN. */
+    picked: Int? = null,
 ) {
     // The open editor and its draft outlive a rotation (#609).
     var draft by rememberSaveable(stateSaver = OpenDraftSaver) { mutableStateOf(startDraft) }
@@ -158,6 +162,7 @@ fun ProgramsScreen(
         onEdit = { id -> editing.load(id)?.let { draft = ProgramDrafts.of(it) } },
         onFit = editing.fitToDeck,
         modifier = modifier,
+        picked = picked,
     )
 }
 
@@ -172,13 +177,20 @@ private fun ProgramList(
     onEdit: (Int) -> Unit,
     onFit: (Int) -> String?,
     modifier: Modifier = Modifier,
+    picked: Int? = null,
 ) {
     val linked = snapshot.link.connected
+    val listState = rememberLazyListState()
+    // Scroll to the widget's pick: after the heading and the lines above the programs.
+    val above = 1 + (if (!linked) 1 else 0) + (if (programs.isEmpty()) 1 else 0)
+    val pickedAt = programs.indexOfFirst { it.id == picked }
+    LaunchedEffect(picked, pickedAt) { if (pickedAt >= 0) listState.animateScrollToItem(above + pickedAt) }
     // FIT_TO_DECK's confirm, and its result under each program.
     var confirming by remember { mutableStateOf<ProgramEntry?>(null) }
     var fitNotes by remember { mutableStateOf(mapOf<Int, String>()) }
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(16.dp),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(PanelGap),
     ) {
         item {
@@ -197,7 +209,8 @@ private fun ProgramList(
             val running = snapshot.program?.id == p.id
             // As the desktop's program row: the name in white with LAST_RUN, RUN in the programs'
             // yellow beside it, then the line of minutes, speed and distance, then the note.
-            Panel(accent = NeonYellow) {
+            val isPicked = p.id == picked && !running
+            Panel(accent = if (isPicked) NeonCyan else NeonYellow) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -207,7 +220,9 @@ private fun ProgramList(
                     Text(text = p.name, style = NeonType.name, color = MaterialTheme.colorScheme.onSurface)
                     if (p.lastRun) Tag("LAST_RUN", NeonCyan)
                     if (running) Tag("RUNNING", NeonYellow)
+                    if (isPicked) Tag("PICKED", NeonCyan)
                 }
+                if (isPicked) Text(text = "Picked on your home screen: RUN starts it.", style = NeonType.body, color = NeonCyan)
                 if (p.detail.isNotEmpty()) Text(text = wholeParts(p.detail), style = NeonType.plain)
                 p.note?.let { Text(text = it, style = NeonType.body, color = PlainGrey) }
                 p.fitToDeck?.let { Text(text = it.summary, style = NeonType.body, color = NeonYellow) }

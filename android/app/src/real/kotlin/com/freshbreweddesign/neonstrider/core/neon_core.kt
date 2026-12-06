@@ -877,6 +877,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_bio_feed_work(
     ): Int
+    external fun uniffi_neon_core_checksum_method_haven_program_picks(
+    ): Int
     external fun uniffi_neon_core_checksum_method_haven_set_bio_feed(
     ): Int
     external fun uniffi_neon_core_checksum_method_haven_set_labs(
@@ -1047,6 +1049,8 @@ internal object UniffiLib {
     external fun uniffi_neon_core_fn_method_haven_bio_feed_walk(`ptr`: Long,`cloudId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_haven_bio_feed_work(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_neon_core_fn_method_haven_program_picks(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_method_haven_set_bio_feed(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1353,6 +1357,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_bio_feed_work() and 0xFFFF) != 45935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_neon_core_checksum_method_haven_program_picks() and 0xFFFF) != 60566) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_neon_core_checksum_method_haven_set_bio_feed() and 0xFFFF) != 63322) {
@@ -3058,6 +3065,11 @@ public interface HavenInterface {
     fun `bioFeedWork`(`limit`: kotlin.UInt): BioFeedWork
     
     /**
+     * The quick start widget's programs (#564): the one run last first, at most `limit`.
+     */
+    fun `programPicks`(`limit`: kotlin.UInt): List<ProgramPick>
+    
+    /**
      * BIO_FEED's switch, saved in the phone's database.
      */
     fun `setBioFeed`(`on`: kotlin.Boolean)
@@ -3335,6 +3347,23 @@ open class Haven: Disposable, AutoCloseable, HavenInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_neon_core_fn_method_haven_bio_feed_work(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The quick start widget's programs (#564): the one run last first, at most `limit`.
+     */override fun `programPicks`(`limit`: kotlin.UInt): List<ProgramPick> {
+            return FfiConverterSequenceTypeProgramPick.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_neon_core_fn_method_haven_program_picks(
         it,
         
         FfiConverterUInt.lower(`limit`),_status)
@@ -5201,6 +5230,17 @@ data class HavenTotals (
      * LIFETIME_ODOMETER: every walk here, metres.
      */
     var `lifetimeM`: kotlin.Double
+    , 
+    /**
+     * The last 7 local days, oldest first and today last, metres each:
+     * the week widget's bars (#564).
+     */
+    var `daysM`: List<kotlin.Double>
+    , 
+    /**
+     * DAILY_QUOTA's km target the PC syncs (`dailyQuotaKm`), none while off.
+     */
+    var `quotaKm`: kotlin.Double?
     
 ){
     
@@ -5223,6 +5263,8 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterLong.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterDouble.read(buf),
+            FfiConverterSequenceDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
         )
     }
 
@@ -5232,7 +5274,9 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterDouble.allocationSize(value.`weekM`) +
             FfiConverterLong.allocationSize(value.`weekS`) +
             FfiConverterUInt.allocationSize(value.`weekWalks`) +
-            FfiConverterDouble.allocationSize(value.`lifetimeM`)
+            FfiConverterDouble.allocationSize(value.`lifetimeM`) +
+            FfiConverterSequenceDouble.allocationSize(value.`daysM`) +
+            FfiConverterOptionalDouble.allocationSize(value.`quotaKm`)
     )
 
     override fun write(value: HavenTotals, buf: ByteBuffer) {
@@ -5242,6 +5286,8 @@ public object FfiConverterTypeHavenTotals: FfiConverterRustBuffer<HavenTotals> {
             FfiConverterLong.write(value.`weekS`, buf)
             FfiConverterUInt.write(value.`weekWalks`, buf)
             FfiConverterDouble.write(value.`lifetimeM`, buf)
+            FfiConverterSequenceDouble.write(value.`daysM`, buf)
+            FfiConverterOptionalDouble.write(value.`quotaKm`, buf)
     }
 }
 
@@ -6116,6 +6162,55 @@ public object FfiConverterTypeProgramHeart: FfiConverterRustBuffer<ProgramHeart>
             FfiConverterString.write(value.`message`, buf)
             FfiConverterUInt.write(value.`lowBpm`, buf)
             FfiConverterUInt.write(value.`highBpm`, buf)
+    }
+}
+
+
+
+/**
+ * One program for the home screen's quick start widget (#564).
+ */
+data class ProgramPick (
+    var `id`: kotlin.UInt
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * The program run last (LAST_RUN).
+     */
+    var `lastRun`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgramPick: FfiConverterRustBuffer<ProgramPick> {
+    override fun read(buf: ByteBuffer): ProgramPick {
+        return ProgramPick(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProgramPick) = (
+            FfiConverterUInt.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`lastRun`)
+    )
+
+    override fun write(value: ProgramPick, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`lastRun`, buf)
     }
 }
 
@@ -8878,6 +8973,38 @@ public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -9510,6 +9637,34 @@ public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Floa
 /**
  * @suppress
  */
+public object FfiConverterSequenceDouble: FfiConverterRustBuffer<List<kotlin.Double>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Double> {
+        val len = buf.getInt()
+        return List<kotlin.Double>(len) {
+            FfiConverterDouble.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Double>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterDouble.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Double>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterDouble.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -9752,6 +9907,34 @@ public object FfiConverterSequenceTypeIntensitySpan: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeIntensitySpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeProgramPick: FfiConverterRustBuffer<List<ProgramPick>> {
+    override fun read(buf: ByteBuffer): List<ProgramPick> {
+        val len = buf.getInt()
+        return List<ProgramPick>(len) {
+            FfiConverterTypeProgramPick.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ProgramPick>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeProgramPick.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ProgramPick>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeProgramPick.write(it, buf)
         }
     }
 }
