@@ -37,6 +37,8 @@ import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.haven.HavenUi
 import com.freshbreweddesign.neonstrider.haven.SampleHaven
 import com.freshbreweddesign.neonstrider.strava.StravaUi
+import com.freshbreweddesign.neonstrider.update.UpdateAction
+import com.freshbreweddesign.neonstrider.update.UpdateUi
 import com.freshbreweddesign.neonstrider.ui.components.ChoiceButton
 import com.freshbreweddesign.neonstrider.ui.components.CodenameLabel
 import com.freshbreweddesign.neonstrider.ui.components.LinesText
@@ -115,6 +117,8 @@ fun SystemScreen(
     onStrava: (StravaAction) -> Unit = {},
     zoneTilt: Boolean = false,
     zoneTiltRefusal: String? = null,
+    update: UpdateUi = UpdateUi(),
+    onUpdate: (UpdateAction) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -132,6 +136,7 @@ fun SystemScreen(
         if (strava.state.labsOn) StravaPanel(strava, onStrava)
         ThemePanel(theme, themeRefusal, onTheme)
         Labs(link.labsOn, heart.labsOn, onLink, haven.haven.labsOn, onHaven, strava.state.labsOn, onStrava, zoneTilt, zoneTiltRefusal)
+        UpdatesPanel(update, onUpdate)
         Panel {
             Text(text = "ABOUT", style = NeonType.codename, color = MaterialTheme.colorScheme.onSurface)
             PlainText("Version ${BuildConfig.VERSION_NAME}.")

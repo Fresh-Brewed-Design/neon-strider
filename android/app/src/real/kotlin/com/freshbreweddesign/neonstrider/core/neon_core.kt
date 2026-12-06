@@ -789,6 +789,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_neon_core_checksum_func_check_phone_update(
+    ): Int
     external fun uniffi_neon_core_checksum_func_phone_theme(
     ): Int
     external fun uniffi_neon_core_checksum_func_set_phone_theme(
@@ -1072,6 +1074,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_neon_core_fn_init_callback_vtable_secretstore(`vtable`: UniffiVTableCallbackInterfaceSecretStore,
     ): Unit
+    external fun uniffi_neon_core_fn_func_check_phone_update(`installed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_func_phone_theme(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_neon_core_fn_func_set_phone_theme(`dataDir`: RustBuffer.ByValue,`theme`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1195,6 +1199,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_neon_core_checksum_func_check_phone_update() and 0xFFFF) != 49726) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_neon_core_checksum_func_phone_theme() and 0xFFFF) != 6340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -4855,6 +4862,77 @@ public object FfiConverterTypePhoneLinkView: FfiConverterRustBuffer<PhoneLinkVie
 
 
 
+/**
+ * What System -> Updates found (#562): the newest release against the installed APK.
+ */
+data class PhoneUpdate (
+    /**
+     * The newest release's version, without the `v`.
+     */
+    var `version`: kotlin.String
+    , 
+    /**
+     * Newer than the installed one.
+     */
+    var `newer`: kotlin.Boolean
+    , 
+    /**
+     * Its APK to download; none while the release has none.
+     */
+    var `apkUrl`: kotlin.String?
+    , 
+    /**
+     * The release page, with its notes.
+     */
+    var `pageUrl`: kotlin.String
+    , 
+    /**
+     * One line for under CHECK.
+     */
+    var `line`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhoneUpdate: FfiConverterRustBuffer<PhoneUpdate> {
+    override fun read(buf: ByteBuffer): PhoneUpdate {
+        return PhoneUpdate(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhoneUpdate) = (
+            FfiConverterString.allocationSize(value.`version`) +
+            FfiConverterBoolean.allocationSize(value.`newer`) +
+            FfiConverterOptionalString.allocationSize(value.`apkUrl`) +
+            FfiConverterString.allocationSize(value.`pageUrl`) +
+            FfiConverterString.allocationSize(value.`line`)
+    )
+
+    override fun write(value: PhoneUpdate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`version`, buf)
+            FfiConverterBoolean.write(value.`newer`, buf)
+            FfiConverterOptionalString.write(value.`apkUrl`, buf)
+            FfiConverterString.write(value.`pageUrl`, buf)
+            FfiConverterString.write(value.`line`, buf)
+    }
+}
+
+
+
 data class Program (
     /**
      * 0 when creating (ProgramSave assigns the real id).
@@ -8009,6 +8087,22 @@ public object FfiConverterSequenceTypeWalkRow: FfiConverterRustBuffer<List<WalkR
         }
     }
 }
+        /**
+         * CHECK on System -> Updates: asks GitHub for the newest release. Waits
+         * for the network; call it off the main thread. A failure is one sentence.
+         */
+    @Throws(CoreException::class) fun `checkPhoneUpdate`(`installed`: kotlin.String): PhoneUpdate {
+            return FfiConverterTypePhoneUpdate.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_neon_core_fn_func_check_phone_update(
+    
+        
+        FfiConverterString.lower(`installed`),_status)
+}
+    )
+    }
+    
+
         /**
          * The phone's THEME (#563), from neon-core's database in `data_dir`.
          * NEON when none is stored.

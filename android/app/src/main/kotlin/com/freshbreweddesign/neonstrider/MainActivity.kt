@@ -56,6 +56,9 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.freshbreweddesign.neonstrider.ui.screens.ProgramEditing
+import com.freshbreweddesign.neonstrider.update.UpdateAction
+import com.freshbreweddesign.neonstrider.update.UpdateViewModel
+import com.freshbreweddesign.neonstrider.update.createUpdateGateway
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -78,6 +81,10 @@ class MainActivity : ComponentActivity() {
 
     private val strava: StravaViewModel by viewModels {
         viewModelFactory { initializer { StravaViewModel(createStravaGateway(applicationContext)) } }
+    }
+
+    private val updates: UpdateViewModel by viewModels {
+        viewModelFactory { initializer { UpdateViewModel(createUpdateGateway(), BuildConfig.VERSION_NAME) } }
     }
 
     private val theme: ThemeViewModel by viewModels {
@@ -139,6 +146,7 @@ class MainActivity : ComponentActivity() {
             val programs by deck.programs.collectAsStateWithLifecycle()
             val zoneTiltRefusal by deck.zoneTiltRefusal.collectAsStateWithLifecycle()
             val asks by permissions.collectAsStateWithLifecycle()
+            val updateUi by updates.ui.collectAsStateWithLifecycle()
             val havenUi by haven.ui.collectAsStateWithLifecycle()
             val stravaUi by strava.ui.collectAsStateWithLifecycle()
             // LIGHTS_ON: neon-core says when the screen stays on (the setting on and the belt running).
@@ -183,6 +191,8 @@ class MainActivity : ComponentActivity() {
                     onTheme = theme::pick,
                     editing = programEditing,
                     zoneTiltRefusal = zoneTiltRefusal,
+                    update = updateUi,
+                    onUpdate = ::onUpdate,
                 )
             }
         }
@@ -259,6 +269,18 @@ class MainActivity : ComponentActivity() {
             StravaAction.Cancel -> strava.cancelConnect()
             StravaAction.Disconnect -> strava.disconnect()
             StravaAction.UploadNow -> strava.uploadNow()
+        }
+    }
+
+    /** UPDATES: CHECK asks again; DOWNLOAD and NOTES open the browser. */
+    private fun onUpdate(action: UpdateAction) {
+        when (action) {
+            UpdateAction.Check -> updates.check()
+            is UpdateAction.Open -> try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(action.url)))
+            } catch (e: ActivityNotFoundException) {
+                // No browser: CHECK's line stays; nothing else to show.
+            }
         }
     }
 

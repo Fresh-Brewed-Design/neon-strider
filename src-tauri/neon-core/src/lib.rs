@@ -44,10 +44,14 @@ pub mod pocket_heart;
 pub mod pocket_strava;
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_walks;
+// The phone's update check (#562), on the same terms.
+#[cfg(any(feature = "uniffi", feature = "test-support", test))]
+pub mod pocket_update;
 pub mod profile_sweep;
 pub mod programs;
 pub mod protocol;
 pub mod quiet;
+pub mod release;
 pub mod speed_drift;
 pub mod strava_oauth;
 pub mod strava_plan;

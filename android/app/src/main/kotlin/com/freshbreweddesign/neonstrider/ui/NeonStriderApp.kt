@@ -87,6 +87,8 @@ import com.freshbreweddesign.neonstrider.ui.theme.NeonCyan
 import com.freshbreweddesign.neonstrider.ui.theme.NeonStriderTheme
 import com.freshbreweddesign.neonstrider.ui.theme.PlainGrey
 import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
+import com.freshbreweddesign.neonstrider.update.UpdateAction
+import com.freshbreweddesign.neonstrider.update.UpdateUi
 
 /** The bottom navigation's tabs, named as the desktop dashboard's pages. */
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -128,6 +130,8 @@ fun NeonStriderApp(
     onStrava: (StravaAction) -> Unit = {},
     editing: ProgramEditing = ProgramEditing.SAMPLE,
     zoneTiltRefusal: String? = null,
+    update: UpdateUi = UpdateUi(),
+    onUpdate: (UpdateAction) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val backScale = remember { Animatable(1f) }
@@ -179,6 +183,8 @@ fun NeonStriderApp(
                     onStrava = onStrava,
                     zoneTilt = snapshot.zoneTilt,
                     zoneTiltRefusal = zoneTiltRefusal,
+                    update = update,
+                    onUpdate = onUpdate,
                 )
             }
         }
