@@ -1977,8 +1977,8 @@ mod tests {
 
     /// The pulse reaches 120 about 53 s into the cool-down: the 60 s minimum
     /// runs first, the step walks on until 30 s at or under 120, then the
-    /// program ends as any program does, by targets alone: the belt walked
-    /// nothing before the program, so it pauses. Nothing starts the belt.
+    /// program ends: the belt walked nothing before the program, so it stops
+    /// and the walk ends. Nothing starts the belt.
     #[test]
     fn a_cool_down_walks_until_the_pulse_has_dropped_then_the_program_ends() {
         let mut r = cool_down_rig();
@@ -2049,6 +2049,38 @@ mod tests {
         assert!(r.state.program.is_some());
         run_with_pulse(&mut r, 35, |_| Some(100));
         assert!(r.state.program.is_none());
+    }
+
+    /// The pulse levels off at 140 over the cool-down's 120: past its 60 s
+    /// the deck is eased 0.5 km/h every 2 minutes (the program's targets,
+    /// nothing else sent), the belt never stops or pauses, and 10 minutes
+    /// past its minutes the step ends anyway. The program started from a
+    /// still belt, so its end stops the belt and the walk saves once.
+    #[test]
+    fn a_cool_down_whose_pulse_levels_off_eases_the_belt_then_ends_the_walk() {
+        let mut r = cool_down_rig();
+        into_the_cool_down(&mut r);
+        let mark = r.mark();
+        run_with_pulse(&mut r, 60 + 125, |_| Some(140));
+        assert!(r.deck.running_at(2.5), "{} km/h", r.deck.speed_kmh());
+        run_with_pulse(&mut r, 120, |_| Some(140));
+        assert!(r.deck.running_at(2.0), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.controls_since(mark, Control::Pause), 0);
+        assert_eq!(r.controls_since(mark, Control::Stop), 0);
+        assert!(r.state.program.is_some());
+        // 10 minutes past the 60 s, the step and the program end.
+        run_with_pulse(&mut r, 360, |_| Some(140));
+        assert!(r.state.program.is_none(), "ended on the cap");
+        run_with_pulse(&mut r, 30, |_| Some(140));
+        assert_eq!(r.controls_since(mark, Control::Pause), 0, "never paused");
+        assert!(r.controls_since(mark, Control::Stop) >= 1, "the Stop went");
+        assert!(r.deck.belt_still(), "{} km/h", r.deck.speed_kmh());
+        assert_eq!(r.finalised.len(), 1, "the walk was saved once");
+        assert!(
+            !app_starts(&r.commands_since(mark)),
+            "{:?}",
+            r.commands_since(mark)
+        );
     }
 
     /// ZONE_TILT on, a 60 minute walk at 4.0 km/h and 5 % (level 5) holding
@@ -2807,8 +2839,8 @@ mod tests {
     }
 
     /// Diagnostics' POLL_TEST at POLL_RATE's fastest, as on the hardware:
-    /// its speeds, its 0 km/h step's pause, GO for its last step, the end
-    /// leaving the belt paused, and DUMP.
+    /// its speeds, its 0 km/h step's pause, GO for its last step, and the
+    /// end stopping the belt (it started from a still one), saving the walk.
     #[test]
     fn poll_test_runs_at_the_fastest_poll_rate() {
         let mut r = Rig::new();
@@ -2835,19 +2867,13 @@ mod tests {
         r.go();
         r.run(20.0);
         assert!(r.deck.running_at(3.0), "{} km/h", r.deck.speed_kmh());
+        let mark = r.mark();
         r.run(45.0);
         assert!(r.state.active_program().is_none(), "the program ended");
-        r.run(10.0);
-        assert!(
-            r.deck.belt_still() && r.deck.status_code() == 10,
-            "paused, as before it"
-        );
-
-        let mark = r.mark();
-        r.press(DeckAction::Stop);
         r.run(15.0);
-        assert_eq!(r.controls_since(mark, Control::Stop), 1);
+        assert_eq!(r.controls_since(mark, Control::Stop), 1, "its end stops");
         assert!(r.deck.belt_still() && r.deck.status_code() == 0);
+        assert_eq!(r.finalised.len(), 1, "the walk was saved");
     }
 
     /// The deck forgets the speed when it stops (it starts again at its own

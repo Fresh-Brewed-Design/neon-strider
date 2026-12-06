@@ -261,7 +261,8 @@ the whole recovery.
   under the target says the heart has eased off, not that blood pressure and temperature have.
 - Heat and fluid keep it up: after 90 minutes of exercise in 40 °C heat without drinking, heart
   rate and core temperature stayed higher than with fluids (Macartney et al. 2020). In a warm
-  room a pulse-only end may run long. There is no time cap: SKIP and END are always there.
+  room a pulse-only end may run long, so the step ends at most 10 minutes past its minutes
+  (below), and SKIP and END are always there.
 - Not cited: the issue's lead that core temperature recovers slower than heart rate is a
   preprint (Research Square rs-10884677) whose text could not be read, so it is left out.
 
@@ -299,6 +300,19 @@ few beats under the target means little and half a minute of them means more.
   it, since standing still lowers the pulse for a reason that has nothing to do with recovery.
 - Heart rate only decides when the step ends. It never starts, resumes or stops the belt: the
   next step or the program's end follows the same rules as a timed step.
+
+**When the pulse levels off over the target: ease the belt, then end anyway.** At the
+cool-down's pace the pulse settles at the steady value for that effort, which after hard
+intervals (and in a warm room) can sit over the target for a long time: walking itself holds the
+pulse above rest and the slow part of the fall lasts up to 90 minutes (Romero et al. 2017). A
+cool-down at 3 km/h on a 5 % grade is about 3.7 METs by the ACSM walking equation, light walking,
+so its own steady pulse may be near 60 % of maximum. So past its minutes the step looks every
+2 minutes (two of the pulse's 58 s time constants, Hunt et al. 2015): if the pulse is still over
+the target and fell less than 5 bpm in that time, it has levelled off, and the belt eases
+0.5 km/h (down to the deck's slowest) and one incline level (down to the deck's lowest). A pulse
+truly on its way down falls far more than 5 bpm in 2 minutes, and wrist sensors wander a few bpm
+(Thiebaud et al. 2018). The step ends at most 10 minutes past its minutes whatever the pulse
+does: the ACSM's 5 to 10 minutes of easy walking are done by then.
 
 **On by default: one target, 60 %, for every cool-down.** A COOL_DOWN step gets the target
 when it is made (the editor ticks it when a step's kind is set to COOL_DOWN, and it can be
