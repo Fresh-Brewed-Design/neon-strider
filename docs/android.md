@@ -314,6 +314,7 @@ database), off by default.
 ### Try on hardware: #581
 
 - [ ] SCAN finds the watch with Broadcast Heart Rate on; USE links it and the System panel reads LINKED with the bpm.
+- [ ] A Garmin HRM 600 out of pairing mode shows the "hold until it flashes purple" line; holding its button until purple bonds it (Android may ask to pair), and after that it links without pairing mode.
 - [ ] PULSE_RATE shows on Live during a walk from the phone, with the treadmill linked at the same time.
 - [ ] Lock the phone mid-walk: heart rate keeps arriving (the saved walk has no long gap).
 - [ ] Stop broadcasting on the watch: WAITING, and the reading returns within about a minute of starting again.

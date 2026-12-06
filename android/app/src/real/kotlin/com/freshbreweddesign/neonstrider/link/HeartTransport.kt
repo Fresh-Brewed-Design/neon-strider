@@ -59,6 +59,13 @@ class HeartTransport(private val context: Context) {
     private var sensorId: String? = null
     private var measurement: BluetoothGattCharacteristic? = null
     private var subscribeTries = 0
+
+    /**
+     * The last try found the sensor but it turned the link away. A Garmin
+     * HRM 600 links only with devices it is bonded with, so the next link
+     * that is let in (the strap in pairing mode) bonds before discovery.
+     */
+    private var refused = false
     private var scanCallback: ScanCallback? = null
 
     private val queue = GattQueue(Port(), SystemClock::elapsedRealtime)
@@ -152,6 +159,7 @@ class HeartTransport(private val context: Context) {
             ?: return deck.heartLinkDown(LinkFailure.BLUETOOTH_OFF)
         closeGatt()
         stopScan()
+        if (sensorId != id) refused = false
         sensorId = id
         findMs = millis
         subscribeTries = 0
@@ -231,6 +239,7 @@ class HeartTransport(private val context: Context) {
 
     private fun fail(failure: LinkFailure, why: String) {
         Log.w(TAG, "Heart rate link: $why ($failure)")
+        if (HeartPhaseStep.turnedAway(phase, failure)) refused = true
         disconnect(failure)
     }
 
@@ -244,6 +253,16 @@ class HeartTransport(private val context: Context) {
             g.close()
         } catch (e: SecurityException) {
             Log.w(TAG, "Sensor close refused: ${e.message}")
+        }
+    }
+
+    /** Bond with a sensor that turned an earlier try away and is not bonded yet. */
+    private fun bondIfTurnedAway(device: BluetoothDevice) {
+        if (!refused || device.bondState != BluetoothDevice.BOND_NONE) return
+        try {
+            Log.i(TAG, "Bonding with the sensor: ${device.createBond()}")
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Bond refused: ${e.message}")
         }
     }
 
@@ -264,6 +283,7 @@ class HeartTransport(private val context: Context) {
                 if (g !== gatt) return
                 if (newState == BluetoothProfile.STATE_CONNECTED && statusCode == BluetoothGatt.GATT_SUCCESS) {
                     setPhase(HeartPhaseStep.DISCOVERING)
+                    bondIfTurnedAway(g.device)
                     // The desktop's connect settle, then discovery.
                     main.postDelayed({
                         synchronized(this@HeartTransport) {
@@ -275,7 +295,9 @@ class HeartTransport(private val context: Context) {
                     return
                 }
                 Log.i(TAG, "Sensor link down in $phase, status $statusCode")
-                disconnect(HeartPhaseStep.failureOnDrop(phase))
+                val failure = HeartPhaseStep.failureOnDrop(phase)
+                if (failure != null && HeartPhaseStep.turnedAway(phase, failure)) refused = true
+                disconnect(failure)
             }
         }
 
@@ -305,6 +327,7 @@ class HeartTransport(private val context: Context) {
                 if (phase != HeartPhaseStep.SUBSCRIBING) return
                 if (statusCode == BluetoothGatt.GATT_SUCCESS) {
                     setPhase(HeartPhaseStep.LINKED)
+                    refused = false
                     linkedId = sensorId
                 } else if (++subscribeTries < GattTransport.SUBSCRIBE_TRIES) {
                     main.postDelayed(
@@ -406,6 +429,15 @@ enum class HeartPhaseStep {
          * failure (it stopped broadcasting); a connect that never took is
          * [LinkFailure.BUSY]; a drop mid set-up is a timeout.
          */
+        /**
+         * A try that failed in [phase] with [failure] reached the sensor and
+         * was turned away (connect, discovery or subscribe), so the next link
+         * bonds first. A sensor never seen, or one without heart rate, is not.
+         */
+        fun turnedAway(phase: HeartPhaseStep, failure: LinkFailure): Boolean =
+            failure != LinkFailure.NO_SERVICE &&
+                (phase == CONNECTING || phase == DISCOVERING || phase == SUBSCRIBING)
+
         fun failureOnDrop(phase: HeartPhaseStep): LinkFailure? = when (phase) {
             LINKED, IDLE -> null
             FINDING, CONNECTING -> LinkFailure.BUSY

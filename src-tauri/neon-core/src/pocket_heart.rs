@@ -27,8 +27,8 @@
 
 use crate::heart_rate::{
     self, parse_measurement, retry_after, sensor_name, status_label, status_message,
-    HeartRateSensor, HeartStatus, FIND_TIME, KEY_SENSOR_ID, KEY_SENSOR_NAME, SCAN_TIME,
-    STALE_AFTER, WAITING_MESSAGE,
+    HeartRateSensor, HeartStatus, FIND_TIME, KEY_SENSOR_ID, KEY_SENSOR_NAME, PAIR_HINT,
+    REFUSED_MESSAGE, SCAN_TIME, STALE_AFTER, WAITING_MESSAGE,
 };
 use crate::persistence::SettingsStore;
 use crate::pocket::{failure_lines, sentences, LinkFailure, RadioState};
@@ -54,7 +54,7 @@ const NOTHING_FOUND: [&str; 2] = [
 ];
 const NO_MEASUREMENT: &str =
     "The device you picked has no heart rate measurement. Pick a different sensor.";
-const NO_READINGS: &str = "Could not start readings from the heart rate sensor. Try again.";
+const NO_READINGS: &str = "Could not start readings from the sensor.";
 const SCAN_AGAIN: &str = "Scan again to find that sensor.";
 
 /// What the transport should do for the sensor next.
@@ -349,13 +349,20 @@ impl HeartLink {
         }
         let failure = failure.or(gave_up.then_some(LinkFailure::Timeout));
         let (status, error) = match failure {
-            // The sensor went away, or never showed or took the link: a
-            // watch that stopped broadcasting, not a fault.
-            None | Some(LinkFailure::NotFound | LinkFailure::Busy | LinkFailure::Timeout) => {
+            // The sensor went away, or never showed: a watch that stopped
+            // broadcasting, not a fault.
+            None | Some(LinkFailure::NotFound | LinkFailure::Timeout) => {
                 (HeartStatus::Waiting, None)
             }
+            // Seen but the link never took: still waiting, with the way to
+            // pair a strap that links only once bonded (the transport bonds
+            // on the next link it is let in on).
+            Some(LinkFailure::Busy) => (HeartStatus::Waiting, Some(REFUSED_MESSAGE.to_string())),
             Some(LinkFailure::NoService) => (HeartStatus::Error, Some(NO_MEASUREMENT.to_string())),
-            Some(LinkFailure::Other) => (HeartStatus::Error, Some(NO_READINGS.to_string())),
+            Some(LinkFailure::Other) => (
+                HeartStatus::Error,
+                Some(format!("{NO_READINGS} {PAIR_HINT}")),
+            ),
             Some(f) => (HeartStatus::Error, Some(failure_lines(f).join(" "))),
         };
         if failure.is_some() || !was_linked {
@@ -487,10 +494,7 @@ impl HeartLink {
             (true, Some(_), Some(f)) => (HeartStatus::Error, Some(failure_lines(f).join(" "))),
             (true, Some(_), None) => (self.status, self.error.clone()),
         };
-        let message = match status {
-            HeartStatus::Waiting => WAITING_MESSAGE.to_string(),
-            s => status_message(s, error.as_deref(), bpm.is_some()),
-        };
+        let message = status_message(status, error.as_deref(), bpm.is_some());
         HeartLinkView {
             labs_on: self.labs_on,
             status,
@@ -674,6 +678,25 @@ mod tests {
         assert_eq!(h.step(&on_screen(), t), connect_step());
         h.link_up(WATCH);
         assert_eq!(h.failures, 0, "a link resets the backoff");
+    }
+
+    #[test]
+    fn a_strap_that_turns_the_link_away_waits_with_the_way_to_pair_it() {
+        let store = MemoryStore::default();
+        let t = Instant::now();
+        let mut h = picked(&store, t);
+        assert_eq!(h.step(&on_screen(), t), connect_step());
+        h.link_down(Some(LinkFailure::Busy), t);
+        let v = h.view(RadioState::Ready, t);
+        assert_eq!(v.status, HeartStatus::Waiting);
+        assert_eq!(v.message.join(" "), REFUSED_MESSAGE);
+        // A try that fails later in the link names the pairing too.
+        let later = t + Duration::from_secs(10);
+        assert_eq!(h.step(&on_screen(), later), connect_step());
+        h.link_down(Some(LinkFailure::Other), later);
+        let v = h.view(RadioState::Ready, later);
+        assert_eq!(v.status, HeartStatus::Error);
+        assert!(v.message.join(" ").ends_with(PAIR_HINT));
     }
 
     #[test]
