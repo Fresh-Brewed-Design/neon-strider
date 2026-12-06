@@ -10,8 +10,10 @@ export interface SpeedPoint {
 
 /** One segment of the bar: a speed and the seconds walked at it, or the folded rest. */
 export interface GearShare {
-  /** The speed in km/h, rounded to 0.1; null for the segment holding the smaller speeds. */
+  /** The speed in km/h, rounded to 0.1 (a band's bottom); null for the segment holding the smaller speeds. */
   kmh: number | null;
+  /** The top of a band of speeds (3.9 for the band from 3.5); null for a single speed or the folded rest. */
+  toKmh: number | null;
   seconds: number;
   /** How many speeds the segment holds: 1, or more for the folded rest. */
   speeds: number;
@@ -31,6 +33,11 @@ const MAX_SAMPLE_GAP_S = 5;
 const STILL_KMH = 0.05;
 /** Speeds group by the deck's own step, so every distinct speed the belt ran is its own group. */
 const STEP_KMH = 0.1;
+/**
+ * A walk with more distinct speeds than fit groups into bands this wide. Half a km/h is the
+ * smallest step a person feels as a different pace, and it keeps a wandering walk to a few entries.
+ */
+const BAND_KMH = 0.5;
 /**
  * The most entries the legend lists. Five entries of about "3.5 km/h 1h 05m" fit on one or two
  * lines across the History row at 760 px wide and 100 % text; past that, the smallest speeds fold
@@ -60,18 +67,47 @@ export function gearSpread(points: SpeedPoint[]): GearShare[] {
     const kmh = roundKmh(p.speedKmh);
     bySpeed.set(kmh, (bySpeed.get(kmh) ?? 0) + seconds);
   });
-  const all = [...bySpeed].map(([kmh, seconds]) => ({ kmh, seconds, speeds: 1 }));
-  if (all.length <= MAX_ENTRIES) return all.sort((a, b) => a.kmh - b.kmh);
-  // The longest speeds keep their own entry; one entry is kept for the rest.
-  const byTime = [...all].sort((a, b) => b.seconds - a.seconds || a.kmh - b.kmh);
-  const kept = byTime.slice(0, MAX_ENTRIES - 1).sort((a, b) => a.kmh - b.kmh);
+  let all: GearShare[] = [...bySpeed].map(([kmh, seconds]) => ({ kmh, seconds, toKmh: null, speeds: 1 }));
+  if (all.length > MAX_ENTRIES) all = toBands(all);
+  if (all.length <= MAX_ENTRIES) return all.sort(bySlowest);
+  // The longest bands keep their own entry; one entry is kept for the rest.
+  const byTime = [...all].sort((a, b) => b.seconds - a.seconds || bySlowest(a, b));
+  const kept = byTime.slice(0, MAX_ENTRIES - 1).sort(bySlowest);
   const rest = byTime.slice(MAX_ENTRIES - 1);
-  const other: GearShare = { kmh: null, seconds: rest.reduce((t, s) => t + s.seconds, 0), speeds: rest.length };
+  const other: GearShare = { kmh: null, toKmh: null, seconds: rest.reduce((t, s) => t + s.seconds, 0), speeds: rest.reduce((t, s) => t + s.speeds, 0) };
   return [...kept, other];
 }
 
-/** The legend's words for a segment: "3.5 km/h 42m", or "other speeds 4m". */
+function bySlowest(a: GearShare, b: GearShare): number {
+  return (a.kmh ?? 0) - (b.kmh ?? 0);
+}
+
+/** Groups single speeds into `BAND_KMH` bands, each floored to its bottom (3.5 to 3.9 is one band). */
+function toBands(singles: GearShare[]): GearShare[] {
+  const perBand = BAND_KMH / STEP_KMH;
+  const bands = new Map<number, GearShare>();
+  for (const s of singles) {
+    const bottom = Math.floor(Math.round((s.kmh ?? 0) / STEP_KMH) / perBand) * perBand;
+    const band = bands.get(bottom) ?? {
+      kmh: Number((bottom * STEP_KMH).toFixed(1)),
+      toKmh: Number(((bottom + perBand - 1) * STEP_KMH).toFixed(1)),
+      seconds: 0,
+      speeds: 0,
+    };
+    band.seconds += s.seconds;
+    band.speeds += s.speeds;
+    bands.set(bottom, band);
+  }
+  return [...bands.values()];
+}
+
+/** The legend's words for a segment: "3.5 km/h 42m", "3.5 to 3.9 km/h 42m" for a band, or "other speeds 4m". */
 export function gearLabel(share: GearShare): string {
-  const name = share.kmh === null ? "other speeds" : `${share.kmh.toFixed(1)} km/h`;
+  const name =
+    share.kmh === null
+      ? "other speeds"
+      : share.toKmh === null
+        ? `${share.kmh.toFixed(1)} km/h`
+        : `${share.kmh.toFixed(1)} to ${share.toKmh.toFixed(1)} km/h`;
   return `${name} ${formatDuration(share.seconds)}`;
 }

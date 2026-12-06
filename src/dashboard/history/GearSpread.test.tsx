@@ -18,36 +18,51 @@ describe("gearSpread", () => {
   it("sums seconds per speed, slowest first", () => {
     const shares = gearSpread(walk([[4, 600], [3.5, 1200], [4, 300]]));
     expect(shares).toEqual([
-      { kmh: 3.5, seconds: 1200, speeds: 1 },
-      { kmh: 4, seconds: 900, speeds: 1 },
+      { kmh: 3.5, seconds: 1200, speeds: 1, toKmh: null },
+      { kmh: 4, seconds: 900, speeds: 1, toKmh: null },
     ]);
   });
 
   it("counts moving seconds only", () => {
     const shares = gearSpread(walk([[0, 60], [3, 120], [0, 300], [3, 60], [0.04, 30]]));
-    expect(shares).toEqual([{ kmh: 3, seconds: 180, speeds: 1 }]);
+    expect(shares).toEqual([{ kmh: 3, seconds: 180, speeds: 1, toKmh: null }]);
   });
 
   it("groups by the speed rounded to 0.1 km/h", () => {
     const shares = gearSpread(walk([[3.46, 10], [3.54, 10], [3.449, 10]]));
     expect(shares).toEqual([
-      { kmh: 3.4, seconds: 10, speeds: 1 },
-      { kmh: 3.5, seconds: 20, speeds: 1 },
+      { kmh: 3.4, seconds: 10, speeds: 1, toKmh: null },
+      { kmh: 3.5, seconds: 20, speeds: 1, toKmh: null },
     ]);
   });
 
   it("caps a long gap between samples", () => {
     const shares = gearSpread([...walk([[3, 10]]), ...walk([[3, 10]], 1000)]);
     // Nine 1 s steps, the gap counted as 5 s, then ten more (the last stands for 1 s).
-    expect(shares).toEqual([{ kmh: 3, seconds: 24, speeds: 1 }]);
+    expect(shares).toEqual([{ kmh: 3, seconds: 24, speeds: 1, toKmh: null }]);
   });
 
-  it("folds the shortest speeds into one entry past the legend's limit", () => {
-    const runs: [number, number][] = [[3, 600], [3.1, 500], [3.2, 400], [3.3, 300], [3.4, 20], [3.5, 10]];
+  it("groups a wandering walk into 0.5 km/h bands", () => {
+    const runs: [number, number][] = [[3, 100], [3.2, 100], [3.4, 100], [3.5, 100], [3.7, 100], [3.9, 100], [4.2, 100], [4.4, 100]];
+    const shares = gearSpread(walk(runs));
+    expect(shares).toEqual([
+      { kmh: 3, toKmh: 3.4, seconds: 300, speeds: 3 },
+      { kmh: 3.5, toKmh: 3.9, seconds: 300, speeds: 3 },
+      { kmh: 4, toKmh: 4.4, seconds: 200, speeds: 2 },
+    ]);
+    expect(shares.every((s) => s.kmh !== null)).toBe(true);
+  });
+
+  it("labels a band with its bottom and top", () => {
+    expect(gearLabel({ kmh: 3.5, toKmh: 3.9, seconds: 12 * 60, speeds: 4 })).toBe("3.5 to 3.9 km/h 12m");
+  });
+
+  it("folds the shortest bands into one entry past the legend's limit", () => {
+    const runs: [number, number][] = [[2, 600], [2.5, 500], [3, 400], [3.5, 300], [4, 20], [4.5, 10]];
     const shares = gearSpread(walk(runs));
     expect(shares).toHaveLength(MAX_ENTRIES);
-    expect(shares.map((s) => s.kmh)).toEqual([3, 3.1, 3.2, 3.3, null]);
-    expect(shares[MAX_ENTRIES - 1]).toEqual({ kmh: null, seconds: 30, speeds: 2 });
+    expect(shares.map((s) => s.kmh)).toEqual([2, 2.5, 3, 3.5, null]);
+    expect(shares[MAX_ENTRIES - 1]).toEqual({ kmh: null, toKmh: null, seconds: 30, speeds: 2 });
   });
 
   it("keeps every speed while they fit", () => {
@@ -61,8 +76,8 @@ describe("gearSpread", () => {
   });
 
   it("labels a speed and the folded rest", () => {
-    expect(gearLabel({ kmh: 3.5, seconds: 42 * 60, speeds: 1 })).toBe("3.5 km/h 42m");
-    expect(gearLabel({ kmh: null, seconds: 3900, speeds: 3 })).toBe("other speeds 1h 05m");
+    expect(gearLabel({ kmh: 3.5, seconds: 42 * 60, speeds: 1, toKmh: null })).toBe("3.5 km/h 42m");
+    expect(gearLabel({ kmh: null, toKmh: null, seconds: 3900, speeds: 3 })).toBe("other speeds 1h 05m");
   });
 });
 

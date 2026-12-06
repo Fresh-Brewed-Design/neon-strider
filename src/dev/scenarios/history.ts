@@ -86,7 +86,7 @@ function mockSamples(sessionId: number) {
   const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
   // One sample a second over 20 minutes, as the engine saves them; `i` counts 10 s blocks.
   // Every other walk steps between three speeds (3.0, 3.5 and 4.0 km/h), so GEAR_SPREAD
-  // shows a few clean segments; the rest wander on a sine, so it folds the small ones.
+  // shows a few clean segments; the rest wander on a sine, so they group into 0.5 km/h bands.
   const stepped = sessionId % 2 === 0;
   return Array.from({ length: 1200 }, (_, k) => {
     const i = Math.floor(k / 10);
