@@ -19,6 +19,6 @@ label: string,
 message: string, 
 /**
  * Seconds the step still waits for the pulse to settle before the zone
- * trims the belt (`programs::ZONE_SETTLE`); none once it trims.
+ * trims the belt (`programs::ZONE_SETTLE_MIN`); none once it trims.
  */
 settle_s: number | null, };

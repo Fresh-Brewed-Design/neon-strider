@@ -1,7 +1,7 @@
 // PULSE_RATE's heart rate zone (#125). ?hrzone=under|in|over: a watch reading
 // below, inside or above a 133 to 152 bpm zone step (70 to 80 % of 190);
 // =wait the zone step with the watch picked but no reading yet; =settling a
-// reading below the zone while the step waits 75 s more for the pulse to settle.
+// reading below the zone while the step waits 30 s more for the pulse to settle.
 import type { ZoneBand } from "../../ipc";
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
@@ -52,7 +52,7 @@ export const hrZone: Scenario = {
           : "Reading heart rate from the sensor.",
       bpm,
       history: history(bpm),
-      zone: mockZone(133, 152, bpm, flag === "settling" ? 75 : null),
+      zone: mockZone(133, 152, bpm, flag === "settling" ? 30 : null),
     });
   },
 };
