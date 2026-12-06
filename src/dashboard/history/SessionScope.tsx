@@ -3,6 +3,7 @@ import { SessionRepository } from "../../services/db/repositories/sessionReposit
 import type { Sample } from "../../services/db/schema";
 import type { MergedSession } from "../../services/sessionMerge";
 import { formatDuration } from "../../format";
+import { GearSpread } from "./GearSpread";
 import { centredLabelsFit, readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
 
 const HEIGHT = 150;
@@ -236,6 +237,7 @@ export function SessionScope({ session }: { session: MergedSession }) {
           </span>
         )}
       </div>
+      <GearSpread points={points} />
     </div>
   );
 }

@@ -1,0 +1,1 @@
+- History: an opened walk shows GEAR_SPREAD under its chart, one bar splitting the walk's moving time across the belt speeds it ran.
