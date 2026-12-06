@@ -52,6 +52,7 @@ pub mod pocket_walks;
 #[cfg(any(feature = "uniffi", feature = "test-support", test))]
 pub mod pocket_update;
 pub mod profile_sweep;
+pub mod program_tally;
 pub mod programs;
 pub mod protocol;
 pub mod quiet;

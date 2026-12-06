@@ -149,7 +149,18 @@ data class HavenTotals(
 )
 
 /** A program on the quick start widget (#564): neon-core's `ProgramPick`. */
-data class QuickProgram(val id: Int, val name: String, val lastRun: Boolean)
+data class QuickProgram(
+    val id: Int,
+    val name: String,
+    val lastRun: Boolean,
+    /** The Programs row's line: "45 min · 4 steps · ≈3.1 km". */
+    val detail: String = "",
+    /** PROGRAM_TALLY (#583): joined walks that ran it, counted as the PC counts them. */
+    val walks: Int = 0,
+    val meters: Double = 0.0,
+    /** End of the newest of those walks; null for a program never run. */
+    val lastEndMs: Long? = null,
+)
 
 /** BELT_SERVICE: neon-core's `BeltReminder`, the PC's belt reminder. */
 data class BeltService(

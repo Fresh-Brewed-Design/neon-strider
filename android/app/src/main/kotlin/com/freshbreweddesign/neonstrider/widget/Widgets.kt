@@ -458,13 +458,15 @@ class ProgramWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ProgramContent(rows: List<Pair<Int, String>>) {
+private fun ProgramContent(rows: List<ProgramRow>) {
     val context = LocalContext.current
+    // Each row's length and tally line where the widget is tall enough for every row to have one.
+    val lines = LocalSize.current.height >= ROW_WITH_LINE * rows.size.coerceAtLeast(1) + 40.dp
     Frame(actionStartActivity(Widgets.open(context, Widgets.TAB_PROGRAMS))) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Codename("ROUTINE_LIBRARY")
             if (rows.isEmpty()) Plain(WidgetWords.NO_PROGRAMS)
-            rows.forEach { (id, name) ->
+            rows.forEach { row ->
                 Spacer(GlanceModifier.height(6.dp))
                 Box(
                     modifier = GlanceModifier
@@ -472,18 +474,24 @@ private fun ProgramContent(rows: List<Pair<Int, String>>) {
                         .background(GlanceTheme.colors.surfaceVariant)
                         .cornerRadius(8.dp)
                         .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .clickable(actionStartActivity(Widgets.open(context, Widgets.TAB_PROGRAMS, id))),
+                        .clickable(actionStartActivity(Widgets.open(context, Widgets.TAB_PROGRAMS, row.id))),
                 ) {
-                    Text(
-                        text = name,
-                        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                    )
+                    Column {
+                        Text(
+                            text = row.name,
+                            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                        )
+                        if (lines && row.line != null) Plain(row.line)
+                    }
                 }
             }
         }
     }
 }
+
+/** A quick start row with its second line: two lines of text, the padding and the gap above. */
+private val ROW_WITH_LINE = 56.dp
 
 class ProgramWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ProgramWidget()

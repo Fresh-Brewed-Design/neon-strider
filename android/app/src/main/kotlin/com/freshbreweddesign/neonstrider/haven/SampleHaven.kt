@@ -22,7 +22,13 @@ object SampleHaven {
     val totals = HavenTotals(todayM = 5_760.0, todayS = 4_630, weekM = 11_840.0, weekS = 9_430, weekWalks = 4, lifetimeM = 412_600.0,
         daysM = listOf(2_410.0, 0.0, 3_350.0, 1_480.0, 0.0, 4_600.0, 5_760.0), quotaKm = 8.0)
 
-    val programs = listOf(QuickProgram(2, "Workday", lastRun = true), QuickProgram(1, "Brisk", lastRun = false), QuickProgram(3, "VO2 max", lastRun = false))
+    val programs = listOf(
+        QuickProgram(2, "Workday", lastRun = true, detail = "5 min every 30 min · 3.0 km/h · 0.0% · ≈0.3 km a cycle",
+            walks = 12, meters = 31_000.0, lastEndMs = System.currentTimeMillis() - 2 * 3_600_000L),
+        QuickProgram(1, "Brisk", lastRun = false, detail = "30 min · 3 steps · ≈2.3 km",
+            walks = 3, meters = 6_900.0, lastEndMs = System.currentTimeMillis() - 3 * 86_400_000L),
+        QuickProgram(3, "VO2 max", lastRun = false, detail = "32 min · 9 steps · ≈2.6 km · heart zone · pulse end"),
+    )
 
     val signedIn = HavenState.OFF.copy(
         account = Account.SIGNED_IN,
