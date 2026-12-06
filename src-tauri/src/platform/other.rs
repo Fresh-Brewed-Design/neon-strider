@@ -114,6 +114,11 @@ pub fn presenting() -> bool {
     false
 }
 
+/// No pairing stand-in here: a sensor that needs pairing is paired in the OS settings.
+pub fn ble_pair(_address: u64) -> Result<bool, String> {
+    Ok(false)
+}
+
 pub fn peripheral_add(
     _service: &super::PeripheralService,
     _events: super::PeripheralEvents,

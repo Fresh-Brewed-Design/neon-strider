@@ -76,19 +76,21 @@ pub fn describe_failure(step: Step, raw: &str) -> Failure {
                 "Could not scan for the heart rate sensor. Try again.".to_string(),
                 "the scan failed",
             ),
+            // Still waiting, not a fault: a strap that wants pairing links
+            // once it is paired (`worker::connect` pairs on the next try).
             Step::Connect => (
                 true,
-                WAITING_MESSAGE.to_string(),
+                REFUSED_MESSAGE.to_string(),
                 "the sensor did not accept the connection",
             ),
             Step::DiscoverServices => (
                 false,
-                "Could not read the services of the heart rate sensor. Try again.".to_string(),
+                format!("Could not read the sensor's services. {PAIR_HINT}"),
                 "the sensor's services could not be read",
             ),
             Step::Subscribe => (
                 false,
-                "Could not start readings from the heart rate sensor. Try again.".to_string(),
+                format!("Could not start readings from the sensor. {PAIR_HINT}"),
                 "the sensor would not start sending readings",
             ),
         },
@@ -118,7 +120,7 @@ mod tests {
         ] {
             let f = describe_failure(Step::Connect, raw);
             assert!(f.waiting, "{raw}");
-            assert_eq!(f.message, WAITING_MESSAGE);
+            assert_eq!(f.message, REFUSED_MESSAGE);
             assert!(f.log.starts_with("connect failed: "));
             assert!(f.log.contains(raw));
         }
@@ -170,6 +172,7 @@ mod tests {
     fn messages_are_short_and_have_no_dashes() {
         let msgs = [
             WAITING_MESSAGE.to_string(),
+            describe_failure(Step::Connect, "x").message,
             describe_failure(Step::Find, "Other error: x").message,
             describe_failure(Step::DiscoverServices, "x").message,
             describe_failure(Step::Subscribe, "x").message,

@@ -51,6 +51,9 @@ struct Runtime {
     failed_at: Option<Instant>,
     /// Failed attempts in a row, for the backoff; reset by a link or a pick.
     failures: u32,
+    /// The last try found the sensor but it would not take the link: the
+    /// next try pairs first (a Garmin HRM 600 links only once paired).
+    refused: bool,
     scanning: bool,
     found: Vec<HeartRateSensor>,
     /// The PULSE_RATE chart's rolling window.
@@ -163,6 +166,7 @@ fn drop_link(sensor: Option<HeartRateSensor>) {
         rt.bpm_at = None;
         rt.failed_at = None;
         rt.failures = 0;
+        rt.refused = false;
         rt.connecting = false;
         rt.history.clear();
         rt.link.take()
@@ -309,12 +313,12 @@ async fn tick() {
                 rt.status = HeartStatus::Searching;
             }
         }
-        go.then(|| (rt.sensor.clone(), rt.generation))
+        go.then(|| (rt.sensor.clone(), rt.generation, rt.refused))
     });
-    let Some((Some(sensor), generation)) = start else {
+    let Some((Some(sensor), generation, pair_first)) = start else {
         return;
     };
-    if let Err((step, raw)) = connect(&sensor, generation).await {
+    if let Err((step, raw)) = connect(&sensor, generation, pair_first).await {
         with(|rt| {
             if rt.generation != generation {
                 return;
@@ -324,6 +328,8 @@ async fn tick() {
             if raw == SCAN_BUSY {
                 return;
             }
+            // Found but turned away: pair before the next try.
+            rt.refused = step != Step::Find && !raw.to_lowercase().contains(NO_MEASUREMENT);
             let failure = describe_failure(step, &raw);
             // Logged once per new reason, so an absent watch doesn't fill the log.
             if rt.logged.as_deref() != Some(failure.log.as_str()) {
@@ -379,8 +385,30 @@ async fn find(sensor: &HeartRateSensor) -> Result<Peripheral, StepError> {
     found.ok_or_else(|| (Step::Find, NOT_FOUND.to_string()))
 }
 
-async fn connect(sensor: &HeartRateSensor, generation: u64) -> Result<(), StepError> {
+/// Pair with the sensor `p` (Windows only; elsewhere the OS pairs by itself).
+/// A sensor outside pairing mode refuses, and the connect that follows fails
+/// as before, so only the log hears of it.
+async fn pair(p: &Peripheral) {
+    let key = crate::deck_profile::device_key(&p.id().to_string());
+    let Ok(address) = u64::from_str_radix(&key, 16) else {
+        return;
+    };
+    match crate::util::blocking(move || crate::platform::ble_pair(address)).await {
+        Ok(true) => log::info!("HEART_LINK: paired with the sensor"),
+        Ok(false) => {}
+        Err(why) => log::info!("HEART_LINK: pairing failed: {why}"),
+    }
+}
+
+async fn connect(
+    sensor: &HeartRateSensor,
+    generation: u64,
+    pair_first: bool,
+) -> Result<(), StepError> {
     let p = find(sensor).await?;
+    if pair_first {
+        pair(&p).await;
+    }
     p.connect()
         .await
         .map_err(|e| (Step::Connect, e.to_string()))?;
@@ -409,6 +437,7 @@ async fn connect(sensor: &HeartRateSensor, generation: u64) -> Result<(), StepEr
             rt.status = HeartStatus::Connected;
             rt.error = None;
             rt.failures = 0;
+            rt.refused = false;
             rt.logged = None;
         }
         current

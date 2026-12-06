@@ -322,6 +322,15 @@ fn hold_message() -> String {
 pub const WAITING_MESSAGE: &str =
     "Waiting for heart rate. On a Garmin watch, start an activity or turn on Broadcast Heart Rate.";
 
+/// Shown while a sensor that the scan sees will not take the link. A
+/// Garmin HRM 600 links only with a device it is paired with, so outside
+/// pairing mode it turns away a PC that has never paired with it; the
+/// desktop pairs on the next try (`platform::ble_pair`).
+pub const REFUSED_MESSAGE: &str = "The sensor would not link. On a Garmin HRM 600, hold its button until it flashes purple to pair it.";
+/// How to pair a Garmin HRM 600: the last sentence of every refusal.
+pub const PAIR_HINT: &str =
+    "On a Garmin HRM 600, hold its button until it flashes purple to pair it.";
+
 /// The raw reason when a linked device has no heart rate measurement.
 pub const NO_MEASUREMENT: &str = "no heart rate measurement";
 /// The raw reason when the picked sensor is not in range.
@@ -338,7 +347,8 @@ pub fn status_label(status: HeartStatus) -> &'static str {
     }
 }
 
-/// The sentence for a status; `error` is the reason when it failed, and
+/// The sentence for a status; `error` is the reason when it failed or
+/// waits for something other than a broadcast, and
 /// `reading` says whether a fresh reading is arriving.
 pub fn status_message(status: HeartStatus, error: Option<&str>, reading: bool) -> String {
     match status {
@@ -349,7 +359,7 @@ pub fn status_message(status: HeartStatus, error: Option<&str>, reading: bool) -
             "Looking for the heart rate sensor. On a watch, switch on Broadcast Heart Rate."
                 .to_string()
         }
-        HeartStatus::Waiting => WAITING_MESSAGE.to_string(),
+        HeartStatus::Waiting => error.unwrap_or(WAITING_MESSAGE).to_string(),
         HeartStatus::Connected if reading => "Reading heart rate from the sensor.".to_string(),
         HeartStatus::Connected => {
             "Linked to the heart rate sensor, waiting for a reading.".to_string()
@@ -456,6 +466,16 @@ mod tests {
             status_message(HeartStatus::Error, Some("No adapter"), false),
             "No adapter"
         );
+        assert_eq!(
+            status_message(HeartStatus::Waiting, None, false),
+            WAITING_MESSAGE
+        );
+        assert_eq!(
+            status_message(HeartStatus::Waiting, Some(REFUSED_MESSAGE), false),
+            REFUSED_MESSAGE
+        );
+        assert!(REFUSED_MESSAGE.ends_with(PAIR_HINT));
+        assert!(!REFUSED_MESSAGE.contains('\u{2014}') && !REFUSED_MESSAGE.contains('\u{2013}'));
     }
 
     #[test]
