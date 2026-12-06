@@ -80,4 +80,44 @@ class NotificationWordsTest {
         assertEquals(emptyList<NotificationAction>(), NotificationWords.actions(s))
         assertNull(NotificationWords.text(withLink(SampleSnapshots.idle)))
     }
+
+    @Test
+    fun onTheLockScreenOnlyGoAndNextAskForAnUnlock() {
+        val waiting = NotificationWords.actions(withLink(SampleSnapshots.programWaiting))
+        assertEquals(listOf(true, true, false), waiting.map { it.needsUnlock })
+        val running = NotificationWords.actions(withLink(SampleSnapshots.programRunning))
+        assertEquals(listOf(false, true, false), running.map { it.needsUnlock })
+        assertFalse(NotificationWords.actions(withLink(SampleSnapshots.walking)).any { it.needsUnlock })
+        // Every press that may start the belt asks.
+        for (s in listOf(SampleSnapshots.programWaiting, SampleSnapshots.programRunning, SampleSnapshots.walking)) {
+            for (a in NotificationWords.actions(withLink(s))) {
+                if (a.press in starts) assertEquals(a.word, true, a.needsUnlock)
+            }
+        }
+    }
+
+    @Test
+    fun theChipShowsTheKmOrWhatTheWalkWaitsFor() {
+        assertEquals("1.38 km", NotificationWords.chip(withLink(SampleSnapshots.walking)))
+        assertEquals("GO", NotificationWords.chip(withLink(SampleSnapshots.programWaiting)))
+        val paused = SampleSnapshots.walking.copy(belt = SampleSnapshots.walking.belt.copy(status = BeltStatus.PAUSED))
+        assertEquals("STASIS", NotificationWords.chip(withLink(paused)))
+        assertNull(NotificationWords.chip(withLink(SampleSnapshots.idle)))
+        assertNull(NotificationWords.chip(SampleSnapshots.offline))
+    }
+
+    @Test
+    fun theBarIsTheProgramsStepsOrTodayAgainstTheQuota() {
+        val program = NotificationWords.progress(withLink(SampleSnapshots.programRunning), null, null)
+        assertEquals(LiveProgress(listOf(1, 1, 1), 1), program)
+        // 2.5 km before this walk, 1.384 km in it, against 5 km.
+        val walk = NotificationWords.progress(withLink(SampleSnapshots.walking), 2500.0, 5.0)
+        assertEquals(LiveProgress(listOf(5000), 3884), walk)
+        // Past the target the bar stays full.
+        assertEquals(LiveProgress(listOf(5000), 5000), NotificationWords.progress(withLink(SampleSnapshots.walking), 9000.0, 5.0))
+        // No quota, or today not read yet: no bar.
+        assertNull(NotificationWords.progress(withLink(SampleSnapshots.walking), 2500.0, null))
+        assertNull(NotificationWords.progress(withLink(SampleSnapshots.walking), null, 5.0))
+        assertNull(NotificationWords.progress(withLink(SampleSnapshots.idle), 2500.0, 5.0))
+    }
 }

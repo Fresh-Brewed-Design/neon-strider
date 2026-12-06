@@ -98,4 +98,23 @@ class WidgetWordsTest {
         val rows = WidgetWords.programs(listOf(QuickProgram(2, "Workday", true), QuickProgram(1, "Brisk", false)))
         assertEquals(listOf(2 to "Workday // LAST_RUN", 1 to "Brisk"), rows)
     }
+
+    @Test
+    fun onlyGoAndNextWaitForAnUnlock() {
+        assertEquals(setOf(WidgetPress.GO, WidgetPress.NEXT), WidgetPress.entries.filter { it.startsBelt }.toSet())
+    }
+
+    @Test
+    fun theShortcutsAreLiveTheLastProgramAndHistory() {
+        val entries = AppShortcuts.entries(SampleHaven.programs)
+        assertEquals(listOf("live", "last_program", "history"), entries.map { it.id })
+        val last = entries[1]
+        assertEquals("Workday", last.short)
+        assertEquals(Widgets.TAB_PROGRAMS to 2, last.tab to last.program)
+        // No program run yet: Live and History only. A long name is cut for the launcher.
+        assertEquals(listOf("live", "history"), AppShortcuts.entries(emptyList()).map { it.id })
+        val long = AppShortcuts.entries(listOf(QuickProgram(9, "Long recovery walk", true)))[1]
+        assertEquals("Long recov", long.short)
+        assertEquals("Pick Long recovery walk", long.long)
+    }
 }

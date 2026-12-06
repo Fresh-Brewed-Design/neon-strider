@@ -19,12 +19,14 @@ import java.util.Locale
  * STASIS, DUMP and a program's HOLD, GO, NEXT and END. Nothing here starts
  * a manual walk: ENGAGE and RE-JACK open Live instead.
  */
-enum class WidgetPress(val press: DeckPress) {
+enum class WidgetPress(val press: DeckPress, val startsBelt: Boolean = false) {
     PAUSE(DeckPress.Pause),
     HOLD(DeckPress.ProgramPause),
     DUMP(DeckPress.Stop),
-    GO(DeckPress.ToggleStart),
-    NEXT(DeckPress.ProgramSkip),
+
+    /** GO and NEXT may start the belt, so on the lock screen they wait for an unlock (#565). */
+    GO(DeckPress.ToggleStart, startsBelt = true),
+    NEXT(DeckPress.ProgramSkip, startsBelt = true),
     END(DeckPress.ProgramEnd),
     ;
 
@@ -134,6 +136,9 @@ object WidgetWords {
     /** The quick start widget's rows: the one run last first, tagged. */
     fun programs(list: List<QuickProgram>): List<Pair<Int, String>> =
         list.map { it.id to if (it.lastRun) "${it.name} // LAST_RUN" else it.name }
+
+    /** A GO or NEXT pressed on the lock screen: only an unlocked phone starts the belt. */
+    const val UNLOCK_FIRST = "Unlock the phone to press GO or NEXT."
 
     /** The quick start widget with no programs. */
     const val NO_PROGRAMS = "No programs yet."

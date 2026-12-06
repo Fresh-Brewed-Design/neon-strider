@@ -1,10 +1,23 @@
 package com.freshbreweddesign.neonstrider.ui
 
+import com.freshbreweddesign.neonstrider.deck.BeltStatus
 import com.freshbreweddesign.neonstrider.deck.DeckPress
 import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
+import kotlin.math.roundToInt
 
-/** A notification button: its codename and the press it sends. */
-data class NotificationAction(val word: String, val press: DeckPress)
+/**
+ * A notification button: its codename and the press it sends. [needsUnlock]
+ * marks a press that may start the belt (GO, NEXT): on the lock screen
+ * Android asks for the phone to be unlocked first (#565).
+ */
+data class NotificationAction(val word: String, val press: DeckPress, val needsUnlock: Boolean = false)
+
+/**
+ * The Live Update's bar (Android 16, #565): segments of the given lengths,
+ * filled up to [progress]. A program's steps, one segment each, or today's
+ * km against DAILY_QUOTA in metres.
+ */
+data class LiveProgress(val segments: List<Int>, val progress: Int)
 
 /**
  * The link notification's words, which keep the link and the walk going
@@ -47,8 +60,8 @@ object NotificationWords {
         if (s.program != null) {
             val main = LiveWords.mainButton(s).takeIf { it.word == "HOLD" || it.word == "GO" }
             return listOfNotNull(
-                main?.let { NotificationAction(it.word, it.press) },
-                NotificationAction(LiveWords.next.word, LiveWords.next.press),
+                main?.let { NotificationAction(it.word, it.press, needsUnlock = it.word == "GO") },
+                NotificationAction(LiveWords.next.word, LiveWords.next.press, needsUnlock = true),
                 NotificationAction(LiveWords.end.word, LiveWords.end.press),
             )
         }
@@ -59,5 +72,38 @@ object NotificationWords {
         }
         val dump = NotificationAction(LiveWords.dump.word, DeckPress.Stop).takeIf { LiveWords.canDump(s) }
         return listOfNotNull(pause, dump)
+    }
+
+    /**
+     * The status bar chip's few characters during a walk (a Live Update on
+     * Android 16): GO while a program waits for it, STASIS on a paused belt,
+     * else the walk's km. Null with no walk.
+     */
+    fun chip(s: DeckSnapshot): String? {
+        if (!s.link.connected || (!s.walk.active && s.program == null)) return null
+        return when {
+            s.program?.waiting == true -> "GO"
+            s.belt.status == BeltStatus.PAUSED -> "STASIS"
+            else -> "${Format.km(s.walk.distanceM)} km"
+        }
+    }
+
+    /**
+     * The Live Update's bar: a running program's steps, one segment each,
+     * filled to the step under way; else, on a walk with DAILY_QUOTA set,
+     * today's metres ([todayBeforeM] walked before this walk) against it.
+     * Null shows no bar.
+     */
+    fun progress(s: DeckSnapshot, todayBeforeM: Double?, quotaKm: Double?): LiveProgress? {
+        if (!s.link.connected) return null
+        val p = s.program
+        if (p != null) {
+            if (p.stepCount <= 0) return null
+            return LiveProgress(List(p.stepCount) { 1 }, p.stepIndex.coerceIn(0, p.stepCount))
+        }
+        if (!s.walk.active || quotaKm == null || quotaKm <= 0 || todayBeforeM == null) return null
+        val target = (quotaKm * 1000).roundToInt()
+        val walked = (todayBeforeM + s.walk.distanceM).roundToInt().coerceIn(0, target)
+        return LiveProgress(listOf(target), walked)
     }
 }

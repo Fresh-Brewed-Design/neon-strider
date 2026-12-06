@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The HISTORY shortcut (#565): a clock face. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF0D0D14"
+        android:pathData="M24,0a24,24 0 1,0 0.01,0z" />
+    <path
+        android:fillColor="#FF00F3FF"
+        android:fillType="evenOdd"
+        android:pathData="M24,11a13,13 0 1,0 0.01,0z M24,14a10,10 0 1,1 -0.01,0z M22.5,17h3v8.4l5,3 -1.5,2.6 -6.5,-3.9z" />
+</vector>

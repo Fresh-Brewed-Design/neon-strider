@@ -565,6 +565,36 @@ layout in the picker (`res/layout/widget_preview_*.xml`).
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] Switch THEME to MATERIAL_YOU: the widgets take the wallpaper's colours.
 
+## Tile, shortcuts and the Live Update (#565)
+
+The system's own surfaces. Their words are pure functions (`ui/TileWords.kt`, `ui/NotificationWords.kt`,
+`AppShortcuts.entries`), tested on the JVM. None of them starts the belt.
+
+- **Quick Settings tile** (`widget/DeckTileService.kt`): the link's codename (LINKED, NO_CARRIER) with
+  the treadmill's name, or during a walk its km. While the belt moves a tap pauses it (STASIS, or HOLD
+  on a program), which works on the lock screen; otherwise a tap opens Live, after an unlock. It reads
+  the deck the app made, as the widgets do, so it never opens a link.
+- **App shortcuts** (`widget/AppShortcuts.kt`, a long press on the launcher icon): LIVE, the program
+  run last (Programs with it PICKED; RUN starts it) and HISTORY. They follow the program list as the
+  widgets do.
+- **Live Update** (Android 16): the link notification asks to be promoted
+  (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing`). Its status bar chip reads the walk's
+  km, STASIS on a paused belt or GO while a program waits; its bar is the running program's steps,
+  one segment each, or today's km against DAILY_QUOTA (today's total is read as the walk begins).
+  Earlier versions keep the plain ongoing notification. The user can turn Live Updates off in the
+  app's notification settings.
+- **Lock screen**: the notification shows in full there. STASIS, HOLD, DUMP and END work without an
+  unlock; GO and NEXT, which may start the belt, ask for one (`setAuthenticationRequired`). A widget's
+  GO or NEXT pressed while the phone is locked is refused with a note to unlock first.
+
+### Try on hardware: #565
+
+- [ ] Add the tile: it reads LINKED and the treadmill's name; during a walk, the km.
+- [ ] Lock the phone mid-walk: the tile and the notification's STASIS pause the belt without an unlock.
+- [ ] On the lock screen, GO on a waiting program asks for an unlock first.
+- [ ] Long-press the launcher icon: LIVE, the last program and HISTORY open the right page.
+- [ ] Android 16: run a program; the Live Update shows its steps and the chip shows the km.
+
 ## Release APK
 
 Every GitHub release after v2.24.0 carries `neon-strider-<version>.apk`: the real flavor's

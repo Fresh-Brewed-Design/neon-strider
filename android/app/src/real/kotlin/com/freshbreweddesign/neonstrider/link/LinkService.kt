@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -22,7 +23,10 @@ import com.freshbreweddesign.neonstrider.R
 import com.freshbreweddesign.neonstrider.core.CoreException
 import com.freshbreweddesign.neonstrider.core.LinkFailure
 import com.freshbreweddesign.neonstrider.deck.DeckPress
+import com.freshbreweddesign.neonstrider.deck.DeckSnapshot
 import com.freshbreweddesign.neonstrider.deck.toCore
+import com.freshbreweddesign.neonstrider.haven.createHavenGateway
+import com.freshbreweddesign.neonstrider.ui.LiveProgress
 import com.freshbreweddesign.neonstrider.ui.NotificationWords
 import com.freshbreweddesign.neonstrider.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +49,12 @@ import kotlinx.coroutines.launch
  * [HeartTransport].
  *
  * Its notification shows the link and, during a walk, the time and
- * distance, or the running program's step. Its buttons ([NotificationWords])
+ * distance, or the running program's step. On Android 16 it asks to be a
+ * Live Update (#565): a status bar chip ([NotificationWords.chip]) and a
+ * bar of the program's steps or today's km against DAILY_QUOTA
+ * ([NotificationWords.progress]); earlier versions show it as before. It
+ * shows in full on the lock screen, where GO and NEXT, which may start the
+ * belt, ask for the phone to be unlocked. Its buttons ([NotificationWords])
  * pause or stop the belt on a manual walk; while a program runs they are
  * HOLD or GO, NEXT and END (#560), and GO is the user's own tap. Programs
  * keep running with the screen off because the engine ticks on this beat.
@@ -57,6 +66,13 @@ class LinkService : Service() {
     @Volatile private var lastStartId = 0
     private var shown: Pair<String, String?>? = null
     private var shownActions: List<String> = emptyList()
+    private var shownLive: Pair<String?, LiveProgress?>? = null
+
+    /** Today's metres walked before this walk, and DAILY_QUOTA, read as a walk begins. */
+    @Volatile private var todayBeforeM: Double? = null
+
+    @Volatile private var quotaKm: Double? = null
+    private var walking = false
     private lateinit var runtime: CoreRuntime
     private lateinit var wakeLock: PowerManager.WakeLock
 
@@ -123,6 +139,7 @@ class LinkService : Service() {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 return
             }
+            noticeWalk()
             updateNotification()
             Widgets.deckChanged(this, runtime.snapshot.value)
             delay(plan.nextTickMs.toLong())
@@ -140,6 +157,25 @@ class LinkService : Service() {
             wakeLock.acquire(WAKE_SPAN_MS)
         } else if (wakeLock.isHeld) {
             wakeLock.release()
+        }
+    }
+
+    /**
+     * As a walk begins, today's km so far and DAILY_QUOTA, for the Live
+     * Update's bar. The walk's own row may already hold a few metres of it,
+     * so they come off.
+     */
+    private fun noticeWalk() {
+        val now = runtime.snapshot.value.walk.active
+        if (now == walking) return
+        walking = now
+        todayBeforeM = null
+        if (!now || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { createHavenGateway(this@LinkService).totals() }.onSuccess { t ->
+                quotaKm = t.quotaKm
+                todayBeforeM = (t.todayM - runtime.snapshot.value.walk.distanceM).coerceAtLeast(0.0)
+            }
         }
     }
 
@@ -182,8 +218,9 @@ class LinkService : Service() {
         val s = runtime.snapshot.value
         val words = NotificationWords.title(s) to NotificationWords.text(s)
         val actions = NotificationWords.actions(s).map { it.word }
+        val live = liveParts(s)
         // Only when the words change: about once a second during a walk.
-        if (words == shown && actions == shownActions) return
+        if (words == shown && actions == shownActions && live == shownLive) return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build())
     }
 
@@ -194,6 +231,8 @@ class LinkService : Service() {
         val actions = NotificationWords.actions(s)
         shown = title to text
         shownActions = actions.map { it.word }
+        val live = liveParts(s)
+        shownLive = live
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -210,6 +249,13 @@ class LinkService : Service() {
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            // The walk shows on the lock screen; its starts still need an unlock (below).
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            builder.setRequestPromotedOngoing(true)
+            live.first?.let { builder.setShortCriticalText(it) }
+            live.second?.let { builder.setStyle(progressStyle(it)) }
+        }
         actions.forEachIndexed { i, a ->
             val action = when (a.press) {
                 DeckPress.Pause -> ACTION_PAUSE
@@ -228,12 +274,32 @@ class LinkService : Service() {
                 Intent(this, LinkService::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            builder.addAction(0, a.word, pending)
+            builder.addAction(
+                NotificationCompat.Action.Builder(0, a.word, pending)
+                    .setAuthenticationRequired(a.needsUnlock)
+                    .build(),
+            )
         }
         return builder.build()
     }
 
+    /** The Live Update's chip and bar; none before Android 16. */
+    private fun liveParts(s: DeckSnapshot): Pair<String?, LiveProgress?> =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
+            null to null
+        } else {
+            NotificationWords.chip(s) to NotificationWords.progress(s, todayBeforeM, quotaKm)
+        }
+
+    private fun progressStyle(p: LiveProgress): NotificationCompat.ProgressStyle =
+        NotificationCompat.ProgressStyle()
+            .setProgressSegments(p.segments.map { NotificationCompat.ProgressStyle.Segment(it).setColor(SEGMENT) })
+            .setProgress(p.progress)
+
     companion object {
+        /** NEON's cyan, for the Live Update's segments. */
+        private const val SEGMENT = 0xFF00F3FF.toInt()
+
         private const val TAG = "NeonStriderLink"
         private const val CHANNEL = "treadmill_link"
         private const val NOTIFICATION_ID = 558

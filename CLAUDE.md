@@ -91,7 +91,10 @@ an always-on-top HUD overlay, saved programs, session history, and Strava export
   dark); the colour roles stay fixed tones in both, pinned by `ThemeContrastTest` at 4.5:1. Home screen widgets (#564, docs/android.md) are
   Jetpack Glance's (`widget/Widgets.kt`, words in `WidgetWords.kt`): DAILY_TOTAL, LAST 7 DAYS, LIVE (the
   notification's buttons; ENGAGE and RE-JACK open Live) and the program quick start, which opens
-  Programs with the program PICKED; none runs on a timer. Wide
+  Programs with the program PICKED; none runs on a timer. The Quick Settings tile, app shortcuts and the
+  Android 16 Live Update (#565, `widget/DeckTileService.kt`, `widget/AppShortcuts.kt`, `TileWords`,
+  `NotificationWords.chip`/`progress`) never start the belt: the tile pauses or opens Live, and on
+  the lock screen GO and NEXT need an unlock. Wide
   windows (600 dp and up) get a navigation rail and two-pane Live; `-Pscreenshots` renders the
   theme previews to `app/build/screenshots`. The phone has none of the desk features (HUD,
   Neural flow, LIGHTS_OUT, eye-break and sit cards, shortcuts, GHOST_POD).
