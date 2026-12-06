@@ -33,7 +33,7 @@
 //! Program steps: the step's timer and its heart rate zone settling count from
 //! the start as before, so the ramp's seconds are part of the step (a 5 minute
 //! step still lasts 5 minutes, about 15 s of it below the step's speed on
-//! average). `RAMP` is well under `programs::ZONE_SETTLE`, so a zone never
+//! average). `RAMP` is well under `programs::ZONE_SETTLE_MIN`, so a zone never
 //! trims while the belt is still easing up, and its pulse has the rest of the
 //! settling time to follow the full speed.
 
@@ -59,7 +59,7 @@ pub const STEP: Duration = Duration::from_secs(2);
 /// reaches the last step (one `STEP` and a second for the frames to show it).
 const QUIET_AFTER: Duration = Duration::from_secs(3);
 
-const _: () = assert!(RAMP.as_secs() < crate::programs::ZONE_SETTLE.as_secs());
+const _: () = assert!(RAMP.as_secs() < crate::programs::ZONE_SETTLE_MIN.as_secs());
 
 /// Easy start's state on the engine: whether the belt was seen still on this
 /// connection, whether that start was the app's own, and the ramp under way.
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn the_ramp_is_shorter_than_zone_settling() {
-        assert!(RAMP < crate::programs::ZONE_SETTLE);
+        assert!(RAMP < crate::programs::ZONE_SETTLE_MIN);
         assert!(STEP < RAMP);
     }
 }

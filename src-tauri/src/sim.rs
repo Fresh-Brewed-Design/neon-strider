@@ -1718,8 +1718,9 @@ mod tests {
         r
     }
 
-    /// `programs::ZONE_SETTLE` in seconds: a zone step trims nothing before.
-    const SETTLE: f64 = crate::programs::ZONE_SETTLE.as_secs_f64();
+    /// `programs::ZONE_SETTLE_MIN` in seconds: a zone step trims nothing
+    /// before (a steady pulse gives the trend to read by then).
+    const SETTLE: f64 = crate::programs::ZONE_SETTLE_MIN.as_secs_f64();
 
     /// A zone step with a pulse below the zone holds the step's speed while
     /// the pulse settles, then trims it up by targets alone. A pause and GO
@@ -1812,7 +1813,8 @@ mod tests {
     fn a_zone_trim_racing_a_pause_at_the_treadmill_never_resumes_the_belt() {
         let mut r = zone_rig();
         r.run_program(ZONE);
-        r.run(20.0 + SETTLE);
+        // No readings until now, so no trend: the fixed wait.
+        r.run(20.0 + crate::programs::ZONE_SETTLE.as_secs_f64());
         assert!(r.deck.running_at(4.0), "{} km/h", r.deck.speed_kmh());
         let mark = r.mark();
         let t = r.t;
@@ -2226,8 +2228,8 @@ mod tests {
             r.deck.speed_kmh()
         );
         // ZONE_TILT (#126): the climb trims both, so the incline eases first,
-        // a level a minute at most, and the speed holds while it can.
-        r.run(70.0);
+        // a level every 30 s at most, and the speed holds while it can.
+        r.run(40.0);
         assert!(
             r.deck.incline < 10,
             "incline first: level {}",

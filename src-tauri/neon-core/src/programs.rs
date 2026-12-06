@@ -62,7 +62,33 @@ const ZONE_TRIM_RANGE_KMH: f32 = 1.0;
 /// Hunt, Fankhauser and Saengsuwan 2015, docs/research.md). Two time constants
 /// cover about 86 % of the change, and leave half of a 4 minute VO2 max climb
 /// to trim in; three (about 3 minutes) would leave one minute.
+/// Now the wait when the pulse's trend can't be read (too few readings, as
+/// with a sensor that drops out); with a trend, `ZONE_SETTLE_MIN`.
 pub const ZONE_SETTLE: Duration = Duration::from_secs(120);
+/// With a trend to read, a zone step may trim this soon after it starts,
+/// resumes or takes GO. The trim no longer waits for the pulse to
+/// get there: it projects where the pulse is heading (`zone_projection`) and
+/// trims only a pulse that is out of the zone and not on its way back in, so
+/// a pulse still climbing into the zone is left alone however early it is.
+/// 45 s leaves easy start's 30 s ramp behind and gives the trend 30 s of
+/// readings at the new effort.
+pub const ZONE_SETTLE_MIN: Duration = Duration::from_secs(45);
+/// The pulse's time constant after a step change in treadmill speed (57.6 s
+/// mean, 24 men; Hunt, Fankhauser and Saengsuwan 2015, docs/research.md). For
+/// a first-order response the pulse is heading to its reading plus this
+/// times its slope.
+const PULSE_TIME_CONSTANT_S: f32 = 58.0;
+/// The trend reads the newest readings over this much running time, and
+/// none from the first `ZONE_TREND_LAG` after the belt last changed (the deck
+/// takes a few seconds to reach a new speed or level).
+const ZONE_TREND_WINDOW_S: f64 = 30.0;
+const ZONE_TREND_LAG_S: f64 = 5.0;
+/// The trend needs readings spanning at least this long, and this many of
+/// them, or it is not read and the zone falls back to the fixed waits
+/// (`ZONE_SETTLE`, `ZONE_INCLINE_TRIM_EVERY`). Fewer would let a sensor's
+/// jitter of a beat or two pass for a slope.
+const ZONE_TREND_SPAN_S: f64 = 15.0;
+const ZONE_TREND_MIN_READINGS: usize = 10;
 /// A zone that trims incline (Labs, ZONE_TILT) stays within this many
 /// percent of grade of the step's incline. By the ACSM walking equation, 1 km/h
 /// at 3 to 4 km/h costs about as much as 1.5 to 2 % of grade, so 2 % matches
@@ -72,7 +98,14 @@ const ZONE_INCLINE_RANGE_PCT: f32 = 2.0;
 /// (about 1 % of grade on most decks) is a bigger change in effort than
 /// 0.1 km/h, so it waits about one heart rate time constant (57.6 s, see
 /// `ZONE_SETTLE`) for most of its effect to show before the next.
+/// Now the wait when the trend can't be read; with a trend,
+/// `ZONE_INCLINE_TRIM_MIN`.
 const ZONE_INCLINE_TRIM_EVERY: Duration = Duration::from_secs(60);
+/// With a trend, the next trim after an incline level may come this soon,
+/// and only if the pulse is still out of the zone and the trend says it is
+/// not coming back in by itself, so levels are never stacked on a pulse that
+/// is still answering the last one.
+const ZONE_INCLINE_TRIM_MIN: Duration = Duration::from_secs(30);
 /// Above STRIDE_FIT a zone raises incline where it would have raised speed
 /// (#227), up to this many percent of grade past the incline the zone may
 /// reach by itself. It stands in for the speed trim's 1 km/h, which costs
@@ -563,6 +596,16 @@ pub struct ProgramRun {
     /// took GO; a zone trims nothing until `ZONE_SETTLE` has passed. Not
     /// saved: a restored run waits again.
     pub zone_settle_s: f64,
+    /// Heart rate readings of this zone step, at `zone_settle_s` (running
+    /// time), the newest `ZONE_TREND_WINDOW_S` or so, for the trend. Cleared
+    /// with `zone_settle_s`. Not saved.
+    pub zone_pulse: Vec<(f64, f32)>,
+    /// `zone_settle_s` when the zone last moved the belt (0 at the step's
+    /// start): the trend reads only readings since. Not saved.
+    pub zone_changed_s: f64,
+    /// When a zone may trim again with no trend to read (the fixed wait of
+    /// the lever it last moved). Not saved.
+    pub zone_next_trim_blind: Option<Instant>,
     /// Seconds of fresh heart rate readings in a row under the step's
     /// `pulse_end` target while the belt runs; a missing reading, one at or
     /// over the target, a pause or a new step starts it again. Not saved.
@@ -593,6 +636,50 @@ pub struct ProgramRun {
     /// restored after a restart is fitted on its first tick, once the
     /// treadmill's STRIDE_FIT is known.
     pub stride_fit: Option<f32>,
+}
+
+impl ProgramRun {
+    /// The belt starts, resumes or takes GO in a step: the zone's settle and
+    /// trend start over.
+    fn restart_zone_settle(&mut self) {
+        self.zone_settle_s = 0.0;
+        self.zone_pulse.clear();
+        self.zone_changed_s = 0.0;
+    }
+}
+
+/// Where a zone step's pulse is heading, in bpm: a straight line through the
+/// newest readings since the zone last moved the belt (`ZONE_TREND_WINDOW_S`,
+/// from `ZONE_TREND_LAG_S` after it), its value now plus its slope times the
+/// pulse's time constant. None with too few readings to say.
+fn zone_projection(run: &ProgramRun) -> Option<f32> {
+    let now_s = run.zone_settle_s;
+    let from = (run.zone_changed_s + ZONE_TREND_LAG_S).max(now_s - ZONE_TREND_WINDOW_S);
+    let points: Vec<(f64, f64)> = run
+        .zone_pulse
+        .iter()
+        .filter(|(t, _)| *t >= from - 0.001)
+        .map(|(t, bpm)| (*t, f64::from(*bpm)))
+        .collect();
+    let (first, last) = (points.first()?.0, points.last()?.0);
+    if points.len() < ZONE_TREND_MIN_READINGS || last - first < ZONE_TREND_SPAN_S - 0.001 {
+        return None;
+    }
+    let n = points.len() as f64;
+    let mean_t = points.iter().map(|p| p.0).sum::<f64>() / n;
+    let mean_bpm = points.iter().map(|p| p.1).sum::<f64>() / n;
+    let (mut cov, mut var) = (0.0, 0.0);
+    for (t, bpm) in &points {
+        cov += (t - mean_t) * (bpm - mean_bpm);
+        var += (t - mean_t) * (t - mean_t);
+    }
+    let slope = cov / var;
+    let now_bpm = mean_bpm + slope * (last - mean_t);
+    Some((now_bpm + slope * f64::from(PULSE_TIME_CONSTANT_S)) as f32)
+}
+
+fn heading_text(heading: Option<f32>) -> String {
+    heading.map_or_else(|| "unknown".to_string(), |p| format!("{p:.0}"))
 }
 
 /// What the deck has reported since the run began holding the belt still: a
@@ -1458,6 +1545,9 @@ impl OrchestratorState {
             deck_moved: false,
             zone_next_trim: None,
             zone_settle_s: 0.0,
+            zone_pulse: Vec::new(),
+            zone_changed_s: 0.0,
+            zone_next_trim_blind: None,
             pulse_under_s: 0.0,
             pulse_held: false,
             pulse_ease_at_s: 0.0,
@@ -1520,7 +1610,7 @@ impl OrchestratorState {
         run.deck_moved = false;
         // The pulse falls while the belt is still; a zone waits again, and a
         // cool-down's pulse must stay down again once the belt walks.
-        run.zone_settle_s = 0.0;
+        run.restart_zone_settle();
         run.pulse_under_s = 0.0;
         let incline = run.target.incline;
         let run = run.clone();
@@ -1559,7 +1649,7 @@ impl OrchestratorState {
         run.last_tick = now;
         // GO is a step up in effort from a still belt: a zone waits for the
         // pulse again, however short the pause was.
-        run.zone_settle_s = 0.0;
+        run.restart_zone_settle();
         run.pulse_under_s = 0.0;
         let run = run.clone();
         self.set_program_intent_from(&run);
@@ -1668,7 +1758,7 @@ impl OrchestratorState {
         let still = self.belt_still(now);
         // Every new step is a new effort: its zone waits for the pulse, and a
         // cool-down counts its pulse from the step's start.
-        run.zone_settle_s = 0.0;
+        run.restart_zone_settle();
         run.pulse_under_s = 0.0;
         run.pulse_held = false;
         run.pulse_ease_at_s = 0.0;
@@ -1837,6 +1927,14 @@ impl OrchestratorState {
             && self.last_status == MachineStatus::Running
         {
             run.zone_settle_s += dt;
+            if let (Some(bpm), Some(_)) = (
+                self.heart_bpm,
+                run.program.steps.get(run.step_index).and_then(|s| s.zone),
+            ) {
+                run.zone_pulse.push((run.zone_settle_s, bpm as f32));
+                let keep_from = run.zone_settle_s - ZONE_TREND_WINDOW_S - 1.0;
+                run.zone_pulse.retain(|(t, _)| *t >= keep_from);
+            }
         }
         self.count_pulse_under(&mut run, dt);
 
@@ -2020,8 +2118,10 @@ impl OrchestratorState {
     /// it work it harder, within a range around the step's speed and incline.
     /// Heart rate only trims a belt that is already running: it never
     /// starts, resumes or stops it, and a missing reading changes nothing.
-    /// A step waits `ZONE_SETTLE` of running first, so the pulse has caught
-    /// up with the step. By the zone's `trims`: speed by 0.1 km/h, incline by
+    /// A step waits `ZONE_SETTLE_MIN` of running first (`ZONE_SETTLE` when
+    /// the pulse's trend can't be read), and then trims only a pulse that is
+    /// out of the zone and, by its trend (`zone_projection`), not on its way
+    /// back in. By the zone's `trims`: speed by 0.1 km/h, incline by
     /// one deck level, or both, incline first away from the step's settings
     /// and speed first back toward them. With STRIDE_FIT set (#227) a trim
     /// that would take the speed above it raises the incline instead, and
@@ -2041,17 +2141,26 @@ impl OrchestratorState {
         let (Some(zone), Some(bpm)) = (step.zone, self.heart_bpm) else {
             return;
         };
+        let heading = zone_projection(run);
+        let settle = match heading {
+            Some(_) => ZONE_SETTLE_MIN,
+            None => ZONE_SETTLE,
+        };
         if step.speed_kmh < MOVING_KMH
-            || run.zone_settle_s < ZONE_SETTLE.as_secs_f64()
+            || run.zone_settle_s < settle.as_secs_f64()
             || run.zone_next_trim.is_some_and(|at| now < at)
+            || (heading.is_none() && run.zone_next_trim_blind.is_some_and(|at| now < at))
         {
             return;
         }
         let (low, high) = zone.bounds_bpm(self.max_heart_rate);
         let bpm = bpm as f32;
-        let harder = if bpm > high {
+        // Out of the zone now and, by the trend, not on its way back in:
+        // a pulse that will get there by itself is left alone, so trims are
+        // never stacked on a pulse still answering the last change.
+        let harder = if bpm > high && heading.is_none_or(|p| p > high) {
             false
-        } else if bpm < low {
+        } else if bpm < low && heading.is_none_or(|p| p < low) {
             true
         } else {
             return;
@@ -2081,14 +2190,26 @@ impl OrchestratorState {
         let lever = self.fit_lever(&step, run, trims, harder, lever);
         match lever {
             Some(ZoneLever::Speed(kmh)) => {
-                log::info!("Heart rate zone: {} bpm, speed {:.1} km/h", bpm, kmh);
+                log::info!(
+                    "Heart rate zone: {} bpm (heading {}), speed {:.1} km/h",
+                    bpm,
+                    heading_text(heading),
+                    kmh
+                );
                 run.target.speed = kmh;
                 run.zone_next_trim = Some(now + ZONE_TRIM_EVERY);
+                run.zone_next_trim_blind = Some(now + ZONE_TRIM_EVERY);
             }
             Some(ZoneLever::Incline(level)) => {
-                log::info!("Heart rate zone: {} bpm, incline level {}", bpm, level);
+                log::info!(
+                    "Heart rate zone: {} bpm (heading {}), incline level {}",
+                    bpm,
+                    heading_text(heading),
+                    level
+                );
                 run.target.incline = level;
-                run.zone_next_trim = Some(now + ZONE_INCLINE_TRIM_EVERY);
+                run.zone_next_trim = Some(now + ZONE_INCLINE_TRIM_MIN);
+                run.zone_next_trim_blind = Some(now + ZONE_INCLINE_TRIM_EVERY);
             }
             // At its limits: look again after the speed trim's wait.
             None => {
@@ -2096,6 +2217,7 @@ impl OrchestratorState {
                 return;
             }
         }
+        run.zone_changed_s = run.zone_settle_s;
         self.set_program_intent_from(run);
     }
 
@@ -2330,7 +2452,7 @@ impl OrchestratorState {
         if run.paused || run.wait.is_some() {
             return None;
         }
-        let left = ZONE_SETTLE.as_secs_f64() - run.zone_settle_s;
+        let left = ZONE_SETTLE_MIN.as_secs_f64() - run.zone_settle_s;
         (left > 0.0).then(|| left.ceil() as u32)
     }
 
@@ -2640,6 +2762,9 @@ impl OrchestratorState {
             deck_moved: false,
             zone_next_trim: None,
             zone_settle_s: 0.0,
+            zone_pulse: Vec::new(),
+            zone_changed_s: 0.0,
+            zone_next_trim_blind: None,
             pulse_under_s: 0.0,
             pulse_held: false,
             pulse_ease_at_s: 0.0,
@@ -5138,7 +5263,7 @@ mod tests {
         s
     }
 
-    const SETTLE_S: u64 = ZONE_SETTLE.as_secs();
+    const SETTLE_S: u64 = ZONE_SETTLE_MIN.as_secs();
 
     /// A zone step holds its speed while the pulse settles, then trims.
     #[test]
@@ -5213,6 +5338,100 @@ mod tests {
         let mut s = fresh_zone_state(t0);
         s.pause_program(t0 + secs(1)).unwrap();
         assert_eq!(s.zone_band(Some(150)).unwrap().settle_s, None);
+    }
+
+    /// Ticks `from` to `to` with the pulse at `pulse(t)` each second.
+    fn ticks_with_pulse(
+        s: &mut OrchestratorState,
+        t0: Instant,
+        from: u64,
+        to: u64,
+        pulse: impl Fn(u64) -> u32,
+    ) {
+        for t in from..to {
+            s.heart_bpm = Some(pulse(t));
+            run_ticks(s, t0, t, t + 1);
+        }
+    }
+
+    /// A steady pulse out of the zone is trimmed at `ZONE_SETTLE_MIN`, not
+    /// after the old two minutes.
+    #[test]
+    fn a_steady_pulse_out_of_the_zone_trims_after_the_short_settle() {
+        let t0 = Instant::now();
+        let mut s = fresh_zone_state(t0);
+        ticks_with_pulse(&mut s, t0, 0, SETTLE_S, |_| 195);
+        assert_eq!(program_speed(&s), 5.0 - ZONE_TRIM_KMH);
+        assert!(SETTLE_S < ZONE_SETTLE.as_secs());
+    }
+
+    /// A pulse under the zone but climbing into it (170 to 190 bpm here) is
+    /// left alone: the trend says it gets there by itself, so the trim
+    /// doesn't push the belt and overshoot.
+    #[test]
+    fn a_pulse_climbing_into_the_zone_is_left_alone() {
+        let t0 = Instant::now();
+        let mut s = fresh_zone_state(t0);
+        // 120 bpm heading for 180 with the pulse's 58 s time constant.
+        let pulse = |t: u64| (180.0 - 60.0 * (-(t as f64) / 58.0).exp()).round() as u32;
+        ticks_with_pulse(&mut s, t0, 0, 90, pulse);
+        assert!(pulse(89) < 170, "still under the zone: {}", pulse(89));
+        assert_eq!(program_speed(&s), 5.0, "held: the pulse is on its way");
+        ticks_with_pulse(&mut s, t0, 90, 300, pulse);
+        assert_eq!(program_speed(&s), 5.0, "and it got there");
+    }
+
+    /// A pulse over the zone but falling back into it is left alone too;
+    /// one over it and still climbing is eased at the short settle.
+    #[test]
+    fn a_pulse_over_the_zone_eases_only_if_it_is_not_coming_down() {
+        let t0 = Instant::now();
+        let mut s = fresh_zone_state(t0);
+        // 210 bpm falling to 185.
+        let falling = |t: u64| (185.0 + 25.0 * (-(t as f64) / 58.0).exp()).round() as u32;
+        ticks_with_pulse(&mut s, t0, 0, 60, falling);
+        assert!(falling(59) > 190);
+        assert_eq!(program_speed(&s), 5.0);
+
+        let mut s = fresh_zone_state(t0);
+        // 185 bpm climbing to 200.
+        let climbing = |t: u64| (200.0 - 15.0 * (-(t as f64) / 58.0).exp()).round() as u32;
+        ticks_with_pulse(&mut s, t0, 0, SETTLE_S, climbing);
+        assert!(climbing(SETTLE_S - 1) > 190);
+        assert_eq!(program_speed(&s), 5.0 - ZONE_TRIM_KMH);
+    }
+
+    /// With readings too sparse to read a trend (a sensor dropping out), the
+    /// zone waits the full `ZONE_SETTLE` as before.
+    #[test]
+    fn without_a_trend_the_zone_waits_the_full_settle() {
+        let t0 = Instant::now();
+        let mut s = fresh_zone_state(t0);
+        for t in 0..ZONE_SETTLE.as_secs() {
+            // A reading every fourth second only.
+            s.heart_bpm = (t % 4 == 0).then_some(195);
+            run_ticks(&mut s, t0, t, t + 1);
+        }
+        assert_eq!(program_speed(&s), 5.0, "held for the full settle");
+        let t = ZONE_SETTLE.as_secs();
+        ticks_with_pulse(&mut s, t0, t, t + 1, |_| 195);
+        assert_eq!(program_speed(&s), 5.0 - ZONE_TRIM_KMH);
+    }
+
+    /// An incline level stacked on a pulse still answering the last one is
+    /// what made the trim swing: after a level, a pulse already on its way
+    /// back into the zone gets no second level.
+    #[test]
+    fn an_incline_zone_does_not_stack_levels_on_a_pulse_on_its_way() {
+        let t0 = Instant::now();
+        let mut s = incline_zone_state(t0, ZoneTrim::Incline);
+        s.heart_bpm = Some(150);
+        run_ticks(&mut s, t0, 0, 1);
+        assert_eq!(program_incline(&s), 6);
+        // The level lifts the pulse from 150 toward 185, inside the zone.
+        let pulse = |t: u64| (185.0 - 35.0 * (-(t as f64) / 58.0).exp()).round() as u32;
+        ticks_with_pulse(&mut s, t0, 1, 240, pulse);
+        assert_eq!(program_incline(&s), 6, "one level was enough");
     }
 
     /// A 60 minute step at 4.0 km/h and 5 % (level 5 at 1 % a level) holding
@@ -5370,19 +5589,20 @@ mod tests {
         s.program_intent.expect("program intent").incline
     }
 
-    /// Incline only: one level a minute, within 2 % of the step's incline,
-    /// and the speed stays put.
+    /// Incline only: one level at a time, 30 s apart while the pulse stays
+    /// out of the zone and isn't heading back in, within 2 % of the step's
+    /// incline, and the speed stays put.
     #[test]
-    fn an_incline_zone_moves_one_level_a_minute_within_its_range() {
+    fn an_incline_zone_moves_one_level_at_a_time_within_its_range() {
         let t0 = Instant::now();
         let mut s = incline_zone_state(t0, ZoneTrim::Incline);
         assert_eq!(program_incline(&s), 5);
         s.heart_bpm = Some(195);
         run_ticks(&mut s, t0, 0, 1);
         assert_eq!(program_incline(&s), 4);
-        run_ticks(&mut s, t0, 1, 60);
-        assert_eq!(program_incline(&s), 4, "a minute between levels");
-        run_ticks(&mut s, t0, 60, 61);
+        run_ticks(&mut s, t0, 1, 30);
+        assert_eq!(program_incline(&s), 4, "30 s between levels");
+        run_ticks(&mut s, t0, 30, 31);
         assert_eq!(program_incline(&s), 3);
         run_ticks(&mut s, t0, 61, 600);
         assert_eq!(program_incline(&s), 3, "2 % below the step at most");
@@ -5422,9 +5642,9 @@ mod tests {
         let t0 = Instant::now();
         let mut s = incline_zone_state(t0, ZoneTrim::Both);
         s.heart_bpm = Some(195);
-        run_ticks(&mut s, t0, 0, 120);
+        run_ticks(&mut s, t0, 0, 40);
         assert_eq!((program_incline(&s), program_speed(&s)), (3, 4.0));
-        run_ticks(&mut s, t0, 120, 200);
+        run_ticks(&mut s, t0, 40, 200);
         assert_eq!(program_incline(&s), 3);
         assert!(program_speed(&s) < 4.0, "then the speed");
         let eased = program_speed(&s);

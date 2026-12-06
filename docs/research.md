@@ -170,9 +170,20 @@ intensity the 4x4 studies prescribe.
   constants cover about 86 % of the change and leave half of each 4 minute climb to trim in;
   waiting three (about 3 minutes) would leave one. Without the wait the trim pushed the speed up
   early in each climb, then pulled it back once the pulse caught up.
+- The trim now reads where the pulse is heading instead of waiting it out. For a first-order
+  response with time constant τ, the pulse is heading to its reading plus τ times its slope, so
+  a straight line through the newest 30 s of readings (none from the first 5 s after the belt
+  changed) projects where it will level off. A zone trims only a pulse that is out of the zone
+  now and, by that projection, not on its way back in, so a pulse climbing into the zone is left
+  alone however early, and a flat or still-rising one is trimmed after 45 s instead of 2 minutes
+  (45 s leaves easy start's 30 s ramp behind). The projection needs 10 readings over at least
+  15 s; with fewer (a sensor dropping out) the fixed 2 minute and 60 s waits apply as before.
+  The projection only ever holds back a trim the reading alone would have made, so sensor
+  jitter in the slope can't start one.
 - With ZONE_TILT, a zone step can trim its incline instead of (or as well as)
   its speed (#126), for a walk where the speed should stay put. Incline moves one deck level at
-  a time, at most every 60 s, within 2 % of the step's incline and only to levels the deck runs
+  a time, at most every 30 s while the pulse's trend says it isn't heading back into the zone
+  (60 s when there is no trend to read), within 2 % of the step's incline and only to levels the deck runs
   (DECK_PROFILE). By the ACSM walking equation, 1 km/h at 3 to 4 km/h costs about the same as
   1.5 to 2 % of grade, so 2 % matches the speed trim's 1 km/h. One level (about 1 % on most
   decks) is a bigger step than 0.1 km/h, so it waits about one heart rate time constant to show
