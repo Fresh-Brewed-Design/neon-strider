@@ -24,8 +24,9 @@
 //! The programs sync both ways (#560, [`programs_pass`]): the desktop's
 //! documents and its last-writer-wins plan (`cloud::items`), so a program
 //! edited on the PC shows on the phone and one edited on the phone on the
-//! PC. The phone writes its walks and its programs to Firestore, nothing
-//! else.
+//! PC. The treadmill profiles sync the same way (#561), so GROUND_TRUTH's
+//! points saved on the phone reach the PC. The phone writes its walks, its
+//! programs and its treadmill profiles to Firestore, nothing else.
 //!
 //! **Reads on the free plan.** An idle pass costs 5 reads (device names,
 //! walks, treadmill profiles, the profile, programs); at one pass every 5
@@ -145,6 +146,23 @@ pub fn set_running_program(id: Option<u32>) {
 
 fn running_program() -> Option<u32> {
     Some(RUNNING_PROGRAM.load(Ordering::Relaxed)).filter(|id| *id > 0)
+}
+
+/// The treadmill the phone's deck is busy with (its key): the belt runs, a
+/// walk is open or GROUND_TRUTH measures. Another device's copy of it waits
+/// for a still belt, as on the desktop (`pull_waits` there).
+static BUSY_TREADMILL: Mutex<Option<String>> = Mutex::new(None);
+
+/// The phone's deck says which treadmill it is busy with (`pocket.rs`, each beat).
+pub fn set_busy_treadmill(key: Option<String>) {
+    *BUSY_TREADMILL.lock().unwrap_or_else(|e| e.into_inner()) = key;
+}
+
+fn busy_treadmill() -> Option<String> {
+    BUSY_TREADMILL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Tests: a pass wrote a treadmill profile.
@@ -924,8 +942,9 @@ async fn changed<T: Transport>(
 
 /// One pass: the device names, then the walks changed since the last pass
 /// (merged by `cloud::pull`, as on the desktop), then the treadmill profiles
-/// (calibration and DECK_PROFILE, #559), then the profile's Strava settings
-/// and maximum heart rate. Only reads: the phone's walks go up in [`push_pass`].
+/// (calibration and DECK_PROFILE, #559, both ways since #561), then the
+/// profile's Strava settings and maximum heart rate. The phone's walks go up
+/// in [`push_pass`].
 pub async fn pull_pass<T: Transport, S: Store>(
     t: &T,
     store: &S,
@@ -1034,42 +1053,9 @@ pub async fn pull_pass<T: Transport, S: Store>(
         }
     }
 
-    // Treadmill profiles: the calibration and DECK_PROFILE the PC keeps for
-    // each treadmill, for the phone's engine. The phone only takes them:
-    // what it learns stays here, and the PC's copy wins at its next change.
-    let after = store
-        .db(|c| pull::cursor(c, KEY_TREADMILLS_CURSOR, &uid))
-        .map_err(PassError::Db)?;
-    let docs = changed(
-        t,
-        target,
-        token,
-        budget,
-        "treadmills",
-        (after - CLOCK_SLACK_MS).max(0),
-        now_ms,
-    )
-    .await?;
-    let mut newest = after;
-    for doc in docs.iter().filter(|d| treadmills::valid_id(&d.id)) {
-        let id = doc.id.clone();
-        let changed = store
-            .db(|c| {
-                let before = treadmill_values(c, &id)?;
-                treadmills::apply_treadmill(c, &id, doc)?;
-                Ok(treadmill_values(c, &id)? != before)
-            })
-            .map_err(PassError::Db)?;
-        if changed {
-            report.treadmills.push(id);
-        }
-        newest = newest.max(doc.updated_ms());
-    }
-    db(&|c| pull::set_cursor(c, KEY_TREADMILLS_CURSOR, &uid, newest))?;
-    if !report.treadmills.is_empty() {
-        TREADMILLS_REV.fetch_add(1, Ordering::Relaxed);
-        log::info!("DATA_HAVEN: treadmill profiles taken from the PC");
-    }
+    // Treadmill profiles both ways (#561): the calibration, DECK_PROFILE and
+    // limits each device keeps for each treadmill.
+    report.treadmills = treadmills_pass(t, store, target, token, budget, now_ms).await?;
 
     // The Strava title template the desktop syncs, for BIO_FEED's titles.
     if !budget.spend(1, now_ms) {
@@ -1157,6 +1143,169 @@ fn store_programs(c: &Connection, list: &[Program], next_id: u32) -> rusqlite::R
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
     put_setting(c, programs::KEY_PROGRAMS, &json)?;
     put_setting(c, programs::KEY_NEXT_ID, &next_id.to_string())
+}
+
+/// One pass over the treadmill profiles (#561): the desktop's plan
+/// (`cloud::items`), each device's newer change kept, so a point GROUND_TRUTH
+/// saved on the phone reaches the PC and the PC's reach the phone. A copy of
+/// the treadmill the deck is busy with waits for a still belt
+/// ([`set_busy_treadmill`]). Returns the treadmills whose profile changed here.
+async fn treadmills_pass<T: Transport, S: Store>(
+    t: &T,
+    store: &S,
+    target: &Target,
+    token: &str,
+    budget: &ReadBudget,
+    now_ms: i64,
+) -> Result<Vec<String>, PassError> {
+    let uid = target.uid.clone();
+    store
+        .db(|c| items::switch_account(c, &uid))
+        .map_err(PassError::Db)?;
+    let synced = store
+        .db(|c| items::synced_rows(c, treadmills::KIND_TREADMILL))
+        .map_err(PassError::Db)?;
+    let contents = store
+        .db(|c| {
+            let ids = treadmills::treadmill_ids(c)?;
+            let mut out = Vec::new();
+            for id in ids {
+                let content =
+                    treadmills::treadmill_content(|k| get_setting(c, k).ok().flatten(), &id);
+                out.push((id, content));
+            }
+            Ok(out)
+        })
+        .map_err(PassError::Db)?;
+    let local: Vec<items::Local> = contents
+        .iter()
+        .map(|(id, content)| items::Local {
+            key: id.clone(),
+            hash: items::hash(&serde_json::Value::Object(content.clone())),
+            match_name: None,
+        })
+        .collect();
+    // Before #561 the phone only took the profiles and kept no record of
+    // them: with none kept, read every one again, so each is matched to its
+    // copy here (and taken) before anything goes up over the PC's.
+    let cursor = if synced.is_empty() {
+        0
+    } else {
+        store
+            .db(|c| pull::cursor(c, KEY_TREADMILLS_CURSOR, &uid))
+            .map_err(PassError::Db)?
+    };
+    let docs: Vec<Doc> = changed(
+        t,
+        target,
+        token,
+        budget,
+        "treadmills",
+        (cursor - CLOCK_SLACK_MS).max(0),
+        now_ms,
+    )
+    .await?
+    .into_iter()
+    .filter(|d| treadmills::valid_id(&d.id))
+    .collect();
+    let remote: Vec<Remote> = docs
+        .iter()
+        .map(|d| Remote {
+            cloud_id: d.id.clone(),
+            updated_ms: d.updated_ms(),
+            deleted: false,
+            match_name: None,
+        })
+        .collect();
+    let dirty = items::newly_dirty(&local, &synced, now_ms);
+    store
+        .db(|c| items::mark_dirty(c, treadmills::KIND_TREADMILL, &dirty))
+        .map_err(PassError::Db)?;
+    let busy = busy_treadmill();
+    let mut writes = Vec::new();
+    let mut records: Vec<Synced> = Vec::new();
+    let mut pulled: Vec<&Doc> = Vec::new();
+    let mut waiting: Option<i64> = None;
+    for step in items::plan(&local, &synced, &remote, now_ms) {
+        match step {
+            Step::Push { key, .. } => {
+                let Some((_, content)) = contents.iter().find(|(id, _)| *id == key) else {
+                    continue;
+                };
+                writes.push(firestore::set_owned(
+                    target.doc_name("treadmills", &key),
+                    treadmills::treadmill_fields(&uid, &key, content, now_ms),
+                ));
+                records.push(Synced {
+                    cloud_id: key.clone(),
+                    key: Some(key),
+                    hash: items::hash(&serde_json::Value::Object(content.clone())),
+                    synced_ms: now_ms,
+                    dirty_ms: None,
+                });
+            }
+            Step::Pull { cloud_id, .. } => {
+                let Some(doc) = docs.iter().find(|d| d.id == cloud_id) else {
+                    continue;
+                };
+                if busy.as_deref() == Some(cloud_id.as_str()) {
+                    // Taken once the belt is still: the next pass reads it again.
+                    let at = doc.updated_ms() - 1;
+                    waiting = Some(waiting.map_or(at, |w| w.min(at)));
+                    continue;
+                }
+                pulled.push(doc);
+            }
+            // Treadmills have no tombstones: nothing deletes one.
+            Step::PushTombstone { .. } | Step::DeleteLocal { .. } | Step::Forget { .. } => {}
+        }
+    }
+    if !writes.is_empty() {
+        let sent = firestore::send(t, target, token, &[writes])
+            .await
+            .map_err(PassError::Write)?;
+        log::info!("DATA_HAVEN: {sent} treadmill profiles sent from the phone");
+    }
+    let newest = docs
+        .iter()
+        .map(Doc::updated_ms)
+        .max()
+        .unwrap_or(cursor)
+        .max(cursor);
+    let at = waiting.map_or(newest, |w| w.min(newest));
+    let changed_here = store
+        .db(|c| {
+            let tx = c.transaction()?;
+            let mut changed_here = Vec::new();
+            for doc in &pulled {
+                let before = treadmill_values(&tx, &doc.id)?;
+                treadmills::apply_treadmill(&tx, &doc.id, doc)?;
+                if treadmill_values(&tx, &doc.id)? != before {
+                    changed_here.push(doc.id.clone());
+                }
+                let content =
+                    treadmills::treadmill_content(|k| get_setting(&tx, k).ok().flatten(), &doc.id);
+                records.push(Synced {
+                    cloud_id: doc.id.clone(),
+                    key: Some(doc.id.clone()),
+                    hash: items::hash(&serde_json::Value::Object(content)),
+                    synced_ms: doc.updated_ms(),
+                    dirty_ms: None,
+                });
+            }
+            for r in &records {
+                items::save_synced(&tx, treadmills::KIND_TREADMILL, r)?;
+            }
+            pull::set_cursor(&tx, KEY_TREADMILLS_CURSOR, &uid, at)?;
+            tx.commit()?;
+            Ok(changed_here)
+        })
+        .map_err(PassError::Db)?;
+    if !changed_here.is_empty() {
+        TREADMILLS_REV.fetch_add(1, Ordering::Relaxed);
+        log::info!("DATA_HAVEN: treadmill profiles taken from another device");
+    }
+    Ok(changed_here)
 }
 
 /// One pass over the programs: the desktop's plan (`cloud::items`), each
@@ -2379,6 +2528,201 @@ mod tests {
         ]);
         let report = run(pull_pass(&fake, &store, &target(), "tok", &budget, 2)).unwrap();
         assert!(report.treadmills.is_empty());
+    }
+
+    fn treadmill_doc(id: &str, belt_cm: f64, updated: i64) -> serde_json::Value {
+        let mut f = std::collections::BTreeMap::new();
+        f.insert("beltLoopCm", serde_json::json!({ "doubleValue": belt_cm }));
+        f.insert(
+            "updatedAtMs",
+            serde_json::json!({ "integerValue": updated.to_string() }),
+        );
+        rest_doc(&format!("x/users/u1/treadmills/{id}"), &f)
+    }
+
+    /// The belt loops the phone sent, by treadmill.
+    fn treadmills_sent(fake: &FakeFirestore) -> Vec<(String, f64)> {
+        fake.bodies()
+            .iter()
+            .filter_map(|b| b.get("writes").and_then(|w| w.as_array()).cloned())
+            .flatten()
+            .filter_map(|w| {
+                let name = w["update"]["name"].as_str()?;
+                let id = name.split("/treadmills/").nth(1)?.to_string();
+                let belt = w["update"]["fields"]["beltLoopCm"]["doubleValue"].as_f64()?;
+                Some((id, belt))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_treadmill_calibrated_on_the_phone_goes_up_and_each_change_follows() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let id = "A1A1A1A1A1A1";
+        store
+            .db(|c| {
+                put_setting(c, &format!("beltLoop:{id}"), "282")?;
+                put_setting(
+                    c,
+                    &format!("calibrationPoints:{id}"),
+                    r#"[{"speed":3.0,"stride_length_cm":70.0,"distance_scale":0.95,"runs":2}]"#,
+                )
+            })
+            .unwrap();
+        let fake = FakeFirestore::answering(vec![query_reply(&[]), Ok((200, "{}".into()))]);
+        let changed = run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            100,
+        ))
+        .unwrap();
+        assert!(changed.is_empty(), "nothing came down");
+        assert_eq!(treadmills_sent(&fake), vec![(id.to_string(), 282.0)]);
+        let points = fake.bodies().iter().any(|b| {
+            b.to_string().contains("calibrationPoints")
+                && b.to_string().contains("stride_length_cm")
+        });
+        assert!(points, "the points go up with it");
+
+        // Unchanged: nothing goes up.
+        let fake = FakeFirestore::answering(vec![query_reply(&[])]);
+        run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            200,
+        ))
+        .unwrap();
+        assert!(treadmills_sent(&fake).is_empty());
+
+        // A new belt loop on the phone: it goes up again.
+        store
+            .db(|c| put_setting(c, &format!("beltLoop:{id}"), "290"))
+            .unwrap();
+        let fake = FakeFirestore::answering(vec![query_reply(&[]), Ok((200, "{}".into()))]);
+        run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            300,
+        ))
+        .unwrap();
+        assert_eq!(treadmills_sent(&fake), vec![(id.to_string(), 290.0)]);
+    }
+
+    #[test]
+    fn a_phone_that_only_took_profiles_takes_the_pcs_copy_before_sending_anything() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let id = "B2B2B2B2B2B2";
+        // What an older build left: the PC's copy taken, the cursor past it,
+        // and no record of it.
+        store
+            .db(|c| {
+                put_setting(c, &format!("beltLoop:{id}"), "281.5")?;
+                put_setting(c, "calibrationPoints:B2B2B2B2B2B2", "[]")?;
+                pull::set_cursor(c, KEY_TREADMILLS_CURSOR, "u1", 5_000_000)
+            })
+            .unwrap();
+        let doc = treadmill_doc(id, 290.0, 4_000_000);
+        let fake = FakeFirestore::answering(vec![query_reply(&[doc])]);
+        let changed = run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            6_000_000,
+        ))
+        .unwrap();
+        assert_eq!(changed, vec![id.to_string()]);
+        assert!(
+            treadmills_sent(&fake).is_empty(),
+            "the PC's copy is not overwritten"
+        );
+        let query = fake.bodies()[0].to_string();
+        assert!(
+            !query.contains("5000000") && !query.contains("4400000"),
+            "read from the start: {query}"
+        );
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, &format!("beltLoop:{id}")))
+                .unwrap()
+                .as_deref(),
+            Some("290.0")
+        );
+    }
+
+    #[test]
+    fn the_pcs_copy_of_the_treadmill_in_use_waits_for_a_still_belt() {
+        let store = Mem::new();
+        let budget = ReadBudget::default();
+        let id = "C3C3C3C3C3C3";
+        store
+            .db(|c| put_setting(c, &format!("beltLoop:{id}"), "282"))
+            .unwrap();
+        // Sent once, so the treadmill has its record.
+        let fake = FakeFirestore::answering(vec![query_reply(&[]), Ok((200, "{}".into()))]);
+        run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            100,
+        ))
+        .unwrap();
+
+        set_busy_treadmill(Some(id.to_string()));
+        let doc = treadmill_doc(id, 295.0, 1_000);
+        let fake = FakeFirestore::answering(vec![query_reply(std::slice::from_ref(&doc))]);
+        let changed = run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            2_000,
+        ))
+        .unwrap();
+        assert!(changed.is_empty(), "waits while the belt runs");
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, &format!("beltLoop:{id}")))
+                .unwrap()
+                .as_deref(),
+            Some("282")
+        );
+
+        set_busy_treadmill(None);
+        let fake = FakeFirestore::answering(vec![query_reply(&[doc])]);
+        let changed = run(treadmills_pass(
+            &fake,
+            &store,
+            &target(),
+            "tok",
+            &budget,
+            3_000,
+        ))
+        .unwrap();
+        assert_eq!(changed, vec![id.to_string()]);
+        assert!(treadmills_sent(&fake).is_empty());
+        assert_eq!(
+            store
+                .db(|c| get_setting(c, &format!("beltLoop:{id}")))
+                .unwrap()
+                .as_deref(),
+            Some("295.0")
+        );
     }
 
     fn program_doc(id: &str, p: &Program, updated: i64) -> serde_json::Value {

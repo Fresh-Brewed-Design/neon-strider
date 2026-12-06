@@ -32,9 +32,10 @@
 //!
 //! Each link loads the treadmill's calibration and DECK_PROFILE from the
 //! phone's database, where DATA_HAVEN puts the PC's copy
-//! (`pocket_haven::pull_pass`); a copy that arrives while linked is loaded
-//! once the belt is still and no walk is open, so a sync never moves a
-//! running belt.
+//! (`pocket_haven::pull_pass`, which sends the phone's up too, #561); a copy
+//! of the linked treadmill waits there while the deck is busy
+//! (`set_busy_treadmill`) and is loaded once the belt is still and no walk is
+//! open, so a sync never moves a running belt.
 //!
 //! Programs (#560) are the desktop's (`programs.rs`), saved in the phone's
 //! database under the desktop's keys: the list, the last run, and the
@@ -446,6 +447,8 @@ pub struct PocketDeck {
     zone_tilt: bool,
     /// The running program DATA_HAVEN was last told of.
     running_published: Option<u32>,
+    /// The treadmill last told to DATA_HAVEN as busy (`set_busy_treadmill`).
+    busy_published: Option<String>,
     /// GROUND_TRUTH as of the last status frame or press
     /// (`calibration::snapshot`, which also samples the deck's speed into a
     /// tap run, so it is taken once a frame).
@@ -546,6 +549,7 @@ impl PocketDeck {
             last_run_saved: last_run,
             zone_tilt: store.get(KEY_ZONE_TILT).as_deref() == Some("true"),
             running_published: None,
+            busy_published: None,
             calibration: CalibrationSnapshot::default(),
             plan: Plan {
                 labs_on,
@@ -997,6 +1001,7 @@ impl PocketDeck {
                 self.open_session();
             }
         }
+        self.publish_busy_treadmill();
         if self.treadmills_seen != crate::pocket_haven::treadmills_rev() && self.treadmill_still() {
             if let Some(id) = self.plan.connected.clone() {
                 log::info!("A new treadmill profile from DATA_HAVEN is loaded.");
@@ -1383,6 +1388,21 @@ impl PocketDeck {
         // The limits set on the PC for this treadmill (#578); none stored: the defaults.
         let limits = persistence::config_from_settings(|k| store.get(k), Some(&key));
         self.state.set_treadmill_limits(&limits);
+    }
+
+    /// Tell DATA_HAVEN which treadmill the deck is busy with, so another
+    /// device's copy of it waits for a still belt (#561).
+    fn publish_busy_treadmill(&mut self) {
+        let busy = self
+            .plan
+            .connected
+            .as_deref()
+            .filter(|_| !self.treadmill_still() || calibration::run_open())
+            .map(deck_profile::device_key);
+        if busy != self.busy_published {
+            crate::pocket_haven::set_busy_treadmill(busy.clone());
+            self.busy_published = busy;
+        }
     }
 
     /// The belt is still and no walk is open: a new profile may load.
