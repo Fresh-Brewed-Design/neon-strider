@@ -1,0 +1,1 @@
+- Phone: with BIO_FEED on, the DAILY_TOTAL widget says whether Health Connect has today's walks (SENT, or how many wait).

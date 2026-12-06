@@ -23,5 +23,7 @@ private object SampleWidgetSource : WidgetSource {
 
     override fun programs(limit: Int): List<QuickProgram> = SampleHaven.programs.take(limit)
 
+    override fun bioFeed(): BioFeedMark = BioFeedMark(on = SampleHaven.signedIn.bioFeedOn, waiting = SampleHaven.signedIn.bioFeedWaiting)
+
     override fun theme(): ThemeChoice = ThemeChoice.NEON
 }

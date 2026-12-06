@@ -179,8 +179,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // The home screen widgets (#564) redraw when what they show changed: today's and
-            // the week's km, the program list or the theme.
-            LaunchedEffect(havenUi.totals, programs, choice) { Widgets.refreshSoon(applicationContext) }
+            // the week's km, the program list, the theme or BIO_FEED's queue.
+            LaunchedEffect(havenUi.totals, programs, choice, havenUi.haven.bioFeedOn, havenUi.haven.bioFeedWaiting) {
+                Widgets.refreshSoon(applicationContext)
+            }
             // A sync pass may have brought programs from the PC: the deck reads them again.
             LaunchedEffect(havenUi.busy) {
                 if (!havenUi.busy) deck.refreshPrograms()

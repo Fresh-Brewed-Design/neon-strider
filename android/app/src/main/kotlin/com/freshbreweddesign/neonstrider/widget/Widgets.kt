@@ -76,6 +76,7 @@ object Widgets {
     internal val totals = MutableStateFlow<HavenTotals?>(null)
     internal val programs = MutableStateFlow<List<QuickProgram>?>(null)
     internal val theme = MutableStateFlow<ThemeChoice?>(null)
+    internal val bioFeed = MutableStateFlow<BioFeedMark?>(null)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -121,12 +122,13 @@ object Widgets {
 
     /** The first draw of a widget in this process reads what it needs. */
     internal suspend fun loadIfNeeded(context: Context) {
-        if (totals.value == null || programs.value == null || theme.value == null) load(context)
+        if (totals.value == null || programs.value == null || theme.value == null || bioFeed.value == null) load(context)
     }
 
     private suspend fun load(context: Context) = withContext(Dispatchers.IO) {
         val source = createWidgetSource(context)
         totals.value = runCatching { source.totals() }.getOrDefault(HavenTotals())
+        bioFeed.value = runCatching { source.bioFeed() }.getOrDefault(BioFeedMark())
         programs.value = runCatching { source.programs(PROGRAM_ROWS) }.getOrDefault(emptyList())
         // The launcher's shortcuts follow the program run last (#565).
         runCatching { AppShortcuts.update(context, programs.value.orEmpty()) }
@@ -249,7 +251,7 @@ private fun Press(word: String, onClick: Action) {
 
 // ---- DAILY_TOTAL (small) ----
 
-/** DAILY_TOTAL: today's km and walking time, with DAILY_QUOTA's bar. A tap opens History. */
+/** DAILY_TOTAL: today's km and walking time, with DAILY_QUOTA's bar and BIO_FEED's line. A tap opens History. */
 class DailyWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
@@ -257,7 +259,8 @@ class DailyWidget : GlanceAppWidget() {
         Widgets.loadIfNeeded(context)
         provideContent {
             val totals by Widgets.totals.collectAsState()
-            Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals())) }
+            val bio by Widgets.bioFeed.collectAsState()
+            Themed { DailyContent(WidgetWords.daily(totals ?: HavenTotals(), bio ?: BioFeedMark())) }
         }
     }
 }
@@ -279,9 +282,17 @@ private fun DailyContent(v: DailyView) {
                     backgroundColor = GlanceTheme.colors.surfaceVariant,
                 )
             }
+            // BIO_FEED under the bar, where the widget is tall enough for a line more.
+            if (v.feed != null && LocalSize.current.height >= FEED_MIN_HEIGHT) {
+                Spacer(GlanceModifier.height(6.dp))
+                Plain(v.feed)
+            }
         }
     }
 }
+
+/** The smallest DAILY_TOTAL that has room for BIO_FEED's line under the bar. */
+private val FEED_MIN_HEIGHT = 120.dp
 
 class DailyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DailyWidget()
