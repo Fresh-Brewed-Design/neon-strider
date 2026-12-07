@@ -388,6 +388,11 @@ pub struct OrchestratorState {
     /// The target packet last sent (speed byte, incline byte, when) and not yet
     /// echoed or nacked.
     pub target_pending: Option<(u8, u8, Instant)>,
+    /// The speed byte of the target packet last sent on this link. The HUD's
+    /// speed toasts tell the app's own quiet changes (easy start and stop,
+    /// Neural flow, speed drift), which head for it, from a press at the
+    /// treadmill or its remote, which moves away from it.
+    pub sent_speed_byte: Option<u8>,
     /// What the deck did with the last target when it was not what we asked:
     /// plain words and when, for the windows to show for a while.
     pub target_note: Option<(String, Instant)>,
@@ -665,6 +670,7 @@ impl Default for OrchestratorState {
             unknown_status_code: None,
             unknown_status_logged: Vec::new(),
             target_pending: None,
+            sent_speed_byte: None,
             target_note: None,
             target_note_hint: None,
             target_refused: false,
@@ -2327,6 +2333,7 @@ impl OrchestratorState {
         self.start_sent_at = None;
         self.unknown_status_code = None;
         self.target_pending = None;
+        self.sent_speed_byte = None;
         self.target_refused = false;
         self.target_note = None;
         self.target_note_hint = None;
@@ -3308,6 +3315,7 @@ impl ProtocolEngine {
                     }
                     state.target_refused = false;
                     state.target_pending = Some((h_speed, h_inc, now));
+                    state.sent_speed_byte = Some(h_speed);
                     // The deck takes the app's speed and incline from here.
                     state.deck_set_speed = None;
                     state.deck_set_incline = None;

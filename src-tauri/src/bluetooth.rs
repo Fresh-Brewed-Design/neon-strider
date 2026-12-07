@@ -596,9 +596,19 @@ impl Default for ToastTracker {
 }
 
 impl ToastTracker {
-    /// `neural_easing`: Neural flow just changed the target, so the speed
-    /// change is its own (shown quietly on the HUD panel, not as a toast).
-    fn on_frame(&mut self, t: &Telemetry, neural_easing: bool) -> FrameToasts {
+    /// `neural_easing`: the app is changing the speed quietly (Neural flow,
+    /// speed drift, easy start or easy stop), so a change heading for the
+    /// speed byte it last sent (`sent_speed`) is its own (shown on the HUD
+    /// panel, not as a toast). A change away from that byte is the
+    /// treadmill's own (its remote or buttons) and is toasted as ever: the
+    /// remote's first presses after a start at the treadmill came while easy
+    /// start ran, and went untoasted.
+    fn on_frame(
+        &mut self,
+        t: &Telemetry,
+        neural_easing: bool,
+        sent_speed: Option<u8>,
+    ) -> FrameToasts {
         let mut out = FrameToasts::default();
         // An unknown byte reads as Stopped in `t.status` but changes nothing
         // (`OrchestratorState::take_status`), so it gets no status toast.
@@ -611,7 +621,9 @@ impl ToastTracker {
 
         match self.speed {
             Some(last) if (t.speed_kmh - last).abs() > SPEED_TOAST_MIN_KMH => {
-                out.speed = !neural_easing;
+                let apps_own =
+                    neural_easing && sent_speed.is_none_or(|b| heads_for(last, t.speed_kmh, b));
+                out.speed = !apps_own;
                 self.speed = Some(t.speed_kmh);
             }
             Some(_) => {}
@@ -627,6 +639,16 @@ impl ToastTracker {
         }
         out
     }
+}
+
+/// The deck's speed went from `last` to `now` (raw km/h) closer to the speed
+/// byte the app sent (a deck that lands a byte short of or past it included):
+/// the app's own change, not the treadmill's.
+fn heads_for(last: f32, now: f32, sent: u8) -> bool {
+    let byte = |kmh: f32| (kmh * 10.0).round() as i32;
+    let sent = i32::from(sent);
+    let (from, to) = ((byte(last) - sent).abs(), (byte(now) - sent).abs());
+    to < from
 }
 
 /// Handle status frames until the notification stream ends.
@@ -707,7 +729,7 @@ async fn listen_for_status(
             || state.easy_start_quiet(state.now())
             || state.easing_down();
         let before = toasts.status;
-        let changes = toasts.on_frame(&t, neural_easing);
+        let changes = toasts.on_frame(&t, neural_easing, state.sent_speed_byte);
         // The belt's state in the header's words; the HUD shows it only while
         // no panel (and so no header) does. Its own slot, so it never pushes
         // SESSION SAVED (STATUS) off the HUD.
@@ -1600,7 +1622,7 @@ mod tests {
     #[test]
     fn the_first_frame_only_toasts_a_status_change() {
         let mut t = ToastTracker::default();
-        let first = t.on_frame(&frame(MachineStatus::Running, 3.0, 5), false);
+        let first = t.on_frame(&frame(MachineStatus::Running, 3.0, 5), false, None);
         assert_eq!(
             first,
             FrameToasts {
@@ -1612,7 +1634,7 @@ mod tests {
         // An idle deck's first frame says nothing at all.
         let mut t = ToastTracker::default();
         assert_eq!(
-            t.on_frame(&frame(MachineStatus::Stopped, 0.0, 0), false),
+            t.on_frame(&frame(MachineStatus::Stopped, 0.0, 0), false, None),
             FrameToasts::default()
         );
     }
@@ -1620,13 +1642,13 @@ mod tests {
     #[test]
     fn changes_are_toasted_once() {
         let mut t = ToastTracker::default();
-        t.on_frame(&frame(MachineStatus::Running, 3.0, 5), false);
+        t.on_frame(&frame(MachineStatus::Running, 3.0, 5), false, None);
         // 0.1 km/h is not a change worth a toast.
         assert_eq!(
-            t.on_frame(&frame(MachineStatus::Running, 3.1, 5), false),
+            t.on_frame(&frame(MachineStatus::Running, 3.1, 5), false, None),
             FrameToasts::default()
         );
-        let up = t.on_frame(&frame(MachineStatus::Running, 3.5, 6), false);
+        let up = t.on_frame(&frame(MachineStatus::Running, 3.5, 6), false, None);
         assert_eq!(
             up,
             FrameToasts {
@@ -1636,10 +1658,10 @@ mod tests {
             }
         );
         assert_eq!(
-            t.on_frame(&frame(MachineStatus::Running, 3.5, 6), false),
+            t.on_frame(&frame(MachineStatus::Running, 3.5, 6), false, None),
             FrameToasts::default()
         );
-        let paused = t.on_frame(&frame(MachineStatus::Paused, 3.5, 6), false);
+        let paused = t.on_frame(&frame(MachineStatus::Paused, 3.5, 6), false, None);
         assert_eq!(paused.status, Some(MachineStatus::Paused));
     }
 
@@ -1649,12 +1671,16 @@ mod tests {
         for byte in 1u8..=120 {
             let kmh = |b: u8| f32::from(b) / 10.0;
             let mut t = ToastTracker::default();
-            t.on_frame(&frame(MachineStatus::Running, kmh(byte), 0), false);
+            t.on_frame(&frame(MachineStatus::Running, kmh(byte), 0), false, None);
             for wobble in [byte + 1, byte, byte - 1, byte] {
-                let out = t.on_frame(&frame(MachineStatus::Running, kmh(wobble), 0), false);
+                let out = t.on_frame(&frame(MachineStatus::Running, kmh(wobble), 0), false, None);
                 assert!(!out.speed, "{} to {} km/h toasted", kmh(byte), kmh(wobble));
             }
-            let out = t.on_frame(&frame(MachineStatus::Running, kmh(byte + 2), 0), false);
+            let out = t.on_frame(
+                &frame(MachineStatus::Running, kmh(byte + 2), 0),
+                false,
+                None,
+            );
             assert!(
                 out.speed,
                 "two steps up from {} km/h did not toast",
@@ -1666,18 +1692,69 @@ mod tests {
     #[test]
     fn neural_flow_easing_is_not_toasted_but_is_tracked() {
         let mut t = ToastTracker::default();
-        t.on_frame(&frame(MachineStatus::Running, 4.0, 0), false);
+        t.on_frame(&frame(MachineStatus::Running, 4.0, 0), false, None);
         assert!(
-            !t.on_frame(&frame(MachineStatus::Running, 3.6, 0), true)
+            !t.on_frame(&frame(MachineStatus::Running, 3.6, 0), true, None)
                 .speed
         );
         // The eased speed is the new reference: going back is a change again.
         assert!(
-            !t.on_frame(&frame(MachineStatus::Running, 3.6, 0), false)
+            !t.on_frame(&frame(MachineStatus::Running, 3.6, 0), false, None)
                 .speed
         );
         assert!(
-            t.on_frame(&frame(MachineStatus::Running, 4.0, 0), false)
+            t.on_frame(&frame(MachineStatus::Running, 4.0, 0), false, None)
+                .speed
+        );
+    }
+
+    #[test]
+    fn remote_presses_toast_while_the_app_changes_speed_quietly() {
+        // A start at the treadmill at 0.6 km/h: the app sent byte 6 and easy
+        // start runs its 30 s, so every frame is in a quiet window. The
+        // remote's presses (+0.2 a frame, recorded 2026-11-28) move away
+        // from what the app sent: each one is toasted.
+        let mut t = ToastTracker::default();
+        t.on_frame(&frame(MachineStatus::Running, 0.6, 0), true, Some(6));
+        for kmh in [0.8, 1.0, 1.2] {
+            assert!(
+                t.on_frame(&frame(MachineStatus::Running, kmh, 0), true, Some(6))
+                    .speed,
+                "the remote's press to {kmh} km/h was not toasted"
+            );
+        }
+        // And back down past the sent byte, too.
+        t.on_frame(&frame(MachineStatus::Running, 0.6, 0), true, Some(6));
+        assert!(
+            t.on_frame(&frame(MachineStatus::Running, 0.4, 0), true, Some(6))
+                .speed
+        );
+    }
+
+    #[test]
+    fn the_apps_own_ramps_stay_quiet() {
+        // Easy start easing up from 0.6 toward 3.0 km/h: the deck follows
+        // each sent step, or lags a step behind it.
+        let mut t = ToastTracker::default();
+        t.on_frame(&frame(MachineStatus::Running, 0.6, 0), true, Some(8));
+        for (kmh, sent) in [(0.8, 10), (1.0, 12), (1.2, 12), (1.6, 16)] {
+            assert!(
+                !t.on_frame(&frame(MachineStatus::Running, kmh, 0), true, Some(sent))
+                    .speed,
+                "the ramp's {kmh} km/h was toasted"
+            );
+        }
+        // Neural flow easing off from 4.0 toward 3.7 km/h, the deck landing a
+        // byte past it.
+        let mut t = ToastTracker::default();
+        t.on_frame(&frame(MachineStatus::Running, 4.0, 0), false, Some(40));
+        assert!(
+            !t.on_frame(&frame(MachineStatus::Running, 3.6, 0), true, Some(37))
+                .speed
+        );
+        // A press up on the remote meanwhile moves away from it.
+        assert!(
+            t.on_frame(&frame(MachineStatus::Running, 3.8, 0), true, Some(37))
                 .speed
         );
     }
