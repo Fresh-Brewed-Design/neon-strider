@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.43.2 (2026-12-07)
+
+### Fixed
+
+- Updated serde_json to 1.0.157, which fixes two security advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650) in parsing JSON.
+
 ## 2.43.1 (2026-12-07)
 
 ### Changed

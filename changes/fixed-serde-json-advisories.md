@@ -1,1 +1,0 @@
-- Updated serde_json to 1.0.157, which fixes two security advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650) in parsing JSON.
