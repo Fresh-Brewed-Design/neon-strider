@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.3 (2026-12-07)
+
+### Fixed
+
+- Speed changes from the treadmill's remote or buttons now always show their HUD toast. Presses in the first half minute after a start (while Easy start runs), or while Neural flow, speed drift or Easy stop was changing the speed, used to go without one.
+
 ## 2.41.2 (2026-12-06)
 
 ### Changed
