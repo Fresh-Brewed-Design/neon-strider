@@ -1,1 +1,0 @@
-- ZONE_LEDGER in History: under an opened walk's chart, a bar shows how long your heart rate spent in each zone of your max heart rate, in 10 % bands from 50 %. Walks with under a minute of heart rate readings show no bar.
