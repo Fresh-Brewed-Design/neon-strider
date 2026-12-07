@@ -3,7 +3,9 @@ import { SessionRepository } from "../../services/db/repositories/sessionReposit
 import type { Sample } from "../../services/db/schema";
 import type { MergedSession } from "../../services/sessionMerge";
 import { formatDuration } from "../../format";
+import { useAppState } from "../../state/useAppState";
 import { GearSpread } from "./GearSpread";
+import { ZoneLedger } from "./ZoneLedger";
 import { centredLabelsFit, readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
 
 const HEIGHT = 150;
@@ -182,6 +184,8 @@ export function SessionScope({ session }: { session: MergedSession }) {
   const cadenceRange = useMemo(() => runAxis(lines.cadence), [lines]);
   const [cadenceOnCanvas, setCadenceOnCanvas] = useState(true);
   const [failed, setFailed] = useState(false);
+  // MAX_HR is Rust's setting (its estimate until set), the same max program heart zones use.
+  const maxBpm = useAppState((snap) => snap.heart_rate.max_bpm) || null;
 
   useEffect(() => {
     let alive = true;
@@ -238,6 +242,7 @@ export function SessionScope({ session }: { session: MergedSession }) {
         )}
       </div>
       <GearSpread points={points} />
+      <ZoneLedger points={points} maxBpm={maxBpm} />
     </div>
   );
 }

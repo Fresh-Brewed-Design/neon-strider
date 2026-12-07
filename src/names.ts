@@ -23,6 +23,7 @@ export const PLAIN = {
   WALL_CLOCK: "walks by hour",
   WEEK_SHAPE: "km by weekday",
   GEAR_SPREAD: "time at each belt speed",
+  ZONE_LEDGER: "time in each zone of max heart rate",
   GROUND_TRUTH: "belt calibration",
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",

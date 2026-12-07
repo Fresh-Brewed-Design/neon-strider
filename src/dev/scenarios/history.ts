@@ -80,8 +80,10 @@ function mockRuns(names: string | null): ProgramRan[] {
 export const LONG_PROGRAM = "Lunchtime hill climb with long cooldowns";
 
 function mockSamples(sessionId: number) {
-  // Walks saved with heart rate (?heart=on) get a pulse that follows the speed,
-  // with the watch dropping out for a stretch in the middle.
+  // Walks saved with heart rate (?heart=on) get a pulse that follows the speed and the
+  // incline, so ZONE_LEDGER splits it across zones of the 190 bpm max (about 50 % at 3.0 km/h,
+  // 65 % at 3.5, 80 % at 4.0 on the steeper half, dipping under 50 % on the sine walks' slow
+  // stretches), with the watch dropping out for a stretch in the middle.
   const avgHeart = sessions.find((s) => s.id === sessionId)?.avg_heart_rate ?? null;
   const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
   // One sample a second over 20 minutes, as the engine saves them; `i` counts 10 s blocks.
@@ -95,7 +97,10 @@ function mockSamples(sessionId: number) {
       id: k, session_id: sessionId, timestamp: Date.now() - (1200 - k) * 1000,
       speed, raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
       distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
-      heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
+      heart_rate:
+        avgHeart !== null && (i < 70 || i > 80)
+          ? Math.round(avgHeart - 10 + (speed - 3) * 45 + (i > 60 ? 8 : 0) + 5 * Math.sin(i / 4))
+          : null,
       // Cadence (?cadence) wanders on its own beat and drops out for a short stretch.
       cadence: avgCadence !== null && (i < 30 || i > 35) ? Math.round(avgCadence + 7 * Math.cos(i / 7)) : null,
     };
