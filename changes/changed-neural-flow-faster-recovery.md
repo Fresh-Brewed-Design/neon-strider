@@ -1,1 +1,0 @@
-- NEURAL_FLUIDITY recovers faster: once you stop typing, the belt steps back up every 6 s instead of every 15 s, so full speed returns about 25 s after your last key press instead of about a minute. Slowing down is unchanged.
