@@ -30,7 +30,7 @@ const MAX_SAMPLE_GAP_S = 5;
  * Below this a speed is the belt still (Rust's `STILL_KMH`): half the deck's 0.1 km/h step, so a
  * speed that would round to 0.0 never counts as moving and the slowest real step always does.
  */
-const STILL_KMH = 0.05;
+export const STILL_KMH = 0.05;
 /** Speeds group by the deck's own step, so every distinct speed the belt ran is its own group. */
 const STEP_KMH = 0.1;
 /**
@@ -44,6 +44,15 @@ const BAND_KMH = 0.5;
  * into one "other speeds" entry so the legend stays that short.
  */
 export const MAX_ENTRIES = 5;
+
+/**
+ * The seconds a sample stands for: the gap to the next sample, capped at `MAX_SAMPLE_GAP_S`, or
+ * `SAMPLE_S` for the last one. ZONE_LEDGER counts its heart rate time the same way.
+ */
+export function sampleSeconds(timestamp: number, next: number | undefined): number {
+  const dt = next !== undefined ? (next - timestamp) / 1000 : SAMPLE_S;
+  return Math.min(Math.max(dt, 0), MAX_SAMPLE_GAP_S);
+}
 
 /** Speed rounded to the deck's step; `toFixed` keeps 3.4999 and 3.5 on one key. */
 function roundKmh(kmh: number): number {
@@ -60,9 +69,7 @@ export function gearSpread(points: SpeedPoint[]): GearShare[] {
   const bySpeed = new Map<number, number>();
   sorted.forEach((p, i) => {
     if (!Number.isFinite(p.speedKmh) || p.speedKmh < STILL_KMH) return;
-    const next = sorted[i + 1];
-    const dt = next ? (next.timestamp - p.timestamp) / 1000 : SAMPLE_S;
-    const seconds = Math.min(Math.max(dt, 0), MAX_SAMPLE_GAP_S);
+    const seconds = sampleSeconds(p.timestamp, sorted[i + 1]?.timestamp);
     if (seconds <= 0) return;
     const kmh = roundKmh(p.speedKmh);
     bySpeed.set(kmh, (bySpeed.get(kmh) ?? 0) + seconds);
