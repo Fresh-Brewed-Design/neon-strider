@@ -1,4 +1,5 @@
-// History: a few weeks of fake walks and their samples, some of them run by a
+// History: a few weeks of fake walks and their samples (every other walk at three steady
+// speeds for GEAR_SPREAD), some of them run by a
 // program (one with a 40-character name, one row joining two). With ?heart=on, every
 // other walk was saved with a watch linked. ?nohistory: nothing walked yet, so
 // History shows its empty state (no walks, an empty week, DESK_SYNC and WALL_CLOCK).
@@ -83,14 +84,22 @@ function mockSamples(sessionId: number) {
   // with the watch dropping out for a stretch in the middle.
   const avgHeart = sessions.find((s) => s.id === sessionId)?.avg_heart_rate ?? null;
   const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
-  return Array.from({ length: 120 }, (_, i) => ({
-    id: i, session_id: sessionId, timestamp: Date.now() - (120 - i) * 10000,
-    speed: 3 + Math.sin(i / 10), raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
-    distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
-    heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
-    // Cadence (?cadence) wanders on its own beat and drops out for a short stretch.
-    cadence: avgCadence !== null && (i < 30 || i > 35) ? Math.round(avgCadence + 7 * Math.cos(i / 7)) : null,
-  }));
+  // One sample a second over 20 minutes, as the engine saves them; `i` counts 10 s blocks.
+  // Every other walk steps between three speeds (3.0, 3.5 and 4.0 km/h), so GEAR_SPREAD
+  // shows a few clean segments; the rest wander on a sine, so they group into 0.5 km/h bands.
+  const stepped = sessionId % 2 === 0;
+  return Array.from({ length: 1200 }, (_, k) => {
+    const i = Math.floor(k / 10);
+    const speed = stepped ? (i < 30 ? 3 : i < 75 || i >= 105 ? 3.5 : 4) : 3 + Math.sin(i / 10);
+    return {
+      id: k, session_id: sessionId, timestamp: Date.now() - (1200 - k) * 1000,
+      speed, raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
+      distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
+      heart_rate: avgHeart !== null && (i < 70 || i > 80) ? Math.round(avgHeart + 9 * Math.sin(i / 10)) : null,
+      // Cadence (?cadence) wanders on its own beat and drops out for a short stretch.
+      cadence: avgCadence !== null && (i < 30 || i > 35) ? Math.round(avgCadence + 7 * Math.cos(i / 7)) : null,
+    };
+  });
 }
 
 const noHistory = params.has("nohistory");

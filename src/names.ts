@@ -22,6 +22,7 @@ export const PLAIN = {
   DESK_SYNC: "desk days walked",
   WALL_CLOCK: "walks by hour",
   WEEK_SHAPE: "km by weekday",
+  GEAR_SPREAD: "time at each belt speed",
   GROUND_TRUTH: "belt calibration",
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",
