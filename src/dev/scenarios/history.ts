@@ -38,7 +38,8 @@ function mockSessions(): MockSession[] {
         raw_steps: dist * 1.5, estimated_steps: dist * 1.35, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
         strava_id: d % 4 === 0 ? "123" : null, neural_heat: 0, neural_ticks: 0, last_hardware_time: dur,
         avg_heart_rate: heartWalks && d % 2 === 0 ? 104 + (d % 9) : null,
-        max_heart_rate: heartWalks && d % 2 === 0 ? 121 + (d % 13) : null,
+        // The samples' pulse tops out about 48 bpm over this walk's base (mockSamples).
+        max_heart_rate: heartWalks && d % 2 === 0 ? 152 + (d % 9) : null,
         program_name: mockProgram(d),
         program_runs: mockRuns(mockProgram(d)),
         avg_cadence: cadenceWalks ? 96 + (d % 11) : null,
