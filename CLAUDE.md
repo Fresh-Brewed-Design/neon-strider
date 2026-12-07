@@ -439,6 +439,8 @@ PR adds a release note file `changes/<new|changed|fixed>-<slug>.md` (see `change
 which the release folds into CHANGELOG.md. All work goes to `main` through PRs. CI runs on
 PRs and on `main` after each merge; the run on `main` saves the compiled Rust dependencies
 (`shared-key: ci`) and PR runs restore them, so a PR compiles only this crate.
+`ci-runner-retry.yml` re-runs a CI run's jobs, up to twice, when GitHub found no runner for them
+(the `macos` job's "not acquired by Runner" cancel); a run where a job ran and failed is never retried.
 `audit.yml` runs `cargo audit` and `npm audit` weekly (ignores, with reasons, in `src-tauri/.cargo/audit.toml`).
 `build-roadmap-issue.yml` builds a roadmap issue when Fresh Brewed Design labels one of its own issues
 `roadmap:next`: Claude opens a PR that closes it (secret `CLAUDE_CODE_OAUTH_TOKEN`). Only its
