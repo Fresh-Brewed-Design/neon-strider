@@ -1,0 +1,1 @@
+- Speed changes from the treadmill's remote or buttons now always show their HUD toast. Presses in the first half minute after a start (while Easy start runs), or while Neural flow, speed drift or Easy stop was changing the speed, used to go without one.
