@@ -116,7 +116,9 @@ every send, the cold ones in `COLD_KEYS` only when they change or the window jus
 nothing to a hidden window; `src/state/mergeAppState.ts` keeps the cold parts between full frames). The tray icon opens the dashboard; its right-click menu
 (`snapshot/tray_menu.rs`: a pure model built from the snapshot, updated in place by the emitter)
 sends the HUD's own `Command`s for the belt and programs, so it adds no path that moves the belt,
-and Hide HUD hides the HUD window until shown again or a card appears; the windows are created
+and Hide HUD hides the HUD window until shown again or a card appears; its update item sends
+`update_install` for the version on offer (`Install update vX.Y.Z`, also after "Not now"), else
+`update_check`, and is greyed out while one runs; the windows are created
 and placed by `dashboard.rs` and `hud.rs` (the dashboard is built hidden 3 s after startup and
 lives as long as the app, #523: a close hides it, the page unmounts while hidden, and an open
 places it, has the page mount afresh (`src/dashboard/windowLife.ts`) and shows it once the page
