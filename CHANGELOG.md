@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.42.0 (2026-12-07)
+
+### New
+
+- History: an opened walk shows GEAR_SPREAD under its chart, one bar splitting the walk's moving time across the belt speeds it ran.
+
 ## 2.41.3 (2026-12-07)
 
 ### Fixed
