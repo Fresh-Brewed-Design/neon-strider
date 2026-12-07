@@ -1,6 +1,7 @@
 //! The tray icon's right-click menu: a status line, the belt and program
-//! controls the HUD offers, the saved programs, and the windows. It works
-//! with the HUD hidden or closed.
+//! controls the HUD offers, the saved programs, the windows, and the app
+//! update (install the one on offer, or check for one). It works with the HUD
+//! hidden or closed.
 //!
 //! The menu is a pure model (`build`: what the snapshot says, in; items with
 //! their labels and whether they can act, out), and every item that acts on
@@ -20,6 +21,7 @@ use super::{AppSnapshot, Command};
 use crate::link::LinkState;
 use crate::programs::ProgramPhase;
 use crate::protocol::MachineStatus;
+use crate::update::UpdateStatus;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -64,6 +66,11 @@ pub enum TrayAction {
     OpenDashboard,
     /// Show the HUD, or hide it.
     ToggleHud,
+    /// Check for an update now, as System -> Updates' CHECK NOW does.
+    UpdateCheck,
+    /// Download and install the offered update, then restart, as System ->
+    /// Updates' Install does. It sends nothing to the treadmill.
+    UpdateInstall,
     Quit,
 }
 
@@ -85,6 +92,8 @@ impl TrayAction {
             TrayAction::ProgramPass => Command::ProgramPass,
             TrayAction::ProgramEnd => Command::ProgramEnd,
             TrayAction::RunProgram(id) => Command::ProgramRun { id, minutes: None },
+            TrayAction::UpdateCheck => Command::UpdateCheck,
+            TrayAction::UpdateInstall => Command::UpdateInstall,
             TrayAction::OpenDashboard | TrayAction::ToggleHud | TrayAction::Quit => return None,
         })
     }
@@ -157,6 +166,17 @@ pub struct ProgramView {
     pub repeats: bool,
 }
 
+/// The updater, as the menu needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpdateView {
+    /// The running version.
+    pub current: String,
+    pub status: UpdateStatus,
+    /// The version on offer (kept while it downloads and after a failed
+    /// install), if any.
+    pub offer: Option<String>,
+}
+
 /// What the menu is built from: the snapshot, plus whether the HUD shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuInput {
@@ -180,6 +200,7 @@ pub struct MenuInput {
     /// The saved programs, in the Programs page's order.
     pub programs: Vec<(u32, String)>,
     pub hud_shown: bool,
+    pub update: UpdateView,
 }
 
 impl MenuInput {
@@ -214,6 +235,11 @@ impl MenuInput {
             }),
             programs: s.programs.iter().map(|p| (p.id, p.name.clone())).collect(),
             hud_shown,
+            update: UpdateView {
+                current: s.update.current_version.clone(),
+                status: s.update.status.clone(),
+                offer: s.update.offer.as_ref().map(|o| o.version.clone()),
+            },
         }
     }
 
@@ -237,6 +263,11 @@ impl MenuInput {
             program: None,
             programs: Vec::new(),
             hud_shown: false,
+            update: UpdateView {
+                current: String::new(),
+                status: UpdateStatus::Idle,
+                offer: None,
+            },
         }
     }
 
@@ -355,6 +386,61 @@ fn quiet_label(v: &MenuInput) -> String {
     match v.quiet_now_back_kmh {
         Some(kmh) => format!("END QUIET{SEP}BACK TO {kmh:.1} KM/H"),
         None => "QUIET NOW".into(),
+    }
+}
+
+/// The update item: install the version on offer, or check for one. While a
+/// check, download or install runs it says so and is greyed out. An offer
+/// put off with "Not now" is still offered here: the click is the ask.
+fn update_item(u: &UpdateView) -> Item {
+    let (label, enabled, action) = match (&u.status, &u.offer) {
+        (UpdateStatus::Checking, _) => (
+            "Checking for updates\u{2026}".to_string(),
+            false,
+            TrayAction::UpdateCheck,
+        ),
+        (UpdateStatus::Downloading { percent }, offer) => {
+            let what = offer.as_deref().map_or(String::new(), |v| format!(" v{v}"));
+            let label = match percent {
+                Some(p) => format!("Downloading update{what}{SEP}{p}%"),
+                None => format!("Downloading update{what}\u{2026}"),
+            };
+            (label, false, TrayAction::UpdateInstall)
+        }
+        (UpdateStatus::Installing, offer) => {
+            let what = offer.as_deref().map_or(String::new(), |v| format!(" v{v}"));
+            (
+                format!("Installing update{what}\u{2026}"),
+                false,
+                TrayAction::UpdateInstall,
+            )
+        }
+        (_, Some(version)) => (
+            format!("Install update v{version}"),
+            true,
+            TrayAction::UpdateInstall,
+        ),
+        (UpdateStatus::UpToDate, None) if !u.current.is_empty() => (
+            format!("Up to date (v{}){SEP}check again", u.current),
+            true,
+            TrayAction::UpdateCheck,
+        ),
+        (UpdateStatus::Failed { .. }, None) => (
+            format!("Check for updates{SEP}last check failed"),
+            true,
+            TrayAction::UpdateCheck,
+        ),
+        _ => (
+            "Check for updates".to_string(),
+            true,
+            TrayAction::UpdateCheck,
+        ),
+    };
+    Item {
+        id: "update".into(),
+        label: label.replace('&', "&&"),
+        enabled,
+        action: Some(action),
     }
 }
 
@@ -501,6 +587,7 @@ pub fn build(v: &MenuInput) -> Vec<Node> {
         true,
         TrayAction::ToggleHud,
     )));
+    nodes.push(Node::Item(update_item(&v.update)));
     nodes.push(Node::Item(Item::act(
         QUIT_ID,
         "Quit",
@@ -773,6 +860,11 @@ mod tests {
             program: None,
             programs: vec![(1, "Workday".into()), (2, "Climb & Cruise".into())],
             hud_shown: true,
+            update: UpdateView {
+                current: "2.43.2".into(),
+                status: UpdateStatus::Idle,
+                offer: None,
+            },
         }
     }
 
@@ -839,14 +931,14 @@ mod tests {
             "RELINK 12S [x]\nNO PROGRAM [x]\n----\nENGAGE [x]\nDUMP [x]\nVEL UP [x]\n\
              VEL DOWN [x]\nTILT UP [x]\nTILT DOWN [x]\nQUIET NOW [x]\n----\nHOLD [x]\nNEXT [x]\nPASS [x]\nEND [x]\n\
              RUN PROGRAM >\n  Workday [x]\n  Climb & Cruise [x]\n----\nOpen dashboard\n\
-             Hide HUD\nQuit\n"
+             Hide HUD\nCheck for updates\nQuit\n"
         );
         assert_eq!(
             render_tree(&build(&program())),
             "VEL 3.2 KM/H \u{b7} 12:34 [x]\nPROGRAM Workday \u{b7} STEP 2/4 \u{b7} 3:10 [x]\n\
              ----\nSTASIS\nDUMP\nVEL UP\nVEL DOWN\nTILT UP\nTILT DOWN\nQUIET NOW\n----\nHOLD\nNEXT\nPASS\nEND\n\
              RUN PROGRAM >\n  Workday \u{b7} RUNNING [x]\n  Climb & Cruise\n----\n\
-             Open dashboard\nHide HUD\nQuit\n"
+             Open dashboard\nHide HUD\nCheck for updates\nQuit\n"
         );
     }
 
@@ -1140,8 +1232,9 @@ mod tests {
     }
 
     /// Every command the menu can send is one the HUD's buttons already send
-    /// (HudPanel.tsx: the transport with QUIET, steppers and program row): nothing here
-    /// is a new way to move the belt.
+    /// (HudPanel.tsx: the transport with QUIET, steppers and program row), or
+    /// System -> Updates' check and install, which send nothing to the
+    /// treadmill: nothing here is a new way to move the belt.
     #[test]
     fn the_menu_sends_only_commands_the_hud_sends() {
         let hud = [
@@ -1157,8 +1250,13 @@ mod tests {
             Command::ProgramSkip,
             Command::ProgramPass,
             Command::ProgramEnd,
+            Command::UpdateCheck,
+            Command::UpdateInstall,
         ];
         let mut inputs = vec![disconnected(), still(), walking(), program()];
+        let mut offered = walking();
+        offered.update.offer = Some("2.44.0".into());
+        inputs.push(offered);
         let mut paused = program();
         if let Some(p) = paused.program.as_mut() {
             p.paused = true;
@@ -1174,6 +1272,93 @@ mod tests {
                     Some(c) => assert!(hud.contains(&c), "{c:?}"),
                 }
             }
+        }
+    }
+
+    fn with_update(status: UpdateStatus, offer: Option<&str>) -> MenuInput {
+        MenuInput {
+            update: UpdateView {
+                current: "2.43.2".into(),
+                status,
+                offer: offer.map(str::to_string),
+            },
+            ..walking()
+        }
+    }
+
+    #[test]
+    fn update_item_installs_the_offer_or_checks_for_one() {
+        let item = |v: MenuInput| find(&build(&v), "update").clone();
+        let available = UpdateStatus::Available {
+            version: "2.44.0".into(),
+            notes: String::new(),
+            published: None,
+        };
+
+        let i = item(with_update(available.clone(), Some("2.44.0")));
+        assert_eq!(i.label, "Install update v2.44.0");
+        assert!(i.enabled);
+        assert_eq!(i.action.unwrap().command(), Some(Command::UpdateInstall));
+
+        // After a failed install the offer is kept, so a click tries again.
+        let i = item(with_update(
+            UpdateStatus::Failed {
+                message: "x".into(),
+            },
+            Some("2.44.0"),
+        ));
+        assert_eq!(i.label, "Install update v2.44.0");
+        assert!(i.enabled);
+
+        let i = item(with_update(
+            UpdateStatus::Downloading { percent: Some(42) },
+            Some("2.44.0"),
+        ));
+        assert_eq!(i.label, "Downloading update v2.44.0 \u{b7} 42%");
+        assert!(!i.enabled);
+        let i = item(with_update(UpdateStatus::Installing, Some("2.44.0")));
+        assert_eq!(i.label, "Installing update v2.44.0\u{2026}");
+        assert!(!i.enabled);
+
+        let i = item(with_update(UpdateStatus::Idle, None));
+        assert_eq!(i.label, "Check for updates");
+        assert!(i.enabled);
+        assert_eq!(i.action.unwrap().command(), Some(Command::UpdateCheck));
+        let i = item(with_update(UpdateStatus::Checking, None));
+        assert_eq!(i.label, "Checking for updates\u{2026}");
+        assert!(!i.enabled);
+        let i = item(with_update(UpdateStatus::UpToDate, None));
+        assert_eq!(i.label, "Up to date (v2.43.2) \u{b7} check again");
+        assert_eq!(i.action.unwrap().command(), Some(Command::UpdateCheck));
+        let i = item(with_update(
+            UpdateStatus::Failed {
+                message: "offline".into(),
+            },
+            None,
+        ));
+        assert_eq!(i.label, "Check for updates \u{b7} last check failed");
+        assert!(i.enabled);
+
+        // Offered with the treadmill offline too: the install sends it nothing.
+        let mut v = with_update(available, Some("2.44.0"));
+        v.connected = false;
+        assert!(item(v).enabled);
+    }
+
+    #[test]
+    fn update_changes_relabel_in_place() {
+        let before = build(&with_update(UpdateStatus::Idle, None));
+        let after = build(&with_update(
+            UpdateStatus::Available {
+                version: "2.44.0".into(),
+                notes: String::new(),
+                published: None,
+            },
+            Some("2.44.0"),
+        ));
+        match plan(Some(&before), &after, 0, 0) {
+            Plan::Update(items) => assert!(items.iter().any(|i| i.id == "update")),
+            other => panic!("{other:?}"),
         }
     }
 

@@ -1,0 +1,1 @@
+- The tray menu can install an update: when a new version is on offer it reads "Install update vX.Y.Z", which downloads, installs and reopens the app as System -> Updates does. With none on offer it reads "Check for updates", and while a check, download or install runs it says so.
