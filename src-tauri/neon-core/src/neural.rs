@@ -22,11 +22,12 @@
 //!   all the way. A few stray keys hardly move the level, so they never block
 //!   it; a thinking pause in steady typing is over (and the 8 s rate back up)
 //!   before the 10 s are, so it never speeds the belt up. From the floor it
-//!   takes at most three changes, so full speed is back about a minute after
-//!   typing stops.
-//! - Targets sit on the treadmill's own speed steps, change at most once every
-//!   15 s, never go below the floor or the treadmill's minimum, never above the
-//!   base, and never change while the belt is stopped, paused or spinning up.
+//!   takes at most three changes, 6 s apart, so full speed is back about 25 s
+//!   after typing stops.
+//! - Targets sit on the treadmill's own speed steps, slow at most once every
+//!   15 s (and never sooner than 6 s after any change), never go below the
+//!   floor or the treadmill's minimum, never above the base, and never change
+//!   while the belt is stopped, paused or spinning up.
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -198,8 +199,14 @@ const SILENCE_RECOVER_MS: u64 = 12_000;
 const RECOVER_HEADROOM: f32 = 1.25;
 /// From the floor, full speed is back in at most this many changes.
 const RECOVER_CHANGES_FROM_FLOOR: u32 = 3;
-/// At most one speed change in this long.
+/// At most one slowing change in this long.
 const MIN_CHANGE_GAP_MS: u64 = 15_000;
+/// A step back up may follow the last change after this long. Shorter than
+/// slowing's gap: once typing has stopped (or eased) the belt should come back
+/// promptly, and two steps 6 s apart still read as a gentle climb, not a jolt.
+/// Hunting is kept away by the recover clock (`RECOVER_AFTER_MS`) and the
+/// headroom, not by this gap.
+const RECOVER_GAP_MS: u64 = 6_000;
 /// After a speed set by hand: no slowing for this long.
 const HAND_HOLD_MS: u64 = 30_000;
 /// Key presses counted per second at most (a held key auto-repeats ~30/s).
@@ -499,12 +506,14 @@ impl NeuralFlow {
         }
 
         let held = self.hold_until.is_some_and(|h| t.now_ms < h);
-        let gap_ok = self
-            .last_change
-            .is_none_or(|c| t.now_ms.saturating_sub(c) >= MIN_CHANGE_GAP_MS);
-        if !gap_ok {
+        let since_change = |gap: u64| {
+            self.last_change
+                .is_none_or(|c| t.now_ms.saturating_sub(c) >= gap)
+        };
+        if !since_change(RECOVER_GAP_MS) {
             return false;
         }
+        let slow_gap_ok = since_change(MIN_CHANGE_GAP_MS);
 
         let sustained = match (self.streak_start, self.last_key) {
             (Some(s), Some(k)) => k.saturating_sub(s) >= SLOW_AFTER_MS,
@@ -518,6 +527,7 @@ impl NeuralFlow {
         };
 
         if !held
+            && slow_gap_ok
             && sustained
             && desired > self.steps_down
             // The margin never puts the floor out of reach.
@@ -821,8 +831,9 @@ mod tests {
     }
 
     #[test]
-    fn typing_stopping_restores_within_a_minute() {
-        // Replaces the old "nothing for 45 s of idle" rule.
+    fn typing_stopping_restores_within_half_a_minute() {
+        // Replaces the old "nothing for 45 s of idle" rule, and the minute
+        // it took with 15 s between the steps back up.
         for (floor, base) in [(90.0, 4.0), (80.0, 3.0), (50.0, 5.0), (95.0, 6.0)] {
             let c = Config {
                 floor_pct: floor,
@@ -844,7 +855,7 @@ mod tests {
             let last = fx.last().unwrap();
             assert!(close(last.1, base), "{floor}%: {fx:?}");
             assert!(
-                last.0 - 240 <= 60,
+                last.0 - 240 <= 25,
                 "{floor}%: full speed at {}s",
                 last.0 - 240
             );
@@ -977,7 +988,10 @@ mod tests {
         let fx = run(&mut n, &c, 0, 500, 5.0, keys, none);
         assert!(fx.len() >= 4, "{fx:?}");
         for w in fx.windows(2) {
-            assert!(w[1].0 - w[0].0 >= 15, "changes {}s apart", w[1].0 - w[0].0);
+            let gap = w[1].0 - w[0].0;
+            // Slowing waits 15 s after any change; a step back up, 6 s.
+            let min = if w[1].1 < w[0].1 { 15 } else { 6 };
+            assert!(gap >= min, "changes {gap}s apart: {fx:?}");
         }
         for &(_, v) in &fx {
             let steps = (5.0 - v) / 0.1;
