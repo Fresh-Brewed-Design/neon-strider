@@ -330,6 +330,11 @@ and `cargo test` (only when the branch changes `src-tauri/` or `src/ipc/bindings
 covers `cargo check`, and `tauri build` covers `npm run build`, so neither runs separately.
 Skip `tauri build` when only tests or docs change.
 
+In a worktree under `.claude/worktrees/`, a release build with `RUSTC_WRAPPER` set to sccache can fail with
+`sccache: ... failed to spawn ... rustc.exe ... The filename or extension is too long. (os error 206)`:
+the long target path pushes a crate's rustc command line past the 32,767-character Windows limit. Clear the
+wrapper for that command: `$env:RUSTC_WRAPPER=''; npm run tauri build` (PowerShell). Debug builds are unaffected.
+
 Design without a treadmill: with a Vite server running, open `/hud-preview.html` or
 `/dashboard-preview.html`. Both run on a mocked backend (`src/dev/mockBackend.ts`, with the
 shared snapshot in `src/dev/mockState.ts`). Each feature's URL flags, commands and queries are one
