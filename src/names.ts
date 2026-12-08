@@ -24,6 +24,7 @@ export const PLAIN = {
   WEEK_SHAPE: "km by weekday",
   GEAR_SPREAD: "time at each belt speed",
   ZONE_LEDGER: "time in each zone of max heart rate",
+  SECTOR_TIMES: "time for each kilometre",
   GROUND_TRUTH: "belt calibration",
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",
