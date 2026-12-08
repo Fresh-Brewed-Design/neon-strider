@@ -4,6 +4,8 @@ export interface ScopePoint {
   timestamp: number;
   speedKmh: number;
   inclinePercent: number;
+  /** The session's distance so far in metres, from 0 at each saved session of a joined row (SECTOR_TIMES). */
+  distanceM: number;
   /** Beats per minute saved with that second; null without a reading. */
   heartRate: number | null;
   /** Steps per minute saved with that second; null when the deck counted none. */
@@ -25,6 +27,7 @@ export function scopePoints(samples: Sample[]): ScopePoint[] {
       timestamp: s.timestamp,
       speedKmh: s.speed || 0,
       inclinePercent: s.incline || 0,
+      distanceM: s.distance || 0,
       heartRate: reading(s.heart_rate),
       cadence: reading(s.cadence),
     }));

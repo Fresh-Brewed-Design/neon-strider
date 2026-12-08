@@ -1,5 +1,5 @@
 // History: a few weeks of fake walks and their samples (every other walk at three steady
-// speeds for GEAR_SPREAD), some of them run by a
+// speeds for GEAR_SPREAD, walks past a kilometre for SECTOR_TIMES), some of them run by a
 // program (one with a 40-character name, one row joining two). With ?heart=on, every
 // other walk was saved with a watch linked. ?nohistory: nothing walked yet, so
 // History shows its empty state (no walks, an empty week, DESK_SYNC and WALL_CLOCK).
@@ -31,9 +31,11 @@ function mockSessions(): MockSession[] {
     for (const h of hours) {
       const start = Date.now() - d * day - h * 3600 * 1000;
       const dur = 900 + ((d * 437) % 2400);
-      const dist = dur * 0.9;
+      const walkId = id++;
+      // The saved distance is where the walk's own samples end, so the row, the totals and SECTOR_TIMES agree.
+      const dist = sampleMeters(walkId, dur)[dur - 1] ?? 0;
       out.push({
-        id: id++, start_time: start, end_time: start + dur * 1000, duration_seconds: dur,
+        id: walkId, start_time: start, end_time: start + dur * 1000, duration_seconds: dur,
         distance_meters: dist, raw_distance_meters: dist, calories: dist * 0.06, steps: dist * 1.4,
         raw_steps: dist * 1.5, estimated_steps: dist * 1.35, avg_speed: 3.2, raw_avg_speed: 3.6, avg_incline: 4,
         strava_id: d % 4 === 0 ? "123" : null, neural_heat: 0, neural_ticks: 0, last_hardware_time: dur,
@@ -57,7 +59,14 @@ function mockSessions(): MockSession[] {
   const first = out.find((s) => s.program_name === "Workday" && Date.now() - s.start_time < 3 * day);
   if (first) {
     const start = first.end_time + 5 * 60_000;
-    out.push({ ...first, id: id++, start_time: start, end_time: start + 600_000, duration_seconds: 600, program_name: "Brisk", program_runs: mockRuns("Brisk") });
+    const walkId = id++;
+    const dist = sampleMeters(walkId, 600)[599] ?? 0;
+    out.push({
+      ...first, id: walkId, start_time: start, end_time: start + 600_000, duration_seconds: 600,
+      distance_meters: dist, raw_distance_meters: dist, calories: dist * 0.06, steps: dist * 1.4,
+      raw_steps: dist * 1.5, estimated_steps: dist * 1.35, climb_m: dist * 0.04,
+      program_name: "Brisk", program_runs: mockRuns("Brisk"),
+    });
   }
   return out.sort((a, b) => a.start_time - b.start_time);
 }
@@ -80,24 +89,49 @@ function mockRuns(names: string | null): ProgramRan[] {
 /** A program name at the 40-character limit (`SETTING_LIMITS.program_name_chars`). */
 export const LONG_PROGRAM = "Lunchtime hill climb with long cooldowns";
 
+/** The belt speed (km/h) at second `k` of walk `sessionId`; `i` counts 10 s blocks. Every other walk
+ *  steps between three speeds, the rest wander on a sine. */
+function speedAt(sessionId: number, k: number): number {
+  const i = Math.floor(k / 10);
+  const stepped = sessionId % 2 === 0;
+  return stepped ? (i < 30 ? 3 : i < 75 || i >= 105 ? 3.5 : 4) : 3 + Math.sin(i / 10);
+}
+
+/** The distance (m) each of a walk's `length` samples carries: the speeds added up, one per second. */
+function sampleMeters(sessionId: number, length: number): number[] {
+  let meters = 0;
+  return Array.from({ length }, (_, k) => {
+    const distance = meters;
+    meters += speedAt(sessionId, k) / 3.6;
+    return distance;
+  });
+}
+
 function mockSamples(sessionId: number) {
   // Walks saved with heart rate (?heart=on) get a pulse that follows the speed and the
   // incline, so ZONE_LEDGER splits it across zones of the 190 bpm max (about 50 % at 3.0 km/h,
   // 65 % at 3.5, 80 % at 4.0 on the steeper half, dipping under 50 % on the sine walks' slow
   // stretches), with the watch dropping out for a stretch in the middle.
-  const avgHeart = sessions.find((s) => s.id === sessionId)?.avg_heart_rate ?? null;
-  const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
-  // One sample a second over 20 minutes, as the engine saves them; `i` counts 10 s blocks.
-  // Every other walk steps between three speeds (3.0, 3.5 and 4.0 km/h), so GEAR_SPREAD
-  // shows a few clean segments; the rest wander on a sine, so they group into 0.5 km/h bands.
-  const stepped = sessionId % 2 === 0;
-  return Array.from({ length: 1200 }, (_, k) => {
+  const session = sessions.find((s) => s.id === sessionId);
+  const avgHeart = session?.avg_heart_rate ?? null;
+  const avgCadence = session?.avg_cadence ?? null;
+  // One sample a second for the walk's length (20 minutes without one), as the engine saves
+  // them; `i` counts 10 s blocks. Every other walk steps between three speeds (3.0, 3.5 and
+  // 4.0 km/h), so GEAR_SPREAD shows a few clean segments; the rest wander on a sine, so they
+  // group into 0.5 km/h bands. The distance adds up the speed, so SECTOR_TIMES shows up to
+  // three kilometres that each took their own time on walks past one.
+  const length = session?.duration_seconds ?? 1200;
+  // From the walk's own start, so the two walks of a joined row follow each other in time.
+  const start = session?.start_time ?? Date.now() - length * 1000;
+  const meters = sampleMeters(sessionId, length);
+  return Array.from({ length }, (_, k) => {
     const i = Math.floor(k / 10);
-    const speed = stepped ? (i < 30 ? 3 : i < 75 || i >= 105 ? 3.5 : 4) : 3 + Math.sin(i / 10);
+    const speed = speedAt(sessionId, k);
+    const distance = meters[k];
     return {
-      id: k, session_id: sessionId, timestamp: Date.now() - (1200 - k) * 1000,
+      id: k, session_id: sessionId, timestamp: start + k * 1000,
       speed, raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
-      distance: i * 9, raw_distance: i * 9, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
+      distance, raw_distance: distance, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
       heart_rate:
         avgHeart !== null && (i < 70 || i > 80)
           ? Math.round(avgHeart - 10 + (speed - 3) * 45 + (i > 60 ? 8 : 0) + 5 * Math.sin(i / 4))

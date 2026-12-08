@@ -5,6 +5,7 @@ import type { MergedSession } from "../../services/sessionMerge";
 import { formatDuration } from "../../format";
 import { useAppState } from "../../state/useAppState";
 import { GearSpread } from "./GearSpread";
+import { SectorTimes } from "./SectorTimes";
 import { ZoneLedger } from "./ZoneLedger";
 import { centredLabelsFit, readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
 
@@ -243,6 +244,7 @@ export function SessionScope({ session }: { session: MergedSession }) {
       </div>
       <GearSpread points={points} />
       <ZoneLedger points={points} maxBpm={maxBpm} />
+      <SectorTimes points={points} />
     </div>
   );
 }
