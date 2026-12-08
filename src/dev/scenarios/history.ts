@@ -85,15 +85,18 @@ function mockSamples(sessionId: number) {
   // incline, so ZONE_LEDGER splits it across zones of the 190 bpm max (about 50 % at 3.0 km/h,
   // 65 % at 3.5, 80 % at 4.0 on the steeper half, dipping under 50 % on the sine walks' slow
   // stretches), with the watch dropping out for a stretch in the middle.
-  const avgHeart = sessions.find((s) => s.id === sessionId)?.avg_heart_rate ?? null;
-  const avgCadence = sessions.find((s) => s.id === sessionId)?.avg_cadence ?? null;
+  const session = sessions.find((s) => s.id === sessionId);
+  const avgHeart = session?.avg_heart_rate ?? null;
+  const avgCadence = session?.avg_cadence ?? null;
   // One sample a second for the walk's length (20 minutes without one), as the engine saves
   // them; `i` counts 10 s blocks. Every other walk steps between three speeds (3.0, 3.5 and
   // 4.0 km/h), so GEAR_SPREAD shows a few clean segments; the rest wander on a sine, so they
   // group into 0.5 km/h bands. The distance adds up the speed, so SECTOR_TIMES shows up to
   // three kilometres that each took their own time on walks past one.
   const stepped = sessionId % 2 === 0;
-  const length = sessions.find((s) => s.id === sessionId)?.duration_seconds ?? 1200;
+  const length = session?.duration_seconds ?? 1200;
+  // From the walk's own start, so the two walks of a joined row follow each other in time.
+  const start = session?.start_time ?? Date.now() - length * 1000;
   let meters = 0;
   return Array.from({ length }, (_, k) => {
     const i = Math.floor(k / 10);
@@ -101,7 +104,7 @@ function mockSamples(sessionId: number) {
     const distance = meters;
     meters += speed / 3.6;
     return {
-      id: k, session_id: sessionId, timestamp: Date.now() - (length - k) * 1000,
+      id: k, session_id: sessionId, timestamp: start + k * 1000,
       speed, raw_speed: 3.3, incline: 4 + (i > 60 ? 2 : 0),
       distance, raw_distance: distance, steps: i * 13, raw_steps: i * 14, estimated_steps: i * 12,
       heart_rate:
