@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.45.0 (2026-12-08)
+
+### New
+
+- SECTOR_TIMES in History: under an opened walk's chart, each whole kilometre lists the moving time it took and its average speed, then the last part-kilometre. Walks under a kilometre show no list.
+
 ## 2.44.0 (2026-12-07)
 
 ### New
