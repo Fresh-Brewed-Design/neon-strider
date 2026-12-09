@@ -17,11 +17,29 @@ export function markReading(m: MarkStopSnapshot): string | null {
 /** The longest reading the mark can show (`mark_stop::MAX_KM`, 60 km), for the room it keeps. */
 export const MARK_READING_HOLD = "60.0 / 60.0";
 
-/** The plain line under MARK_STOP on the Live page: the mark set, the walk stopping at it, or the plain meaning. */
+/**
+ * TIME_LEFT (#668): Rust's minutes of walking to the mark ("12 min", "1 h 5 min"), at the belt's
+ * speed or today's average; null with no mark, once reached, or with no pace known.
+ */
+export function markTime(m: MarkStopSnapshot): string | null {
+  if (m.mark_km === null || m.reached || m.time_left === "") return null;
+  return m.time_left;
+}
+
+/** The shortest-lived of the minutes' longest forms, for the room the HUD's minutes keep. */
+export const MARK_TIME_HOLD = "under 1 min";
+
+/**
+ * The plain line under MARK_STOP on the Live page: the mark and the minutes to it ("2.0 km in 12
+ * min"), the mark alone while no pace is known, the walk stopping at it, or the plain meaning.
+ */
 export function markStopLine(m: MarkStopSnapshot): string {
   if (m.mark_km === null) return PLAIN.MARK_STOP;
-  return m.reached ? `stopping at ${m.mark_km.toFixed(1)} km` : `stop at ${m.mark_km.toFixed(1)} km`;
+  const km = m.mark_km.toFixed(1);
+  if (m.reached) return `stopping at ${km} km`;
+  const time = markTime(m);
+  return time === null ? `stop at ${km} km` : `${km} km in ${time}`;
 }
 
 /** Every plain line MARK_STOP can show, at the mark's longest (60 km), for the room it keeps. */
-export const MARK_LINES = [PLAIN.MARK_STOP, "stop at 60.0 km", "stopping at 60.0 km"];
+export const MARK_LINES = [PLAIN.MARK_STOP, "stop at 60.0 km", "stopping at 60.0 km", "60.0 km in under 1 min", "60.0 km in 99 h 59 min"];

@@ -29,6 +29,12 @@ describe("MARK_STOP on the Live page", () => {
     expect(screen.getByTitle("Stop your walk at a distance you set. MARK_STOP clears when your walk ends.").className).not.toContain("text-neon-cyan");
   });
 
+  it("reads TIME_LEFT's minutes to the mark on its plain line while Rust knows a pace", () => {
+    show({ mark_km: 2, can_raise: true, can_lower: true, minutes_left: 5, time_left: "5 min", message: "Your walk stops at 2.0 km, 0.28 km and about 5 min from now." });
+    const readout = screen.getByTitle("Your walk stops at 2.0 km, 0.28 km and about 5 min from now.");
+    expect(readout.querySelector(".is-shown")).toHaveTextContent("2.0 km in 5 min");
+  });
+
   it("shows the mark in cyan with Rust's sentence as its tooltip", () => {
     show({ mark_km: 2, can_raise: true, can_lower: true, message: "Your walk stops at 2.0 km, 0.28 km from now." });
     const box = screen.getByTestId("mark-stop");

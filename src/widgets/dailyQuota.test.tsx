@@ -14,9 +14,17 @@ const QUOTA: DailyQuotaSnapshot = {
   target_km: 5,
   fraction: 0.862,
   left_km: 0.69,
+  minutes_left: null,
+  time_left: "",
   message: "0.69 km left of today's 5.0 km target.",
 };
-const OFF: DailyQuotaSnapshot = { target_km: null, fraction: 0, left_km: 0, message: "" };
+const OFF: DailyQuotaSnapshot = { target_km: null, fraction: 0, left_km: 0, minutes_left: null, time_left: "", message: "" };
+const TIMED: DailyQuotaSnapshot = {
+  ...QUOTA,
+  minutes_left: 13,
+  time_left: "13 min",
+  message: "0.69 km left of today's 5.0 km target, about 13 min of walking.",
+};
 
 function snap(quota: DailyQuotaSnapshot, still = false): AppSnapshot {
   const s = structuredClone(mock);
@@ -44,8 +52,15 @@ describe("DAILY_QUOTA on DAILY_TOTAL", () => {
     expect(screen.getByTestId("quota-fill").style.width).toBe("86.2%");
   });
 
+  it("names TIME_LEFT's minutes in the bar's tooltip and read-out, Rust's sentence as it is", () => {
+    render(<QuotaBar quota={TIMED} />);
+    const bar = screen.getByRole("progressbar");
+    expect(bar).toHaveAttribute("title", "0.69 km left of today's 5.0 km target, about 13 min of walking.");
+    expect(bar).toHaveAttribute("aria-valuetext", "0.69 km left of today's 5.0 km target, about 13 min of walking.");
+  });
+
   it("stays full past the target, with nothing more", () => {
-    render(<QuotaBar quota={{ target_km: 5, fraction: 1, left_km: 0, message: "Today's 5.0 km target is walked." }} />);
+    render(<QuotaBar quota={{ target_km: 5, fraction: 1, left_km: 0, minutes_left: null, time_left: "", message: "Today's 5.0 km target is walked." }} />);
     expect(screen.getByTestId("quota-fill").style.width).toBe("100%");
     expect(screen.getByRole("progressbar")).toHaveAttribute("title", "Today's 5.0 km target is walked.");
   });

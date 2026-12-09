@@ -594,6 +594,16 @@ body,
 .hud-run-program .hud-stasis-clock { margin-left: 0; }
 /* MARK_STOP on the running strip: the km at the line's end, as on the status row. */
 .hud-run-program .hud-mark-km { margin-left: auto; }
+/* MARK, then TIME_LEFT's minutes to the mark after it (#668); the minutes go under MARK where the
+   two don't fit side by side. */
+.hud-mark-head {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.hud-mark-time { white-space: nowrap; }
 /* A paused program's label on the running strip, then the clock. */
 .hud-run-clock {
   margin-left: 0.3em;
