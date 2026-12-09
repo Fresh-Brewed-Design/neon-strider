@@ -18,6 +18,17 @@ left_km: number,
  */
 reached: boolean, 
 /**
+ * TIME_LEFT (#668): roughly the whole minutes of walking `left_km`
+ * takes at the pace `time_left::pace_kmh` picks (0 for under a minute);
+ * none with no mark, once reached, or with no pace known.
+ */
+minutes_left: number | null, 
+/**
+ * The minutes as the windows show them ("9 min", "1 h 5 min"); empty
+ * with none.
+ */
+time_left: string, 
+/**
  * A press on + would raise (or set) the mark.
  */
 can_raise: boolean, 

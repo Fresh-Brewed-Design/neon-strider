@@ -73,6 +73,7 @@ pub mod snapshot;
 pub mod strava;
 pub use neon_core::strava_plan;
 pub mod strava_save;
+pub mod time_left;
 pub use neon_core::strava_oauth;
 pub use neon_core::strava_status;
 pub use neon_core::strava_template;

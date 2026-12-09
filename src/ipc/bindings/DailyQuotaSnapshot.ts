@@ -15,6 +15,17 @@ fraction: number,
  */
 left_km: number, 
 /**
+ * TIME_LEFT (#668): roughly the whole minutes of walking `left_km`
+ * takes at the pace `time_left::pace_kmh` picks (0 for under a minute);
+ * none while off, once walked, or with no pace known.
+ */
+minutes_left: number | null, 
+/**
+ * The minutes as the windows show them ("12 min", "1 h 5 min"); empty
+ * with none.
+ */
+time_left: string, 
+/**
  * Rust's sentence for the tooltip; empty while off.
  */
 message: string, };
