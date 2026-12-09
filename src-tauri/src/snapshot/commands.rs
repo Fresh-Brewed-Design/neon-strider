@@ -2,7 +2,7 @@
 
 use super::{
     calls, desk, eyebreak, hud, hud_drag, lights_out, maintenance, presenting, seated, stasis,
-    walkaway, weekly, Command, HudConfig, HudWidget,
+    walkaway, weekly, wheel_steps, Command, HudConfig, HudWidget,
 };
 use crate::bluetooth::{self, ORCHESTRATOR};
 use crate::calibration;
@@ -326,6 +326,9 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
         Command::PresentingSetConfig { enabled } => {
             blocking(move || presenting::set_enabled(&app, enabled)).await
         }
+
+        // ---- WHEEL_JOG ----
+        Command::WheelStepsSet { on } => blocking(move || wheel_steps::set_enabled(&app, on)).await,
 
         // ---- Auto-update ----
         Command::UpdateCheck => {

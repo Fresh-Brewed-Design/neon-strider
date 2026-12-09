@@ -163,6 +163,7 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
     snapshot.lights_out = lights_out;
     snapshot.program_tones = program_tones;
     snapshot.presenting = super::presenting::snapshot();
+    snapshot.wheel_steps = super::wheel_steps::snapshot();
     // Recomputed every tick, so the end of the grace after a stop, or of the
     // GO prompt's hold, reaches the HUD with the next on-change emit. Before
     // the card queue, which keeps ATROPHY_WARNING a card while the panel is

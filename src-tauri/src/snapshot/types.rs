@@ -107,6 +107,9 @@ pub struct AppSnapshot {
     /// Hold cards while presenting: the switch, whether Windows says the
     /// user is presenting, and whether the HUD holds its cards back now.
     pub presenting: crate::snapshot::presenting::PresentingSnapshot,
+    /// WHEEL_JOG: whether the mouse wheel over a speed or incline reading
+    /// steps its target.
+    pub wheel_steps: crate::snapshot::wheel_steps::WheelStepsSnapshot,
 
     // ---- Easy start ----
     /// Every belt start eases up from the slowest speed (on by default).
@@ -863,6 +866,13 @@ pub enum Command {
         enabled: bool,
     },
 
+    // ---- WHEEL_JOG ----
+    /// The mouse wheel over a speed or incline reading steps its target
+    /// (`on`, the default), or does nothing there.
+    WheelStepsSet {
+        on: bool,
+    },
+
     // ---- Auto-update ----
     /// Check for an update now (System -> Updates).
     UpdateCheck,
@@ -1169,6 +1179,9 @@ mod tests {
 
         let c: Command = serde_json::from_str(r#"{"type":"toggle_start"}"#).unwrap();
         assert_eq!(c, Command::ToggleStart);
+
+        let c: Command = serde_json::from_str(r#"{"type":"wheel_steps_set","on":false}"#).unwrap();
+        assert_eq!(c, Command::WheelStepsSet { on: false });
 
         let c: Command = serde_json::from_str(r#"{"type":"set_speed","kmh":4.5}"#).unwrap();
         assert_eq!(c, Command::SetSpeed { kmh: 4.5 });

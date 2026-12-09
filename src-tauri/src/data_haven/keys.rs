@@ -246,6 +246,7 @@ pub const LOCAL: &[&str] = &[
     "walkaway_steps_input",
     "labs_walkaway_steps",
     "weekly_summary_ack",
+    "wheel_steps_enabled",
     "speed_drift_enabled",
     "speed_drift_every_minutes",
     "speed_drift_high_kmh",

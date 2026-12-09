@@ -20,4 +20,5 @@ export const COLD_KEYS = [
   "platform",
   "shortcuts",
   "data_haven",
+  "wheel_steps",
 ] as const satisfies readonly (keyof AppSnapshot)[];
