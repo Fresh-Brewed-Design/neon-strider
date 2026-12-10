@@ -19,7 +19,7 @@ use crate::programs::{self, ProgramPhase};
 use crate::protocol::MachineStatus;
 use crate::snapshot::{
     calls, card_queue, desk_resume, desk_sync, eyebreak, lights_out, pc_walk_share, presenting,
-    program_tones, seated, speed_trace, walkaway,
+    program_tones, seated, speed_trace, walkaway, wheel_steps,
 };
 use crate::util::{blocking, now_ms_u64 as now_ms};
 use std::time::Duration;
@@ -446,6 +446,7 @@ pub fn init(app: &AppHandle) {
     walkaway::init(app);
     lights_out::init(app);
     presenting::init(app);
+    wheel_steps::init(app);
     crate::daily_quota::init(app);
     // After the settings: a restart carries on the timers where they were.
     desk_resume::restore(app);

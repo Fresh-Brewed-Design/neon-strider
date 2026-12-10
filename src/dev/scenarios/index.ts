@@ -62,6 +62,7 @@ import { walkaway } from "./walkaway";
 import { wallClock } from "./wallclock";
 import { weekShape } from "./weekshape";
 import { weekly } from "./weekly";
+import { wheelSteps } from "./wheelsteps";
 
 export const SCENARIOS: Scenario[] = [
   hud,
@@ -128,6 +129,7 @@ export const SCENARIOS: Scenario[] = [
   dayStrip,
   weekShape,
   tally,
+  wheelSteps,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

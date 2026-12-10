@@ -344,7 +344,7 @@ setting). Neural flow, LIGHTS_OUT and the desk features: `neuralFloorPct`, `neur
 `eye_break_pause_belt`, `eye_break_seconds`, `eye_break_sound`, `presenting_hold_cards`,
 `program_tones`, `seated_enabled`, `seated_minutes`, `seated_program_ids`,
 `walkaway_idle_enabled`, `walkaway_idle_minutes`, `walkaway_lock_enabled`,
-`walkaway_steps_input`, `labs_walkaway_steps`, `weekly_summary_ack`, `speed_drift_enabled`,
+`walkaway_steps_input`, `labs_walkaway_steps`, `weekly_summary_ack`, `wheel_steps_enabled`, `speed_drift_enabled`,
 `speed_drift_every_minutes`, `speed_drift_high_kmh`, `speed_drift_low_kmh`. The saved
 treadmill, DEADMAN_SWITCH and the heart rate sensor:
 `lastDeviceId`, `lastDeviceName`, `footfall_stop`,

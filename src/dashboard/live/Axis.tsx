@@ -69,12 +69,15 @@ export function Axis({
   mark = null,
   spark = null,
   wheelHint,
+  wheel = true,
   status = null,
   units = [unit],
 }: {
   pin: { widget: HudWidget; pinned: boolean };
-  /** Tooltip on the readout, where the mouse wheel nudges the value. */
+  /** Tooltip on the readout, where the mouse wheel nudges the value; shown only while `wheel` is on. */
   wheelHint?: string;
+  /** The mouse wheel over the readout nudges the value (WHEEL_JOG, `snapshot.wheel_steps`). */
+  wheel?: boolean;
   title: string;
   tone: "cyan" | "magenta";
   actual: number;
@@ -108,7 +111,7 @@ export function Axis({
   // The last press, drag or scroll: its refusal shows under the presets.
   const sent = useAction();
   const nudge = (up: boolean) => void sent.run(async () => onNudge(up));
-  const wheel = useWheelSteps<HTMLDivElement>(nudge, disabled);
+  const wheelRef = useWheelSteps<HTMLDivElement>(nudge, disabled || !wheel);
   const hex = tone === "cyan" ? "#00f3ff" : "#ff00ff";
   const set = (v: number) => {
     const snapped = snap(v);
@@ -158,8 +161,9 @@ export function Axis({
           {/* Disabled means no treadmill is linked: the reading is the last one it sent, so it
               recedes as the HUD's readings do. */}
           <div
-            ref={wheel}
-            title={wheelHint}
+            ref={wheelRef}
+            data-testid="axis-reading"
+            title={wheel ? wheelHint : undefined}
             // The row's whole height, its words at the foot: the digits are 2rem tall, the steppers'
             // height less their frame, and draw smaller only where the card is short of width,
             // their foot staying on the row's foot with the unit.
