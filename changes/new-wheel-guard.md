@@ -1,1 +1,0 @@
-- WHEEL_JOG in System, Desk turns off the mouse wheel over the speed and incline readings on the HUD and Live, so a stray scroll never changes your belt.
