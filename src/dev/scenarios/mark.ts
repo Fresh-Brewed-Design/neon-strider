@@ -2,10 +2,13 @@
 // page's MARK_STOP control shows the mark and the HUD its MARK line, on the panel and the
 // running strip (`?minified`). Any km in 0.5 steps up to 60; `=reached` the mark just reached at
 // 2.0 km with the walk stopping. + and − step it as Rust does.
-// The steps and the sentence mirror `mark_stop.rs` in Rust; the mock never stops its belt.
+// The steps and the sentence mirror `mark_stop.rs` in Rust, and the minutes to the mark (TIME_LEFT,
+// #668) `time_left.rs`: at the belt's 3.2 km/h while it runs, at today's average while it is still
+// (`?program=paused`). The mock never stops its belt.
 import type { MarkStopSnapshot } from "../../ipc";
 import { params, snapshot } from "../mockState";
 import type { Scenario } from "./types";
+import { minutesLeft, pace, timeLeftText } from "./timeLeft";
 
 /** `mark_stop::STEP_KM`, `MIN_KM` and `MAX_KM`. */
 const STEP_KM = 0.5;
@@ -22,18 +25,27 @@ const walkedKm = () => (snapshot.session.active_id === null ? 0 : Math.max(0, sn
 function markOf(): MarkStopSnapshot {
   const walked = walkedKm();
   const canRaise = !reached && (mark === null ? lowestKm(walked) <= MAX_KM : tenths(mark + STEP_KM) <= MAX_KM);
-  if (mark === null) return { mark_km: null, walked_km: walked, left_km: 0, reached: false, can_raise: canRaise, can_lower: false, message: "" };
+  if (mark === null) return { mark_km: null, walked_km: walked, left_km: 0, reached: false, minutes_left: null, time_left: "", can_raise: canRaise, can_lower: false, message: "" };
   const left = Math.round(Math.max(0, mark - walked) * 100) / 100;
+  const minutes = reached ? null : minutesLeft(left, pace());
+  const time = timeLeftText(minutes);
+  const head = `Your walk stops at ${mark.toFixed(1)} km, ${left.toFixed(2)} km`;
   return {
     mark_km: mark,
     walked_km: walked,
     left_km: left,
     reached,
+    minutes_left: minutes,
+    time_left: time,
     can_raise: canRaise,
     can_lower: !reached,
     message: reached
       ? `MARK_STOP reached at ${mark.toFixed(1)} km. Your walk is stopping.`
-      : `Your walk stops at ${mark.toFixed(1)} km, ${left.toFixed(2)} km from now.`,
+      : minutes === 0
+        ? `${head} and under 1 min from now.`
+        : minutes !== null
+          ? `${head} and about ${time} from now.`
+          : `${head} from now.`,
   };
 }
 

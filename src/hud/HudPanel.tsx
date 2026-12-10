@@ -19,7 +19,7 @@ import { Figures, Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
 import { useWheelSteps } from "./useWheelSteps";
-import { MARK_LABEL, MARK_READING_HOLD, markReading } from "./markStop";
+import { MARK_LABEL, MARK_READING_HOLD, MARK_TIME_HOLD, markReading, markTime } from "./markStop";
 
 type Send = (c: Command) => Promise<boolean>;
 
@@ -288,16 +288,36 @@ export function MarkKm({ snapshot, reserve = false }: LineProps) {
 }
 
 /**
- * Quiet line while MARK_STOP is set for the walk: the walk's km against the mark, so the stop at
- * the mark never comes as a surprise. Rust owns the mark (`mark_stop`); its sentence is the
- * tooltip. Reaching the mark stops the belt as DUMP does, and the line goes with the walk.
+ * MARK's label with TIME_LEFT's minutes to the mark after it (#668), quieter, while Rust knows a
+ * pace: "MARK  12 min". The minutes keep the room of their longest form shown so far, so the line
+ * never shifts as they tick down.
+ */
+export function MarkHead({ snapshot, reserve = false }: LineProps) {
+  const time = reserve ? null : markTime(snapshot.mark_stop);
+  return (
+    <span className="hud-mark-head">
+      <span className="hud-label">{MARK_LABEL}</span>
+      {time !== null && (
+        <span className="hud-sub hud-mark-time" data-testid="hud-mark-time">
+          <Swap shown={time} all={[MARK_TIME_HOLD]} keep align="start" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Quiet line while MARK_STOP is set for the walk: the walk's km against the mark, and the minutes
+ * to it beside MARK, so the stop at the mark never comes as a surprise. Rust owns the mark
+ * (`mark_stop`); its sentence is the tooltip. Reaching the mark stops the belt as DUMP does, and
+ * the line goes with the walk.
  */
 export function MarkLine({ snapshot, reserve = false }: LineProps) {
   const m = snapshot.mark_stop;
   if (!reserve && m.mark_km === null) return null;
   return (
     <div className="hud-mark accent-cyan" data-testid={reserve ? undefined : "hud-mark"} title={reserve ? undefined : m.message}>
-      <span className="hud-label">{MARK_LABEL}</span>
+      <MarkHead snapshot={snapshot} reserve={reserve} />
       <MarkKm snapshot={snapshot} reserve={reserve} />
     </div>
   );

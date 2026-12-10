@@ -9,8 +9,7 @@ import { Sparkline } from "../widgets/Sparkline";
 import { StatDetail, StatValue } from "../widgets/StatValue";
 import { Swap } from "../components/Swap";
 import { NotePop, type PanelNote } from "./HudNote";
-import { EngageButton, MarkKm, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
-import { MARK_LABEL } from "./markStop";
+import { EngageButton, MarkHead, MarkKm, SeatedMinutes, STASIS_CLOCK_TITLE, StasisClock } from "./HudPanel";
 import { DumpName } from "./DumpName";
 import { Codename } from "./Codename";
 import { beltPauseOnly, DUMP_SUBS, dumpSub, dumpTitle, PROGRAM_LABELS, programLabel, stasisClockOf } from "./status";
@@ -302,11 +301,12 @@ export function RunStripRow({
       <StasisClock clock={clock} paused={beltPauseOnly(snapshot)} />
     </div>
   ) : null;
-  // MARK_STOP's line beside the program's, on the same side of the buttons: MARK and the km.
+  // MARK_STOP's line beside the program's, on the same side of the buttons: MARK, the minutes to
+  // the mark while a pace is known, and the km.
   const markLine =
     snapshot.mark_stop.mark_km !== null ? (
       <div className="hud-run-program hud-run-mark accent-cyan" data-testid="hud-run-mark" title={snapshot.mark_stop.message}>
-        <span className="hud-label">{MARK_LABEL}</span>
+        <MarkHead snapshot={snapshot} />
         <MarkKm snapshot={snapshot} />
       </div>
     ) : null;

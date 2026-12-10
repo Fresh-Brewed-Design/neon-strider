@@ -64,7 +64,7 @@ export function MarkStopControl({
         )}
       >
         <span className="font-digital text-xs font-bold uppercase tracking-[0.18em]">MARK_STOP</span>
-        <Swap className="font-mono text-2xs font-normal normal-case tracking-normal opacity-90" shown={markStopLine(m)} all={MARK_LINES} />
+        <Swap className="font-mono text-2xs font-normal normal-case tracking-normal opacity-90" shown={markStopLine(m)} all={MARK_LINES} keep />
       </div>
       <Step
         label="Raise MARK_STOP"

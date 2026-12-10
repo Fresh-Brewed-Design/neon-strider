@@ -51,6 +51,17 @@ pub(super) async fn read_connection() -> (bool, Option<String>) {
     (connected, device_id)
 }
 
+/// TIME_LEFT's pace for DAILY_QUOTA and MARK_STOP (#668): the belt's
+/// speed while it runs, else today's average walking speed.
+fn time_left_pace(snapshot: &AppSnapshot) -> Option<f32> {
+    crate::time_left::pace_kmh(
+        snapshot.deck.status,
+        snapshot.deck.speed_kmh,
+        snapshot.session.daily_distance_m,
+        snapshot.session.daily_time_s,
+    )
+}
+
 pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppSnapshot {
     // The parts that read only their own module's state, gathered before the
     // belt lock (#274): the larger ones (programs aside) are cloned here, so the
@@ -134,7 +145,7 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
         );
         snapshot.speed_drift = state.speed_drift_snapshot(&speed_drift_config, now_ms);
         snapshot.calibration = crate::calibration::snapshot(&state);
-        snapshot.mark_stop = super::mark_stop::snapshot(&state);
+        snapshot.mark_stop = super::mark_stop::snapshot(&state, time_left_pace(&snapshot));
         traffic.poll_ms = state.poll_every_ms();
         traffic.poll_choices_ms = crate::engine::POLL_CHOICES_MS.to_vec();
         // The zone shows on PULSE_RATE only with a sensor picked: without one
@@ -152,7 +163,8 @@ pub(super) async fn assemble(connected: bool, device_id: Option<String>) -> AppS
         (snapshot, deck_silent)
     };
     snapshot.desk_sync = desk_sync::snapshot(snapshot.session.daily_distance_m);
-    snapshot.daily_quota = crate::daily_quota::snapshot(snapshot.session.daily_distance_m);
+    snapshot.daily_quota =
+        crate::daily_quota::snapshot(snapshot.session.daily_distance_m, time_left_pace(&snapshot));
     snapshot.wall_clock = wall_clock;
     snapshot.pc_walk_share = pc_walk_share;
     snapshot.today_timeline = today_timeline;

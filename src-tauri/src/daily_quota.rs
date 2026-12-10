@@ -34,12 +34,20 @@ pub struct DailyQuotaSnapshot {
     pub fraction: f32,
     /// What is left today in km, 0 once the target is walked or while off.
     pub left_km: f32,
+    /// TIME_LEFT (#668): roughly the whole minutes of walking `left_km`
+    /// takes at the pace `time_left::pace_kmh` picks (0 for under a minute);
+    /// none while off, once walked, or with no pace known.
+    pub minutes_left: Option<u32>,
+    /// The minutes as the windows show them ("12 min", "1 h 5 min"); empty
+    /// with none.
+    pub time_left: String,
     /// Rust's sentence for the tooltip; empty while off.
     pub message: String,
 }
 
-/// The quota for today's distance. Pure.
-pub fn quota(target_km: Option<f32>, daily_m: f64) -> DailyQuotaSnapshot {
+/// The quota for today's distance, with the minutes left at `pace_kmh`
+/// (none when no pace is known). Pure.
+pub fn quota(target_km: Option<f32>, daily_m: f64, pace_kmh: Option<f32>) -> DailyQuotaSnapshot {
     let Some(target) = target_km.filter(|t| *t > 0.0) else {
         return DailyQuotaSnapshot::default();
     };
@@ -49,8 +57,14 @@ pub fn quota(target_km: Option<f32>, daily_m: f64) -> DailyQuotaSnapshot {
     // Hundredths, as the readout shows today's km: a target counts as walked
     // only once the readout reaches it.
     let left_shown = (left_km * 100.0).round() / 100.0;
+    let minutes_left = crate::time_left::minutes(left_shown, pace_kmh);
+    let time_left = crate::time_left::text(minutes_left);
     let message = if left_shown <= 0.0 {
         format!("Today's {target:.1} km target is walked.")
+    } else if minutes_left == Some(0) {
+        format!("{left_shown:.2} km left of today's {target:.1} km target, under 1 min of walking.")
+    } else if minutes_left.is_some() {
+        format!("{left_shown:.2} km left of today's {target:.1} km target, about {time_left} of walking.")
     } else {
         format!("{left_shown:.2} km left of today's {target:.1} km target.")
     };
@@ -58,6 +72,8 @@ pub fn quota(target_km: Option<f32>, daily_m: f64) -> DailyQuotaSnapshot {
         target_km: Some(target),
         fraction: if left_shown <= 0.0 { 1.0 } else { fraction },
         left_km: left_shown,
+        minutes_left,
+        time_left,
         message,
     }
 }
@@ -110,9 +126,9 @@ pub fn set(app: &AppHandle, km: Option<f32>) -> Result<(), String> {
     Ok(())
 }
 
-/// For the snapshot. No I/O.
-pub fn snapshot(daily_m: f64) -> DailyQuotaSnapshot {
-    quota(target(), daily_m)
+/// For the snapshot, with the pace `time_left::pace_kmh` picked. No I/O.
+pub fn snapshot(daily_m: f64, pace_kmh: Option<f32>) -> DailyQuotaSnapshot {
+    quota(target(), daily_m, pace_kmh)
 }
 
 #[cfg(test)]
@@ -121,13 +137,13 @@ mod tests {
 
     #[test]
     fn off_shows_nothing() {
-        assert_eq!(quota(None, 4310.0), DailyQuotaSnapshot::default());
-        assert_eq!(quota(None, 4310.0).message, "");
+        assert_eq!(quota(None, 4310.0, None), DailyQuotaSnapshot::default());
+        assert_eq!(quota(None, 4310.0, None).message, "");
     }
 
     #[test]
     fn part_way_gives_the_share_and_what_is_left() {
-        let q = quota(Some(5.0), 4310.0);
+        let q = quota(Some(5.0), 4310.0, None);
         assert_eq!(q.target_km, Some(5.0));
         assert!((q.fraction - 0.862).abs() < 1e-4, "{}", q.fraction);
         assert!((q.left_km - 0.69).abs() < 1e-4, "{}", q.left_km);
@@ -136,7 +152,7 @@ mod tests {
 
     #[test]
     fn nothing_walked_yet_is_an_empty_bar() {
-        let q = quota(Some(5.0), 0.0);
+        let q = quota(Some(5.0), 0.0, None);
         assert_eq!(q.fraction, 0.0);
         assert_eq!(q.left_km, 5.0);
         assert_eq!(q.message, "5.00 km left of today's 5.0 km target.");
@@ -144,7 +160,7 @@ mod tests {
 
     #[test]
     fn over_target_stays_full_with_nothing_left() {
-        let q = quota(Some(5.0), 7250.0);
+        let q = quota(Some(5.0), 7250.0, None);
         assert_eq!(q.fraction, 1.0);
         assert_eq!(q.left_km, 0.0);
         assert_eq!(q.message, "Today's 5.0 km target is walked.");
@@ -153,9 +169,42 @@ mod tests {
     #[test]
     fn walked_once_the_readout_shows_the_target() {
         // 4.996 km reads 5.00 on the tile, so nothing is left to show.
-        let q = quota(Some(5.0), 4996.0);
+        let q = quota(Some(5.0), 4996.0, None);
         assert_eq!(q.fraction, 1.0);
         assert_eq!(q.left_km, 0.0);
+    }
+
+    #[test]
+    fn minutes_left_at_the_pace_given() {
+        // 0.69 km at 3.5 km/h is 11.8 min.
+        let q = quota(Some(5.0), 4310.0, Some(3.5));
+        assert_eq!(q.minutes_left, Some(12));
+        assert_eq!(q.time_left, "12 min");
+        assert_eq!(
+            q.message,
+            "0.69 km left of today's 5.0 km target, about 12 min of walking."
+        );
+        // The whole 5 km: past an hour.
+        let q = quota(Some(5.0), 0.0, Some(3.5));
+        assert_eq!(q.time_left, "1 h 26 min");
+        // 40 m to go.
+        let q = quota(Some(5.0), 4960.0, Some(3.5));
+        assert_eq!(q.minutes_left, Some(0));
+        assert_eq!(
+            q.message,
+            "0.04 km left of today's 5.0 km target, under 1 min of walking."
+        );
+    }
+
+    #[test]
+    fn no_minutes_with_no_pace_or_nothing_left() {
+        let q = quota(Some(5.0), 4310.0, None);
+        assert_eq!(q.minutes_left, None);
+        assert_eq!(q.time_left, "");
+        let q = quota(Some(5.0), 7250.0, Some(3.5));
+        assert_eq!(q.minutes_left, None);
+        assert_eq!(q.message, "Today's 5.0 km target is walked.");
+        assert_eq!(quota(None, 4310.0, Some(3.5)).minutes_left, None);
     }
 
     #[test]

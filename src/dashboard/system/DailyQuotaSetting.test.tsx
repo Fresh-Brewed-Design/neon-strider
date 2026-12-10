@@ -18,7 +18,7 @@ const dispatched = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
   current = structuredClone(mock);
-  current.daily_quota = { target_km: null, fraction: 0, left_km: 0, message: "" };
+  current.daily_quota = { target_km: null, fraction: 0, left_km: 0, minutes_left: null, time_left: "", message: "" };
 });
 
 describe("System, DAILY_QUOTA", () => {
@@ -35,7 +35,7 @@ describe("System, DAILY_QUOTA", () => {
   });
 
   it("shows the target and switches off with none", async () => {
-    current!.daily_quota = { target_km: 7.5, fraction: 0.5, left_km: 3.75, message: "" };
+    current!.daily_quota = { target_km: 7.5, fraction: 0.5, left_km: 3.75, minutes_left: null, time_left: "", message: "" };
     render(<DailyQuotaSetting />);
     expect(screen.getByRole("spinbutton")).toHaveValue(7.5);
     expect(screen.getByText(`${SETTING_LIMITS.daily_quota_km.min} to ${SETTING_LIMITS.daily_quota_km.max} km. A new day starts the count at midnight.`)).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("System, DAILY_QUOTA", () => {
   });
 
   it("saves a typed target to a tenth of a km", async () => {
-    current!.daily_quota = { target_km: 5, fraction: 0, left_km: 5, message: "" };
+    current!.daily_quota = { target_km: 5, fraction: 0, left_km: 5, minutes_left: null, time_left: "", message: "" };
     render(<DailyQuotaSetting />);
     const field = screen.getByRole("spinbutton");
     fireEvent.change(field, { target: { value: "7.25" } });
