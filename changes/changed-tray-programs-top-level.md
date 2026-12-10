@@ -1,0 +1,1 @@
+- Tray menu: your saved programs sit right under the status lines, one click each, instead of in the RUN PROGRAM submenu. ENGAGE, DUMP, VEL, TILT, QUIET NOW and HOLD, NEXT, PASS and END moved into a DECK CONTROLS submenu.

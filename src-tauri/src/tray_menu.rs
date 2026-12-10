@@ -1,7 +1,7 @@
-//! The tray icon's right-click menu: a status line, the belt and program
-//! controls the HUD offers, the saved programs, the windows, and the app
-//! update (install the one on offer, or check for one). It works with the HUD
-//! hidden or closed.
+//! The tray icon's right-click menu: a status line, the saved programs (one
+//! click each), the belt and program controls the HUD offers (in the DECK
+//! CONTROLS submenu), the windows, and the app update (install the one on
+//! offer, or check for one). It works with the HUD hidden or closed.
 //!
 //! The menu is a pure model (`build`: what the snapshot says, in; items with
 //! their labels and whether they can act, out), and every item that acts on
@@ -465,114 +465,108 @@ pub fn build(v: &MenuInput) -> Vec<Node> {
         Node::Item(Item::status("status", status_line(v))),
         Node::Item(Item::status("program_status", program_line(v))),
         Node::Separator,
-        // The HUD's transport and steppers, enabled as there, plus nothing to
-        // do at a limit.
-        Node::Item(Item::act(
-            "engage",
-            engage_label(v),
-            c,
-            TrayAction::ToggleStart,
-        )),
-        Node::Item(Item::act(
-            "dump",
-            "DUMP",
-            c && !matches!(v.status, MachineStatus::Stopped | MachineStatus::Stopping),
-            TrayAction::Stop,
-        )),
-        Node::Item(Item::act(
-            "vel_up",
-            "VEL UP",
-            c && v.target_speed_kmh < v.max_speed_kmh - SPEED_EPS,
-            TrayAction::SpeedUp,
-        )),
-        Node::Item(Item::act(
-            "vel_down",
-            "VEL DOWN",
-            c && v.target_speed_kmh > v.min_speed_kmh + SPEED_EPS,
-            TrayAction::SpeedDown,
-        )),
-        Node::Item(Item::act(
-            "tilt_up",
-            "TILT UP",
-            c && v.target_incline_level < v.max_incline_level,
-            TrayAction::InclineUp,
-        )),
-        Node::Item(Item::act(
-            "tilt_down",
-            "TILT DOWN",
-            c && v.target_incline_level > 0,
-            TrayAction::InclineDown,
-        )),
-        // Only a running belt: Quiet now never starts a still one, and on a
-        // paused one it waits for the belt to run again.
-        Node::Item(Item {
-            id: "quiet_now".into(),
-            label: quiet_label(v),
-            enabled: c && v.status == MachineStatus::Running,
-            action: Some(TrayAction::QuietNow),
-        }),
-        Node::Separator,
     ];
-    // The HUD's program row: GO on a paused program, HOLD on a walking one.
+    // The saved programs, one click each, right under the status: running a
+    // program is what the tray is used for most.
+    if v.programs.is_empty() {
+        nodes.push(Node::Item(Item::status(
+            "programs_none",
+            "No programs saved".into(),
+        )));
+    }
+    for (id, name) in &v.programs {
+        // The running one is greyed out, as on the Programs page.
+        let running = program.is_some_and(|p| p.id == *id);
+        let label = if running {
+            format!("{}{SEP}RUNNING", menu_text(name))
+        } else {
+            menu_text(name)
+        };
+        nodes.push(Node::Item(Item {
+            id: format!("program:{id}"),
+            label,
+            enabled: c && !running,
+            action: Some(TrayAction::RunProgram(*id)),
+        }));
+    }
+    nodes.push(Node::Separator);
+    // The HUD's transport and steppers, enabled as there, plus nothing to do
+    // at a limit, then its program row; in a submenu, out of the way of the
+    // programs.
     let paused = program.is_some_and(|p| p.paused);
     let (go_label, go_action) = if paused {
         ("GO", TrayAction::ProgramGo)
     } else {
         ("HOLD", TrayAction::ProgramHold)
     };
-    nodes.push(Node::Item(Item::act(
-        "program_go",
-        go_label,
-        c && program.is_some(),
-        go_action,
-    )));
-    nodes.push(Node::Item(Item::act(
-        "program_skip",
-        "NEXT",
-        c && program.is_some(),
-        TrayAction::ProgramSkip,
-    )));
-    // Always listed so the menu keeps its layout; only a repeating program
-    // has a cycle to pass.
-    nodes.push(Node::Item(Item::act(
-        "program_pass",
-        "PASS",
-        c && program.is_some_and(|p| p.repeats),
-        TrayAction::ProgramPass,
-    )));
-    // END never moves the belt; it works while the link is down too.
-    nodes.push(Node::Item(Item::act(
-        "program_end",
-        "END",
-        program.is_some(),
-        TrayAction::ProgramEnd,
-    )));
-    let items = if v.programs.is_empty() {
-        vec![Item::status("programs_none", "No programs saved".into())]
-    } else {
-        v.programs
-            .iter()
-            .map(|(id, name)| {
-                // The running one is greyed out, as on the Programs page.
-                let running = program.is_some_and(|p| p.id == *id);
-                let label = if running {
-                    format!("{}{SEP}RUNNING", menu_text(name))
-                } else {
-                    menu_text(name)
-                };
-                Item {
-                    id: format!("program:{id}"),
-                    label,
-                    enabled: c && !running,
-                    action: Some(TrayAction::RunProgram(*id)),
-                }
-            })
-            .collect()
-    };
+    let controls = vec![
+        Item::act("engage", engage_label(v), c, TrayAction::ToggleStart),
+        Item::act(
+            "dump",
+            "DUMP",
+            c && !matches!(v.status, MachineStatus::Stopped | MachineStatus::Stopping),
+            TrayAction::Stop,
+        ),
+        Item::act(
+            "vel_up",
+            "VEL UP",
+            c && v.target_speed_kmh < v.max_speed_kmh - SPEED_EPS,
+            TrayAction::SpeedUp,
+        ),
+        Item::act(
+            "vel_down",
+            "VEL DOWN",
+            c && v.target_speed_kmh > v.min_speed_kmh + SPEED_EPS,
+            TrayAction::SpeedDown,
+        ),
+        Item::act(
+            "tilt_up",
+            "TILT UP",
+            c && v.target_incline_level < v.max_incline_level,
+            TrayAction::InclineUp,
+        ),
+        Item::act(
+            "tilt_down",
+            "TILT DOWN",
+            c && v.target_incline_level > 0,
+            TrayAction::InclineDown,
+        ),
+        // Only a running belt: Quiet now never starts a still one, and on a
+        // paused one it waits for the belt to run again.
+        Item {
+            id: "quiet_now".into(),
+            label: quiet_label(v),
+            enabled: c && v.status == MachineStatus::Running,
+            action: Some(TrayAction::QuietNow),
+        },
+        // The HUD's program row: GO on a paused program, HOLD on a walking one.
+        Item::act("program_go", go_label, c && program.is_some(), go_action),
+        Item::act(
+            "program_skip",
+            "NEXT",
+            c && program.is_some(),
+            TrayAction::ProgramSkip,
+        ),
+        // Always listed so the menu keeps its layout; only a repeating
+        // program has a cycle to pass.
+        Item::act(
+            "program_pass",
+            "PASS",
+            c && program.is_some_and(|p| p.repeats),
+            TrayAction::ProgramPass,
+        ),
+        // END never moves the belt; it works while the link is down too.
+        Item::act(
+            "program_end",
+            "END",
+            program.is_some(),
+            TrayAction::ProgramEnd,
+        ),
+    ];
     nodes.push(Node::Submenu {
-        id: "programs".into(),
-        label: "RUN PROGRAM".into(),
-        items,
+        id: "controls".into(),
+        label: "DECK CONTROLS".into(),
+        items: controls,
     });
     nodes.push(Node::Separator);
     nodes.push(Node::Item(Item::act(
@@ -928,17 +922,18 @@ mod tests {
         }
         assert_eq!(
             render_tree(&build(&disconnected())),
-            "RELINK 12S [x]\nNO PROGRAM [x]\n----\nENGAGE [x]\nDUMP [x]\nVEL UP [x]\n\
-             VEL DOWN [x]\nTILT UP [x]\nTILT DOWN [x]\nQUIET NOW [x]\n----\nHOLD [x]\nNEXT [x]\nPASS [x]\nEND [x]\n\
-             RUN PROGRAM >\n  Workday [x]\n  Climb & Cruise [x]\n----\nOpen dashboard\n\
-             Hide HUD\nCheck for updates\nQuit\n"
+            "RELINK 12S [x]\nNO PROGRAM [x]\n----\nWorkday [x]\nClimb & Cruise [x]\n----\n\
+             DECK CONTROLS >\n  ENGAGE [x]\n  DUMP [x]\n  VEL UP [x]\n  VEL DOWN [x]\n  TILT UP [x]\n\
+             \x20 TILT DOWN [x]\n  QUIET NOW [x]\n  HOLD [x]\n  NEXT [x]\n  PASS [x]\n  END [x]\n\
+             ----\nOpen dashboard\nHide HUD\nCheck for updates\nQuit\n"
         );
         assert_eq!(
             render_tree(&build(&program())),
             "VEL 3.2 KM/H \u{b7} 12:34 [x]\nPROGRAM Workday \u{b7} STEP 2/4 \u{b7} 3:10 [x]\n\
-             ----\nSTASIS\nDUMP\nVEL UP\nVEL DOWN\nTILT UP\nTILT DOWN\nQUIET NOW\n----\nHOLD\nNEXT\nPASS\nEND\n\
-             RUN PROGRAM >\n  Workday \u{b7} RUNNING [x]\n  Climb & Cruise\n----\n\
-             Open dashboard\nHide HUD\nCheck for updates\nQuit\n"
+             ----\nWorkday \u{b7} RUNNING [x]\nClimb & Cruise\n----\n\
+             DECK CONTROLS >\n  STASIS\n  DUMP\n  VEL UP\n  VEL DOWN\n  TILT UP\n  TILT DOWN\n\
+             \x20 QUIET NOW\n  HOLD\n  NEXT\n  PASS\n  END\n\
+             ----\nOpen dashboard\nHide HUD\nCheck for updates\nQuit\n"
         );
     }
 
