@@ -2630,8 +2630,27 @@ pub fn db_cut_session(
     })
 }
 
-/// `db_cut_session` inside a transaction.
-fn cut_session(
+/// The moving average incline (%) of a walk's samples, the engine's rule
+/// (`session_averages`: incline over the seconds the belt moved), with one
+/// sample a second. `None` with no moving sample, or with samples from before
+/// `INCLINE_PCT_SINCE_MS` (a hardware level that needs the calibration then).
+fn moving_incline_pct(samples: &[Sample]) -> Option<f32> {
+    if samples
+        .iter()
+        .any(|s| s.timestamp.unwrap_or(0) < INCLINE_PCT_SINCE_MS)
+    {
+        return None;
+    }
+    let moving: Vec<f32> = samples
+        .iter()
+        .filter(|s| s.speed > 0.0)
+        .map(|s| s.incline)
+        .collect();
+    (!moving.is_empty()).then(|| moving.iter().sum::<f32>() / moving.len() as f32)
+}
+
+/// `db_cut_session` inside a transaction (TRIM_TAIL's cut too, `trim_tail.rs`).
+pub(crate) fn cut_session(
     tx: &Connection,
     id: i64,
     at_ms: i64,
@@ -2709,10 +2728,12 @@ fn cut_session(
         }
     };
     let raw_m = raw_distance * ratio;
-    // ALTITUDE_GAIN of what is kept, from the samples left.
-    let climb_m = crate::strava_plan::session_climb_m(kept_m, &samples_of(tx, id)?);
+    // ALTITUDE_GAIN and the average incline of what is kept, from the samples left.
+    let kept = samples_of(tx, id)?;
+    let climb_m = crate::strava_plan::session_climb_m(kept_m, &kept);
     tx.execute(
         "UPDATE sessions SET
+            avg_incline = COALESCE(?18, avg_incline),
             climb_m = ?17,
             end_time = ?2,
             duration_seconds = ?3,
@@ -2747,7 +2768,8 @@ fn cut_session(
             kept_raw_steps,
             kept_estimated_steps,
             avg_cadence,
-            climb_m
+            climb_m,
+            moving_incline_pct(&kept)
         ],
     )?;
     Ok(Some(CutTotals {

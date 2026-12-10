@@ -32,6 +32,8 @@
     "allow-strava-tcx-preview",
     "allow-strava-template-preview",
     "allow-sync-orchestrator-config",
+    "allow-trim-session",
+    "allow-trim-session-plan",
     "allow-week-shape"
   ]
 }

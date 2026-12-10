@@ -324,6 +324,95 @@ pub async fn delete_session(app: tauri::AppHandle, id: i64) -> Result<(), String
     Ok(())
 }
 
+/// TRIM_TAIL's refusal for the walk still being recorded.
+const TRIM_STILL_RECORDING: &str = "TRIM_TAIL waits for your walk to end.";
+/// TRIM_TAIL's refusal for a walk DATA_HAVEN pulled from another device: that
+/// device owns the walk, and its next save would bring the long one back.
+const TRIM_ELSEWHERE: &str = "Trim the walk on the device that recorded it.";
+
+/// TRIM_TAIL's checks before reading the walk: not the walk being recorded,
+/// not one another device recorded. Gives the walk being recorded, if any.
+async fn trim_allowed(app: &tauri::AppHandle, id: i64) -> Result<Option<i64>, String> {
+    let active = crate::bluetooth::ORCHESTRATOR
+        .lock()
+        .await
+        .session
+        .active_session_id;
+    if active == Some(id) {
+        return Err(TRIM_STILL_RECORDING.to_string());
+    }
+    let app_c = app.clone();
+    let pulled = crate::util::blocking(move || {
+        with_conn(&app_c, |conn| {
+            conn.query_row(
+                "SELECT source_device_id IS NOT NULL FROM sessions WHERE id = ?1",
+                params![id],
+                |r| r.get::<_, bool>(0),
+            )
+            .or(Ok(false))
+        })
+    })
+    .await?;
+    if pulled {
+        return Err(TRIM_ELSEWHERE.to_string());
+    }
+    Ok(active)
+}
+
+/// TRIM_TAIL's plan for walk `id` cut at `at_ms` (snapped to a sample), for
+/// the confirm text. Changes nothing.
+#[tauri::command]
+pub async fn trim_session_plan(
+    app: tauri::AppHandle,
+    id: i64,
+    at_ms: i64,
+) -> Result<neon_core::trim_tail::TrimPlan, String> {
+    trim_allowed(&app, id).await?;
+    crate::util::blocking(move || {
+        with_conn(&app, |conn| neon_core::trim_tail::plan_for(conn, id, at_ms))?
+            .map_err(|r| r.sentence().to_string())
+    })
+    .await
+}
+
+/// TRIM_TAIL: cut walk `id` at `at_ms` (snapped to a sample), then refresh
+/// every cached total that sums saved walks, as a delete does.
+#[tauri::command]
+pub async fn trim_session(
+    app: tauri::AppHandle,
+    id: i64,
+    at_ms: i64,
+) -> Result<neon_core::trim_tail::TrimPlan, String> {
+    let active = trim_allowed(&app, id).await?;
+    let now = crate::util::now_ms();
+    let app_c = app.clone();
+    let done = crate::util::blocking(move || {
+        with_conn(&app_c, |conn| {
+            neon_core::trim_tail::trim_session(conn, id, at_ms, now)
+        })?
+        .map_err(|r| r.sentence().to_string())
+    })
+    .await?;
+    if done.queued {
+        crate::data_haven::backup::wake();
+    }
+    log::info!(
+        "TRIM_TAIL: session {} cut to {} · {:.2} km",
+        id,
+        crate::util::format_duration(done.plan.keep_s),
+        done.plan.keep_m / 1000.0
+    );
+    crate::util::blocking(move || {
+        // DAILY_TOTAL's saved base leaves out the walk being recorded, which
+        // the snapshot adds itself.
+        crate::snapshot::refresh_daily_base(&app, active);
+        crate::snapshot::refresh_after_session_edit(&app);
+        Ok::<(), String>(())
+    })
+    .await?;
+    Ok(done.plan)
+}
+
 /// The key/value tables the generic settings commands may touch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KvTable {

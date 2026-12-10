@@ -63,6 +63,7 @@ pub mod strava_plan;
 pub mod strava_status;
 pub mod strava_template;
 pub mod traffic;
+pub mod trim_tail;
 pub mod typing_speed;
 pub mod util;
 

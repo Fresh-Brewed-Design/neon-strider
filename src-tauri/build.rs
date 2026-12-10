@@ -90,6 +90,8 @@ const APP_COMMANDS: &[&str] = &[
     "program_tally",
     "get_samples",
     "delete_session",
+    "trim_session_plan",
+    "trim_session",
     "get_db_setting",
     "set_db_setting",
     "get_snapshot",

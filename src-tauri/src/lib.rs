@@ -426,6 +426,8 @@ pub fn run() {
             history::program_tally,
             persistence::get_samples,
             persistence::delete_session,
+            persistence::trim_session_plan,
+            persistence::trim_session,
             persistence::get_db_setting,
             persistence::set_db_setting,
             snapshot::get_snapshot,

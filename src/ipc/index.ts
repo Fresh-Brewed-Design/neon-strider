@@ -40,6 +40,7 @@ export type { DeckSpeedStep } from "./bindings/DeckSpeedStep";
 export type { DeskDay } from "./bindings/DeskDay";
 export type { DeskSync } from "./bindings/DeskSync";
 export type { EchoProgram } from "./bindings/EchoProgram";
+export type { TrimPlan } from "./bindings/TrimPlan";
 export type { WallClock } from "./bindings/WallClock";
 export type { WeekdayShape } from "./bindings/WeekdayShape";
 export type { WeekShape } from "./bindings/WeekShape";
