@@ -1,2 +1,0 @@
-- The HUD's MARK line and MARK_STOP on the Live page show roughly how many minutes are left to your mark, at your belt's speed, or at today's average pace while the belt is still.
-- DAILY_QUOTA's tooltip says about how many minutes of walking are left to today's target.
