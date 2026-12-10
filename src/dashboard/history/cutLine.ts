@@ -46,7 +46,8 @@ export function cutPercent(points: readonly CutPoint[], i: number): number {
 
 /** Seconds from the walk's first point to point `i`, the chart's clock. */
 export function chartSeconds(points: readonly CutPoint[], i: number): number {
-  return (points[i].timestamp - points[0].timestamp) / 1000;
+  // Whole seconds, floored as Rust floors `TrimPlan::at_chart_s`, so the readout and the confirm agree.
+  return Math.floor((points[i].timestamp - points[0].timestamp) / 1000);
 }
 
 /** The line under TRIM_TAIL while the cut line moves: "Cut at 42:10, keeps 2.81 km." */
