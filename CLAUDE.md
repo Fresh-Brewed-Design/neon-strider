@@ -114,7 +114,8 @@ types), `hud` (HUD config and display list), `commands` (what each command does)
 (collecting and pushing the snapshot) and `frame` (what each window is sent: the hot parts on
 every send, the cold ones in `COLD_KEYS` only when they change or the window just showed, and
 nothing to a hidden window; `src/state/mergeAppState.ts` keeps the cold parts between full frames). The tray icon opens the dashboard; its right-click menu
-(`snapshot/tray_menu.rs`: a pure model built from the snapshot, updated in place by the emitter)
+(`snapshot/tray_menu.rs`: a pure model built from the snapshot, updated in place by the emitter;
+the saved programs sit at its top level, the belt and program controls in DECK CONTROLS)
 sends the HUD's own `Command`s for the belt and programs, so it adds no path that moves the belt,
 and Hide HUD hides the HUD window until shown again or a card appears; its update item sends
 `update_install` for the version on offer (`Install update vX.Y.Z`, also after "Not now"), else
