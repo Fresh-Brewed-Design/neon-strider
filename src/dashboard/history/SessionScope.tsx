@@ -6,6 +6,8 @@ import { formatDuration } from "../../format";
 import { useAppState } from "../../state/useAppState";
 import { GearSpread } from "./GearSpread";
 import { SectorTimes } from "./SectorTimes";
+import { TrimOverlay, TrimTailControl } from "./TrimTail";
+import { useTrimTail, type TrimTailSetup } from "./useTrimTail";
 import { ZoneLedger } from "./ZoneLedger";
 import { centredLabelsFit, readingRuns, runAxis, scopePoints, type RunPoint, type ScopePoint } from "./scope";
 
@@ -170,8 +172,11 @@ function ariaLabel(lines: Lines): string {
   return `${names.join(", ")} and ${last} over the session`;
 }
 
-/** Speed, incline and (when saved) heart rate and cadence of one (possibly merged) session, drawn from its stored samples. */
-export function SessionScope({ session }: { session: MergedSession }) {
+/**
+ * Speed, incline and (when saved) heart rate and cadence of one (possibly merged) session, drawn
+ * from its stored samples. With `trim`, TRIM_TAIL sits under the legend and draws its cut line here.
+ */
+export function SessionScope({ session, trim }: { session: MergedSession; trim?: TrimTailSetup }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [points, setPoints] = useState<ScopePoint[] | null>(null);
@@ -187,6 +192,7 @@ export function SessionScope({ session }: { session: MergedSession }) {
   const [failed, setFailed] = useState(false);
   // MAX_HR is Rust's setting (its estimate until set), the same max program heart zones use.
   const maxBpm = useAppState((snap) => snap.heart_rate.max_bpm) || null;
+  const trimState = useTrimTail(points, trim);
 
   useEffect(() => {
     let alive = true;
@@ -228,8 +234,9 @@ export function SessionScope({ session }: { session: MergedSession }) {
 
   return (
     <div>
-      <div ref={boxRef} className="w-full" style={{ height: HEIGHT }}>
+      <div ref={boxRef} className="relative w-full" style={{ height: HEIGHT }}>
         <canvas ref={canvasRef} role="img" aria-label={ariaLabel(lines)} />
+        {trim && <TrimOverlay points={points} state={trimState} />}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-4 font-mono text-xs text-white/60">
         <span><span className="text-neon-cyan">Cyan</span> speed</span>
@@ -242,6 +249,7 @@ export function SessionScope({ session }: { session: MergedSession }) {
           </span>
         )}
       </div>
+      {trim && <TrimTailControl points={points} state={trimState} setup={trim} />}
       <GearSpread points={points} />
       <ZoneLedger points={points} maxBpm={maxBpm} />
       <SectorTimes points={points} />

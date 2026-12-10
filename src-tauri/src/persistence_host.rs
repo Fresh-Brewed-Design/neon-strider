@@ -328,7 +328,7 @@ pub async fn delete_session(app: tauri::AppHandle, id: i64) -> Result<(), String
 const TRIM_STILL_RECORDING: &str = "TRIM_TAIL waits for your walk to end.";
 /// TRIM_TAIL's refusal for a walk DATA_HAVEN pulled from another device: that
 /// device owns the walk, and its next save would bring the long one back.
-const TRIM_ELSEWHERE: &str = "Trim the walk on the device that recorded it.";
+const TRIM_ELSEWHERE: &str = "Trim a walk from another device on that device.";
 
 /// TRIM_TAIL's checks before reading the walk: not the walk being recorded,
 /// not one another device recorded. Gives the walk being recorded, if any.

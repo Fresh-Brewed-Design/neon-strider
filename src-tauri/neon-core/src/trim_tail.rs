@@ -59,7 +59,7 @@ impl TrimRefusal {
     pub fn sentence(self) -> &'static str {
         match self {
             TrimRefusal::NoSamples => "TRIM_TAIL needs a walk with saved samples.",
-            TrimRefusal::NothingAfter => "Pick a point before the walk's end.",
+            TrimRefusal::NothingAfter => "Pick a point before your walk's end.",
             TrimRefusal::TooShort => "TRIM_TAIL keeps at least 1 minute of walking.",
         }
     }

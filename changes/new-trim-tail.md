@@ -1,0 +1,2 @@
+- **TRIM_TAIL** in an opened History walk cuts off the end where the belt kept running after you stepped off. Press TRIM_TAIL, pick the point on the walk's chart (or move the cut line with the arrow keys), and confirm. The walk's time, distance, steps, calories, climb and heart rate then count only what is left, in History, DAILY_TOTAL and your weekly totals, and DATA_HAVEN sends the shorter walk to your other devices.
+- A walk already on Strava keeps its Strava copy at the old length. LIFETIME_ODOMETER and the belt reminder still count the cut part, since the belt ran it.

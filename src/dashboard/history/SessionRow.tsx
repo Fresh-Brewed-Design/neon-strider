@@ -27,6 +27,7 @@ import { useAppState } from "../../state/useAppState";
 import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WrapRow } from "../lineup";
 import { ProgramTag } from "./ProgramTag";
 import { SessionScope } from "./SessionScope";
+import type { TrimTailSetup } from "./useTrimTail";
 import { fromDeviceLine } from "./sessions";
 
 
@@ -130,6 +131,7 @@ export function SessionRow({
   onDelete,
   onEcho,
   onOpenProgram,
+  trim,
 }: {
   session: MergedSession;
   expanded: boolean;
@@ -158,6 +160,8 @@ export function SessionRow({
   onEcho: () => Promise<EchoProgram>;
   /** Opens a program in the Programs editor. */
   onOpenProgram: (id: number) => void;
+  /** TRIM_TAIL under the chart: offered on a row of one walk recorded here. */
+  trim?: TrimTailSetup;
 }) {
   const uploaded = !!s.strava_id || uploadState === "success";
   const save = useAction();
@@ -365,7 +369,7 @@ export function SessionRow({
 
       {expanded && (
         <div className="sr-full min-w-0 border-t border-white/10 px-3 pb-3 pt-3">
-          <SessionScope session={s} />
+          <SessionScope session={s} trim={trim} />
           <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-white/60">
             {s.steps > 0 && <div>Steps <span className="text-white/80">{Math.floor(s.steps)}</span></div>}
             {s.avg_incline > 0 && <div>Avg incline <span className="text-white/80">{s.avg_incline.toFixed(1)}%</span></div>}

@@ -98,7 +98,7 @@ function speedAt(sessionId: number, k: number): number {
 }
 
 /** The distance (m) each of a walk's `length` samples carries: the speeds added up, one per second. */
-function sampleMeters(sessionId: number, length: number): number[] {
+export function sampleMeters(sessionId: number, length: number): number[] {
   let meters = 0;
   return Array.from({ length }, (_, k) => {
     const distance = meters;

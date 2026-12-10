@@ -55,6 +55,7 @@ import { strideFit } from "./stridefit";
 import { tally } from "./tally";
 import { today } from "./today";
 import { traffic } from "./traffic";
+import { trimTail } from "./trimtail";
 import type { Scenario } from "./types";
 import { typingSpeed } from "./typingspeed";
 import { update } from "./update";
@@ -128,6 +129,7 @@ export const SCENARIOS: Scenario[] = [
   dayStrip,
   weekShape,
   tally,
+  trimTail,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

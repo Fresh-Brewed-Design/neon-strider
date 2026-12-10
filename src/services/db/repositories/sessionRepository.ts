@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { HistoryStats } from "../../../ipc";
+import type { HistoryStats, TrimPlan } from "../../../ipc";
 import { SampleSchema, SessionSchema, type Sample, type Session } from "../schema";
 
 const parseRows = (rows: unknown[]): Session[] => rows.map((r) => SessionSchema.parse(r));
@@ -29,5 +29,15 @@ export const SessionRepository = {
 
   async deleteSession(id: number): Promise<void> {
     await invoke("delete_session", { id });
+  },
+
+  /** TRIM_TAIL's plan for cutting walk `id` at `atMs` (Rust snaps it to a sample); changes nothing. */
+  async trimPlan(id: number, atMs: number): Promise<TrimPlan> {
+    return invoke<TrimPlan>("trim_session_plan", { id, atMs });
+  },
+
+  /** TRIM_TAIL: cut walk `id` at `atMs`, dropping every later sample. */
+  async trimSession(id: number, atMs: number): Promise<TrimPlan> {
+    return invoke<TrimPlan>("trim_session", { id, atMs });
   },
 };

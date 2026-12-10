@@ -25,6 +25,7 @@ export const PLAIN = {
   GEAR_SPREAD: "time at each belt speed",
   ZONE_LEDGER: "time in each zone of max heart rate",
   SECTOR_TIMES: "time for each kilometre",
+  TRIM_TAIL: "cut a walk's end",
   GROUND_TRUTH: "belt calibration",
   HARDWARE_LINK: "connect treadmill",
   HEART_LINK: "heart sensor",

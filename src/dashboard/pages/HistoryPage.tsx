@@ -246,6 +246,10 @@ export function HistoryPage() {
               {g.items.map((s) => {
                 const row = s.id ?? 0;
                 const up = uploads.rowUpload(s, row);
+                const live = activeSessionId != null && s.mergedIds.includes(activeSessionId);
+                // TRIM_TAIL cuts one saved walk: a joined row's chart spans several, and a walk
+                // from another device is that device's to change.
+                const only = s.mergedIds.length === 1 && s.from_device === null ? s.mergedIds[0] : null;
                 return (
                   <SessionRow
                     key={row}
@@ -258,7 +262,7 @@ export function HistoryPage() {
                     note={uploads.noteFor(row)}
                     saved={s.mergedIds.some((id) => savedIds.includes(id))}
                     haven={haven}
-                    live={activeSessionId != null && s.mergedIds.includes(activeSessionId)}
+                    live={live}
                     onToggle={() => setOpenId(openId === s.id ? null : (s.id ?? null))}
                     onUpload={() => uploads.upload(s, row)}
                     onSave={() => invoke<SavedFile>("strava_save_for_strava", { sessionIds: s.mergedIds })}
@@ -271,6 +275,18 @@ export function HistoryPage() {
                     onDelete={() => remove(s, row)}
                     onEcho={() => invoke<EchoProgram>("program_from_session", { sessionIds: s.mergedIds })}
                     onOpenProgram={openProgram}
+                    trim={
+                      only === null
+                        ? undefined
+                        : {
+                            live,
+                            onStrava: !!s.strava_id,
+                            plan: (atMs) => SessionRepository.trimPlan(only, atMs),
+                            trim: (atMs) => SessionRepository.trimSession(only, atMs),
+                            // Every History read again: the list and totals, WEEK_SHAPE, PROGRAM_TALLY.
+                            onTrimmed: () => useTreadmillStore.getState().triggerHistoryRefresh(),
+                          }
+                    }
                   />
                 );
               })}
