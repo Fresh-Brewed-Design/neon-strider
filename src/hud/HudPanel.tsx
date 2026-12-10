@@ -136,6 +136,7 @@ function Stepper({
   onDown,
   onUp,
   wheelHint,
+  wheel,
 }: {
   /** The codename the buttons are named by ("VEL up"). */
   name: string;
@@ -151,9 +152,12 @@ function Stepper({
   disabled: boolean;
   onDown: () => void;
   onUp: () => void;
+  /** Tooltip on the value, shown only while `wheel` is on. */
   wheelHint: string;
+  /** The mouse wheel over the value steps it (WHEEL_JOG, `snapshot.wheel_steps`). */
+  wheel: boolean;
 }) {
-  const wheel = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled);
+  const wheelRef = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled || !wheel);
   return (
     <div className={`hud-stepper accent-${accent}`} role="group" aria-label={spoken}>
       <span className="hud-label">{label}</span>
@@ -161,7 +165,7 @@ function Stepper({
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
           −
         </button>
-        <span ref={wheel} className="hud-stepper-value" title={wheelHint}>
+        <span ref={wheelRef} className="hud-stepper-value" title={wheel ? wheelHint : undefined}>
           <Swap shown={value} all={[hold]} />
         </span>
         <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onUp} aria-label={`${name} up`}>
@@ -549,6 +553,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
             onDown={() => send({ type: "nudge_speed", up: false })}
             onUp={() => send({ type: "nudge_speed", up: true })}
             wheelHint="Scroll to change your target speed."
+            wheel={snapshot.wheel_steps.enabled}
           />
           <Stepper
             name="TILT"
@@ -561,6 +566,7 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
             onDown={() => send({ type: "nudge_incline", up: false })}
             onUp={() => send({ type: "nudge_incline", up: true })}
             wheelHint="Scroll to change your target incline."
+            wheel={snapshot.wheel_steps.enabled}
           />
         </div>
       </div>

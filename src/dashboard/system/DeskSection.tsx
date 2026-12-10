@@ -15,6 +15,7 @@ import { FootfallSetting } from "./FootfallSetting";
 import { LightsOutSetting } from "./LightsOutSetting";
 import { PresentingSetting } from "./PresentingSetting";
 import { ProgramTonesSetting } from "./ProgramTonesSetting";
+import { WheelStepsSetting } from "./WheelStepsSetting";
 
 const L = SETTING_LIMITS;
 
@@ -255,8 +256,9 @@ export function DeskSection() {
         <LightsOutSetting />
       </DeskGroup>
 
-      <DeskGroup title={s.platform.os === "windows" ? "Screens and calls" : "Calls"}>
+      <DeskGroup title="Screens and calls">
         {s.platform.os === "windows" && <PresentingSetting />}
+        <WheelStepsSetting />
 
         {/* Slow down on calls needs the OS's list of apps using the microphone (`platform.microphone`). */}
         {s.platform.microphone && (

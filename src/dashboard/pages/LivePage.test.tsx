@@ -281,6 +281,43 @@ describe("Live page offline", () => {
   });
 });
 
+describe("Live page WHEEL_JOG", () => {
+  const nudges = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "dispatch")
+      .map(([, a]) => (a as { command: { type: string } }).command)
+      .filter((c) => c.type === "nudge_speed" || c.type === "nudge_incline");
+
+  it("steps speed and incline with the wheel over the readings while on", async () => {
+    render(<LivePage />);
+    await act(async () => {
+      fireEvent.wheel(screen.getByTitle("Scroll to change speed."), { deltaY: -100 });
+      fireEvent.wheel(screen.getByTitle("Scroll to change incline."), { deltaY: 100 });
+    });
+    expect(nudges()).toEqual([
+      { type: "nudge_speed", up: true },
+      { type: "nudge_incline", up: false },
+    ]);
+  });
+
+  it("does nothing with the wheel and drops the scroll tooltips while off", async () => {
+    current!.wheel_steps = { enabled: false };
+    render(<LivePage />);
+    expect(screen.queryByTitle("Scroll to change speed.")).toBeNull();
+    expect(screen.queryByTitle("Scroll to change incline.")).toBeNull();
+    const readings = screen.getAllByTestId("axis-reading");
+    expect(readings).toHaveLength(2);
+    for (const reading of readings) {
+      expect(reading).not.toHaveAttribute("title");
+      await act(async () => fireEvent.wheel(reading, { deltaY: -100 }));
+    }
+    expect(nudges()).toEqual([]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Velocity up" })));
+    expect(nudges()).toEqual([{ type: "nudge_speed", up: true }]);
+  });
+});
+
 describe("Live page QUIET", () => {
   it("shows the quiet speed and the speed QUIET puts back while it holds the belt", () => {
     current!.calls = { ...current!.calls, quiet_kmh: 2, quiet_now: true, quiet_now_back_kmh: 3.5 };

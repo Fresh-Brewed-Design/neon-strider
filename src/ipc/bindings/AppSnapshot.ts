@@ -42,6 +42,7 @@ import type { UpdateSnapshot } from "./UpdateSnapshot";
 import type { WalkAwaySnapshot } from "./WalkAwaySnapshot";
 import type { WallClock } from "./WallClock";
 import type { WeeklySummary } from "./WeeklySummary";
+import type { WheelStepsSnapshot } from "./WheelStepsSnapshot";
 
 export type AppSnapshot = { connection: ConnectionSnapshot, deck: DeckSnapshot, session: SessionSnapshot, 
 /**
@@ -151,6 +152,11 @@ lights_out: LightsOutSnapshot,
  * user is presenting, and whether the HUD holds its cards back now.
  */
 presenting: PresentingSnapshot, 
+/**
+ * WHEEL_JOG: whether the mouse wheel over a speed or incline reading
+ * steps its target.
+ */
+wheel_steps: WheelStepsSnapshot, 
 /**
  * Every belt start eases up from the slowest speed (on by default).
  */

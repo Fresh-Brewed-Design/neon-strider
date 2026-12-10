@@ -199,6 +199,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           <Axis
             title="Velocity"
             wheelHint="Scroll to change speed."
+            wheel={s.wheel_steps.enabled}
             tone="cyan"
             unit="km/h"
             units={AXIS_UNITS}
@@ -229,6 +230,7 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
           <Axis
             title="Tilt"
             wheelHint="Scroll to change incline."
+            wheel={s.wheel_steps.enabled}
             tone="magenta"
             unit="%"
             units={AXIS_UNITS}
