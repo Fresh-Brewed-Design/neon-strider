@@ -1,0 +1,1 @@
+- Holding + or − for speed or tilt on the HUD or the Live page keeps stepping until you let go, while the belt is running. On a still belt a hold is a single press.
