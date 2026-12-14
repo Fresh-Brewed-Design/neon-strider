@@ -281,9 +281,11 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let icon = snapshot::tray::icon(snapshot::tray::TrayState::Offline)
         .or_else(|| app.default_window_icon().cloned());
     if let Some(icon) = icon {
-        tray = tray
-            .icon(icon)
-            .icon_as_template(platform::TRAY_ICON_TEMPLATE);
+        tray = if platform::TRAY_ICON_TEMPLATE {
+            tray.icon_templated(icon)
+        } else {
+            tray.icon(icon)
+        };
     }
     tray.build(app)?;
     Ok(())
