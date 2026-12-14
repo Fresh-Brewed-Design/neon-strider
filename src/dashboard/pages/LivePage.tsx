@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { stasisClock } from "../../format";
 import { dispatch, type AppSnapshot, type DeckSnapshot, type HudWidget } from "../../ipc";
 import { linkView } from "../../state/linkStatus";
+import { holdRepeats } from "../../components/useHoldRepeat";
 import { snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppSnapshot } from "../../state/useAppState";
 import { statWidget } from "../../widgets/registry";
@@ -179,6 +180,8 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
   if (!s) return <Waiting />;
   const { deck } = s;
   const offline = !s.connection.connected;
+  // A held − or + keeps stepping only while the belt runs (HOLD_JACK).
+  const repeats = holdRepeats(s);
   const pinned = new Set<HudWidget>(s.hud.widgets);
   const calOffer = Boolean(onCalibrate && offerShown);
   const showMap = !calOffer && Boolean(s.active_program && mapOpen);
@@ -216,9 +219,10 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
               sentFrom("speed");
               return dispatch({ type: "set_speed", kmh });
             }}
-            onNudge={(up) => {
+            repeats={repeats}
+            onNudge={(up, held) => {
               sentFrom("speed");
-              return dispatch({ type: "nudge_speed", up });
+              return dispatch(held ? { type: "nudge_repeat", incline: false, up } : { type: "nudge_speed", up });
             }}
             note={noteFor("speed")}
             snap={(kmh) => snapToDeck(kmh, deck)}
@@ -246,9 +250,10 @@ export function LivePage({ onCalibrate }: { onCalibrate?: () => void } = {}) {
               sentFrom("tilt");
               return dispatch({ type: "set_incline_level", level: levelForPct(deck, pct) });
             }}
-            onNudge={(up) => {
+            repeats={repeats}
+            onNudge={(up, held) => {
               sentFrom("tilt");
-              return dispatch({ type: "nudge_incline", up });
+              return dispatch(held ? { type: "nudge_repeat", incline: true, up } : { type: "nudge_incline", up });
             }}
             note={noteFor("tilt")}
             pin={{ widget: "INCLINE", pinned: pinned.has("INCLINE") }}

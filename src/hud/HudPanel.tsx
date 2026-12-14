@@ -19,6 +19,7 @@ import { Figures, Swap } from "../components/Swap";
 import { STASIS_CLOCK_FORMS } from "../format";
 import type { useRelink } from "./useRelink";
 import { useWheelSteps } from "./useWheelSteps";
+import { holdRepeats, useHoldRepeat } from "../components/useHoldRepeat";
 import { MARK_LABEL, MARK_READING_HOLD, MARK_TIME_HOLD, markReading, markTime } from "./markStop";
 
 type Send = (c: Command) => Promise<boolean>;
@@ -125,6 +126,16 @@ function TargetLine({ target }: { target: PulseTarget }) {
   );
 }
 
+/** One of a stepper's − and + buttons: a click steps once, a hold keeps stepping (HOLD_JACK). */
+function StepButton({ label, disabled, repeats, onStep, children }: { label: string; disabled: boolean; repeats: boolean; onStep: (held: boolean) => Promise<boolean>; children: ReactNode }) {
+  const hold = useHoldRepeat({ step: onStep, disabled, repeats });
+  return (
+    <button type="button" className="hud-btn hud-btn-step" disabled={disabled} aria-label={label} {...hold}>
+      {children}
+    </button>
+  );
+}
+
 function Stepper({
   name,
   label,
@@ -133,8 +144,8 @@ function Stepper({
   hold,
   accent,
   disabled,
-  onDown,
-  onUp,
+  repeats,
+  onStep,
   wheelHint,
   wheel,
 }: {
@@ -150,27 +161,29 @@ function Stepper({
   hold: string;
   accent: "cyan" | "magenta";
   disabled: boolean;
-  onDown: () => void;
-  onUp: () => void;
+  /** A held button keeps stepping (`holdRepeats`: only while the belt runs). */
+  repeats: boolean;
+  /** One step; `held` for a held button's repeat. Resolves false when refused. */
+  onStep: (up: boolean, held: boolean) => Promise<boolean>;
   /** Tooltip on the value, shown only while `wheel` is on. */
   wheelHint: string;
   /** The mouse wheel over the value steps it (WHEEL_JOG, `snapshot.wheel_steps`). */
   wheel: boolean;
 }) {
-  const wheelRef = useWheelSteps<HTMLSpanElement>((up) => (up ? onUp() : onDown()), disabled || !wheel);
+  const wheelRef = useWheelSteps<HTMLSpanElement>((up) => void onStep(up, false), disabled || !wheel);
   return (
     <div className={`hud-stepper accent-${accent}`} role="group" aria-label={spoken}>
       <span className="hud-label">{label}</span>
       <div className="hud-stepper-row">
-        <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onDown} aria-label={`${name} down`}>
+        <StepButton label={`${name} down`} disabled={disabled} repeats={repeats} onStep={(held) => onStep(false, held)}>
           −
-        </button>
+        </StepButton>
         <span ref={wheelRef} className="hud-stepper-value" title={wheel ? wheelHint : undefined}>
           <Swap shown={value} all={[hold]} />
         </span>
-        <button type="button" className="hud-btn hud-btn-step" disabled={disabled} onClick={onUp} aria-label={`${name} up`}>
+        <StepButton label={`${name} up`} disabled={disabled} repeats={repeats} onStep={(held) => onStep(true, held)}>
           +
-        </button>
+        </StepButton>
       </div>
     </div>
   );
@@ -536,6 +549,8 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
   const { deck, connection } = snapshot;
   // Every button sends one command to Rust. Nothing here derives the next value
   // from what is on screen, so rapid clicks can't collapse into one step.
+  // A held VEL or TILT button keeps stepping only while the belt runs (HOLD_JACK).
+  const repeats = holdRepeats(snapshot);
   return (
     <div className="hud-module hud-controls">
       {/* A wrap row (lineup.css): the main button alone in its group, taking the row's spare width,
@@ -570,8 +585,8 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
             disabled={!connection.connected}
             value={deck.target_speed_kmh.toFixed(1)}
             hold={Math.max(deck.max_speed_kmh, deck.target_speed_kmh).toFixed(1)}
-            onDown={() => send({ type: "nudge_speed", up: false })}
-            onUp={() => send({ type: "nudge_speed", up: true })}
+            repeats={repeats}
+            onStep={(up, held) => send(held ? { type: "nudge_repeat", incline: false, up } : { type: "nudge_speed", up })}
             wheelHint="Scroll to change your target speed."
             wheel={snapshot.wheel_steps.enabled}
           />
@@ -583,8 +598,8 @@ export function Controls({ snapshot, send }: { snapshot: AppSnapshot; send: Send
             disabled={!connection.connected}
             value={deck.target_incline_pct.toFixed(1)}
             hold={Math.max(deck.max_incline_pct, deck.target_incline_pct).toFixed(1)}
-            onDown={() => send({ type: "nudge_incline", up: false })}
-            onUp={() => send({ type: "nudge_incline", up: true })}
+            repeats={repeats}
+            onStep={(up, held) => send(held ? { type: "nudge_repeat", incline: true, up } : { type: "nudge_incline", up })}
             wheelHint="Scroll to change your target incline."
             wheel={snapshot.wheel_steps.enabled}
           />

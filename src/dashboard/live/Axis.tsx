@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { useAction } from "../../components/useAction";
+import { useHoldRepeat } from "../../components/useHoldRepeat";
 import type { HudWidget } from "../../ipc";
 import { LINEUP_ITEM, Lineup, WRAP_ITEM, WrapRow } from "../lineup";
 import { Label, Panel } from "../ui";
@@ -31,13 +32,15 @@ function useDraft(live: number) {
   return [draft ?? live, set] as const;
 }
 
-function Nudge({ label, icon, disabled, onClick }: { label: string; icon: ReactNode; disabled: boolean; onClick: () => void }) {
+/** A − or + beside the reading: a click steps once, a hold keeps stepping (HOLD_JACK). */
+function Nudge({ label, icon, disabled, repeats, onStep }: { label: string; icon: ReactNode; disabled: boolean; repeats: boolean; onStep: (held: boolean) => Promise<boolean> }) {
+  const hold = useHoldRepeat({ step: onStep, disabled, repeats });
   return (
     <button
       type="button"
       aria-label={label}
       disabled={disabled}
-      onClick={onClick}
+      {...hold}
       className="flex h-full w-9 shrink-0 items-center justify-center rounded border border-white/10 text-white/60 transition-colors hover:border-white/30 hover:text-white disabled:opacity-30"
     >
       {icon}
@@ -72,6 +75,7 @@ export function Axis({
   wheel = true,
   status = null,
   units = [unit],
+  repeats = false,
 }: {
   pin: { widget: HudWidget; pinned: boolean };
   /** Tooltip on the readout, where the mouse wheel nudges the value; shown only while `wheel` is on. */
@@ -91,7 +95,10 @@ export function Axis({
   disabled: boolean;
   /** Sends the value; a rejection shows under the control. */
   onSet: (v: number) => Promise<unknown> | void;
-  onNudge: (up: boolean) => Promise<unknown> | void;
+  /** One step; `held` for a held button's repeat (HOLD_JACK). */
+  onNudge: (up: boolean, held: boolean) => Promise<unknown> | void;
+  /** A held − or + keeps stepping (`holdRepeats`: only while the belt runs). */
+  repeats?: boolean;
   /** Moves a chosen value to one the deck runs, so the slider lands where the belt will. */
   snap?: (v: number) => number;
   /** What the deck said about the target this control sent (DECK_ADJUSTED / DECK_REFUSED). */
@@ -110,8 +117,15 @@ export function Axis({
   const hold = Math.max(max, actual, value).toFixed(1);
   // The last press, drag or scroll: its refusal shows under the presets.
   const sent = useAction();
-  const nudge = (up: boolean) => void sent.run(async () => onNudge(up));
-  const wheelRef = useWheelSteps<HTMLDivElement>(nudge, disabled || !wheel);
+  // Resolves false when the step was refused (its error shows under the presets), which ends a hold.
+  const nudge = (up: boolean, held = false) =>
+    sent
+      .run(async () => {
+        await onNudge(up, held);
+        return true;
+      })
+      .then((ok) => ok === true);
+  const wheelRef = useWheelSteps<HTMLDivElement>((up) => void nudge(up), disabled || !wheel);
   const hex = tone === "cyan" ? "#00f3ff" : "#ff00ff";
   const set = (v: number) => {
     const snapped = snap(v);
@@ -157,7 +171,7 @@ export function Axis({
 
         {/* 2.5rem tall: the steppers' comfortable press, and the height the digits fill. */}
         <div className="flex h-10 items-center gap-2">
-          <Nudge label={`${title} down`} disabled={disabled} onClick={() => nudge(false)} icon={<Minus size={16} />} />
+          <Nudge label={`${title} down`} disabled={disabled} repeats={repeats} onStep={(held) => nudge(false, held)} icon={<Minus size={16} />} />
           {/* Disabled means no treadmill is linked: the reading is the last one it sent, so it
               recedes as the HUD's readings do. */}
           <div
@@ -181,7 +195,7 @@ export function Axis({
               align="start"
             />
           </div>
-          <Nudge label={`${title} up`} disabled={disabled} onClick={() => nudge(true)} icon={<Plus size={16} />} />
+          <Nudge label={`${title} up`} disabled={disabled} repeats={repeats} onStep={(held) => nudge(true, held)} icon={<Plus size={16} />} />
         </div>
 
         {/* The slider sets the target, which the big reading only follows; the target's number ends its row. */}
