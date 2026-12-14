@@ -1656,6 +1656,48 @@ impl OrchestratorState {
         }
     }
 
+    /// Whether a held + or − may step again (HOLD_JACK, #676): only while the
+    /// deck reports the belt running, with no stop, pause or eased stop on its
+    /// way and no program paused or waiting for GO. So on a still, starting,
+    /// paused or stopping belt a hold does what its first press did and no
+    /// more, and a repeat never crosses a program's wait for GO.
+    pub fn held_press_may_repeat(&self) -> bool {
+        self.last_status == MachineStatus::Running
+            && !self.stop_requested
+            && !self.easing_down()
+            && !matches!(self.pending_control, Some(Control::Pause | Control::Stop))
+            && !self
+                .program
+                .as_ref()
+                .is_some_and(|r| r.paused || r.wait.is_some())
+    }
+
+    /// One repeat of a held speed or incline press (HOLD_JACK, #676): the
+    /// same step as the press, taken only while `held_press_may_repeat`.
+    /// Only the four steps repeat; anything else is never taken. Unlike a
+    /// press it never ends a safety stop in flight (`user_took_over`): the
+    /// hold began before the stop, so it is no answer to it. Returns whether
+    /// the step was taken.
+    pub fn trigger_held_repeat(&mut self, action: DeckAction) -> bool {
+        let step = matches!(
+            action,
+            DeckAction::SpeedUp
+                | DeckAction::SpeedDown
+                | DeckAction::InclineUp
+                | DeckAction::InclineDown
+        );
+        if !step || !self.held_press_may_repeat() {
+            log::info!(
+                "Held press repeat {} not taken (status {:?})",
+                action,
+                self.last_status
+            );
+            return false;
+        }
+        self.trigger_action(action);
+        true
+    }
+
     /// Nudge the manual speed by one hardware unit in `dir` (+1 or -1).
     ///
     /// The intent is physical km/h, but the deck only acts on the hardware
@@ -5147,6 +5189,47 @@ mod tests {
             DEFAULT_STRIDE_CM
         );
         assert_eq!(OrchestratorState::default().to_physical_speed(3.3), 3.3);
+    }
+
+    /// HOLD_JACK (#676): a held press repeats only on a running belt with no
+    /// stop, pause or wait for GO on its way.
+    #[test]
+    fn a_held_repeat_is_taken_only_while_the_belt_runs() {
+        let mut state = OrchestratorState::default();
+        state.manual_intent = Some(ControlIntent {
+            speed: 3.0,
+            incline: 2,
+        });
+        let before = state.manual_intent;
+        for status in [
+            MachineStatus::Stopped,
+            MachineStatus::Starting,
+            MachineStatus::Paused,
+            MachineStatus::Stopping,
+        ] {
+            state.last_status = status;
+            assert!(
+                !state.trigger_held_repeat(DeckAction::SpeedUp),
+                "{status:?}"
+            );
+            assert!(
+                !state.trigger_held_repeat(DeckAction::InclineUp),
+                "{status:?}"
+            );
+            assert_eq!(state.manual_intent, before, "{status:?}");
+        }
+        state.last_status = MachineStatus::Running;
+        assert!(!state.trigger_held_repeat(DeckAction::Start));
+        assert!(!state.trigger_held_repeat(DeckAction::Stop));
+        assert!(state.trigger_held_repeat(DeckAction::InclineUp));
+        assert_eq!(state.manual_intent.unwrap().incline, 3);
+        state.pending_control = Some(Control::Pause);
+        assert!(!state.held_press_may_repeat());
+        state.pending_control = None;
+        state.stop_requested = true;
+        assert!(!state.held_press_may_repeat());
+        state.stop_requested = false;
+        assert!(state.held_press_may_repeat());
     }
 
     #[test]

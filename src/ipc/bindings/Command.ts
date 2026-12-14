@@ -10,7 +10,11 @@ import type { PermissionKind } from "./PermissionKind";
 import type { Program } from "./Program";
 import type { Shortcut } from "./Shortcut";
 
-export type Command = { "type": "start" } | { "type": "pause" } | { "type": "stop" } | { "type": "toggle_start" } | { "type": "nudge_speed", up: boolean, } | { "type": "nudge_incline", up: boolean, } | { "type": "set_speed", kmh: number, } | { "type": "set_incline_level", level: number, } | { "type": "connect_now" } | { "type": "open_connect_dialog" } | { "type": "program_save", 
+export type Command = { "type": "start" } | { "type": "pause" } | { "type": "stop" } | { "type": "toggle_start" } | { "type": "nudge_speed", up: boolean, } | { "type": "nudge_incline", up: boolean, } | { "type": "set_speed", kmh: number, } | { "type": "set_incline_level", level: number, } | { "type": "nudge_repeat", 
+/**
+ * TILT's step; false is VEL's.
+ */
+incline: boolean, up: boolean, } | { "type": "connect_now" } | { "type": "open_connect_dialog" } | { "type": "program_save", 
 /**
  * id 0 creates a new program.
  */
