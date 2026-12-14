@@ -5195,11 +5195,13 @@ mod tests {
     /// stop, pause or wait for GO on its way.
     #[test]
     fn a_held_repeat_is_taken_only_while_the_belt_runs() {
-        let mut state = OrchestratorState::default();
-        state.manual_intent = Some(ControlIntent {
-            speed: 3.0,
-            incline: 2,
-        });
+        let mut state = OrchestratorState {
+            manual_intent: Some(ControlIntent {
+                speed: 3.0,
+                incline: 2,
+            }),
+            ..Default::default()
+        };
         let before = state.manual_intent;
         for status in [
             MachineStatus::Stopped,
