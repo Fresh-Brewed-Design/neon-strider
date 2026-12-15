@@ -73,6 +73,13 @@ describe("the program readout", () => {
     expect(document.querySelector(".hud-auto-readout:not(.hud-reserve) [data-testid='hud-progress']")).toHaveTextContent("cycle 3");
   });
 
+  it("starts a lone cycle count at the row's edge, under the name", () => {
+    panel();
+    const row = () => document.querySelector(".hud-auto-readout:not(.hud-reserve) [data-testid='hud-progress']");
+    expect(row()?.querySelector(".hud-progress-steps")).toBeNull();
+    expect(row()?.querySelector(".hud-progress-held")).toHaveClass("is-alone");
+  });
+
   it("shows the program's name as saved, and the program's end on the DONE row", () => {
     panel((s) => {
       if (s.active_program) Object.assign(s.active_program, { repeat_every_minutes: null, program_seconds_remaining: 1028 });

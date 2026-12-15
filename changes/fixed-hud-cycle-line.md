@@ -1,0 +1,1 @@
+- On the HUD, a repeating one-step program's cycle count ("cycle 3") lines up under the program's name instead of sitting one digit in.

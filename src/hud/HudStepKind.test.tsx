@@ -49,6 +49,8 @@ describe("HUD step kind", () => {
     expect(container.querySelector(".hud-auto-readout:not(.hud-reserve) [data-testid='hud-progress']")).toHaveTextContent("step 6 of 11");
     expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-progress-step")).toHaveLength(11);
     expect(container.querySelectorAll(".hud-auto-readout:not(.hud-reserve) .hud-progress-step.is-done")).toHaveLength(5);
+    // Beside the segments the count keeps its end, so the segments never move as it counts.
+    expect(container.querySelector(".hud-auto-readout:not(.hud-reserve) .hud-progress-held")).not.toHaveClass("is-alone");
   });
 
   it("shows the kind and the step's clock on the running strip, without the step's place", () => {
