@@ -237,7 +237,9 @@ Quiet now (`calls.rs`, #345; the HUD's QUIET in CONTROLS, the tray's QUIET NOW, 
     Each page's pieces live in a folder beside it: `system/` (with `calibration/`, `strava/` and
     `updates/` inside), `history/`, `live/`, `programs/`, `hud/` (the HUD page's quick programs
     picker, `seated.program_ids`: RUN PROGRAM and the sit-too-long card) and `link/` (Bluetooth
-    scan and link control). A link inside one page opens another with `jumpToPage` (`pageJump.ts`,
+    scan and link control). History has two tabs (`HistoryPage.tsx`, not remembered, WALKS on every
+    open): WALKS (the weeks, the Today strip, the totals and the walks) and PATTERNS (DESK_SYNC,
+    WALL_CLOCK, WEEK_SHAPE and the calendar, whose pick opens WALKS on that day). A link inside one page opens another with `jumpToPage` (`pageJump.ts`,
     followed by `DashboardApp`; System, Desk's link to the HUD page's programs).
     System shows its sections on four group tabs, DECK, LINKS, AUTOMATION (id `routine`) and CORE
     (`system/systemTabs.ts`, the open one kept in `localPrefs`; Shortcuts is on CORE); a link from elsewhere calls

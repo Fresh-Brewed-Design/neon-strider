@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Either } from "../../components/Swap";
 import { invoke } from "@tauri-apps/api/core";
 import { ActionStatus } from "../../components/ActionStatus";
@@ -35,6 +35,17 @@ const TOTALS_HEADING: Record<Range, string> = {
   all: "All time",
 };
 
+/**
+ * History's two tabs. WALKS is the page most visits want (the walk just done), so it opens on
+ * WALKS every time; PATTERNS holds the cards that read across weeks, and the calendar, whose
+ * pick lists that day's walks on WALKS.
+ */
+export type HistoryTab = "walks" | "patterns";
+const HISTORY_TABS: readonly { id: HistoryTab; label: string }[] = [
+  { id: "walks", label: "Walks" },
+  { id: "patterns", label: "Patterns" },
+];
+
 /** Until the first snapshot: one constant, so it never reads as a change. */
 const NO_IDS: number[] = [];
 const NO_PROGRAMS: Program[] = [];
@@ -60,6 +71,8 @@ export function HistoryPage() {
   const [day, setDay] = useState<string | null>(null);
   // The program the list is narrowed to: view state, like the open page or the chosen day.
   const [pickedProgram, setProgram] = useState<string | null>(null);
+  const [tab, setTab] = useState<HistoryTab>("walks");
+  const body = useRef<HTMLDivElement>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [tcx, setTcx] = useState<{ session: MergedSession; text: string } | null>(null);
   const exportAction = useAction();
@@ -126,6 +139,37 @@ export function HistoryPage() {
   // The totals' heading names the time frame or day; the session list under it says it once there.
   const totalsHeading = day ? formatDate(new Date(`${day}T00:00:00`).getTime()) : (TOTALS_HEADING[range] ?? "");
 
+  const choose = (next: HistoryTab) => {
+    setTab(next);
+    // A new tab starts at its top, not where the last one was scrolled to.
+    const scroller = body.current?.closest(".dash-page-body");
+    if (scroller) scroller.scrollTop = 0;
+  };
+  // A day picked in the calendar lists its walks, so the pick opens WALKS.
+  const pickDay = (next: string | null) => {
+    setDay(next);
+    if (next) choose("walks");
+  };
+  // With nothing ever walked there is one short page, so no tabs: the line, and any desk-day cards.
+  const showWalks = nothingYet || tab === "walks";
+  const showPatterns = nothingYet || tab === "patterns";
+
+  const tabs = (
+    <OptionPicker
+      label="History views"
+      className="flex flex-wrap overflow-hidden rounded border border-white/10"
+      options={HISTORY_TABS.map((t) => ({ value: t.id, label: t.label }))}
+      value={tab}
+      onChange={choose}
+      optionClassName={(active) =>
+        cx(
+          "px-2.5 py-1 font-mono text-2xs font-bold uppercase tracking-[0.12em] transition-colors",
+          active ? "bg-neon-cyan/15 text-neon-cyan" : "text-white/60 hover:bg-white/5 hover:text-white",
+        )
+      }
+    />
+  );
+
   // The time frame tabs change the totals and the session list, so they sit on the totals, right
   // over the list; the weeks, DESK_SYNC, WALL_CLOCK, WEEK_SHAPE and the calendar never change with them.
   const picker = (
@@ -152,6 +196,8 @@ export function HistoryPage() {
       codename="SESSION_ARCHIVE"
       title="History"
       actions={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+        {!nothingYet && tabs}
         <NeonButton
           // The xs line, 0.3125rem padding and the border: 1.75rem tall, the height it always had.
           className="px-3 py-1.25"
@@ -162,9 +208,10 @@ export function HistoryPage() {
         >
           <Either on={exportAction.pending} yes="Exporting…" no="Export CSV" glitch />
         </NeonButton>
+        </div>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div ref={body} className="flex flex-col gap-3">
         <ActionStatus
           pending={exportAction.pending && "Exporting every session…"}
           error={exportAction.error && `Could not export sessions: ${exportAction.error}`}
@@ -177,29 +224,29 @@ export function HistoryPage() {
             </p>
           </Panel>
         )}
-        {weekly && !nothingYet && <WeeklyPanel weekly={weekly} />}
-        {deskSync && (!nothingYet || deskSync.desk_days > 0) && <DeskSyncPanel sync={deskSync} />}
+        {showWalks && weekly && !nothingYet && <WeeklyPanel weekly={weekly} />}
         {/* Today's strip from the snapshot, or the strip of the day picked in the calendar. */}
-        <TodayPanel timeline={todayTimeline} day={day} />
-        {wallClock && (!nothingYet || wallClock.desk_days > 0) && <WallClockPanel clock={wallClock} />}
+        {showWalks && <TodayPanel timeline={todayTimeline} day={day} />}
+        {showPatterns && deskSync && (!nothingYet || deskSync.desk_days > 0) && <DeskSyncPanel sync={deskSync} />}
+        {showPatterns && wallClock && (!nothingYet || wallClock.desk_days > 0) && <WallClockPanel clock={wallClock} />}
         {/* Beside WALL_CLOCK's hours: the usual km by weekday, read again when a walk is saved or deleted. */}
-        <WeekShapePanel refresh={String(refreshTrigger)} hideEmpty={nothingYet} />
+        {showPatterns && <WeekShapePanel refresh={String(refreshTrigger)} hideEmpty={nothingYet} />}
 
-        {!nothingYet && (
+        {showPatterns && !nothingYet && (
           <Panel className="p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
               <Label>Past year</Label>
-              <span className="font-mono text-xs text-white/60">Click a day to show only its sessions</span>
+              <span className="font-mono text-xs text-white/60">Click a day to list its walks</span>
             </div>
-            <Calendar metersByDay={byDay} selected={day} onSelect={setDay} />
+            <Calendar metersByDay={byDay} selected={day} onSelect={pickDay} />
           </Panel>
         )}
 
-        {!nothingYet && (
+        {showWalks && !nothingYet && (
           <TotalsPanel heading={totalsHeading} totals={totals} picker={picker} program={picked?.label ?? null} note={totalsNote} />
         )}
 
-        {!nothingYet && (
+        {showWalks && !nothingYet && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Label>Sessions</Label>
           {/* The clear button and the program select, one height on their line; a large text size
@@ -218,7 +265,7 @@ export function HistoryPage() {
         </div>
         )}
 
-        {loadError ? (
+        {!showWalks ? null : loadError ? (
           <p className="py-6 text-center font-mono text-xs text-red-400">Could not load sessions: {loadError}</p>
         ) : !sessions || walks.dayLoading ? (
           <p className="py-6 text-center font-mono text-xs text-white/60">Loading sessions…</p>
@@ -280,7 +327,7 @@ export function HistoryPage() {
           </div>
         )}
 
-        {sessions && (walks.olderToLoad || older.pending || older.done || older.error) && (
+        {showWalks && sessions && (walks.olderToLoad || older.pending || older.done || older.error) && (
           <div data-testid="history-older" className="flex flex-col items-start gap-1.5 pt-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {walks.olderToLoad && (

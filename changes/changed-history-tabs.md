@@ -1,0 +1,1 @@
+- History opens on your walks. The cards that read across weeks (DESK_SYNC, WALL_CLOCK, WEEK_SHAPE and the past year calendar) moved to a Patterns tab, so the walk you just finished is on the first screen. Clicking a day in the calendar takes you back to Walks with that day's walks listed.
