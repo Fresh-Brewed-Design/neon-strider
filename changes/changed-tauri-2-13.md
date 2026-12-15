@@ -1,1 +1,0 @@
-- The app's framework (Tauri) is updated to 2.13, along with a few supporting libraries that received fixes.

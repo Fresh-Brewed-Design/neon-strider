@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.48.0 (2026-12-15)
+
+### New
+
+- Holding + or − for speed or tilt on the HUD or the Live page keeps stepping until you let go, while the belt is running. On a still belt a hold is a single press.
+
+### Changed
+
+- The app's framework (Tauri) is updated to 2.13, along with a few supporting libraries that received fixes.
+
 ## 2.47.0 (2026-12-10)
 
 ### New
