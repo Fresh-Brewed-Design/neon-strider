@@ -26,6 +26,7 @@ import { ghostPod } from "./ghostpod";
 import { guided } from "./guided";
 import { heartRate } from "./heart";
 import { history } from "./history";
+import { holdJack } from "./holdjack";
 import { hrCool } from "./hrcool";
 import { hrSpark } from "./hrspark";
 import { hrZone } from "./hrzone";
@@ -130,6 +131,7 @@ export const SCENARIOS: Scenario[] = [
   weekShape,
   tally,
   wheelSteps,
+  holdJack,
   // Last: it holds the cards the scenarios above put up.
   presenting,
 ];

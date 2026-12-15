@@ -996,6 +996,13 @@ impl Rig {
         self.state.trigger_action(action);
     }
 
+    /// One repeat of a held + or − (HOLD_JACK, `Command::NudgeRepeat`): never
+    /// a takeover of a safety stop, and taken only while the belt runs.
+    pub(crate) fn held(&mut self, action: crate::engine::DeckAction) -> bool {
+        self.state.set_test_now(self.t);
+        self.state.trigger_held_repeat(action)
+    }
+
     /// A speed set by hand (the dashboard slider, a preset), through the same
     /// code as `Command::SetSpeed`.
     pub(crate) fn set_speed(&mut self, kmh: f32) {
@@ -2629,6 +2636,84 @@ mod tests {
             .deck_speeds()
             .iter()
             .any(|s| (s.0 - 1.5).abs() < 1e-5));
+    }
+
+    /// HOLD_JACK (#676): + held for 3 s on a still belt does what one press
+    /// does, and no more: its repeats are not taken while the belt is not
+    /// running, so the belt starts (as a press may) at the same speed.
+    #[test]
+    fn a_held_speed_press_on_a_still_belt_is_one_press() {
+        let mut once = Rig::new();
+        once.run(1.0);
+        once.press(DeckAction::SpeedUp);
+        once.run(8.0);
+
+        let mut held = Rig::new();
+        held.run(1.0);
+        held.press(DeckAction::SpeedUp);
+        held.run(0.4);
+        let mut taken = 0;
+        for _ in 0..10 {
+            taken += usize::from(held.held(DeckAction::SpeedUp));
+            held.run(0.3);
+        }
+        held.run(4.6);
+        assert_eq!(taken, 0, "no repeat on a belt that was not running");
+        assert_eq!(held.deck.speed_kmh(), once.deck.speed_kmh());
+        assert_eq!(held.deck.history, once.deck.history);
+        assert_eq!(target_bytes_since(&held, 0), target_bytes_since(&once, 0));
+    }
+
+    /// HOLD_JACK (#676): a hold on a running belt steps once per repeat, the
+    /// status polls keep going between the targets at a 300 ms repeat, and a
+    /// pause mid-hold ends the steps: GO resumes at the speed from before it.
+    #[test]
+    fn a_held_speed_press_steps_while_the_belt_runs_and_stops_at_a_pause() {
+        let mut r = walking_rig(6, 40);
+        let mark = r.mark();
+        r.press(DeckAction::SpeedUp);
+        r.run(0.4);
+        for _ in 0..5 {
+            assert!(r.held(DeckAction::SpeedUp));
+            r.run(0.3);
+        }
+        r.run(2.0);
+        assert_eq!(target_bytes_since(&r, mark), vec![21, 22, 23, 24, 25, 26]);
+        assert!(r.deck.running_at(2.6), "{} km/h", r.deck.speed_kmh());
+        let polls = r.sent[mark..]
+            .iter()
+            .filter(|p| p.kind == PacketKind::PollStatus)
+            .count();
+        // 3.9 s at the 150 ms poll: every other write slot is still a poll.
+        assert!(polls >= 12, "{polls} polls during the hold");
+
+        r.press(DeckAction::Pause);
+        r.run(0.05);
+        let mark = r.mark();
+        let mut taken = 0;
+        for _ in 0..10 {
+            taken += usize::from(r.held(DeckAction::SpeedUp));
+            r.run(0.3);
+        }
+        assert_eq!(taken, 0, "no repeat once a pause is on its way");
+        assert!(target_bytes_since(&r, mark).iter().all(|&b| b <= 26));
+        r.press(DeckAction::Start);
+        r.run(8.0);
+        assert!(r.deck.running_at(2.6), "{} km/h", r.deck.speed_kmh());
+    }
+
+    /// HOLD_JACK (#676): a repeat never ends a safety stop in flight, as a
+    /// fresh press would: the hold began before the stop.
+    #[test]
+    fn a_held_repeat_never_takes_over_a_safety_stop() {
+        let mut r = walking_rig(6, 40);
+        let now = r.t;
+        r.state.set_test_now(now);
+        r.state.safety_stop(now);
+        assert!(!r.held(DeckAction::SpeedUp));
+        assert!(r.state.stop_requested && r.state.safety_stop_in_flight);
+        r.run(15.0);
+        assert_eq!(r.state.last_status, protocol::MachineStatus::Stopped);
     }
 
     /// After the remote moves the belt, a press steps from the deck's speed

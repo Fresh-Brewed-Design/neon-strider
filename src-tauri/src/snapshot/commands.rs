@@ -6,7 +6,7 @@ use super::{
 };
 use crate::bluetooth::{self, ORCHESTRATOR};
 use crate::calibration;
-use crate::engine::OrchestratorState;
+use crate::engine::{DeckAction, OrchestratorState};
 use crate::programs;
 use crate::strava;
 use crate::util::blocking;
@@ -108,6 +108,18 @@ pub(super) async fn run(app: AppHandle, command: Command) -> Result<(), String> 
             let mut state = ORCHESTRATOR.lock().await;
             let level = clamp_incline_level(&state, level);
             bluetooth::apply_manual_intent(&mut state, None, Some(level));
+            Ok(())
+        }
+        Command::NudgeRepeat { incline, up } => {
+            let action = match (incline, up) {
+                (false, true) => DeckAction::SpeedUp,
+                (false, false) => DeckAction::SpeedDown,
+                (true, true) => DeckAction::InclineUp,
+                (true, false) => DeckAction::InclineDown,
+            };
+            // A repeat the belt can't take is dropped quietly: the window
+            // ends the hold when its snapshot shows the belt no longer running.
+            ORCHESTRATOR.lock().await.trigger_held_repeat(action);
             Ok(())
         }
 
@@ -646,6 +658,15 @@ mod tests {
             Command::FootfallStopOk,
             Command::MarkStopNudge { up: true },
             Command::MarkStopNudge { up: false },
+            // HOLD_JACK: a held press's repeat never ends a safety stop.
+            Command::NudgeRepeat {
+                incline: false,
+                up: true,
+            },
+            Command::NudgeRepeat {
+                incline: true,
+                up: false,
+            },
         ] {
             assert!(!takes_the_belt(&c), "{c:?}");
         }

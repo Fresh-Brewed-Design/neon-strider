@@ -610,6 +610,16 @@ pub enum Command {
     SetInclineLevel {
         level: u8,
     },
+    /// HOLD_JACK (#676): one repeat of a held VEL or TILT + or − on the HUD
+    /// or the Live page, after the press itself went as `NudgeSpeed` or
+    /// `NudgeIncline`. Taken only while the belt runs
+    /// (`OrchestratorState::held_press_may_repeat`), else ignored, and never
+    /// a takeover of a safety stop (`takes_the_belt`).
+    NudgeRepeat {
+        /// TILT's step; false is VEL's.
+        incline: bool,
+        up: bool,
+    },
 
     // ---- Treadmill link ----
     /// Try the saved treadmill now instead of waiting for the next retry.
