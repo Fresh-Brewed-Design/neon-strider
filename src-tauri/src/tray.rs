@@ -282,8 +282,13 @@ impl Updater {
             }
         }
         if let Some(image) = image {
-            let template = crate::platform::TRAY_ICON_TEMPLATE;
-            if let Err(e) = tray.set_icon_with_as_template(art(image), template) {
+            let icon = art(image);
+            let set = if crate::platform::TRAY_ICON_TEMPLATE {
+                tray.set_icon_templated(icon)
+            } else {
+                tray.set_icon(icon)
+            };
+            if let Err(e) = set {
                 log::debug!("Tray icon not updated: {}", e);
             }
         }
