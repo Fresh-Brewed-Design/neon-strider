@@ -412,12 +412,14 @@ panel (`GroundTruthPanel.kt`) only draws it.
   is still (`deckProfile:<id>`), so DATA_HAVEN carries it to the PC, and FORGET there clears the
   PC's copy too.
 
-- **BELT_SERVICE.** History shows the PC's belt reminder under the totals once DATA_HAVEN has
+- **BELT_SERVICE.** History shows the PC's belt reminder once DATA_HAVEN has
   brought its service date (`beltServiceAtMs`) and intervals from the profile: what counts
   against what (`pocket_haven::belt_reminder`, neon-core's `maintenance.rs`, the PC's maths), over
   every walk on the phone, the PC's included, since the PC counts the phone's too. MARK SERVICED
   sets the date to now on the phone and sends it at the next pass as that field alone
-  (`phone_belt_service_dirty` until sent), so the PC resets too.
+  (`phone_belt_service_dirty` until sent), so the PC resets too. It sits under the totals, over the walks,
+  while due, while MARK SERVICED waits for the sync or with a refusal to read; otherwise it goes
+  under the walks, so the newest walk is right under the totals.
 
 ### Try on hardware: #561
 
