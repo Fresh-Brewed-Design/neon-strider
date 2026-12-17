@@ -1,2 +1,0 @@
-- Neural flow no longer slows the belt after you've stopped typing; it only eases off in a second you're still typing.
-- Neural flow brings the belt back sooner once you stop: the first step up comes 9 s after your last key (was 12 s) and the next ones 3 s apart (was 6 s), so full speed is back in about 12 s at the usual floor (was 18 to 24 s). A thinking pause of up to 8 s still never speeds the belt up.

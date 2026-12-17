@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.49.0 (2026-12-17)
+
+### Changed
+
+- History opens on your walks. The cards that read across weeks (DESK_SYNC, WALL_CLOCK, WEEK_SHAPE and the past year calendar) moved to a Patterns tab, so the walk you just finished is on the first screen. Clicking a day in the calendar takes you back to Walks with that day's walks listed.
+- Phone History: the belt reminder (BELT_SERVICE) moves under your walks while the belt isn't due, so the newest walk sits right under the totals. It comes back over the walks when service is due.
+
+### Fixed
+
+- On the HUD, a repeating one-step program's cycle count ("cycle 3") lines up under the program's name instead of sitting one digit in.
+- Neural flow no longer slows the belt after you've stopped typing; it only eases off in a second you're still typing.
+- Neural flow brings the belt back sooner once you stop: the first step up comes 9 s after your last key (was 12 s) and the next ones 3 s apart (was 6 s), so full speed is back in about 12 s at the usual floor (was 18 to 24 s). A thinking pause of up to 8 s still never speeds the belt up.
+
 ## 2.48.0 (2026-12-15)
 
 ### New

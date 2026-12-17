@@ -1,1 +1,0 @@
-- Phone History: the belt reminder (BELT_SERVICE) moves under your walks while the belt isn't due, so the newest walk sits right under the totals. It comes back over the walks when service is due.
