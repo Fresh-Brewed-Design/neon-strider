@@ -12,7 +12,9 @@
 //! The shape of it:
 //! - Score: keys per minute over a rolling 20 s window.
 //! - Slowing starts only after about 10 s of sustained typing (a streak of key
-//!   presses with no gap over 8 s), so a short burst never slows the belt.
+//!   presses with no gap over 8 s), so a short burst never slows the belt, and
+//!   only in a second with a key press: once typing stops the belt never slows
+//!   further, though the rolling rate still reads high for a while.
 //! - The depth follows a wide, linear band of typing rates per sensitivity,
 //!   down to the floor (a % of the base speed).
 //! - Recovery follows the same curve, fed by a slower typing level (the higher
@@ -21,9 +23,11 @@
 //!   row, the belt steps back up towards it. Below the start rate that means
 //!   all the way. A few stray keys hardly move the level, so they never block
 //!   it; a thinking pause in steady typing is over (and the 8 s rate back up)
-//!   before the 10 s are, so it never speeds the belt up. From the floor it
-//!   takes at most three changes, 6 s apart, so full speed is back about 25 s
-//!   after typing stops.
+//!   before the 10 s are, so it never speeds the belt up.
+//! - Typing stopped (9 s without a key, past the 8 s a thinking pause may
+//!   take): the belt heads all the way back, from the floor in at most three
+//!   changes 3 s apart (two at the usual floors), so full speed is back 12 to
+//!   15 s after the last key.
 //! - Targets sit on the treadmill's own speed steps, slow at most once every
 //!   15 s (and never sooner than 6 s after any change), never go below the
 //!   floor or the treadmill's minimum, never above the base, and never change
@@ -191,8 +195,14 @@ const STREAK_GAP_MS: u64 = 8_000;
 const RECOVER_AFTER_MS: u64 = 10_000;
 /// Typing has stopped: no key for this long. Then the belt heads all the way
 /// back without waiting for the slow 30 s level to drain (after fast typing
-/// that took half a minute). Longer than a thinking pause (`STREAK_GAP_MS`).
-const SILENCE_RECOVER_MS: u64 = 12_000;
+/// that took half a minute). Just past a thinking pause (`STREAK_GAP_MS`,
+/// which ends the typing streak), so a pause of up to 8 s never speeds the
+/// belt up. Was 12 s, which felt slow to come back (Dec 2026).
+const SILENCE_RECOVER_MS: u64 = 9_000;
+/// Once typing has stopped, a step back up may follow the last change after
+/// this long: the user is waiting for the belt, and there is no typing level
+/// left for the belt to hunt around.
+const SILENCE_STEP_GAP_MS: u64 = 3_000;
 /// Recovery reads the curve at this multiple of the typing level, so the level
 /// has to fall about a fifth below the rate that set the current depth: keeps
 /// steady typing near a boundary from hunting between two speeds.
@@ -510,7 +520,16 @@ impl NeuralFlow {
             self.last_change
                 .is_none_or(|c| t.now_ms.saturating_sub(c) >= gap)
         };
-        if !since_change(RECOVER_GAP_MS) {
+        // `last_key` is cleared by a hand reset, so silence counts from then.
+        let silent = self
+            .last_key
+            .is_some_and(|k| t.now_ms.saturating_sub(k) >= SILENCE_RECOVER_MS);
+        let up_gap = if silent {
+            SILENCE_STEP_GAP_MS
+        } else {
+            RECOVER_GAP_MS
+        };
+        if !since_change(up_gap) {
             return false;
         }
         let slow_gap_ok = since_change(MIN_CHANGE_GAP_MS);
@@ -526,7 +545,10 @@ impl NeuralFlow {
             base * d / step
         };
 
+        // Only while typing: the 20 s rate stays high after the last key, and
+        // slowing then (when the user has already stopped) is the wrong way.
         if !held
+            && keys > 0
             && slow_gap_ok
             && sustained
             && desired > self.steps_down
@@ -541,10 +563,6 @@ impl NeuralFlow {
             return true;
         }
 
-        // `last_key` is cleared by a hand reset, so silence counts from then.
-        let silent = self
-            .last_key
-            .is_some_and(|k| t.now_ms.saturating_sub(k) >= SILENCE_RECOVER_MS);
         let recover_to = if silent { 0 } else { recover_to };
         let recover_due = silent
             || self
@@ -740,16 +758,43 @@ mod tests {
     }
 
     #[test]
-    fn a_ten_second_pause_does_not_restore() {
+    fn an_eight_second_pause_does_not_restore() {
         let mut n = NeuralFlow::default();
         run(&mut n, &cfg(), 0, 60, 3.0, steady(200), none);
         let slowed = n.target_kmh();
         assert!(slowed < 3.0);
-        // Pause 10 s, then keep typing.
-        let fx = run(&mut n, &cfg(), 60, 70, 3.0, |_| 0, none);
+        // Pause 8 s (the longest thinking pause), then keep typing.
+        let fx = run(&mut n, &cfg(), 60, 68, 3.0, |_| 0, none);
         assert!(fx.iter().all(|&(_, v)| v <= slowed + 1e-4), "{fx:?}");
-        run(&mut n, &cfg(), 70, 100, 3.0, steady(200), none);
+        run(&mut n, &cfg(), 68, 100, 3.0, steady(200), none);
         assert!(n.target_kmh() <= slowed + 1e-4);
+    }
+
+    /// As reported (Dec 2026): the belt slowed again after typing had already
+    /// stopped, while the 20 s rate still read high. No slowing without a key.
+    #[test]
+    fn never_slows_once_typing_stops() {
+        for (floor, base) in [(90.0, 4.0), (80.0, 3.0), (50.0, 5.0)] {
+            let c = Config {
+                floor_pct: floor,
+                ..cfg()
+            };
+            // Stop at every second of a slowdown's run, so some stops land just
+            // before a slowing change was due.
+            for stop in 12..80 {
+                for keys in [steady(150), steady(300)] {
+                    let mut n = NeuralFlow::default();
+                    run(&mut n, &c, 0, stop, base, &keys, none);
+                    let at_stop = n.target_kmh();
+                    let fx = run(&mut n, &c, stop, stop + 60, base, |_| 0, none);
+                    // Every change from here is a step back up.
+                    assert!(
+                        fx.iter().all(|&(_, v)| v > at_stop + 1e-4),
+                        "{floor}% stop {stop}: {fx:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -762,10 +807,10 @@ mod tests {
             "reached the floor at intense typing: {slowed}"
         );
         assert_eq!(n.last_change_kind(), Some(ChangeKind::Slow));
-        // Idle: nothing for the first 10 s (a thinking pause).
-        let early = run(&mut n, &cfg(), 90, 100, 3.0, |_| 0, none);
+        // Idle: nothing for the first 8 s (a thinking pause).
+        let early = run(&mut n, &cfg(), 90, 98, 3.0, |_| 0, none);
         assert!(early.is_empty(), "{early:?}");
-        let fx = run(&mut n, &cfg(), 100, 240, 3.0, |_| 0, none);
+        let fx = run(&mut n, &cfg(), 98, 240, 3.0, |_| 0, none);
         assert_eq!(n.last_change_kind(), Some(ChangeKind::Recover));
         // In steps, upwards, ending at the base.
         assert!(fx.len() >= 2, "{fx:?}");
@@ -831,9 +876,10 @@ mod tests {
     }
 
     #[test]
-    fn typing_stopping_restores_within_half_a_minute() {
-        // Replaces the old "nothing for 45 s of idle" rule, and the minute
-        // it took with 15 s between the steps back up.
+    fn typing_stopping_restores_within_fifteen_seconds() {
+        // Replaces the old "nothing for 45 s of idle" rule, the minute it took
+        // with 15 s between the steps back up, and then the 18 to 24 s it took
+        // with 12 s of silence and 6 s between them.
         for (floor, base) in [(90.0, 4.0), (80.0, 3.0), (50.0, 5.0), (95.0, 6.0)] {
             let c = Config {
                 floor_pct: floor,
@@ -845,29 +891,35 @@ mod tests {
             let slowed = n.target_kmh();
             assert!(slowed < base, "{floor}%: {slowed}");
             let fx = run(&mut n, &c, 240, 420, base, |_| 0, none);
-            let first = fx.first().expect("recovers").0 - 240;
-            // Not at once (a pause), but well before the old 45 s.
+            // Seconds since the last key (at 239).
+            let first = fx.first().expect("recovers").0 - 239;
+            // Not within a thinking pause, but soon after it.
+            assert_eq!(first, 9, "{floor}%: first step at {first}s");
             assert!(
-                (10..=25).contains(&first),
-                "{floor}%: first step at {first}s"
+                fx.windows(2).all(|w| w[1].0 - w[0].0 == 3),
+                "{floor}%: steps 3 s apart: {fx:?}"
             );
             assert!(fx.windows(2).all(|w| w[1].1 > w[0].1), "{fx:?}");
             let last = fx.last().unwrap();
             assert!(close(last.1, base), "{floor}%: {fx:?}");
             assert!(
-                last.0 - 240 <= 25,
+                last.0 - 239 <= 15,
                 "{floor}%: full speed at {}s",
-                last.0 - 240
+                last.0 - 239
             );
+            if floor >= 90.0 {
+                // The default floor: two changes, 12 s after the last key.
+                assert!(fx.len() <= 2, "{floor}%: {fx:?}");
+            }
             assert!(!n.active());
         }
     }
 
     /// As reported: fast typing (the level near 430 kpm) slowed 4.0 to the
     /// 90% floor, then typing stopped. The 30 s level took about half a minute
-    /// to drain before recovery could start; now 12 s without a key brings it back.
+    /// to drain before recovery could start; now 9 s without a key brings it back.
     #[test]
-    fn fast_typing_that_stops_recovers_within_fifteen_seconds() {
+    fn fast_typing_that_stops_recovers_within_ten_seconds() {
         let c = Config {
             floor_pct: 90.0,
             ..cfg()
@@ -877,7 +929,7 @@ mod tests {
         assert!(close(n.target_kmh(), 3.6), "{}", n.target_kmh());
         let fx = run(&mut n, &c, 60, 120, 4.0, |_| 0, |t| t.step_kmh = 0.2);
         let back = fx.first().expect("recovers");
-        assert!(back.0 - 60 <= 15, "back at {}s", back.0 - 60);
+        assert!(back.0 - 60 <= 10, "back at {}s", back.0 - 60);
         assert!(close(back.1, 4.0), "{fx:?}");
     }
 
@@ -989,8 +1041,9 @@ mod tests {
         assert!(fx.len() >= 4, "{fx:?}");
         for w in fx.windows(2) {
             let gap = w[1].0 - w[0].0;
-            // Slowing waits 15 s after any change; a step back up, 6 s.
-            let min = if w[1].1 < w[0].1 { 15 } else { 6 };
+            // Slowing waits 15 s after any change; a step back up, 6 s, or
+            // 3 s once typing has stopped.
+            let min = if w[1].1 < w[0].1 { 15 } else { 3 };
             assert!(gap >= min, "changes {gap}s apart: {fx:?}");
         }
         for &(_, v) in &fx {
