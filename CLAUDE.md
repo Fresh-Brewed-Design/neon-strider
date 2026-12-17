@@ -500,7 +500,11 @@ HUD: SHORT` on the HUD page's rows; `CODENAME: Plain phrase` in System labels
 LINKED, RELINK 11S or NO_CARRIER (plain line: treadmill offline) on the HUD chip and the
 dashboard rail and banner; the HEART_LINK and GHOST_POD chips say NO_CARRIER too. The HUD chip
 stays on one line. The sit-too-long card and its setting are ATROPHY_WARNING; STASIS is only the paused
-belt. The footfall safety stop, its card and its setting are DEADMAN_SWITCH (plain line: empty-belt stop). The Strava templates' default text keeps its own codenames, ALTITUDE_BIAS included. Use the
+belt. The footfall safety stop, its card and its setting are DEADMAN_SWITCH (plain line: empty-belt stop). The Strava templates' default text keeps its own codenames, ALTITUDE_BIAS included. New names (2026-12-15): don't coin SCREAMING_SNAKE compounds of two ordinary
+words (`HOLD_JACK`, `TIME_LEFT`); they read as noise, not as cyberpunk. A real term from the genre
+that a fan would recognise and whose meaning fits (ICE, flatline, jack in, simstim, daemon) is
+welcome; otherwise give the new thing a short plain name. The codenames above and the ones already
+in the app stay as they are. Use the
 `NEON STRIDER // ...` style; keep explanations in plain sentence-case English so they stay
 readable. Units: the user's stats are metric (km, km/h, kg); a manufacturer's spec is quoted in
 its own unit. The belt reminder is km: the sticker on the deck gives 200 km (125 miles), which is
