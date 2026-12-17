@@ -217,3 +217,37 @@ describe("History program filter", () => {
     expect(screen.queryByTitle("Work day")).toBeNull();
   });
 });
+
+describe("History's Walks and Patterns tabs", () => {
+  it("opens on the walks, with the cards that read across weeks on Patterns", async () => {
+    backend(() => ({ sessions: [], from_ms: null }));
+    show();
+    expect(await screen.findByTestId("session-list")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Walks" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByText("Past year")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Patterns" }));
+    expect(screen.getByText("Past year")).toBeInTheDocument();
+    expect(screen.queryByTestId("session-list")).toBeNull();
+    expect(screen.queryByText("Last 7 days")).toBeNull();
+  });
+
+  it("lists a day picked in the calendar on Walks", async () => {
+    const day = new Date(RECENT[0].start_time);
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "history_sessions" || cmd === "history_day") return RECENT;
+      if (cmd === "history_stats") return { ...stats(OLD_START), meters_by_day: [{ day: key, meters: 2000 }] };
+      return null;
+    });
+    show();
+    await screen.findByTestId("session-list");
+    fireEvent.click(screen.getByRole("radio", { name: "Patterns" }));
+    const cells = within(screen.getByRole("group", { name: "Distance by day, past year" })).getAllByRole("button");
+    const cell = cells.find((c) => c.getAttribute("aria-disabled") == null);
+    expect(cell).toBeDefined();
+    fireEvent.click(cell!);
+    expect(screen.getByRole("radio", { name: "Walks" })).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByText("Clear day filter")).toBeInTheDocument();
+  });
+});
