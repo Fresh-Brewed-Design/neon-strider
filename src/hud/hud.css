@@ -1178,6 +1178,8 @@ body,
 .hud-progress-held { display: inline-grid; justify-items: end; }
 .hud-progress-held > * { grid-area: 1 / 1; }
 .hud-progress-held > .ghost { visibility: hidden; }
+/* Alone on its row (no segments), the count starts at the row's edge, under the program's name. */
+.hud-progress-held.is-alone { justify-items: start; }
 
 /* NOW, THEN and DONE share the readout's two columns (subgrid): one label column, as wide as the
    widest label (each label holds the room of all three, HudPanel's ROW_LABELS), then the values. */

@@ -804,9 +804,10 @@ function ProgressRow({ a, heldText = null }: { a: ActiveProgram | null; heldText
         </span>
       )}
       {/* The live count keeps the room of its widest (`progressHeld`), so "step 9 of 11" to
-          "step 10 of 11" never moves the segments or puts the count on a line of its own. */}
+          "step 10 of 11" never moves the segments or puts the count on a line of its own. With
+          no segments beside it ("cycle 3" alone) it starts at the row's edge, under the name. */}
       {a && !heldText && text ? (
-        <span className="hud-progress-text hud-progress-held">
+        <span className={`hud-progress-text hud-progress-held${steps > 0 ? "" : " is-alone"}`}>
           <span>{text}</span>
           <span className="ghost" data-text={progressHeld([a]) ?? text} aria-hidden="true" />
         </span>
