@@ -55,6 +55,8 @@ import kotlin.math.roundToInt
 /**
  * Saved walks: the phone's own (#559) and every walk DATA_HAVEN pulled to
  * the phone, newest first, under DAILY_TOTAL and this week's totals.
+ * BELT_SERVICE goes over the walks while due and under them otherwise
+ * (`HistoryWords.beltOverWalks`).
  * neon-core keeps them in the phone's database.
  */
 @Composable
@@ -80,10 +82,19 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier, onHaven: (HavenAct
             return@LazyColumn
         }
         item { TotalsPanel(ui.totals, Modifier.padding(bottom = PanelGap)) }
-        ui.belt?.let { belt -> item { BeltPanel(belt, ui.beltNote, onHaven, Modifier.padding(bottom = PanelGap)) } }
+        // BELT_SERVICE sits over the walks only while it has something to say (HistoryWords.beltOverWalks);
+        // the rest of the time it waits under them, so the newest walk is right under the totals.
+        val belt = ui.belt
+        val beltOver = belt != null && HistoryWords.beltOverWalks(belt, ui.beltNote)
+        if (belt != null && beltOver) {
+            item { BeltPanel(belt, ui.beltNote, onHaven, Modifier.padding(bottom = PanelGap)) }
+        }
         // The walks as rows of one panel, as the desktop's session list.
         itemsIndexed(ui.walks, key = { _, w -> w.cloudId }) { i, w ->
             WalkRow(w, first = i == 0, last = i == ui.walks.lastIndex)
+        }
+        if (belt != null && !beltOver) {
+            item { BeltPanel(belt, ui.beltNote, onHaven, Modifier.padding(top = PanelGap)) }
         }
     }
 }
@@ -204,6 +215,12 @@ object HistoryWords {
         StravaMark.WAITING -> "Waits for Strava."
         StravaMark.NONE -> null
     }
+
+    /**
+     * Whether BELT_SERVICE goes over the walks: while due, while MARK SERVICED waits for the
+     * next sync, or with a refusal to read. Otherwise it goes under them.
+     */
+    fun beltOverWalks(belt: BeltService, note: String?): Boolean = belt.due || belt.waiting || note != null
 
     /** BELT_SERVICE's share of the interval, whole percent: "73". */
     fun beltShare(progress: Float): String = (progress * 100).roundToInt().coerceAtLeast(0).toString()
