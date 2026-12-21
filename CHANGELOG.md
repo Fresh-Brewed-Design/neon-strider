@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.50.0 (2026-12-21)
+
+### Changed
+
+- History: with nothing to send to Strava, Today's heading shows only the reason, without a greyed-out UPLINK TODAY button, so your walks sit higher on the page.
+
 ## 2.49.0 (2026-12-17)
 
 ### Changed

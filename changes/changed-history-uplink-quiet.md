@@ -1,1 +1,0 @@
-- History: with nothing to send to Strava, Today's heading shows only the reason, without a greyed-out UPLINK TODAY button, so your walks sit higher on the page.
