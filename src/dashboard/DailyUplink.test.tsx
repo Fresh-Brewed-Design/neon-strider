@@ -19,9 +19,9 @@ function strava(today: Partial<StravaToday>, extra: Partial<StravaSnapshot> = {}
   return { ...mock.strava, last_result: null, syncing: false, today: { ...READY, ...today }, ...extra };
 }
 
-function Uplink({ snap, onDone }: { snap: StravaSnapshot; onDone?: () => void }) {
+function Uplink({ snap, onDone, compact = false }: { snap: StravaSnapshot; onDone?: () => void; compact?: boolean }) {
   const action = useDailyUplink(snap);
-  return <DailyUplink strava={snap} action={action} onDone={onDone} />;
+  return <DailyUplink strava={snap} action={action} onDone={onDone} compact={compact} />;
 }
 
 const button = () => screen.getByRole("button", { name: /UPLINK TODAY/ });
@@ -71,6 +71,29 @@ describe("DAILY_UPLINK", () => {
     render(<Uplink snap={strava({ walks: 0, blocked: "A walk is running. Stop the belt to upload today." })} />);
     expect(button()).toBeDisabled();
     expect(screen.getByText("A walk is running. Stop the belt to upload today.")).toBeInTheDocument();
+  });
+
+  it("on History, leaves only the reason while there is nothing to send", () => {
+    render(<Uplink compact snap={strava({ walks: 0, on_strava: 2, blocked: "Today's walks are on Strava." })} />);
+    expect(screen.queryByRole("button", { name: /UPLINK TODAY/ })).toBeNull();
+    expect(screen.getByText("Today's walks are on Strava.")).toBeInTheDocument();
+  });
+
+  it("on History, keeps the button and its result after a press", async () => {
+    const { rerender } = render(<Uplink compact snap={strava({})} />);
+    await act(async () => fireEvent.click(button()));
+    const message = "Today uploaded as one activity: 2 walks, 3.46 km (activity 9)";
+    rerender(
+      <Uplink
+        compact
+        snap={strava(
+          { walks: 0, distance_km: 0, on_strava: 1, blocked: "Today's walks are on Strava." },
+          { last_result: { ok: true, message, at_ms: Date.now() + 1000, hint: "none" } },
+        )}
+      />,
+    );
+    expect(button()).toBeDisabled();
+    expect(screen.getByText(message)).toBeInTheDocument();
   });
 
   it("is off while another Strava upload runs", () => {
