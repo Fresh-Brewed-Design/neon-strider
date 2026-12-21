@@ -125,7 +125,7 @@ describe("History beyond the listed months", () => {
 describe("DAILY_UPLINK on History", () => {
   // Today even just after midnight.
   const TODAY_START = Math.max(new Date().setHours(0, 0, 30, 0), Date.now() - 60_000 * 45);
-  function today(connected: boolean) {
+  function today(connected: boolean, blocked: string | null = null) {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === "history_sessions") return [walk(7, TODAY_START), ...RECENT];
       if (cmd === "history_stats") return stats(OLD_START);
@@ -133,7 +133,7 @@ describe("DAILY_UPLINK on History", () => {
     });
     const s = structuredClone(mock);
     s.strava.connected = connected;
-    s.strava.today = { walks: 1, distance_km: 2, on_strava: 0, blocked: null, note: null };
+    s.strava.today = { walks: blocked ? 0 : 1, distance_km: blocked ? 0 : 2, on_strava: blocked ? 1 : 0, blocked, note: null };
     current = s;
     return render(<HistoryPage />);
   }
@@ -143,6 +143,13 @@ describe("DAILY_UPLINK on History", () => {
     const uplink = await screen.findByTestId("daily-uplink");
     expect(within(uplink).getByRole("button", { name: /UPLINK TODAY/ })).toBeEnabled();
     expect(screen.getAllByTestId("daily-uplink")).toHaveLength(1);
+  });
+
+  it("shows only Rust's reason, no greyed-out button, with nothing to send", async () => {
+    today(true, "Today's walks are on Strava.");
+    const uplink = await screen.findByTestId("daily-uplink");
+    expect(within(uplink).getByText("Today's walks are on Strava.")).toBeInTheDocument();
+    expect(within(uplink).queryByRole("button", { name: /UPLINK TODAY/ })).toBeNull();
   });
 
   it("stays off History without a Strava account", async () => {
