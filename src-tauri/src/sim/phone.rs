@@ -1259,6 +1259,7 @@ fn a_heart_zone_on_the_phone_trims_a_moving_belt_and_never_starts_it() {
         low_pct: 60.0,
         high_pct: 70.0,
         trim: None,
+        reach: None,
     });
     p.run_program("Zone walk", vec![zoned]);
     p.run(200.0);

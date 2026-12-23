@@ -50,11 +50,24 @@ const ZONE_TRIM_KMH: f32 = 0.1;
 /// No more often than this: a pulse takes 15 to 30 s to settle after the belt
 /// changes, so trimming faster would chase a reading that hasn't caught up.
 const ZONE_TRIM_EVERY: Duration = Duration::from_secs(20);
-/// Never further than this from the step's speed: the zone fine-tunes the
+/// A near zone (`ZoneReach`) goes no further than this from the step's speed: it fine-tunes the
 /// speed the user chose for the step, and a pulse it can't reach within
 /// 1 km/h means the step doesn't suit the zone, not that the belt should run
 /// at a speed the user never picked.
 const ZONE_TRIM_RANGE_KMH: f32 = 1.0;
+/// The fastest a full-reach zone (`ZoneReach::Full`) takes the belt by itself:
+/// a fast walk, never a run the user didn't pick. It is the most a near zone
+/// already reaches on a seeded program (VO2 max's 6.0 km/h climbs plus 1 km/h).
+/// At the deck's 10 % it is about 10 METs by the ACSM walking equation, far
+/// past any zone 2. A step set faster than this keeps the near zone's reach
+/// above its own speed.
+const ZONE_FULL_TOP_KMH: f32 = 7.0;
+/// A full-reach zone step starts its minutes when the pulse first reaches the
+/// zone, so 40 minutes of zone 2 are 40 minutes in it and not the climb there.
+/// It waits this long at most: a fit walker's climb took about 9 minutes in
+/// simulation, and a pulse the treadmill can't bring up must not hold the
+/// program forever. With no reading the minutes just run.
+pub const ZONE_CLIMB_MAX: Duration = Duration::from_secs(10 * 60);
 /// A zone step leaves the belt alone for this much running time after it
 /// starts, resumes or takes GO, so the trim doesn't chase a pulse still
 /// climbing to the new effort. After a step change in treadmill speed the
@@ -89,7 +102,7 @@ const ZONE_TREND_LAG_S: f64 = 5.0;
 /// jitter of a beat or two pass for a slope.
 const ZONE_TREND_SPAN_S: f64 = 15.0;
 const ZONE_TREND_MIN_READINGS: usize = 10;
-/// A zone that trims incline (Labs, ZONE_TILT) stays within this many
+/// A near zone that trims incline (ZONE_TILT) stays within this many
 /// percent of grade of the step's incline. By the ACSM walking equation, 1 km/h
 /// at 3 to 4 km/h costs about as much as 1.5 to 2 % of grade, so 2 % matches
 /// the speed trim's 1 km/h: a fine-tune of the step, not a new one.
@@ -338,6 +351,29 @@ pub struct HeartZone {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub trim: Option<ZoneTrim>,
+    /// How far from the step's own speed and incline the zone may go. None
+    /// (every zone saved before it, and what a save stores for near) keeps
+    /// within 1 km/h and 2 %.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reach: Option<ZoneReach>,
+}
+
+/// How far a heart rate zone may move the belt from the step's own settings.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub enum ZoneReach {
+    /// Within 1 km/h and 2 % of the step's speed and incline (the default):
+    /// the step is the workout and the zone fine-tunes it.
+    Near,
+    /// The treadmill's whole incline, and any walking speed from its slowest
+    /// up to `ZONE_FULL_TOP_KMH`, within its own limits and STRIDE_FIT: the
+    /// pulse is the workout and the step's speed and incline are only where it
+    /// starts. The belt still changes one small step at a time, as often as a
+    /// near zone's.
+    Full,
 }
 
 /// What a heart rate zone moves to hold the pulse in it.
@@ -354,22 +390,40 @@ pub enum ZoneTrim {
     Both,
 }
 
-impl ZoneTrim {
-    /// How far from the step's incline the zone moves the incline by itself:
-    /// none for a speed-only zone.
-    fn own_incline_range_pct(self) -> f32 {
-        match self {
-            ZoneTrim::Speed => 0.0,
-            ZoneTrim::Incline | ZoneTrim::Both => ZONE_INCLINE_RANGE_PCT,
-        }
-    }
-}
-
 impl HeartZone {
     /// What the zone trims: the step's choice (ZONE_TILT), speed when it
     /// saved none.
     fn trims(self) -> ZoneTrim {
         self.trim.unwrap_or(ZoneTrim::Speed)
+    }
+
+    /// Whether the zone may use the treadmill's whole range (`ZoneReach`).
+    fn full_reach(self) -> bool {
+        self.reach == Some(ZoneReach::Full)
+    }
+
+    /// The slowest and fastest the zone takes a step set to `step_kmh`, before
+    /// the belt's own limits, which the caller holds every speed to.
+    fn speed_reach_kmh(self, step_kmh: f32) -> (f32, f32) {
+        let (low, high) = (
+            step_kmh - ZONE_TRIM_RANGE_KMH,
+            step_kmh + ZONE_TRIM_RANGE_KMH,
+        );
+        if self.full_reach() {
+            (0.0, high.max(ZONE_FULL_TOP_KMH))
+        } else {
+            (low, high)
+        }
+    }
+
+    /// How far from the step's incline the zone moves the incline by itself:
+    /// none for a speed-only zone, whatever its reach.
+    fn incline_range_pct(self) -> f32 {
+        match self.trims() {
+            ZoneTrim::Speed => 0.0,
+            _ if self.full_reach() => f32::INFINITY,
+            ZoneTrim::Incline | ZoneTrim::Both => ZONE_INCLINE_RANGE_PCT,
+        }
     }
 
     /// The zone's bounds in beats per minute for a maximum heart rate.
@@ -606,6 +660,12 @@ pub struct ProgramRun {
     /// When a zone may trim again with no trend to read (the fixed wait of
     /// the lever it last moved). Not saved.
     pub zone_next_trim_blind: Option<Instant>,
+    /// A full-reach zone step's pulse has reached the zone, so its minutes run
+    /// (`ZONE_CLIMB_MAX`). Not saved: a restored step whose minutes had begun
+    /// carries on with them.
+    pub zone_entered: bool,
+    /// Seconds a full-reach zone step has walked waiting for that. Not saved.
+    pub zone_climb_s: f64,
     /// Seconds of fresh heart rate readings in a row under the step's
     /// `pulse_end` target while the belt runs; a missing reading, one at or
     /// over the target, a pause or a new step starts it again. Not saved.
@@ -952,8 +1012,9 @@ pub fn validate_program(p: &Program, min_speed: f32, max_speed: f32) -> Result<(
 /// docs/research.md. Existing installs were moved to these by
 /// `persistence::migration_3_research_programs` and
 /// `persistence::migration_8_seeded_programs`, which keep their own copies;
-/// `migration_10_step_kinds` gives unedited ones the step kinds and
-/// `migration_11_cool_down_pulse` VO2 max's cool-down its pulse target.
+/// `migration_10_step_kinds` gives unedited ones the step kinds,
+/// `migration_11_cool_down_pulse` VO2 max's cool-down its pulse target and
+/// `migration_30_zone_2_program` adds Zone 2.
 /// The ids match what a v1.6 install ends up with after every migration
 /// (id 4 was Micro-break, merged into Workday), so a migrated install and
 /// a new one hold the same list.
@@ -994,6 +1055,7 @@ pub fn seed_programs() -> Vec<Program> {
         program(5, "Brisk", step(Some(30.0), 5.0, 0.0), None, NOTE_BRISK),
         vo2_max_program(6),
         interval_walk_program(7),
+        zone_2_program(8),
     ]
 }
 
@@ -1039,6 +1101,7 @@ fn vo2_max_program(id: u32) -> Program {
         low_pct: 85.0,
         high_pct: 95.0,
         trim: Some(ZoneTrim::Both),
+        reach: None,
     });
     let mut steps = vec![step(5.0, 4.5, 0.0, None, StepKind::WarmUp)];
     for _ in 0..4 {
@@ -1106,6 +1169,72 @@ fn interval_walk_program(id: u32) -> Program {
     }
 }
 
+/// Zone 2: a warm-up, 40 minutes holding the pulse just under the first
+/// ventilatory threshold, and a cool-down that ends on heart rate. The pulse is
+/// the workout, so the zone has the treadmill's full reach (`ZoneReach::Full`):
+/// incline first, then speed. Without a reading the 40 minutes run as set. No
+/// step starts a still belt. Existing installs get it from
+/// `persistence::migration_30_zone_2_program`, which keeps its own copy.
+fn zone_2_program(id: u32) -> Program {
+    let step = |minutes: f32, speed_kmh: f32, incline_pct: f32, kind| ProgramStep {
+        duration_minutes: Some(minutes),
+        speed_kmh,
+        incline_pct,
+        zone: None,
+        kind: Some(kind),
+        pulse_end: None,
+    };
+    Program {
+        id,
+        name: "Zone 2".to_string(),
+        steps: vec![
+            step(ZONE_2_WARMUP_MINUTES, ZONE_2_KMH, 0.0, StepKind::WarmUp),
+            ProgramStep {
+                zone: Some(HeartZone {
+                    low_pct: ZONE_2_LOW_PCT,
+                    high_pct: ZONE_2_HIGH_PCT,
+                    trim: Some(ZoneTrim::Both),
+                    reach: Some(ZoneReach::Full),
+                }),
+                ..step(
+                    ZONE_2_MINUTES,
+                    ZONE_2_KMH,
+                    ZONE_2_INCLINE_PCT,
+                    StepKind::Walk,
+                )
+            },
+            ProgramStep {
+                pulse_end: Some(PulseEnd::default_target()),
+                ..step(ZONE_2_COOLDOWN_MINUTES, 3.0, 0.0, StepKind::CoolDown)
+            },
+        ],
+        repeat_every_minutes: None,
+        note: Some(NOTE_ZONE_2.to_string()),
+    }
+}
+
+/// The band, as % of maximum heart rate (docs/research.md, Zone 2). Experts
+/// put zone 2 just below the first lactate or ventilatory threshold (Sitko et
+/// al. 2025). On a treadmill that threshold came at 75 % of maximum in the
+/// least fit men and 83 % in the fittest women (Benítez-Muñoz et al. 2024),
+/// and 75 % is the ceiling a review of 50 trials used for low intensity
+/// (Nuuttila et al. 2026), so 75 % is the top. 70 % is where nearly every
+/// recreational runner was still under it, so the band sits right below the
+/// threshold without reaching for it. At 190 bpm it is 133 to 142.5 bpm, wide
+/// enough for one incline level (about 4 bpm) to land inside.
+const ZONE_2_LOW_PCT: f32 = 70.0;
+const ZONE_2_HIGH_PCT: f32 = 75.0;
+const ZONE_2_MINUTES: f32 = 40.0;
+/// The low end of the 5 to 10 minutes the ACSM advises at each end.
+const ZONE_2_WARMUP_MINUTES: f32 = 5.0;
+const ZONE_2_COOLDOWN_MINUTES: f32 = 5.0;
+/// Where the hold starts: about 4.7 METs by the ACSM equation, on the easy
+/// side of zone 2 for most, so the zone climbs into the band rather than
+/// starting over it. The warm-up walks the same speed flat, so only the
+/// incline changes when the hold begins.
+const ZONE_2_KMH: f32 = 4.5;
+const ZONE_2_INCLINE_PCT: f32 = 4.0;
+
 /// A short warm-up at an ordinary walking pace before the first brisk round.
 const INTERVAL_WARMUP_MINUTES: f32 = 5.0;
 const INTERVAL_WARMUP_KMH: f32 = 4.0;
@@ -1128,6 +1257,7 @@ pub const NOTE_FOCUS: &str = "A slow, flat walk keeps typing and thinking steady
 pub const NOTE_BRISK: &str = "Thirty brisk minutes count toward a weekly 150 of moderate activity.";
 pub const NOTE_INTERVAL_WALK: &str =
     "Five rounds alternate three brisk minutes with three easy ones.";
+pub const NOTE_ZONE_2: &str = "Speed and incline follow your pulse to hold zone 2 for 40 minutes.";
 
 /// Test fixture: the three programs v1.6 seeded (Post-meal 10 min at 4.0 km/h
 /// and 10 %, Workday 5 min every 30 at 3.0 km/h and 5 %, Focus at 2.5 km/h and
@@ -1548,6 +1678,8 @@ impl OrchestratorState {
             zone_pulse: Vec::new(),
             zone_changed_s: 0.0,
             zone_next_trim_blind: None,
+            zone_entered: false,
+            zone_climb_s: 0.0,
             pulse_under_s: 0.0,
             pulse_held: false,
             pulse_ease_at_s: 0.0,
@@ -1759,6 +1891,8 @@ impl OrchestratorState {
         // Every new step is a new effort: its zone waits for the pulse, and a
         // cool-down counts its pulse from the step's start.
         run.restart_zone_settle();
+        run.zone_entered = false;
+        run.zone_climb_s = 0.0;
         run.pulse_under_s = 0.0;
         run.pulse_held = false;
         run.pulse_ease_at_s = 0.0;
@@ -1919,7 +2053,15 @@ impl OrchestratorState {
             }
         };
         if counting {
-            run.elapsed_s += dt;
+            if self.climbing_to_zone(&run) {
+                run.zone_climb_s += dt;
+            } else {
+                run.elapsed_s += dt;
+                // In the zone, or done waiting for it: the minutes run from
+                // here, wherever the pulse goes. A missing reading only lets
+                // them run while it lasts.
+                run.zone_entered |= self.heart_bpm.is_some();
+            }
         }
         // Only time with the belt running settles the pulse to the step.
         if run.phase == ProgramPhase::Walking
@@ -1993,6 +2135,28 @@ impl OrchestratorState {
         }
         self.program = Some(run);
         warning
+    }
+
+    /// A full-reach zone step whose pulse has not reached the zone yet, so its
+    /// minutes wait (`ZONE_CLIMB_MAX`). False without a fresh reading. Only the
+    /// step's clock: it never moves the belt.
+    fn climbing_to_zone(&self, run: &ProgramRun) -> bool {
+        if run.phase != ProgramPhase::Walking
+            || run.zone_entered
+            || run.zone_climb_s >= ZONE_CLIMB_MAX.as_secs_f64()
+        {
+            return false;
+        }
+        let zone = run
+            .program
+            .steps
+            .get(run.step_index)
+            .and_then(|s| s.zone)
+            .filter(|z| z.full_reach());
+        let (Some(zone), Some(bpm)) = (zone, self.heart_bpm) else {
+            return false;
+        };
+        (bpm as f32) < zone.bounds_bpm(self.max_heart_rate).0
     }
 
     /// The walking step's cool-down pulse target in whole bpm (#233), or None
@@ -2166,11 +2330,11 @@ impl OrchestratorState {
             return;
         };
         let trims = zone.trims();
-        let speed = self.zone_speed(&step, run.target.speed, harder);
+        let speed = self.zone_speed(&step, zone, run.target.speed, harder);
         let incline = match trims {
             ZoneTrim::Speed => None,
             ZoneTrim::Incline | ZoneTrim::Both => {
-                self.zone_incline_level(&step, run.target.incline, harder, ZONE_INCLINE_RANGE_PCT)
+                self.zone_incline_level(&step, run.target.incline, harder, zone.incline_range_pct())
             }
         };
         // Back toward the step's own speed first; away from it only once
@@ -2187,7 +2351,7 @@ impl OrchestratorState {
                 .map(ZoneLever::Incline)
                 .or(speed.map(ZoneLever::Speed)),
         };
-        let lever = self.fit_lever(&step, run, trims, harder, lever);
+        let lever = self.fit_lever(&step, run, zone, harder, lever);
         match lever {
             Some(ZoneLever::Speed(kmh)) => {
                 log::info!(
@@ -2231,7 +2395,7 @@ impl OrchestratorState {
         &self,
         step: &ProgramStep,
         run: &ProgramRun,
-        trims: ZoneTrim,
+        zone: HeartZone,
         harder: bool,
         lever: Option<ZoneLever>,
     ) -> Option<ZoneLever> {
@@ -2240,7 +2404,7 @@ impl OrchestratorState {
         if fit.is_none() {
             return lever;
         }
-        let fit_range = trims.own_incline_range_pct() + ZONE_FIT_INCLINE_PCT;
+        let fit_range = zone.incline_range_pct() + ZONE_FIT_INCLINE_PCT;
         if harder {
             return match lever {
                 Some(ZoneLever::Speed(kmh)) if exceeds(kmh, fit) => self
@@ -2250,7 +2414,7 @@ impl OrchestratorState {
             };
         }
         if exceeds(run.target.speed, fit) {
-            if let Some(kmh) = self.zone_speed(step, run.target.speed, false) {
+            if let Some(kmh) = self.zone_speed(step, zone, run.target.speed, false) {
                 return Some(ZoneLever::Speed(kmh));
             }
         }
@@ -2258,7 +2422,7 @@ impl OrchestratorState {
             |level: u8| level_to_incline_pct(level, self.tilt_multiplier, self.incline_offset);
         let base = pct(self.step_intent(step).incline);
         // 0.001 % is float slack, far under a level.
-        if pct(run.target.incline) > base + trims.own_incline_range_pct() + 0.001 {
+        if pct(run.target.incline) > base + zone.incline_range_pct() + 0.001 {
             if let Some(level) = self.zone_incline_level(step, run.target.incline, false, fit_range)
             {
                 return Some(ZoneLever::Incline(level));
@@ -2268,14 +2432,20 @@ impl OrchestratorState {
     }
 
     /// The speed one trim takes `current` to (`harder`: up), within
-    /// `ZONE_TRIM_RANGE_KMH` of the step's speed and the belt's limits. None
+    /// the zone's reach (`HeartZone::speed_reach_kmh`) and the belt's limits. None
     /// at the limit, or when the speed was set by hand outside the range: the
     /// zone leaves that alone rather than pull it back by up to a km/h at once.
-    fn zone_speed(&self, step: &ProgramStep, current: f32, harder: bool) -> Option<f32> {
+    fn zone_speed(
+        &self,
+        step: &ProgramStep,
+        zone: HeartZone,
+        current: f32,
+        harder: bool,
+    ) -> Option<f32> {
+        let (low, high) = zone.speed_reach_kmh(step.speed_kmh);
         // Step speeds are calibrated km/h, so the belt's limits are too.
-        let floor = (step.speed_kmh - ZONE_TRIM_RANGE_KMH).max(self.min_physical_speed());
-        let ceiling =
-            (step.speed_kmh + ZONE_TRIM_RANGE_KMH).min(self.to_physical_speed(self.top_hw_speed()));
+        let floor = low.max(self.min_physical_speed());
+        let ceiling = high.min(self.to_physical_speed(self.top_hw_speed()));
         // 0.001 km/h is float slack, far under the deck's 0.1 step.
         if current < floor - 0.001 || current > ceiling + 0.001 {
             return None;
@@ -2291,7 +2461,7 @@ impl OrchestratorState {
 
     /// The incline level one trim takes `current` to (`harder`: steeper): the
     /// next level the deck runs (DECK_PROFILE, up to the top level) within
-    /// `range_pct` of the step's incline (`ZONE_INCLINE_RANGE_PCT`, wider
+    /// `range_pct` of the step's incline (`HeartZone::incline_range_pct`, wider
     /// above STRIDE_FIT). None at the limit, on a deck whose levels don't
     /// change the grade, or when the incline was set by hand outside the
     /// range (left alone, like the speed).
@@ -2442,6 +2612,7 @@ impl OrchestratorState {
         let band = crate::heart_rate::zone_band(low, high, bpm);
         Some(match self.zone_settle_left_s(run) {
             Some(left) => band.settling(left),
+            None if self.climbing_to_zone(run) => band.climbing(),
             None => band,
         })
     }
@@ -2472,6 +2643,10 @@ impl OrchestratorState {
             if let Some(z) = step.zone.as_mut() {
                 if z.trim == Some(ZoneTrim::Speed) {
                     z.trim = None;
+                }
+                // Near is the default reach, stored as none the same way.
+                if z.reach == Some(ZoneReach::Near) {
+                    z.reach = None;
                 }
             }
         }
@@ -2765,6 +2940,9 @@ impl OrchestratorState {
             zone_pulse: Vec::new(),
             zone_changed_s: 0.0,
             zone_next_trim_blind: None,
+            // 1 s: what a tick can carry over from the step before.
+            zone_entered: saved.elapsed_s > 1.0,
+            zone_climb_s: 0.0,
             pulse_under_s: 0.0,
             pulse_held: false,
             pulse_ease_at_s: 0.0,
@@ -3793,7 +3971,7 @@ mod tests {
         let l = initial_programs(None, None);
         assert!(l.seeded);
         assert_eq!(l.programs, seed_programs());
-        assert_eq!(l.next_id, 8);
+        assert_eq!(l.next_id, 9);
 
         // Present (even empty) is never reseeded.
         let l = initial_programs(Some("[]"), None);
@@ -5242,6 +5420,7 @@ mod tests {
                     low_pct: 85.0,
                     high_pct: 95.0,
                     trim: None,
+                    reach: None,
                 }),
                 kind: None,
                 pulse_end: None,
@@ -5450,6 +5629,7 @@ mod tests {
                     low_pct: 85.0,
                     high_pct: 95.0,
                     trim: Some(trim),
+                    reach: None,
                 }),
                 kind: None,
                 pulse_end: None,
@@ -5692,6 +5872,7 @@ mod tests {
                 low_pct: 60.0,
                 high_pct: 70.0,
                 trim,
+                reach: None,
             }),
             kind: None,
             pulse_end: None,
@@ -5907,6 +6088,7 @@ mod tests {
                 low_pct,
                 high_pct,
                 trim: None,
+                reach: None,
             }),
             kind: None,
             pulse_end: None,
@@ -5953,6 +6135,7 @@ mod tests {
                     low_pct: 85.0,
                     high_pct: 95.0,
                     trim: Some(ZoneTrim::Both),
+                    reach: None,
                 }),
                 "{:?}",
                 s
@@ -5987,11 +6170,225 @@ mod tests {
             low_pct: 70.0,
             high_pct: 80.0,
             trim: None,
+            reach: None,
         });
         s.save_program(edit).unwrap();
         let saved = s.programs.iter().find(|p| p.id == seeded.id).unwrap();
         assert_eq!(saved.steps[1].zone.unwrap().low_pct, 70.0);
         assert_eq!(saved.note, None, "a new zone changes what the program does");
+    }
+
+    // -----------------------------------------------------------------------
+    // Zone 2 and the full-reach zone.
+    // -----------------------------------------------------------------------
+
+    /// A 20 minute step at 4.5 km/h and 4 % holding 70 to 75 % of 200 bpm (140
+    /// to 150) with the treadmill's full reach, past its settle.
+    fn full_zone_state(t0: Instant, trim: ZoneTrim) -> OrchestratorState {
+        let mut s = state();
+        s.max_heart_rate = 200;
+        s.programs.push(Program {
+            id: 9,
+            name: "Full".to_string(),
+            steps: vec![ProgramStep {
+                duration_minutes: Some(120.0),
+                speed_kmh: 4.5,
+                incline_pct: 4.0,
+                zone: Some(HeartZone {
+                    low_pct: 70.0,
+                    high_pct: 75.0,
+                    trim: Some(trim),
+                    reach: Some(ZoneReach::Full),
+                }),
+                kind: None,
+                pulse_end: None,
+            }],
+            repeat_every_minutes: None,
+            note: None,
+        });
+        moving(&mut s, 3.0, 0);
+        s.run_program(9, t0).unwrap();
+        s.program.as_mut().unwrap().zone_settle_s = ZONE_SETTLE.as_secs_f64();
+        s
+    }
+
+    /// A pulse that never comes up: the incline goes all the way first, then
+    /// the speed, to a fast walk and never a run, one notch at a time. A pulse
+    /// that never comes down takes both to the deck's lowest, belt running.
+    #[test]
+    fn a_full_zone_uses_every_incline_and_walking_speed_a_notch_at_a_time() {
+        let t0 = Instant::now();
+        let mut s = full_zone_state(t0, ZoneTrim::Both);
+        s.max_incline = 10;
+        let ups = |seen: &[(f32, u8)]| {
+            seen.windows(2).all(|w| {
+                let (dv, di) = ((w[1].0 - w[0].0).abs(), w[1].1.abs_diff(w[0].1));
+                (dv < 1e-4 && di == 1) || (dv < ZONE_TRIM_KMH + 1e-4 && di == 0)
+            })
+        };
+        s.heart_bpm = Some(110);
+        let seen = trims_seen(&mut s, t0, 0, 2400);
+        assert!(ups(&seen), "{seen:?}");
+        let (v, i) = *seen.last().unwrap();
+        assert_eq!(i, 10);
+        assert!((v - ZONE_FULL_TOP_KMH).abs() < 1e-3, "{v} km/h");
+        let top = seen.iter().position(|(_, i)| *i == 10).unwrap();
+        assert!(
+            seen[..top].iter().all(|(v, _)| (*v - 4.5).abs() < 1e-4),
+            "the incline goes first: {seen:?}"
+        );
+
+        s.heart_bpm = Some(180);
+        let seen = trims_seen(&mut s, t0, 2400, 6000);
+        assert!(ups(&seen), "{seen:?}");
+        let (v, i) = *seen.last().unwrap();
+        assert_eq!(i, 0);
+        assert!((v - s.min_physical_speed()).abs() < 1e-3, "{v} km/h");
+        assert!(!s.active_program().unwrap().paused, "slow, never stopped");
+    }
+
+    /// The most a full zone changes the belt in a minute is what a near zone
+    /// does: two incline levels or three speed notches.
+    #[test]
+    fn a_full_zone_trims_no_faster_than_a_near_one() {
+        let t0 = Instant::now();
+        let mut s = full_zone_state(t0, ZoneTrim::Both);
+        s.max_incline = 6;
+        s.heart_bpm = Some(110);
+        for minute in 0..20u64 {
+            let before = (program_speed(&s), program_incline(&s));
+            run_ticks(&mut s, t0, minute * 60, (minute + 1) * 60);
+            let after = (program_speed(&s), program_incline(&s));
+            assert!(after.1 - before.1 <= 2, "{before:?} to {after:?}");
+            assert!(after.0 - before.0 < 0.3 + 1e-3, "{before:?} to {after:?}");
+        }
+    }
+
+    /// The treadmill's own top speed, STRIDE_FIT and a speed-only trim hold a
+    /// full zone; a step already faster than the walking cap keeps the near
+    /// zone's reach.
+    #[test]
+    fn a_full_zone_keeps_to_the_treadmills_limits() {
+        let t0 = Instant::now();
+        let end = |edit: &dyn Fn(&mut OrchestratorState), trim: ZoneTrim| {
+            let mut s = full_zone_state(t0, trim);
+            s.max_incline = 6;
+            edit(&mut s);
+            s.heart_bpm = Some(110);
+            run_ticks(&mut s, t0, 0, 3600);
+            (program_speed(&s), program_incline(&s))
+        };
+        let (v, i) = end(&|s| s.max_speed = 6.0, ZoneTrim::Both);
+        assert!((v - 6.0).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
+        let (v, i) = end(&|s| s.stride_fit_kmh = Some(5.0), ZoneTrim::Both);
+        assert!((v - 5.0).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
+        let (v, i) = end(&|_| {}, ZoneTrim::Speed);
+        assert!((v - ZONE_FULL_TOP_KMH).abs() < 1e-3 && i == 4, "{v}, {i}");
+        let (v, i) = end(&|_| {}, ZoneTrim::Incline);
+        assert!((v - 4.5).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
+
+        let zone = HeartZone {
+            low_pct: 70.0,
+            high_pct: 75.0,
+            trim: None,
+            reach: Some(ZoneReach::Full),
+        };
+        assert_eq!(zone.speed_reach_kmh(4.5), (0.0, ZONE_FULL_TOP_KMH));
+        assert_eq!(zone.speed_reach_kmh(8.0).1, 9.0);
+    }
+
+    /// The step's minutes start when the pulse first reaches the zone, and run
+    /// on wherever it goes after that.
+    #[test]
+    fn a_full_zones_minutes_start_when_the_pulse_gets_there() {
+        let t0 = Instant::now();
+        let mut s = full_zone_state(t0, ZoneTrim::Both);
+        let left = |s: &OrchestratorState| s.active_program().unwrap().seconds_remaining.unwrap();
+        s.heart_bpm = Some(120);
+        run_ticks(&mut s, t0, 0, 200);
+        assert_eq!(left(&s), 7200, "climbing");
+        let band = s.zone_band(Some(120)).unwrap();
+        assert_eq!(band.label, "ZONE // UNDER");
+        assert!(band.message.contains("minutes start"), "{}", band.message);
+        s.heart_bpm = Some(140);
+        run_ticks(&mut s, t0, 200, 300);
+        assert_eq!(left(&s), 7100, "in the zone");
+        s.heart_bpm = Some(130);
+        run_ticks(&mut s, t0, 300, 400);
+        assert_eq!(left(&s), 7000, "a dip after that keeps counting");
+        let band = s.zone_band(Some(130)).unwrap();
+        assert!(!band.message.contains("minutes start"), "{}", band.message);
+    }
+
+    /// The wait has an end, and without a reading there is none: the step is
+    /// then the timed step it was set as. A near zone never waits.
+    #[test]
+    fn a_full_zone_never_waits_forever_or_without_a_reading() {
+        let t0 = Instant::now();
+        let left = |s: &OrchestratorState| s.active_program().unwrap().seconds_remaining.unwrap();
+        let max = ZONE_CLIMB_MAX.as_secs();
+        let mut s = full_zone_state(t0, ZoneTrim::Both);
+        s.heart_bpm = Some(100);
+        run_ticks(&mut s, t0, 0, max);
+        assert_eq!(left(&s), 7200);
+        run_ticks(&mut s, t0, max, max + 60);
+        assert_eq!(left(&s), 7140, "after ten minutes the step runs anyway");
+
+        let mut s = full_zone_state(t0, ZoneTrim::Both);
+        s.heart_bpm = None;
+        let set = (program_speed(&s), program_incline(&s));
+        run_ticks(&mut s, t0, 0, 600);
+        assert_eq!(left(&s), 6600, "no reading: the minutes just run");
+        assert_eq!((program_speed(&s), program_incline(&s)), set, "as set");
+
+        let mut s = zone_state(t0);
+        s.heart_bpm = Some(150);
+        run_ticks(&mut s, t0, 0, 60);
+        assert_eq!(left(&s), 1140, "a near zone's minutes run from its start");
+    }
+
+    /// `reach` is new: a zone saved before it loads as near and saves without
+    /// the field, a save stores near as none, and full survives the trip.
+    #[test]
+    fn a_zone_without_a_reach_loads_and_saves_as_before() {
+        let old = r#"{"low_pct":85.0,"high_pct":95.0,"trim":"both"}"#;
+        let zone: HeartZone = serde_json::from_str(old).unwrap();
+        assert_eq!(zone.reach, None);
+        assert_eq!(serde_json::to_string(&zone).unwrap(), old);
+        let full = r#"{"low_pct":70.0,"high_pct":75.0,"trim":"both","reach":"full"}"#;
+        let zone: HeartZone = serde_json::from_str(full).unwrap();
+        assert_eq!(zone.reach, Some(ZoneReach::Full));
+        assert_eq!(serde_json::to_string(&zone).unwrap(), full);
+
+        let mut s = state();
+        let mut p = zone_2_program(0);
+        p.steps[1].zone.as_mut().unwrap().reach = Some(ZoneReach::Near);
+        s.save_program(p).unwrap();
+        let saved = s.programs.last().unwrap();
+        assert_eq!(saved.steps[1].zone.unwrap().reach, None);
+    }
+
+    /// The seeded Zone 2: 40 minutes at 70 to 75 % of maximum with the full
+    /// reach, nothing that starts a still belt, and VO2 max's zones still near.
+    #[test]
+    fn the_seeded_zone_2_holds_40_minutes_with_the_full_reach() {
+        let list = seed_programs();
+        let p = list.iter().find(|p| p.name == "Zone 2").unwrap();
+        assert!(validate_program(p, 0.6, 8.0).is_ok());
+        let minutes: Vec<_> = p.steps.iter().map(|s| s.duration_minutes).collect();
+        assert_eq!(minutes, [Some(5.0), Some(40.0), Some(5.0)]);
+        assert!(p.steps.iter().all(|s| s.speed_kmh >= MOVING_KMH));
+        assert_eq!(p.repeat_every_minutes, None);
+        let zone = p.steps[1].zone.unwrap();
+        assert_eq!((zone.low_pct, zone.high_pct), (70.0, 75.0));
+        assert_eq!(zone.trims(), ZoneTrim::Both);
+        assert!(zone.full_reach());
+        let vo2 = list.iter().find(|p| p.name == "VO2 max").unwrap();
+        assert!(vo2
+            .steps
+            .iter()
+            .filter_map(|s| s.zone)
+            .all(|z| !z.full_reach()));
     }
 
     // -----------------------------------------------------------------------
@@ -6584,6 +6981,7 @@ mod tests {
                 low_pct: 50.0,
                 high_pct: 60.0,
                 trim: None,
+                reach: None,
             })
         })
         .contains("heart zone or"));

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type Rea
 import { AlertCircle, HeartPulse, Plus, X } from "lucide-react";
 import { ActionStatus } from "../../components/ActionStatus";
 import { errorText, useAction } from "../../components/useAction";
-import { dispatch, SETTING_LIMITS, type StepKind, type ZoneTrim } from "../../ipc";
+import { dispatch, SETTING_LIMITS, type StepKind, type ZoneReach, type ZoneTrim } from "../../ipc";
 import { roundSpeed, snapToDeck, snapToLevel } from "../../state/deckSpeeds";
 import { useAppState } from "../../state/useAppState";
 import { useTreadmillStore } from "../../store/treadmillStore";
@@ -41,6 +41,12 @@ const ZONE_TRIMS: readonly { value: ZoneTrim; label: string }[] = [
   { value: "speed", label: "Speed" },
   { value: "incline", label: "Incline" },
   { value: "both", label: "Both" },
+];
+
+/** How far from the step a zone may trim. */
+const ZONE_REACHES: readonly { value: ZoneReach; label: string }[] = [
+  { value: "near", label: "Near step" },
+  { value: "full", label: "Full range" },
 ];
 
 /** A field's box, without its text colour (white, or yellow above STRIDE_FIT). */
@@ -473,11 +479,17 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
             />
           </div>
           {anyZone && (
-            <Hint>
-              A heart zone trims a moving step&apos;s speed by up to 1 km/h and never starts the belt. Each zone step
-              waits 2 minutes for the pulse to settle before trimming. Zones are a share of the {maxBpm} bpm max heart
-              rate in System, LINKS, Heart rate.
-            </Hint>
+            <>
+              <Hint>
+                A heart zone trims a moving step and never starts the belt. Each zone step waits for the pulse to settle
+                before trimming. Zones are a share of the {maxBpm} bpm max heart rate in System, LINKS, Heart rate.
+              </Hint>
+              <Hint>
+                Near step stays within 1 km/h and 2 % of the step. Full range uses every incline and any walking speed
+                up to 7 km/h, or STRIDE_FIT if that is lower.
+              </Hint>
+              <Hint>Incline trims move one deck level at a time, at most every 30 s.</Hint>
+            </>
           )}
           {anyPulse && (
             <>
@@ -485,7 +497,6 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
               <Hint>With no heart rate reading, the cool-down step ends on its minutes.</Hint>
             </>
           )}
-          <Hint>Incline trims move at most one deck level a minute, up to 2 % from the step&apos;s incline.</Hint>
         </div>
       )}
 
@@ -656,6 +667,13 @@ function ZoneRow({
             options={ZONE_TRIMS}
             value={step.zoneTrim}
             onChange={(zoneTrim) => onChange({ zoneTrim })}
+          />
+          <span>within</span>
+          <ChoiceGroup
+            label={`Step ${n} heart zone range`}
+            options={ZONE_REACHES}
+            value={step.zoneReach}
+            onChange={(zoneReach) => onChange({ zoneReach })}
           />
         </span>
       </div>

@@ -58,6 +58,7 @@ import com.freshbreweddesign.neonstrider.deck.Refusal
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.deck.SaveResult
 import com.freshbreweddesign.neonstrider.deck.StepKind
+import com.freshbreweddesign.neonstrider.deck.ZoneReach
 import com.freshbreweddesign.neonstrider.deck.ZoneTrim
 import com.freshbreweddesign.neonstrider.ui.DraftSaving
 import com.freshbreweddesign.neonstrider.ui.ProgramDraft
@@ -613,8 +614,13 @@ internal fun StepSheet(
                     ChoiceButton(trim.name, plain, step.zoneTrim == trim, NeonYellow, onClick = { onChange(step.copy(zoneTrim = trim)) })
                 }
             }
-            PlainText("A zone trims speed by up to 1 km/h, and incline one deck level a minute, up to 2 % from the step's.")
-            PlainText("It waits 2 minutes for the pulse to settle and never starts the belt.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ZoneReach.NEAR to "stay near step", ZoneReach.FULL to "use full range").forEach { (reach, plain) ->
+                    ChoiceButton(reach.name, plain, step.zoneReach == reach, NeonYellow, onClick = { onChange(step.copy(zoneReach = reach)) })
+                }
+            }
+            PlainText("NEAR stays within 1 km/h and 2 % of the step. FULL uses every incline and any walking speed up to 7 km/h, or STRIDE_FIT if that is lower.")
+            PlainText("A zone waits for the pulse to settle and never starts the belt.")
             PlainText("Zones are a share of the ${limits.maxHeartRateBpm} bpm MAX_HR, set under System.")
         }
         if (step.kind == StepKind.COOL_DOWN) {

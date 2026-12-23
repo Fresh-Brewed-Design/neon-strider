@@ -182,6 +182,7 @@ mod tests {
             zone_band(130.0, 150.0, Some(160)).message,
             zone_band(130.0, 150.0, None).message,
             zone_band(130.0, 150.0, Some(140)).settling(90).message,
+            zone_band(130.0, 150.0, Some(120)).climbing().message,
         ];
         for m in msgs {
             assert!(!m.contains('\u{2014}') && !m.contains('\u{2013}'), "{m}");

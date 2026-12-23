@@ -5524,6 +5524,13 @@ data class HeartZone (
      * zone saved before #126, and what a save stores for speed) trims speed.
      */
     var `trim`: ZoneTrim?
+    , 
+    /**
+     * How far from the step's own speed and incline the zone may go. None
+     * (every zone saved before it, and what a save stores for near) keeps
+     * within 1 km/h and 2 %.
+     */
+    var `reach`: ZoneReach?
     
 ){
     
@@ -5543,19 +5550,22 @@ public object FfiConverterTypeHeartZone: FfiConverterRustBuffer<HeartZone> {
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterOptionalTypeZoneTrim.read(buf),
+            FfiConverterOptionalTypeZoneReach.read(buf),
         )
     }
 
     override fun allocationSize(value: HeartZone) = (
             FfiConverterFloat.allocationSize(value.`lowPct`) +
             FfiConverterFloat.allocationSize(value.`highPct`) +
-            FfiConverterOptionalTypeZoneTrim.allocationSize(value.`trim`)
+            FfiConverterOptionalTypeZoneTrim.allocationSize(value.`trim`) +
+            FfiConverterOptionalTypeZoneReach.allocationSize(value.`reach`)
     )
 
     override fun write(value: HeartZone, buf: ByteBuffer) {
             FfiConverterFloat.write(value.`lowPct`, buf)
             FfiConverterFloat.write(value.`highPct`, buf)
             FfiConverterOptionalTypeZoneTrim.write(value.`trim`, buf)
+            FfiConverterOptionalTypeZoneReach.write(value.`reach`, buf)
     }
 }
 
@@ -8673,6 +8683,54 @@ public object FfiConverterTypeWalkStrava: FfiConverterRustBuffer<WalkStrava> {
 
 
 /**
+ * How far a heart rate zone may move the belt from the step's own settings.
+ */
+
+enum class ZoneReach {
+    
+    /**
+     * Within 1 km/h and 2 % of the step's speed and incline (the default):
+     * the step is the workout and the zone fine-tunes it.
+     */
+    NEAR,
+    /**
+     * The treadmill's whole incline, and any walking speed from its slowest
+     * up to `ZONE_FULL_TOP_KMH`, within its own limits and STRIDE_FIT: the
+     * pulse is the workout and the step's speed and incline are only where it
+     * starts. The belt still changes one small step at a time, as often as a
+     * near zone's.
+     */
+    FULL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeZoneReach: FfiConverterRustBuffer<ZoneReach> {
+    override fun read(buf: ByteBuffer) = try {
+        ZoneReach.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ZoneReach) = 4UL
+
+    override fun write(value: ZoneReach, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * What a heart rate zone moves to hold the pulse in it.
  */
 
@@ -9583,6 +9641,38 @@ public object FfiConverterOptionalTypeStepKind: FfiConverterRustBuffer<StepKind?
         } else {
             buf.put(1)
             FfiConverterTypeStepKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeZoneReach: FfiConverterRustBuffer<ZoneReach?> {
+    override fun read(buf: ByteBuffer): ZoneReach? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeZoneReach.read(buf)
+    }
+
+    override fun allocationSize(value: ZoneReach?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeZoneReach.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ZoneReach?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeZoneReach.write(value, buf)
         }
     }
 }

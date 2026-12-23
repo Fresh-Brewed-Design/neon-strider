@@ -25,7 +25,8 @@ tried.
   - **Programs**: saved routines, e.g. *Post-meal* (10 min at 4.0 km/h, 5 %),
     *Workday* (5 min every 20 min, or 2 min every 20), *Focus* (2.0 km/h until you stop
     it), *Brisk* (30 min at 5.0 km/h), *VO2 max* (four 4-minute climbs at 6.0 km/h and
-    10 %) or *Interval walk* (five rounds of 3 brisk minutes and 3 easy ones). Why each is built that way, with
+    10 %), *Interval walk* (five rounds of 3 brisk minutes and 3 easy ones) or *Zone 2* (40 min
+    that move speed and incline to hold 70 to 75 % of your maximum heart rate). Why each is built that way, with
     sources: [docs/research.md](docs/research.md). When a program ends, the
     treadmill goes back to what it was doing before; ended while the belt is paused, it stays
     paused, and Engage starts it at your earlier speed. A program never starts a still belt by

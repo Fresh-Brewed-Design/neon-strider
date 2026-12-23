@@ -1367,7 +1367,110 @@ const MIGRATIONS: &[Migration] = &[
     migration_27_limits_per_treadmill,
     migration_28_session_program_ids,
     migration_29_vo2_max_zone_tilt,
+    migration_30_zone_2_program,
 ];
+
+/// Migration 30: the Zone 2 program (docs/research.md): 40 minutes that hold
+/// 70 to 75 % of maximum heart rate with the treadmill's full reach. Added
+/// after the user's programs unless the list is empty (they deleted every
+/// program), unreadable, or one has that name already, as migration 4 added
+/// VO2 max.
+///
+/// One namesake is ours: DATA_HAVEN may have brought the seeded program here
+/// from an updated device while this one still ran a build that doesn't know
+/// `reach` and so dropped it. A Zone 2 with the seed's own note (a save that
+/// changes the plan drops the note) and its zone gets the reach back.
+///
+/// Frozen: the program is written out here, not read from `seed_programs`.
+fn migration_30_zone_2_program(tx: &Transaction) -> rusqlite::Result<()> {
+    let Some(raw) = get_setting_str(tx, "programs") else {
+        return Ok(()); // Never seeded: the first start seeds it.
+    };
+    let next_id = get_setting_str(tx, "program_next_id");
+    if let Some((programs, next_id)) = zone_2_program_v30(&raw, next_id.as_deref()) {
+        for (key, value) in [
+            ("programs", programs),
+            ("program_next_id", next_id.to_string()),
+        ] {
+            tx.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+const ZONE_2_NOTE_V30: &str = "Speed and incline follow your pulse to hold zone 2 for 40 minutes.";
+
+/// Migration 30's change to the stored programs JSON and the next free id;
+/// `None` when there is nothing to change or the value can't be read.
+fn zone_2_program_v30(raw: &str, next_id: Option<&str>) -> Option<(String, u32)> {
+    use serde_json::{json, Value};
+    let mut list: Vec<Value> = serde_json::from_str(raw).ok()?;
+    if list.is_empty() {
+        return None;
+    }
+    let max_id = list
+        .iter()
+        .filter_map(|p| p["id"].as_u64())
+        .max()
+        .unwrap_or(0) as u32;
+    let id = next_id
+        .and_then(|s| s.trim().trim_matches('"').parse::<u32>().ok())
+        .unwrap_or(0)
+        .max(max_id + 1);
+    let named = |p: &Value| {
+        p["name"]
+            .as_str()
+            .is_some_and(|n| n.trim().eq_ignore_ascii_case("zone 2"))
+    };
+    if list.iter().any(named) {
+        let mut changed = false;
+        for p in list
+            .iter_mut()
+            .filter(|p| named(p) && p["note"] == ZONE_2_NOTE_V30)
+        {
+            let zone = &mut p["steps"][1]["zone"];
+            if zone["low_pct"].as_f64() == Some(70.0)
+                && zone["high_pct"].as_f64() == Some(75.0)
+                && zone["trim"] == "both"
+                && zone.get("reach").is_none_or(Value::is_null)
+            {
+                zone["reach"] = json!("full");
+                changed = true;
+            }
+        }
+        return changed
+            .then(|| serde_json::to_string(&list).ok())
+            .flatten()
+            .map(|programs| (programs, id));
+    }
+    list.push(json!({
+        "id": id,
+        "name": "Zone 2",
+        "steps": [
+            { "duration_minutes": 5.0, "speed_kmh": 4.5, "incline_pct": 0.0, "kind": "warm_up" },
+            {
+                "duration_minutes": 40.0,
+                "speed_kmh": 4.5,
+                "incline_pct": 4.0,
+                "zone": { "low_pct": 70.0, "high_pct": 75.0, "trim": "both", "reach": "full" },
+                "kind": "walk",
+            },
+            {
+                "duration_minutes": 5.0,
+                "speed_kmh": 3.0,
+                "incline_pct": 0.0,
+                "kind": "cool_down",
+                "pulse_end": { "below_pct": 60.0 },
+            },
+        ],
+        "repeat_every_minutes": null,
+        "note": ZONE_2_NOTE_V30,
+    }));
+    Some((serde_json::to_string(&list).ok()?, id + 1))
+}
 
 /// Migration 29: ZONE_TILT left Labs, and the seeded VO2 max's four climbs
 /// hold their 85 to 95 % zone with incline and speed (`ZoneTrim::Both`):
@@ -4302,7 +4405,7 @@ mod db_tests {
         assert_eq!(stored_programs(&conn), crate::programs::seed_programs());
         assert_eq!(
             get_setting_str(&conn, "program_next_id").as_deref(),
-            Some("8")
+            Some("9")
         );
         // 60 moves to 30 (migration 3), then 30 to 20 (migration 20).
         assert_eq!(
@@ -4399,6 +4502,7 @@ mod db_tests {
                 low_pct: 85.0,
                 high_pct: 95.0,
                 trim: None,
+                reach: None,
             });
             assert_eq!(s.zone, want, "{:?}", s);
         }
@@ -4552,7 +4656,7 @@ mod db_tests {
         micro.note = Some(MICRO_BREAK_NOTE_V8.to_string());
         list.push(micro);
         set(&conn, "programs", &serde_json::to_string(&list).unwrap());
-        migrate(&mut conn).unwrap();
+        migrate_through(&mut conn, 29);
         let after = stored_programs(&conn);
         for (before, now) in list.iter().zip(&after) {
             match before.name.as_str() {
@@ -4611,7 +4715,8 @@ mod db_tests {
         }
         // A new install's list, but with the note migration 24 moves on later.
         let mut seeded = crate::programs::seed_programs();
-        seeded.retain(|p| p.name != "Workday");
+        // Migration 30 adds Zone 2 later.
+        seeded.retain(|p| p.name != "Workday" && p.name != "Zone 2");
         for p in seeded.iter_mut().filter(|p| p.name == "VO2 max") {
             p.note = Some(VO2_MAX_NOTE_V11.to_string());
             // Migration 29 gives the climbs their incline trim later.
@@ -4795,7 +4900,7 @@ mod db_tests {
         list.iter_mut().find(|p| p.name == "VO2 max").unwrap().name = "My 4x4".to_string();
         set(&conn, "programs", &serde_json::to_string(&list).unwrap());
         let raw = get_setting_str(&conn, "programs");
-        migrate(&mut conn).unwrap();
+        migrate_through(&mut conn, 29);
         assert_eq!(get_setting_str(&conn, "programs"), raw);
     }
 
@@ -5005,6 +5110,57 @@ mod db_tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn).unwrap();
         assert_eq!(get_setting_str(&conn, "programs"), None);
+    }
+
+    /// Migration 30: Zone 2 joins the list as a new install seeds it, with the
+    /// next free id, once.
+    #[test]
+    fn migration_30_adds_zone_2_once() {
+        let mut conn = seeds_at_v10();
+        migrate_through(&mut conn, 29);
+        set(&conn, "program_next_id", "12");
+        let before = stored_programs(&conn);
+        migrate_through(&mut conn, 30);
+        let list = stored_programs(&conn);
+        assert_eq!(list[..before.len()], before[..], "nothing else changed");
+        let added = list.last().unwrap();
+        assert_eq!((added.name.as_str(), added.id), ("Zone 2", 12));
+        let seeded = crate::programs::seed_programs();
+        let want = seeded.iter().find(|p| p.name == "Zone 2").unwrap();
+        assert_eq!((&added.steps, &added.note), (&want.steps, &want.note));
+        assert_eq!(
+            get_setting_str(&conn, "program_next_id").as_deref(),
+            Some("13")
+        );
+        // Forced to run again, nothing changes.
+        let raw = get_setting_str(&conn, "programs");
+        conn.execute_batch("PRAGMA user_version = 29").unwrap();
+        migrate_through(&mut conn, 30);
+        assert_eq!(get_setting_str(&conn, "programs"), raw);
+    }
+
+    /// A Zone 2 of their own stays as it is, and so does a list they emptied.
+    /// The seeded one that an older build pulled from another device without
+    /// its reach gets the reach back.
+    #[test]
+    fn migration_30_keeps_a_zone_2_that_is_already_there() {
+        assert_eq!(zone_2_program_v30("[]", None), None);
+        assert_eq!(zone_2_program_v30("not json", None), None);
+        let own = r#"[{"id":3,"name":" zone 2","steps":[{"duration_minutes":20.0,"speed_kmh":5.0,"incline_pct":0.0}],"repeat_every_minutes":null}]"#;
+        assert_eq!(zone_2_program_v30(own, Some("4")), None);
+
+        let mut pulled = crate::programs::seed_programs().pop().unwrap();
+        assert_eq!(pulled.name, "Zone 2");
+        pulled.steps[1].zone.as_mut().unwrap().reach = None;
+        let raw = serde_json::to_string(&[&pulled]).unwrap();
+        let (fixed, next_id) = zone_2_program_v30(&raw, Some("20")).unwrap();
+        assert_eq!(next_id, 20, "no id used");
+        let list: Vec<crate::programs::Program> = serde_json::from_str(&fixed).unwrap();
+        assert_eq!(list, vec![crate::programs::seed_programs().pop().unwrap()]);
+        // Edited since (the note went): theirs, left alone.
+        pulled.note = None;
+        let raw = serde_json::to_string(&[&pulled]).unwrap();
+        assert_eq!(zone_2_program_v30(&raw, Some("20")), None);
     }
 
     const ONE_POINT: &str = r#"[{"speed":3.0,"stride_length_cm":70.0,"distance_scale":0.9}]"#;
@@ -5352,7 +5508,8 @@ mod db_tests {
             .unwrap()
             .name = "Tiny walks".to_string();
         set(&conn, "programs", &serde_json::to_string(&list).unwrap());
-        rerun_from_7(&mut conn);
+        conn.execute_batch("PRAGMA user_version = 7").unwrap();
+        migrate_through(&mut conn, 29);
         assert_eq!(break_programs(stored_programs(&conn)), break_programs(list));
     }
 
@@ -5416,7 +5573,8 @@ mod db_tests {
     fn migration_8_adds_interval_walk_once_and_keeps_a_namesake() {
         let mut conn = seeds_at_v7();
         set(&conn, "program_next_id", "12");
-        rerun_from_7(&mut conn);
+        conn.execute_batch("PRAGMA user_version = 7").unwrap();
+        migrate_through(&mut conn, 29);
         let list = stored_programs(&conn);
         let walk = list.last().unwrap();
         assert_eq!((walk.name.as_str(), walk.id), ("Interval walk", 12));
@@ -5434,7 +5592,8 @@ mod db_tests {
         );
         // Forced to run again, nothing changes.
         let raw = get_setting_str(&conn, "programs");
-        rerun_from_7(&mut conn);
+        conn.execute_batch("PRAGMA user_version = 7").unwrap();
+        migrate_through(&mut conn, 29);
         assert_eq!(get_setting_str(&conn, "programs"), raw);
 
         // A program of their own with that name is kept as it is.

@@ -464,7 +464,7 @@ mod tests {
             .iter()
             .map(|o| o.program_id)
             .collect();
-        assert_eq!(ids, vec![1, 2, 3, 5, 6, 7], "every example program");
+        assert_eq!(ids, vec![1, 2, 3, 5, 6, 7, 8], "every example program");
     }
 
     #[test]

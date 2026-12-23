@@ -325,8 +325,11 @@ enum class StepKind(val code: String) {
 /** What a heart zone trims: speed, incline or both. */
 enum class ZoneTrim { SPEED, INCLINE, BOTH }
 
-/** A heart rate zone as % of the maximum heart rate; [trim] null trims speed. */
-data class HeartZone(val lowPct: Float, val highPct: Float, val trim: ZoneTrim? = null)
+/** How far from the step a heart zone goes: near it, or the treadmill's full walking range. */
+enum class ZoneReach { NEAR, FULL }
+
+/** A heart rate zone as % of the maximum heart rate; [trim] null trims speed, [reach] null stays near the step. */
+data class HeartZone(val lowPct: Float, val highPct: Float, val trim: ZoneTrim? = null, val reach: ZoneReach? = null)
 
 /** One program step as the engine stores it (neon-core's `ProgramStep`). */
 data class PlanStep(
