@@ -1714,6 +1714,7 @@ mod tests {
                     low_pct: 85.0,
                     high_pct: 95.0,
                     trim: None,
+                    reach: None,
                 }),
                 kind: None,
                 pulse_end: None,
@@ -2115,6 +2116,7 @@ mod tests {
                     low_pct: 85.0,
                     high_pct: 95.0,
                     trim: Some(crate::programs::ZoneTrim::Incline),
+                    reach: None,
                 }),
                 kind: None,
                 pulse_end: None,
@@ -2268,6 +2270,261 @@ mod tests {
         r.press(DeckAction::Start);
         r.run(15.0);
         assert!(r.deck.speed_kmh() > 4.0, "{} km/h", r.deck.speed_kmh());
+    }
+
+    // ---- Zone 2 on a simulated walker ----
+
+    /// A walker whose pulse answers the belt: heading for the share of their
+    /// heart rate reserve that the walk's oxygen cost is of their VO2 max (the
+    /// ACSM walking equation), with the 58 s time constant of Hunt et al.
+    /// (2015), drifting up as the walk goes on, and read by a sensor that
+    /// wanders a beat or two. A model for the control loop, not of a person.
+    #[derive(Clone, Copy)]
+    struct Walker {
+        vo2_max: f32,
+        rest: f32,
+        /// Upward drift after the first 10 minutes, bpm a minute.
+        drift: f32,
+        pulse: f32,
+        second: u32,
+    }
+
+    const WALKER_MAX_BPM: f32 = 190.0;
+
+    impl Walker {
+        fn new(vo2_max: f32, rest: f32, drift: f32) -> Self {
+            Walker {
+                vo2_max,
+                rest,
+                drift,
+                pulse: rest + 12.0,
+                second: 0,
+            }
+        }
+
+        /// One second on the deck; what the sensor reads.
+        fn step(&mut self, deck: &SimDeck) -> u32 {
+            let cost = crate::programs::fit_to_deck::walking_vo2(
+                deck.speed_kmh(),
+                f32::from(deck.incline),
+            );
+            let share = ((cost - 3.5) / (self.vo2_max - 3.5)).clamp(0.0, 1.0);
+            let drift = self.drift * (self.second as f32 / 60.0 - 10.0).max(0.0);
+            let heading = self.rest + (WALKER_MAX_BPM - self.rest) * share + drift;
+            self.pulse += (heading - self.pulse) / 58.0;
+            self.second += 1;
+            // A repeatable wander of up to 2 bpm either way.
+            let wander = [0.0, 1.0, -1.0, 2.0, 0.0, -2.0, 1.0, -1.0][self.second as usize * 5 % 8];
+            (self.pulse + wander).round() as u32
+        }
+    }
+
+    /// The seeded Zone 2 on a deck of 0.6 to 8.0 km/h and 10 levels.
+    fn zone_2_rig() -> Rig {
+        let p = crate::programs::seed_programs()
+            .into_iter()
+            .find(|p| p.name == "Zone 2")
+            .expect("seeded");
+        let mut r = Rig::new();
+        r.deck.set_limits(6, 80);
+        r.deck.set_incline_ceiling(10);
+        r.state.max_heart_rate = WALKER_MAX_BPM as u32;
+        let id = p.id;
+        r.state.programs.push(p);
+        r.run(1.0);
+        r.run_program(id);
+        r
+    }
+
+    /// What a walk through the 40 minutes came to.
+    #[derive(Debug, Default)]
+    struct Hold {
+        /// Seconds the 40 minutes ran, and of those with the true pulse in the zone.
+        counted: u32,
+        in_zone: u32,
+        /// Seconds of climbing before they began.
+        climb: u32,
+        highest_pulse: f32,
+        fastest: f32,
+        steepest: u8,
+    }
+
+    /// Run Zone 2 to the end of its hold, `reading(second of the hold)` saying
+    /// whether the sensor is there.
+    fn hold_zone_2(r: &mut Rig, w: &mut Walker, sensor: impl Fn(u32) -> bool) -> Hold {
+        let mut h = Hold::default();
+        for _ in 0..70 * 60 {
+            let on_hold = r.program().step_index == 1;
+            if r.program().step_index > 1 {
+                break;
+            }
+            let reading = w.step(&r.deck);
+            r.state.heart_bpm = sensor(h.counted).then_some(reading);
+            let before = r.program().seconds_remaining;
+            r.run(1.0);
+            if !on_hold || r.program().step_index != 1 {
+                continue;
+            }
+            if r.program().seconds_remaining == before {
+                h.climb += 1;
+            } else {
+                h.counted += 1;
+                if (133.0..=142.5).contains(&w.pulse) {
+                    h.in_zone += 1;
+                }
+            }
+            h.highest_pulse = h.highest_pulse.max(w.pulse);
+            h.fastest = h.fastest.max(r.deck.speed_kmh());
+            h.steepest = h.steepest.max(r.deck.incline);
+        }
+        assert_eq!(r.program().step_index, 2, "into the cool-down: {h:?}");
+        h
+    }
+
+    /// The hold against walkers the 4.5 km/h and 4 % start is far too easy
+    /// for, about right for and too hard for, each with their pulse drifting up:
+    /// the belt finds the zone and keeps the pulse there for the 40 minutes, by
+    /// targets alone.
+    #[test]
+    fn zone_2_holds_the_pulse_for_40_minutes_whoever_walks() {
+        // The last number: the fewest of the 40 minutes in the zone. The very
+        // fit walker is still climbing when the wait for the zone runs out.
+        for (who, vo2_max, rest, drift, least) in [
+            ("very unfit, big drift", 20.0, 80.0, 0.5, 37),
+            ("unfit", 25.0, 75.0, 0.25, 39),
+            ("below average", 32.0, 70.0, 0.25, 39),
+            ("average", 40.0, 65.0, 0.25, 39),
+            ("average, big drift", 40.0, 65.0, 0.5, 39),
+            ("fit", 50.0, 55.0, 0.25, 39),
+            ("very fit", 60.0, 48.0, 0.25, 35),
+        ] {
+            let mut r = zone_2_rig();
+            r.run(10.0);
+            let mark = r.mark();
+            let h = hold_zone_2(&mut r, &mut Walker::new(vo2_max, rest, drift), |_| true);
+            println!(
+                "{who}: {h:?}, ends {} km/h {} %",
+                r.deck.speed_kmh(),
+                r.deck.incline
+            );
+            assert!((2380..=2420).contains(&h.counted), "{who}: {h:?}");
+            assert!(h.in_zone >= least * 60, "{who}: {h:?}");
+            assert!(h.climb <= 10 * 60, "{who}: {h:?}");
+            assert!(h.fastest < 8.05 && h.steepest <= 10, "{who}: {h:?}");
+            assert_eq!(controls(&r.commands_since(mark)), vec![], "{who}");
+        }
+    }
+
+    /// STRIDE_FIT caps the hold's speed where the walker set it. At 6.0 km/h the
+    /// fit walker still gets 40 minutes in the zone; at 4.5 km/h the top
+    /// incline is all there is above the start, and the belt stays at 4.5.
+    #[test]
+    fn stride_fit_caps_the_speed_zone_2_reaches() {
+        for fit in [6.0, 4.5] {
+            let mut r = zone_2_rig();
+            r.state.stride_fit_kmh = Some(fit);
+            let h = hold_zone_2(&mut r, &mut Walker::new(50.0, 55.0, 0.25), |_| true);
+            println!("STRIDE_FIT {fit}: {h:?}");
+            assert!(h.fastest < fit + 0.05, "{h:?}");
+            assert_eq!(h.steepest, 10, "{h:?}");
+            assert_eq!(h.in_zone >= 36 * 60, fit > 5.0, "{h:?}");
+        }
+    }
+
+    /// The same fit walker with a near zone never gets there: what the full
+    /// reach is for.
+    #[test]
+    fn a_near_zone_2_leaves_a_fit_walker_under_the_zone() {
+        let mut r = zone_2_rig();
+        let run = r.state.program.as_mut().unwrap();
+        run.program.steps[1].zone.as_mut().unwrap().reach = None;
+        let h = hold_zone_2(&mut r, &mut Walker::new(50.0, 55.0, 0.25), |_| true);
+        println!("near: {h:?}");
+        assert!(h.in_zone < 10 * 60, "{h:?}");
+    }
+
+    /// The sensor drops out for 5 minutes mid-hold: the belt keeps exactly the
+    /// speed and incline it had, the minutes run on, and the hold picks up when
+    /// the reading is back.
+    #[test]
+    fn zone_2_keeps_the_belt_as_it_is_while_the_reading_is_lost() {
+        let mut r = zone_2_rig();
+        let mut w = Walker::new(40.0, 65.0, 0.25);
+        let lost = 900..1200;
+        let mut held = None;
+        for _ in 0..70 * 60 {
+            if r.program().step_index > 1 {
+                break;
+            }
+            let on_hold = r.program().step_index == 1;
+            let done = 2400 - r.program().seconds_remaining.unwrap_or(0).min(2400);
+            let gone = on_hold && lost.contains(&done);
+            let reading = w.step(&r.deck);
+            r.state.heart_bpm = (!gone).then_some(reading);
+            r.run(1.0);
+            // 5 s for a trim already on its way to reach the belt.
+            if gone && done > lost.start + 5 {
+                let now = (r.deck.speed_kmh(), r.deck.incline);
+                assert_eq!(*held.get_or_insert(now), now, "at {done} s");
+            }
+            // The last minutes: back in the zone.
+            if on_hold && done > 1800 {
+                assert!(
+                    (132.0..=143.5).contains(&w.pulse),
+                    "{} at {done} s",
+                    w.pulse
+                );
+            }
+        }
+        assert!(held.is_some());
+        assert_eq!(r.program().step_index, 2);
+    }
+
+    /// No sensor at all: 5 minutes, 40 minutes at the step's own 4.5 km/h and
+    /// 4 %, 5 minutes, and the walk ends.
+    #[test]
+    fn zone_2_without_a_sensor_runs_as_set() {
+        let mut r = zone_2_rig();
+        r.run(5.0 * 60.0 + 60.0);
+        assert_eq!(r.program().step_index, 1);
+        for _ in 0..38 {
+            assert!(r.deck.running_at(4.5), "{} km/h", r.deck.speed_kmh());
+            assert_eq!(r.deck.incline, 4);
+            r.run(60.0);
+        }
+        r.run(2.0 * 60.0);
+        assert_eq!(r.program().step_index, 2);
+        r.run(6.0 * 60.0);
+        assert!(r.state.program.is_none(), "done");
+        assert!(r.deck.belt_still());
+    }
+
+    /// A low pulse with the belt paused mid-hold, by the app or at the
+    /// treadmill, never starts it, however far the zone could reach.
+    #[test]
+    fn zone_2_never_starts_a_still_belt() {
+        for at_the_treadmill in [false, true] {
+            let mut r = zone_2_rig();
+            r.run(6.0 * 60.0);
+            r.state.heart_bpm = Some(100);
+            r.run(120.0);
+            if at_the_treadmill {
+                let t = r.t;
+                r.deck.press_pause(t);
+            } else {
+                r.press(DeckAction::Pause);
+            }
+            r.run(10.0);
+            assert_eq!(r.deck.status_code(), 10, "paused");
+            let mark = r.mark();
+            r.run(15.0 * 60.0);
+            assert_eq!(r.deck.status_code(), 10, "still paused");
+            assert!(
+                !moves_belt(&r.commands_since(mark)),
+                "{:?}",
+                r.commands_since(mark)
+            );
+        }
     }
 
     /// The seeded Interval walk against the deck: one press runs the warm-up

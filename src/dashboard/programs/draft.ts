@@ -1,6 +1,6 @@
 // The program editor's form state. Numbers stay as typed text until saved.
 
-import { SETTING_LIMITS, type Program, type ProgramStep, type StepKind, type ZoneTrim } from "../../ipc";
+import { SETTING_LIMITS, type Program, type ProgramStep, type StepKind, type ZoneReach, type ZoneTrim } from "../../ipc";
 
 /** How the editor shows heart rate zones: % of maximum heart rate (what Rust stores) or bpm. */
 export type ZoneUnit = "pct" | "bpm";
@@ -19,6 +19,8 @@ export interface StepDraft {
   savedZone?: { low_pct: number; high_pct: number };
   /** What the zone trims (ZONE_TILT); speed is the one Rust stores as none, so older zones read as speed. */
   zoneTrim: ZoneTrim;
+  /** How far from the step the zone may go; near is the one Rust stores as none. */
+  zoneReach: ZoneReach;
   /** What the step is for (WARM_UP, INTERVAL, ...); null for a step with no kind. */
   kind: StepKind | null;
   /** A COOL_DOWN step walks on after its minutes until the pulse is down (#233). */
@@ -41,7 +43,12 @@ export interface Draft {
 }
 
 /** A zone switched on for a step starts at 60 to 70 % of max, a steady aerobic walk, trimming incline then speed. */
-const ZONE_DEFAULT: Pick<StepDraft, "zoneLow" | "zoneHigh" | "zoneTrim"> = { zoneLow: "60", zoneHigh: "70", zoneTrim: "both" };
+const ZONE_DEFAULT: Pick<StepDraft, "zoneLow" | "zoneHigh" | "zoneTrim" | "zoneReach"> = {
+  zoneLow: "60",
+  zoneHigh: "70",
+  zoneTrim: "both",
+  zoneReach: "near",
+};
 
 /** A cool-down's pulse target starts at Rust's default share of max (60 %, inside the light band). */
 const PULSE_DEFAULT: Pick<StepDraft, "pulse" | "pulseTarget"> = {
@@ -84,6 +91,7 @@ export function toDraft(p: Program): Draft {
             zoneHigh: String(s.zone.high_pct),
             savedZone: { low_pct: s.zone.low_pct, high_pct: s.zone.high_pct },
             zoneTrim: s.zone.trim ?? "speed",
+            zoneReach: s.zone.reach ?? "near",
           }
         : ZONE_DEFAULT),
       kind: s.kind ?? null,
@@ -191,6 +199,8 @@ export function fromDraft(d: Draft, maxBpm: number): Program | string {
           : { low_pct: low, high_pct: high };
       // Speed is the default: left out, as Rust stores it.
       if (s.zoneTrim !== "speed") step.zone.trim = s.zoneTrim;
+      // So is near.
+      if (s.zoneReach !== "near") step.zone.reach = s.zoneReach;
     }
     // Only a COOL_DOWN step keeps a pulse end: a step switched to another kind drops it.
     if (s.pulse && s.kind === "cool_down") {

@@ -134,6 +134,7 @@ export type { WeekStats } from "./bindings/WeekStats";
 export type { WhatsNew } from "./bindings/WhatsNew";
 export type { ZoneBand } from "./bindings/ZoneBand";
 export type { ZonePosition } from "./bindings/ZonePosition";
+export type { ZoneReach } from "./bindings/ZoneReach";
 export type { ZoneTrim } from "./bindings/ZoneTrim";
 export type { UnlistenFn };
 

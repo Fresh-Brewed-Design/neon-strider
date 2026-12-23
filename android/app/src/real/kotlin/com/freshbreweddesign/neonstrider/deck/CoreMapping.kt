@@ -18,6 +18,7 @@ import com.freshbreweddesign.neonstrider.core.HeartZone as CoreHeartZone
 import com.freshbreweddesign.neonstrider.core.Program as CoreProgram
 import com.freshbreweddesign.neonstrider.core.ProgramStep as CoreProgramStep
 import com.freshbreweddesign.neonstrider.core.StepKind as CoreStepKind
+import com.freshbreweddesign.neonstrider.core.ZoneReach as CoreZoneReach
 import com.freshbreweddesign.neonstrider.core.ZoneTrim as CoreZoneTrim
 import com.freshbreweddesign.neonstrider.core.FoundDeck as CoreFoundDeck
 import com.freshbreweddesign.neonstrider.core.PhoneLinkPhase as CorePhase
@@ -136,7 +137,7 @@ fun CoreProgramStep.toApp(): PlanStep = PlanStep(
     minutes = durationMinutes,
     speedKmh = speedKmh,
     inclinePct = inclinePct,
-    zone = zone?.let { HeartZone(it.lowPct, it.highPct, it.trim?.toApp()) },
+    zone = zone?.let { HeartZone(it.lowPct, it.highPct, it.trim?.toApp(), it.reach?.toApp()) },
     kind = kind?.toApp(),
     pulseEndPct = pulseEnd?.belowPct,
 )
@@ -147,6 +148,11 @@ fun CoreStepKind.toApp(): StepKind = when (this) {
     CoreStepKind.INTERVAL -> StepKind.INTERVAL
     CoreStepKind.REST -> StepKind.REST
     CoreStepKind.COOL_DOWN -> StepKind.COOL_DOWN
+}
+
+fun CoreZoneReach.toApp(): ZoneReach = when (this) {
+    CoreZoneReach.NEAR -> ZoneReach.NEAR
+    CoreZoneReach.FULL -> ZoneReach.FULL
 }
 
 fun CoreZoneTrim.toApp(): ZoneTrim = when (this) {
@@ -168,7 +174,7 @@ fun PlanStep.toCore(): CoreProgramStep = CoreProgramStep(
     durationMinutes = minutes,
     speedKmh = speedKmh,
     inclinePct = inclinePct,
-    zone = zone?.let { CoreHeartZone(it.lowPct, it.highPct, it.trim?.toCore()) },
+    zone = zone?.let { CoreHeartZone(it.lowPct, it.highPct, it.trim?.toCore(), it.reach?.toCore()) },
     kind = kind?.toCore(),
     pulseEnd = pulseEndPct?.let { PulseEnd(it) },
 )
@@ -179,6 +185,11 @@ fun StepKind.toCore(): CoreStepKind = when (this) {
     StepKind.INTERVAL -> CoreStepKind.INTERVAL
     StepKind.REST -> CoreStepKind.REST
     StepKind.COOL_DOWN -> CoreStepKind.COOL_DOWN
+}
+
+fun ZoneReach.toCore(): CoreZoneReach = when (this) {
+    ZoneReach.NEAR -> CoreZoneReach.NEAR
+    ZoneReach.FULL -> CoreZoneReach.FULL
 }
 
 fun ZoneTrim.toCore(): CoreZoneTrim = when (this) {

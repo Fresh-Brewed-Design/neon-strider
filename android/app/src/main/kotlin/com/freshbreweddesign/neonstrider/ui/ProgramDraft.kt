@@ -5,6 +5,7 @@ import com.freshbreweddesign.neonstrider.deck.HeartZone
 import com.freshbreweddesign.neonstrider.deck.PlanStep
 import com.freshbreweddesign.neonstrider.deck.ProgramPlan
 import com.freshbreweddesign.neonstrider.deck.StepKind
+import com.freshbreweddesign.neonstrider.deck.ZoneReach
 import com.freshbreweddesign.neonstrider.deck.ZoneTrim
 import kotlin.math.roundToInt
 
@@ -23,6 +24,7 @@ data class StepDraft(
     val zoneLow: String = ZONE_LOW,
     val zoneHigh: String = ZONE_HIGH,
     val zoneTrim: ZoneTrim = ZoneTrim.BOTH,
+    val zoneReach: ZoneReach = ZoneReach.NEAR,
     val kind: StepKind? = null,
     /** A COOL_DOWN step walks on after its minutes until the pulse is down. */
     val pulse: Boolean = false,
@@ -80,6 +82,7 @@ object ProgramDrafts {
                 zoneLow = s.zone?.let { number(it.lowPct) } ?: StepDraft.ZONE_LOW,
                 zoneHigh = s.zone?.let { number(it.highPct) } ?: StepDraft.ZONE_HIGH,
                 zoneTrim = s.zone?.let { it.trim ?: ZoneTrim.SPEED } ?: ZoneTrim.BOTH,
+                zoneReach = s.zone?.reach ?: ZoneReach.NEAR,
                 kind = s.kind,
                 pulse = s.pulseEndPct != null,
                 pulseTarget = s.pulseEndPct?.let(::number) ?: "",
@@ -106,8 +109,8 @@ object ProgramDrafts {
                 val low = parse(s.zoneLow)
                 val high = parse(s.zoneHigh)
                 if (low == null || high == null) return Result.failure(IllegalArgumentException("Step $n needs both heart zone bounds."))
-                // Speed is the default: left out, as the engine stores it.
-                HeartZone(low, high, s.zoneTrim.takeIf { it != ZoneTrim.SPEED })
+                // Speed and near are the defaults: left out, as the engine stores them.
+                HeartZone(low, high, s.zoneTrim.takeIf { it != ZoneTrim.SPEED }, s.zoneReach.takeIf { it != ZoneReach.NEAR })
             } else {
                 null
             }
@@ -329,6 +332,7 @@ object DraftSaving {
         s.kind?.name,
         s.pulse,
         s.pulseTarget,
+        s.zoneReach.name,
     )
 
     private fun restoreStep(v: List<*>): StepDraft = StepDraft(
@@ -343,5 +347,6 @@ object DraftSaving {
         kind = (v[8] as String?)?.let { StepKind.valueOf(it) },
         pulse = v[9] as Boolean,
         pulseTarget = v[10] as String,
+        zoneReach = ZoneReach.valueOf(v[11] as String),
     )
 }

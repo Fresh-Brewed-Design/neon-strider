@@ -207,6 +207,15 @@ impl ZoneBand {
         }
         self
     }
+
+    /// The band while a full-reach zone step's minutes wait for the pulse to
+    /// get there (`programs::ZONE_CLIMB_MAX`): the sentence says why the
+    /// step's countdown stands still.
+    pub fn climbing(mut self) -> Self {
+        self.message =
+            "The program step's minutes start when heart rate reaches the zone.".to_string();
+        self
+    }
 }
 
 /// Where the pulse is against a heart rate zone.

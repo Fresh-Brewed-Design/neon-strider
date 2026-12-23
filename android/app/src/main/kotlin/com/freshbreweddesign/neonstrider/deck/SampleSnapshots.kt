@@ -204,6 +204,12 @@ object SampleSnapshots {
             "35\u00a0min · 11\u00a0steps · ≈2.7\u00a0km",
             "Five rounds alternate three brisk minutes with three easy ones.",
         ),
+        ProgramEntry(
+            8,
+            "Zone 2",
+            "50\u00a0min · 3\u00a0steps · ≈3.6\u00a0km · heart zone · pulse end",
+            "Speed and incline follow your pulse to hold zone 2 for 40 minutes.",
+        ),
     )
 
     /** The desktop's seeded programs as saved (`seed_programs`), for the mock's editor. */
@@ -225,12 +231,18 @@ object SampleSnapshots {
                 add(PlanStep(3f, 3.5f, 0f, kind = StepKind.REST))
             }
         }
+        val zone2 = listOf(
+            PlanStep(5f, 4.5f, 0f, kind = StepKind.WARM_UP),
+            PlanStep(40f, 4.5f, 4f, zone = HeartZone(70f, 75f, ZoneTrim.BOTH, ZoneReach.FULL), kind = StepKind.WALK),
+            PlanStep(5f, 3.0f, 0f, kind = StepKind.COOL_DOWN, pulseEndPct = 60f),
+        )
         listOf(
             ProgramPlan(1, "Workday", listOf(walk(5f, 3.0f, 5f)), 20f, programs[0].note),
             ProgramPlan(3, "Focus", listOf(walk(null, 2.0f, 0f)), null, programs[1].note),
             ProgramPlan(5, "Brisk", listOf(walk(30f, 5.0f, 0f)), null, programs[2].note),
             ProgramPlan(6, "VO2 max", vo2, null, programs[3].note),
             ProgramPlan(7, "Interval walk", interval, null, programs[4].note),
+            ProgramPlan(8, "Zone 2", zone2, null, programs[5].note),
         )
     }
 }

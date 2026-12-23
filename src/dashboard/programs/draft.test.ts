@@ -60,6 +60,17 @@ describe("program drafts", () => {
     expect(toDraft(tilted).steps[1].zoneTrim).toBe("incline");
     expect(fromDraft(toDraft(tilted), 190)).toEqual(tilted);
     expect(fromDraft(withZoneUnit(toDraft(tilted), "bpm", 190), 190)).toEqual(tilted);
+    // A full-range zone (the seeded Zone 2) keeps its reach; near is left out, as Rust stores it.
+    const full: Program = {
+      ...zoned,
+      steps: [zoned.steps[0], { ...zoned.steps[1], zone: { low_pct: 70, high_pct: 75, trim: "both", reach: "full" } }],
+    };
+    expect(toDraft(full).steps[1].zoneReach).toBe("full");
+    expect(fromDraft(toDraft(full), 190)).toEqual(full);
+    expect(fromDraft(withZoneUnit(toDraft(full), "bpm", 190), 190)).toEqual(full);
+    const near = toDraft(full);
+    near.steps[1].zoneReach = "near";
+    expect((fromDraft(near, 190) as Program).steps[1].zone).toEqual({ low_pct: 70, high_pct: 75, trim: "both" });
     // Switched off in the editor, the zone is gone; a plain step gains none.
     const d = toDraft(zoned);
     d.steps[1].zone = false;

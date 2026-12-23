@@ -196,6 +196,80 @@ intensity the 4x4 studies prescribe.
 cool-down ends at or under 60 % of maximum heart rate once its 3 minutes are done (see
 Cool-down on heart rate).
 
+## Zone 2 (new)
+
+**New:** 5 min at 4.5 km/h flat, then 40 min that hold 70 to 75 % of maximum heart rate, starting
+from 4.5 km/h and 4 %, then 5 min at 3.0 km/h that end on heart rate.
+
+**The band: 70 to 75 % of maximum heart rate.** There is no one agreed zone 2 in % of maximum, so
+the band is worked out from what zone 2 is meant to be.
+
+- A panel of 14 sport scientists and coaches agreed that zone 2 is best done immediately below the
+  first lactate or ventilatory threshold (Sitko et al. 2025). The question is where that sits.
+- On a treadmill, the first ventilatory threshold came at 74.6 ± 6.5 % of maximum heart rate in
+  the least fit men and 77.9 ± 7.1 % in the least fit women, rising to 80.8 ± 4.8 % and
+  82.9 ± 4.9 % in the fittest (Benítez-Muñoz et al. 2024, about 1,250 adults, mean age 34 to 37).
+  In 165 recreational runners the first lactate threshold came at 80.7 ± 4.9 %, and the authors
+  put the ceiling that keeps a runner in the moderate domain at 70 % (Nuuttila et al. 2025).
+- A review of 50 trials of low-intensity training in healthy adults of 18 to 65 took 75 % of
+  maximum as its ceiling where no threshold was measured. VO2 max rose clearly against no
+  training, rose more toward the top of the low range, and the mean session was 41 minutes
+  (Nuuttila et al. 2026).
+- So the top is 75 %: at or under the average threshold of every group, the least fit included.
+  The bottom is 70 %: right below it rather than far below it. Fat burning peaks in the same
+  place, at 72.3 ± 5.7 % in trained cyclists (Meixner et al. 2025).
+- The popular 60 to 70 % is under the threshold for nearly everyone, but well below it for most,
+  so it isn't "immediately below". The band sits inside the ACSM's moderate 64 to 76 %.
+
+**What a percentage can't do.** The threshold itself ran from 60 to 90 % of maximum across 100
+people (Iannetta et al. 2020), so any fixed band is wrong for some. By the spread in Benítez-Muñoz
+et al., about half of the least fit men would be over their own threshold at 75 %, a quarter of the
+middle group and one in nine of the fittest. If talking in full sentences gets hard, lower the zone
+in the program editor. The maximum matters as much: until one is set in
+System, Heart rate, the app uses 190 bpm, which makes the band 133 to 142 bpm.
+
+**What zone 2 can't claim.** A 2025 review found no good evidence that zone 2 beats harder exercise
+for mitochondria or fitness in the general population (Storoschuk et al. 2025). It is the training
+you can do a lot of, beside harder sessions such as VO2 max, not instead of them.
+
+**Full reach.** The older zones trim within 1 km/h and 2 % of the step, because there the step is
+the workout. Here the pulse is. With the narrow range a simulated fit walker (VO2 max 50) spent
+none of the 40 minutes in the zone. So a zone can now have the full reach (`ZoneReach`):
+
+- Incline and speed can go anywhere the treadmill's limits allow. Incline moves first, then speed.
+- STRIDE_FIT (System, Calibration) is the speed's cap: it is already the fastest speed your stride
+  fits the deck, so a zone needs no cap of its own. Until it is set, the treadmill's top speed is.
+- Only the range grew. The belt still moves one incline level at most every 30 s or 0.1 km/h at
+  most every 20 s, and only while the pulse is out of the zone and not on its way back. Heart rate
+  still never starts, resumes or stops the belt, and with no reading the belt stays as it is.
+- VO2 max's zones, and every zone saved before this, keep the narrow range.
+
+**The 40 minutes count in the zone.** They start when the pulse first reaches 70 %, or after
+10 minutes of trying, and then run on whatever the pulse does. With no reading they start at once.
+
+**Tested in simulation only**, on the real engine and a simulated treadmill, with a pulse that
+follows the ACSM walking cost with a 58 s time constant and drifts up 0.25 to 0.5 bpm a minute after
+the first 10 minutes:
+
+| Walker (VO2 max, resting pulse) | Climb before the 40 min | In the zone | Highest pulse |
+|---|---|---|---|
+| Very unfit (20, 80), big drift | 0:05 | 37.5 min | 153 bpm |
+| Unfit (25, 75) | 0:48 | 39.9 min | 141 bpm |
+| Below average (32, 70) | 2:24 | 39.4 min | 141 bpm |
+| Average (40, 65) | 3:52 | 39.5 min | 141 bpm |
+| Average, big drift | 3:52 | 39.5 min | 141 bpm |
+| Fit (50, 55) | 9:04 | 39.2 min | 141 bpm |
+| Very fit (60, 48) | 10:00 | 35.6 min | 141 bpm |
+
+For the very unfit walker 4 % is too hard a start, and the pulse is over the zone for about the
+first 2.5 minutes while the belt eases. These walks had STRIDE_FIT unset on a deck that tops out at
+8 km/h and 10 %; only the fit (5.9 km/h) and very fit (7.3 km/h) walkers went over the starting
+4.5 km/h. A low STRIDE_FIT can keep a fit walker out of the zone: capped at 6.0 km/h the fit walker
+still got 39.2 minutes, but at 4.5 km/h the full 10 % only brought the pulse to 127 bpm. No person
+has walked it yet.
+
+**In the app:** "Speed and incline follow your pulse to hold zone 2 for 40 minutes."
+
 ## Interval walk (new)
 
 **New:** 5 min at 4.0 km/h, then five times (3 min at 6.0 km/h and 5 % incline, 3 min at
@@ -463,6 +537,9 @@ exercise inside a screen break, so this follows the trial's dose, not a tested b
 - Bacon AP, Carter RE, Ogle EA, Joyner MJ (2013). VO2max trainability and high intensity
   interval training in humans: a meta-analysis. *PLoS ONE* 8(9): e73182.
   https://doi.org/10.1371/journal.pone.0073182
+- Benítez-Muñoz JA, Benito PJ, Guisado-Cuadrado I, Cupeiro R, Peinado AB (2024). Differences in the ventilatory thresholds in treadmill according
+  to training status in 971 males and 301 females: a cross-sectional study. *European Journal of
+  Applied Physiology* 125(2): 499–510. https://doi.org/10.1007/s00421-024-05622-z
 - Boulet C (2016). The "20/20/20 rule": when good intentions and axiomatic habit displace best
   practices. *Canadian Journal of Optometry* 78(4).
   https://openjournals.uwaterloo.ca/index.php/cjo/article/view/448
@@ -517,6 +594,9 @@ exercise inside a screen break, so this follows the trial's dose, not a tested b
 - Hunt KJ, Fankhauser SE, Saengsuwan J (2015). Identification of heart rate dynamics during
   moderate-to-vigorous treadmill exercise. *BioMedical Engineering OnLine* 14: 117.
   https://doi.org/10.1186/s12938-015-0112-7
+- Iannetta D, Inglis EC, et al. (2020). A critical evaluation of current methods for exercise
+  prescription in women and men. *Medicine & Science in Sports & Exercise* 52(2).
+  https://pubmed.ncbi.nlm.nih.gov/31479001/ (abstract read)
 - John D, Bassett D, Thompson D, Fairbrother J, Baldwin D (2009). Effect of using a treadmill
   workstation on performance of simulated office work tasks. *Journal of Physical Activity and
   Health* 6(5): 617–624. https://doi.org/10.1123/jpah.6.5.617
@@ -540,12 +620,22 @@ exercise inside a screen break, so this follows the trial's dose, not a tested b
 - Macartney MJ, Meade RD, Notley SR, Herry CL, Seely AJE, Kenny GP (2020). Fluid loss during
   exercise-heat stress reduces cardiac vagal autonomic modulation. *Medicine & Science in Sports
   & Exercise* 52(2): 362–369. https://doi.org/10.1249/MSS.0000000000002136
+- Meixner B, et al. (2025). Zone 2 intensity: a critical comparison of individual variability in
+  different submaximal exercise intensity boundaries. *Translational Sports Medicine*.
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC11986187/
 - Michael S, Graham KS, Davis GM (2017). Cardiac autonomic responses during exercise and
   post-exercise recovery using heart rate variability and systolic time intervals: a review.
   *Frontiers in Physiology* 8: 301. https://doi.org/10.3389/fphys.2017.00301
 - Nemoto K, Gen-no H, Masuki S, Okazaki K, Nose H (2007). Effects of high-intensity interval
   walking training on physical fitness and blood pressure in middle-aged and older people.
   *Mayo Clinic Proceedings* 82(7): 803–811. https://doi.org/10.4065/82.7.803
+- Nuuttila OP, Kaikkonen P, Sievänen H, Vasankari T, Kyröläinen H (2025). The accuracy of fixed
+  intensity anchors to estimate lactate thresholds in recreational runners. *European Journal of
+  Applied Physiology* 125(8): 2161–2171. https://doi.org/10.1007/s00421-025-05748-8
+- Nuuttila OP, Matomäki P, Raitanen J, Sievänen H, Vasankari T (2026). Effects of low-intensity
+  endurance training on aerobic fitness and risk factors of cardiometabolic health in working-age
+  adults: a systematic review and meta-analysis. *Scandinavian Journal of Medicine & Science in
+  Sports* 36(1): e70208. https://doi.org/10.1111/sms.70208
 - Ojo SO, Bailey DP, Chater AM, Hewson DJ (2018). The impact of active workstations on workplace
   productivity and performance: a systematic review. *International Journal of Environmental
   Research and Public Health* 15(3): 417. https://doi.org/10.3390/ijerph15030417
@@ -560,6 +650,14 @@ exercise inside a screen break, so this follows the trial's dose, not a tested b
   https://doi.org/10.1007/s00125-016-4085-2
 - Romero SA, Minson CT, Halliwill JR (2017). The cardiovascular system after exercise. *Journal
   of Applied Physiology* 122(4): 925–932. https://doi.org/10.1152/japplphysiol.00802.2016
+- Sitko S, Artetxe X, Bonnevie-Svendsen M, et al. (2025). What is "zone 2 training"?: experts'
+  viewpoint on definition, training methods, and expected adaptations. *International Journal of
+  Sports Physiology and Performance* 20(11): 1614–1617. https://doi.org/10.1123/ijspp.2024-0303
+  (abstract read)
+- Storoschuk K, Moran-MacDonald A, et al. (2025). Much ado about zone 2: a narrative review
+  assessing the efficacy of zone 2 training for improving mitochondrial capacity and
+  cardiorespiratory fitness in the general population. *Sports Medicine*.
+  https://doi.org/10.1007/s40279-025-02261-y
 - Talens-Estarelles C, Cerviño A, García-Lázaro S, Fogelton A, Sheppard A, Wolffsohn JS (2023).
   The effects of breaks on digital eye strain, dry eye and binocular vision: testing the
   20-20-20 rule. *Contact Lens and Anterior Eye* 46(2): 101744.

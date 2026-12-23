@@ -210,7 +210,7 @@ class CoreMappingTest {
         for (plan in SampleSnapshots.plans) {
             assertEquals(plan, plan.toCore().toApp())
         }
-        val zoned = PlanStep(4f, 6f, 10f, HeartZone(85f, 95f, ZoneTrim.BOTH), StepKind.INTERVAL)
+        val zoned = PlanStep(4f, 6f, 10f, HeartZone(85f, 95f, ZoneTrim.BOTH, ZoneReach.FULL), StepKind.INTERVAL)
         assertEquals(zoned, zoned.toCore().toApp())
         assertEquals(DeckCommand.ProgramPass, DeckPress.ProgramPass.toCore())
     }

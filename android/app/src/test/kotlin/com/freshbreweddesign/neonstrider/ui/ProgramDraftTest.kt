@@ -3,6 +3,7 @@ package com.freshbreweddesign.neonstrider.ui
 import com.freshbreweddesign.neonstrider.deck.EditorLimits
 import com.freshbreweddesign.neonstrider.deck.SampleSnapshots
 import com.freshbreweddesign.neonstrider.deck.StepKind
+import com.freshbreweddesign.neonstrider.deck.ZoneReach
 import com.freshbreweddesign.neonstrider.deck.ZoneTrim
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +34,7 @@ class ProgramDraftTest {
                     zoneLow = "65",
                     zoneHigh = "8",
                     zoneTrim = ZoneTrim.BOTH,
+                    zoneReach = ZoneReach.FULL,
                     kind = StepKind.COOL_DOWN,
                     pulse = true,
                     pulseTarget = "60",
@@ -90,6 +92,9 @@ class ProgramDraftTest {
         assertEquals("a new zone trims both", ZoneTrim.BOTH, plan.steps[0].zone?.trim)
         val speed = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step.copy(zoneTrim = ZoneTrim.SPEED)))).getOrThrow()
         assertNull("speed is stored as none", speed.steps[0].zone?.trim)
+        assertNull("near is stored as none", speed.steps[0].zone?.reach)
+        val full = ProgramDrafts.toPlan(ProgramDrafts.new().copy(steps = listOf(step.copy(zoneReach = ZoneReach.FULL)))).getOrThrow()
+        assertEquals(ZoneReach.FULL, full.steps[0].zone?.reach)
     }
 
     @Test

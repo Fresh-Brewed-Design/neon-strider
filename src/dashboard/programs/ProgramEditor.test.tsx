@@ -53,6 +53,18 @@ describe("ProgramEditor heart zones", () => {
     expect((cmd.program as typeof p).steps[0].zone).toEqual({ low_pct: 70, high_pct: 80, trim: "both" });
   });
 
+  it("saves a zone's range, and leaves near out", async () => {
+    const p = vo2Max();
+    render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
+    const range = screen.getByRole("radiogroup", { name: "Step 2 heart zone range" });
+    expect(within(range).getByRole("radio", { name: "Near step" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(range).getByRole("radio", { name: "Full range" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    const steps = (saved()[0].program as typeof p).steps;
+    expect(steps[1].zone).toEqual({ low_pct: 85, high_pct: 95, trim: "both", reach: "full" });
+    expect(steps[3].zone).toEqual({ low_pct: 85, high_pct: 95, trim: "both" });
+  });
+
   it("saves incline or both, and leaves speed out", async () => {
     const p = vo2Max();
     render(<ProgramEditor initial={toDraft(p)} onDone={() => {}} />);
@@ -60,7 +72,7 @@ describe("ProgramEditor heart zones", () => {
     expect(within(trims(2)).getByRole("radio", { name: "Both" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(trims(2)).getByRole("radio", { name: "Incline" }));
     fireEvent.click(within(trims(6)).getByRole("radio", { name: "Speed" }));
-    expect(screen.getByText("Incline trims move at most one deck level a minute, up to 2 % from the step's incline.")).toBeTruthy();
+    expect(screen.getByText("Incline trims move one deck level at a time, at most every 30 s.")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const steps = (saved()[0].program as typeof p).steps;
     expect(steps[1].zone).toEqual({ low_pct: 85, high_pct: 95, trim: "incline" });
