@@ -236,10 +236,9 @@ you can do a lot of, beside harder sessions such as VO2 max, not instead of them
 the workout. Here the pulse is. With the narrow range a simulated fit walker (VO2 max 50) spent
 none of the 40 minutes in the zone. So a zone can now have the full reach (`ZoneReach`):
 
-- Incline can go anywhere from the deck's lowest to its top, and speed from its slowest to
-  7.0 km/h, always within the treadmill's limits and STRIDE_FIT. Incline moves first, then speed.
-- 7.0 km/h keeps a program from breaking into a run on its own. It is the fastest a zone already
-  went (VO2 max's 6.0 km/h plus 1), and at 10 % it is about 10 METs by the ACSM equation.
+- Incline and speed can go anywhere the treadmill's limits allow. Incline moves first, then speed.
+- STRIDE_FIT (System, Calibration) is the speed's cap: it is already the fastest speed your stride
+  fits the deck, so a zone needs no cap of its own. Until it is set, the treadmill's top speed is.
 - Only the range grew. The belt still moves one incline level at most every 30 s or 0.1 km/h at
   most every 20 s, and only while the pulse is out of the zone and not on its way back. Heart rate
   still never starts, resumes or stops the belt, and with no reading the belt stays as it is.
@@ -260,10 +259,14 @@ the first 10 minutes:
 | Average (40, 65) | 3:52 | 39.5 min | 141 bpm |
 | Average, big drift | 3:52 | 39.5 min | 141 bpm |
 | Fit (50, 55) | 9:04 | 39.2 min | 141 bpm |
+| Very fit (60, 48) | 10:00 | 35.6 min | 141 bpm |
 
 For the very unfit walker 4 % is too hard a start, and the pulse is over the zone for about the
-first 2.5 minutes while the belt eases. Someone much fitter than the last row may not reach the
-zone at a walk. No person has walked it yet.
+first 2.5 minutes while the belt eases. These walks had STRIDE_FIT unset on a deck that tops out at
+8 km/h and 10 %; only the fit (5.9 km/h) and very fit (7.3 km/h) walkers went over the starting
+4.5 km/h. A low STRIDE_FIT can keep a fit walker out of the zone: capped at 6.0 km/h the fit walker
+still got 39.2 minutes, but at 4.5 km/h the full 10 % only brought the pulse to 127 bpm. No person
+has walked it yet.
 
 **In the app:** "Speed and incline follow your pulse to hold zone 2 for 40 minutes."
 

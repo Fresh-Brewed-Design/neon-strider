@@ -485,8 +485,8 @@ export function ProgramEditor({ initial, onDone }: { initial: Draft; onDone: () 
                 before trimming. Zones are a share of the {maxBpm} bpm max heart rate in System, LINKS, Heart rate.
               </Hint>
               <Hint>
-                Near step stays within 1 km/h and 2 % of the step. Full range uses every incline and any walking speed
-                up to 7 km/h, or STRIDE_FIT if that is lower.
+                Near step stays within 1 km/h and 2 % of the step. Full range uses every incline and speed your treadmill
+                has, up to STRIDE_FIT once you set it in System, Calibration.
               </Hint>
               <Hint>Incline trims move one deck level at a time, at most every 30 s.</Hint>
             </>

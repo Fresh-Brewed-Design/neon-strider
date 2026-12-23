@@ -619,7 +619,7 @@ internal fun StepSheet(
                     ChoiceButton(reach.name, plain, step.zoneReach == reach, NeonYellow, onClick = { onChange(step.copy(zoneReach = reach)) })
                 }
             }
-            PlainText("NEAR stays within 1 km/h and 2 % of the step. FULL uses every incline and any walking speed up to 7 km/h, or STRIDE_FIT if that is lower.")
+            PlainText("NEAR stays within 1 km/h and 2 % of the step. FULL uses every incline and speed your treadmill has, up to STRIDE_FIT once it is set.")
             PlainText("A zone waits for the pulse to settle and never starts the belt.")
             PlainText("Zones are a share of the ${limits.maxHeartRateBpm} bpm MAX_HR, set under System.")
         }

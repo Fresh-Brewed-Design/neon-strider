@@ -2387,13 +2387,16 @@ mod tests {
     /// targets alone.
     #[test]
     fn zone_2_holds_the_pulse_for_40_minutes_whoever_walks() {
-        for (who, vo2_max, rest, drift) in [
-            ("very unfit, big drift", 20.0, 80.0, 0.5),
-            ("unfit", 25.0, 75.0, 0.25),
-            ("below average", 32.0, 70.0, 0.25),
-            ("average", 40.0, 65.0, 0.25),
-            ("average, big drift", 40.0, 65.0, 0.5),
-            ("fit", 50.0, 55.0, 0.25),
+        // The last number: the fewest of the 40 minutes in the zone. The very
+        // fit walker is still climbing when the wait for the zone runs out.
+        for (who, vo2_max, rest, drift, least) in [
+            ("very unfit, big drift", 20.0, 80.0, 0.5, 37),
+            ("unfit", 25.0, 75.0, 0.25, 39),
+            ("below average", 32.0, 70.0, 0.25, 39),
+            ("average", 40.0, 65.0, 0.25, 39),
+            ("average, big drift", 40.0, 65.0, 0.5, 39),
+            ("fit", 50.0, 55.0, 0.25, 39),
+            ("very fit", 60.0, 48.0, 0.25, 35),
         ] {
             let mut r = zone_2_rig();
             r.run(10.0);
@@ -2405,10 +2408,26 @@ mod tests {
                 r.deck.incline
             );
             assert!((2380..=2420).contains(&h.counted), "{who}: {h:?}");
-            assert!(h.in_zone >= 36 * 60, "{who}: {h:?}");
-            assert!(h.climb < 10 * 60, "{who}: {h:?}");
-            assert!(h.fastest < 7.05 && h.steepest <= 10, "{who}: {h:?}");
+            assert!(h.in_zone >= least * 60, "{who}: {h:?}");
+            assert!(h.climb <= 10 * 60, "{who}: {h:?}");
+            assert!(h.fastest < 8.05 && h.steepest <= 10, "{who}: {h:?}");
             assert_eq!(controls(&r.commands_since(mark)), vec![], "{who}");
+        }
+    }
+
+    /// STRIDE_FIT caps the hold's speed where the walker set it. At 6.0 km/h the
+    /// fit walker still gets 40 minutes in the zone; at 4.5 km/h the top
+    /// incline is all there is above the start, and the belt stays at 4.5.
+    #[test]
+    fn stride_fit_caps_the_speed_zone_2_reaches() {
+        for fit in [6.0, 4.5] {
+            let mut r = zone_2_rig();
+            r.state.stride_fit_kmh = Some(fit);
+            let h = hold_zone_2(&mut r, &mut Walker::new(50.0, 55.0, 0.25), |_| true);
+            println!("STRIDE_FIT {fit}: {h:?}");
+            assert!(h.fastest < fit + 0.05, "{h:?}");
+            assert_eq!(h.steepest, 10, "{h:?}");
+            assert_eq!(h.in_zone >= 36 * 60, fit > 5.0, "{h:?}");
         }
     }
 

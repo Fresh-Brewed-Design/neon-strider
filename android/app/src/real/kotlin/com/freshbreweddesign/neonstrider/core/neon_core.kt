@@ -8694,10 +8694,9 @@ enum class ZoneReach {
      */
     NEAR,
     /**
-     * The treadmill's whole incline, and any walking speed from its slowest
-     * up to `ZONE_FULL_TOP_KMH`, within its own limits and STRIDE_FIT: the
-     * pulse is the workout and the step's speed and incline are only where it
-     * starts. The belt still changes one small step at a time, as often as a
+     * The treadmill's whole incline and speed range, with STRIDE_FIT as the
+     * speed's cap once it is set: the pulse is the workout and the step's
+     * speed and incline are only where it starts. The belt still changes one small step at a time, as often as a
      * near zone's.
      */
     FULL;

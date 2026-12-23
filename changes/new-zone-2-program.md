@@ -3,5 +3,5 @@
   Set your maximum heart rate in System, LINKS, Heart rate first. With no heart rate sensor it runs as a plain
   timed walk.
 - **Heart zones can use the full range.** In the program editor, a step's heart zone now has a choice of Near
-  step (within 1 km/h and 2 %, as before) or Full range: every incline and any walking speed up to 7 km/h, or
-  STRIDE_FIT if that is lower. VO2 max and your own programs stay on Near step.
+  step (within 1 km/h and 2 %, as before) or Full range: every incline and speed your treadmill has, up to
+  STRIDE_FIT once you set it. VO2 max and your own programs stay on Near step.

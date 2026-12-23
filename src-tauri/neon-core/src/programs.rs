@@ -55,13 +55,6 @@ const ZONE_TRIM_EVERY: Duration = Duration::from_secs(20);
 /// 1 km/h means the step doesn't suit the zone, not that the belt should run
 /// at a speed the user never picked.
 const ZONE_TRIM_RANGE_KMH: f32 = 1.0;
-/// The fastest a full-reach zone (`ZoneReach::Full`) takes the belt by itself:
-/// a fast walk, never a run the user didn't pick. It is the most a near zone
-/// already reaches on a seeded program (VO2 max's 6.0 km/h climbs plus 1 km/h).
-/// At the deck's 10 % it is about 10 METs by the ACSM walking equation, far
-/// past any zone 2. A step set faster than this keeps the near zone's reach
-/// above its own speed.
-const ZONE_FULL_TOP_KMH: f32 = 7.0;
 /// A full-reach zone step starts its minutes when the pulse first reaches the
 /// zone, so 40 minutes of zone 2 are 40 minutes in it and not the climb there.
 /// It waits this long at most: a fit walker's climb took about 9 minutes in
@@ -368,10 +361,9 @@ pub enum ZoneReach {
     /// Within 1 km/h and 2 % of the step's speed and incline (the default):
     /// the step is the workout and the zone fine-tunes it.
     Near,
-    /// The treadmill's whole incline, and any walking speed from its slowest
-    /// up to `ZONE_FULL_TOP_KMH`, within its own limits and STRIDE_FIT: the
-    /// pulse is the workout and the step's speed and incline are only where it
-    /// starts. The belt still changes one small step at a time, as often as a
+    /// The treadmill's whole incline and speed range, with STRIDE_FIT as the
+    /// speed's cap once it is set: the pulse is the workout and the step's
+    /// speed and incline are only where it starts. The belt still changes one small step at a time, as often as a
     /// near zone's.
     Full,
 }
@@ -403,16 +395,17 @@ impl HeartZone {
     }
 
     /// The slowest and fastest the zone takes a step set to `step_kmh`, before
-    /// the belt's own limits, which the caller holds every speed to.
+    /// the belt's own limits, which the caller holds every speed to, and
+    /// STRIDE_FIT (`fit_lever`). Full reach has no range of its own: those are
+    /// its only limits.
     fn speed_reach_kmh(self, step_kmh: f32) -> (f32, f32) {
-        let (low, high) = (
-            step_kmh - ZONE_TRIM_RANGE_KMH,
-            step_kmh + ZONE_TRIM_RANGE_KMH,
-        );
         if self.full_reach() {
-            (0.0, high.max(ZONE_FULL_TOP_KMH))
+            (0.0, f32::INFINITY)
         } else {
-            (low, high)
+            (
+                step_kmh - ZONE_TRIM_RANGE_KMH,
+                step_kmh + ZONE_TRIM_RANGE_KMH,
+            )
         }
     }
 
@@ -6213,13 +6206,14 @@ mod tests {
     }
 
     /// A pulse that never comes up: the incline goes all the way first, then
-    /// the speed, to a fast walk and never a run, one notch at a time. A pulse
-    /// that never comes down takes both to the deck's lowest, belt running.
+    /// the speed up to the treadmill's top, one notch at a time. A pulse that
+    /// never comes down takes both to the deck's lowest, belt running.
     #[test]
-    fn a_full_zone_uses_every_incline_and_walking_speed_a_notch_at_a_time() {
+    fn a_full_zone_uses_every_incline_and_speed_a_notch_at_a_time() {
         let t0 = Instant::now();
         let mut s = full_zone_state(t0, ZoneTrim::Both);
         s.max_incline = 10;
+        s.max_speed = 8.0;
         let ups = |seen: &[(f32, u8)]| {
             seen.windows(2).all(|w| {
                 let (dv, di) = ((w[1].0 - w[0].0).abs(), w[1].1.abs_diff(w[0].1));
@@ -6231,7 +6225,7 @@ mod tests {
         assert!(ups(&seen), "{seen:?}");
         let (v, i) = *seen.last().unwrap();
         assert_eq!(i, 10);
-        assert!((v - ZONE_FULL_TOP_KMH).abs() < 1e-3, "{v} km/h");
+        assert!((v - 8.0).abs() < 1e-3, "{v} km/h");
         let top = seen.iter().position(|(_, i)| *i == 10).unwrap();
         assert!(
             seen[..top].iter().all(|(v, _)| (*v - 4.5).abs() < 1e-4),
@@ -6264,15 +6258,15 @@ mod tests {
         }
     }
 
-    /// The treadmill's own top speed, STRIDE_FIT and a speed-only trim hold a
-    /// full zone; a step already faster than the walking cap keeps the near
-    /// zone's reach.
+    /// STRIDE_FIT caps a full zone's speed, wherever it is set; unset, the
+    /// treadmill's own top speed does. The trim choice still picks the lever.
     #[test]
-    fn a_full_zone_keeps_to_the_treadmills_limits() {
+    fn stride_fit_or_the_treadmills_top_caps_a_full_zones_speed() {
         let t0 = Instant::now();
         let end = |edit: &dyn Fn(&mut OrchestratorState), trim: ZoneTrim| {
             let mut s = full_zone_state(t0, trim);
             s.max_incline = 6;
+            s.max_speed = 8.0;
             edit(&mut s);
             s.heart_bpm = Some(110);
             run_ticks(&mut s, t0, 0, 3600);
@@ -6280,21 +6274,14 @@ mod tests {
         };
         let (v, i) = end(&|s| s.max_speed = 6.0, ZoneTrim::Both);
         assert!((v - 6.0).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
-        let (v, i) = end(&|s| s.stride_fit_kmh = Some(5.0), ZoneTrim::Both);
-        assert!((v - 5.0).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
+        for fit in [4.8, 5.5, 7.4] {
+            let (v, i) = end(&|s| s.stride_fit_kmh = Some(fit), ZoneTrim::Both);
+            assert!((v - fit).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
+        }
         let (v, i) = end(&|_| {}, ZoneTrim::Speed);
-        assert!((v - ZONE_FULL_TOP_KMH).abs() < 1e-3 && i == 4, "{v}, {i}");
+        assert!((v - 8.0).abs() < 1e-3 && i == 4, "{v} km/h, level {i}");
         let (v, i) = end(&|_| {}, ZoneTrim::Incline);
         assert!((v - 4.5).abs() < 1e-3 && i == 6, "{v} km/h, level {i}");
-
-        let zone = HeartZone {
-            low_pct: 70.0,
-            high_pct: 75.0,
-            trim: None,
-            reach: Some(ZoneReach::Full),
-        };
-        assert_eq!(zone.speed_reach_kmh(4.5), (0.0, ZONE_FULL_TOP_KMH));
-        assert_eq!(zone.speed_reach_kmh(8.0).1, 9.0);
     }
 
     /// The step's minutes start when the pulse first reaches the zone, and run
