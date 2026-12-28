@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ActiveProgram, AppSnapshot, Command, HudWidget, ProgramWait, PulseTarget, ZoneBand } from "../ipc";
-import { describePlan, doneForms, endSub, endSubs, NEXT_SUB, nowReading, PASS_SUB, PROGRAM_WAITS, progressText, READOUT, waitHeadline, type NowReading } from "../dashboard/programs/format";
+import { describePlan, doneForms, endSub, endSubs, nextSub, nextSubs, nextTitle, nowReading, PASS_SUB, PROGRAM_WAITS, progressText, READOUT, waitHeadline, type NowReading } from "../dashboard/programs/format";
 import { thenForms } from "./programLine";
 import { cycleRestMinutes, stepCode } from "../dashboard/programs/stepMap";
 import { formatClock } from "../format";
@@ -743,8 +743,9 @@ function ProgramActions({
       <div className="wrap-group">
         <SmallButton
           disabled={offline}
-          sub={NEXT_SUB}
-          title={offline ? "Treadmill not connected." : "Go to your next step."}
+          sub={nextSub(a, moving, offline)}
+          subs={nextSubs(topKmh)}
+          title={offline ? "Treadmill not connected." : nextTitle(a, moving)}
           onClick={() => send({ type: "program_skip" })}
         >
           NEXT

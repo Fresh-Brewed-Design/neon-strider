@@ -9,7 +9,7 @@ import { SIDE_CONTROLS, SIDE_TEXT, SideRow, WRAP_ITEM, WrapRow } from "../lineup
 import { Joined, Label, Panel } from "../ui";
 import type { ActiveProgram } from "../../ipc";
 import { cx, post } from "../util";
-import { activeLabel, activeParts, describeActive, describeTimeLeft, endSub, endSubs, endTitle, NEXT_SUB, PASS_SUB, READOUT, waitTitle } from "./format";
+import { activeLabel, activeParts, describeActive, describeTimeLeft, endSub, endSubs, endTitle, nextSub, nextSubs, nextTitle, PASS_SUB, READOUT, waitTitle } from "./format";
 import { heldRun, stepCode } from "./stepMap";
 
 /**
@@ -256,10 +256,11 @@ export function ActiveProgramCard({ stepMap, mainHold = false }: { stepMap?: Ste
         <CardButton
           tone="yellow"
           word="NEXT"
-          sub={NEXT_SUB}
+          sub={nextSub(a, moving)}
+          subs={nextSubs(topKmh)}
           disabled={offline || control.pending}
           onClick={() => void control.run(post({ type: "program_skip" }))}
-          title={offline ? OFFLINE_TITLE : "Go to your next step."}
+          title={offline ? OFFLINE_TITLE : nextTitle(a, moving)}
         />
         {/* PASS: only a repeating program has a cycle to sit out. */}
         {a.repeat_every_minutes != null && (

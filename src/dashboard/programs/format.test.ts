@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveProgram, Program } from "../../ipc";
-import { activeParts, describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, endTitle, activeLabel, doneForms, agoText, describeTally } from "./format";
+import { activeParts, describeActive, describePlan, describeProgram, passDistanceKm, describeTimeLeft, finishClock, waitHeadline, endSub, endSubs, nextSub, nextSubs, nextTitle, endTitle, activeLabel, doneForms, agoText, describeTally } from "./format";
 
 const NBSP = String.fromCharCode(160);
 
@@ -63,6 +63,25 @@ describe("waiting for GO", () => {
     expect(endSub(back, false)).toBe("end program");
     expect(endTitle(back, false)).toBe("End your program.");
     expect(endSubs(12)).toEqual(["end program", "pause belt", "set 12.0"]);
+  });
+
+  it("says NEXT ends the program on its last step, and what that does to your belt", () => {
+    const last = { ...active, repeat_every_minutes: null, step_index: 1, step_count: 2, end_back_kmh: undefined };
+    // Started on a still belt: the belt stops and the walk saves.
+    expect(nextSub(last, true)).toBe("end walk");
+    expect(nextTitle(last, true)).toBe("End your program, stop your belt and save your walk.");
+    // Started on a moving one: back to its speed, as END.
+    expect(nextSub({ ...last, end_back_kmh: 3.5 }, true)).toBe("set 3.5");
+    expect(nextTitle({ ...last, end_back_kmh: 3.5 }, true)).toBe("End your program and go back to 3.5 km/h.");
+    // Paused or offline it only ends the program.
+    expect(nextSub(last, false)).toBe("end program");
+    expect(nextSub(last, true, true)).toBe("end program");
+    // An earlier step, a repeating program and a rest still have somewhere to go.
+    expect(nextSub({ ...last, step_index: 0 }, true)).toBe("skip step");
+    expect(nextSub({ ...last, repeat_every_minutes: 20 }, true)).toBe("skip step");
+    expect(nextSub({ ...last, repeat_every_minutes: 20, phase: "resting" }, true)).toBe("skip step");
+    expect(nextTitle({ ...last, step_index: 0 }, true)).toBe("Go to your next step.");
+    for (const s of ["skip step", "end walk", "end program", "set 12.0"]) expect(nextSubs(12)).toContain(s);
   });
 
   it("describes the walk that is waiting as the HUD does, its length a length", () => {

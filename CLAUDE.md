@@ -403,7 +403,7 @@ there. URL flags pick scenarios (one per line, sorted by flag name; add a new fl
 - `?pcwalk`: the WALKED stat pinned on the HUD at 38 % (2h 10m of 5h 40m); `=early` 6 minutes of PC time (`--`), `=long` 10h 05m of 11h 50m, `=none` no PC time today
 - `?presenting`: Windows says a presentation or full-screen app is in front, so the HUD holds its non-urgent cards (with `?seated`, `?eyebreak=upcoming`, `?weekly`, `?due` or `?update=available&autoinstall=off`) and shows PRESENTING // CARDS DELAYED; `=off` the switch off in System -> Desk
 - `?pins=CONTROLS,PROGRAMS,TIMER`: the HUD's pinned widgets, in that order
-- `?program=ready|hold|still|resting|paused|interval|unanswered|passed`: a program waiting for GO after a rest, after a 0 km/h step (its steps have no kind), or after a reconnect found the belt still; mid-rest; paused by the user; or Interval walk on its 3rd brisk round (`INTERVAL 3/5`, 17:08 to its end); `unanswered` is `ready` past its 30 s hold (the strip, GO its main button); `passed` Workday resting after PASS on cycle 4 (CYCLE 4 PASSED on the HUD, the note on the Live card); each shows STEP_MAP on the Live page and the next step on the HUD
+- `?program=ready|hold|still|resting|paused|interval|unanswered|passed|onestep`: a program waiting for GO after a rest, after a 0 km/h step (its steps have no kind), or after a reconnect found the belt still; mid-rest; paused by the user; or Interval walk on its 3rd brisk round (`INTERVAL 3/5`, 17:08 to its end); `unanswered` is `ready` past its 30 s hold (the strip, GO its main button); `passed` Workday resting after PASS on cycle 4 (CYCLE 4 PASSED on the HUD, the note on the Live card); `onestep` Post-meal in its only step, so NEXT reads `end walk`; each shows STEP_MAP on the Live page and the next step on the HUD
 - `?programtones`: Program tones switched on (System, Desk); 3 s after load a cue fires: `=step` (or no value) the running program moves to its next step, `=wait` it waits for GO after a rest, `=speedup` its next, faster step starts in 5 s; SKIP fires the step cue while the belt runs
 - `?quietnow`: Quiet now holds the belt at the 2.0 km/h quiet speed (the HUD's QUIET lit, its QUIET // DAMPED line, the tray's END QUIET); `=slow` the belt already at 1.8 km/h, so QUIET changes nothing and the HUD says why
 - `?quota=5`: DAILY_QUOTA set to a 5 km daily target (System, Desk), so TODAY on the Live tile, the HUD panel and strip and STEP_MAP's readout shows today's km against it with its bar; any km from 0.5 to 60, and with `?daily=7.25` past the target the bar stays full
@@ -512,7 +512,7 @@ the default.
 
 Lines that sit together as a set take one grammatical shape: the plain lines of a button row,
 the options of a list, the rows of a table, the bullets under a heading. A button's plain line
-says what the press does as a verb and its object (NEXT `skip step`, PASS `skip cycle`, END
+says what the press does as a verb and its object (NEXT `skip step`, or `end walk` on a program's last step, PASS `skip cycle`, END
 `pause belt`). A consequence worth saying takes the same shape or goes in the tooltip; one item
 never switches grammar to carry it.
 

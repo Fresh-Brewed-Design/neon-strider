@@ -149,6 +149,19 @@ describe("HUD belt buttons", () => {
     expect(screen.getByRole("button", { name: "END pause belt" })).toHaveAttribute("title", "End your program and pause your belt.");
   });
 
+  it("say NEXT ends the walk on a one-step program", () => {
+    show(
+      panel((s) => {
+        s.deck.status = "Running";
+        s.active_program = {
+          ...structuredClone(mock.active_program!), phase: "walking", paused: false, wait: null,
+          repeat_every_minutes: null, step_index: 0, step_count: 1,
+        };
+      }),
+    );
+    expect(screen.getByRole("button", { name: "NEXT end walk" })).toHaveAttribute("title", "End your program, stop your belt and save your walk.");
+  });
+
   it("send HOLD from the main button as the program's pause", async () => {
     show(
       panel((s) => {

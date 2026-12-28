@@ -189,7 +189,7 @@ describe("HUD controls keep one place in every program state", () => {
     const words = (patch: (s: AppSnapshot) => void) => {
       const { unmount } = show(patch);
       const engage = document.querySelector(".hud-transport .hud-btn-main");
-      const hold = document.querySelector(".hud-program-run:not(.hud-reserve) .hud-auto-actions .hud-btn");
+      const hold = document.querySelector(".hud-program-run:not(.hud-reserve) .hud-auto-actions .hud-btn-hold");
       const out = {
         engage: swapWords(engage?.querySelector(".swap") ?? null),
         engageSub: swapWords(engage?.querySelector(".hud-btn-sub") ?? null),
