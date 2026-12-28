@@ -355,8 +355,11 @@ treadmill linked (HARDWARE_LINK); editing works any time.
   rate the PC syncs.
 - **ZONE_TILT.** Each zone step picks SPEED, INCLINE or BOTH to trim; a new zone starts on BOTH,
   as on the PC.
+- **RUN** on Programs opens Live once the engine takes it (`jumpAfter`); a refused RUN stays on
+  Programs with its reason under the button.
 - **Live and the notification.** The program card shows the step's kind (`INTERVAL 3/5`), its
-  progress, the time left, the heart zone and NEXT, PASS (a repeating program) and END; the main
+  progress, the time left, the heart zone and NEXT, PASS (a repeating program) and END (a one-step
+  program shows its time once, and NEXT on a last step reads `finish program`); the main
   button is HOLD or GO. While a program runs the notification's buttons are HOLD or GO, NEXT and
   END. GO there is the user's tap, as GO on Live.
 - **Screen off and a killed process.** The engine ticks on the link service's beat, so a program
@@ -565,7 +568,8 @@ You's wallpaper colours through Glance's default). What each shows is a pure fun
   opens History.
 - **LIVE** (medium): during a walk TIME, DIST, VEL and TILT (VEL and TILT once it is wide enough)
   with the link notification's buttons: STASIS and DUMP, or a program's HOLD or GO, NEXT and END.
-  A running program adds a bar of its steps done and `step 2 of 5 · program ends in 24:10`.
+  A running program adds a bar of its steps done and `step 2 of 5 · program ends in 24:10`; a
+  one-step program has neither, its line already says the time left.
   With no walk, the link, today's km and the program run last, with ENGAGE and that program's name;
   on a paused manual walk, RE-JACK. ENGAGE and RE-JACK open Live and the program's button opens
   Programs with it PICKED: the belt only starts from inside the app. A press goes to the deck's `dispatch`, and a refusal
@@ -595,7 +599,7 @@ Android limits how often an app may set them); earlier versions keep the preview
 
 - [ ] Add the four widgets.
 - [ ] Walk 5 minutes: LIVE updates and STASIS works; DUMP ends the walk.
-- [ ] Run a program: LIVE shows its step bar and `step 1 of N`; with no walk, LIVE shows today's km and the last program, whose button opens Programs with it PICKED.
+- [ ] Run a program with several steps: LIVE shows its step bar and `step 1 of N`; with no walk, LIVE shows today's km and the last program, whose button opens Programs with it PICKED.
 - [ ] After the walk, DAILY_TOTAL and LAST 7 DAYS show the new km.
 - [ ] Tap a program on ROUTINE_LIBRARY: Programs opens with it PICKED.
 - [ ] With DAILY_QUOTA set on the PC, LAST 7 DAYS draws its line across the bars; TalkBack reads each bar's day and km.
@@ -622,7 +626,8 @@ The system's own surfaces. Their words are pure functions (`ui/TileWords.kt`, `u
 - **Live Update** (Android 16): the link notification asks to be promoted
   (`POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing`). Its status bar chip reads the walk's
   km, STASIS on a paused belt or GO while a program waits; its bar is the running program's steps,
-  one segment each, or today's km against DAILY_QUOTA (today's total is read as the walk begins).
+  one segment each, or, on a one-step program or a manual walk, today's km against DAILY_QUOTA
+  (today's total is read as the walk begins).
   Earlier versions keep the plain ongoing notification. The user can turn Live Updates off in the
   app's notification settings.
 - **Lock screen**: the notification shows in full there. STASIS, HOLD, DUMP and END work without an

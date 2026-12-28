@@ -82,9 +82,9 @@ data class LiveView(
     val buttons: List<WidgetButton>,
     /** The last refused press, in the engine's words. */
     val note: String?,
-    /** A running program's share of its steps done, 0 to 1, for the bar under its line; else null. */
+    /** A running program's share of its steps done, 0 to 1, for the bar under its line; null with one step or no program. */
     val stepShare: Float? = null,
-    /** Under the bar: "step 2 of 5 · program ends in 24:10". */
+    /** Under the bar: "step 2 of 5 · program ends in 24:10"; null for a one-step program that doesn't repeat. */
     val stepLine: String? = null,
 )
 
@@ -172,8 +172,8 @@ object WidgetWords {
         val p = s.program
         return LiveView(
             title, true, readings, program, buttons.take(3), note,
-            stepShare = p?.takeIf { it.stepCount > 0 }?.let { (it.stepIndex.toFloat() / it.stepCount).coerceIn(0f, 1f) },
-            stepLine = p?.let { listOfNotNull(LiveWords.progress(it), LiveWords.runLeft(it)).joinToString(" · ") },
+            stepShare = p?.takeIf { it.stepCount > 1 }?.let { (it.stepIndex.toFloat() / it.stepCount).coerceIn(0f, 1f) },
+            stepLine = p?.let { listOfNotNull(LiveWords.progress(it), LiveWords.runLeft(it)).joinToString(" · ").ifEmpty { null } },
         )
     }
 

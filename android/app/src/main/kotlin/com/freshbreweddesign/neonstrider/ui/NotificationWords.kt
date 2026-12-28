@@ -90,15 +90,15 @@ object NotificationWords {
 
     /**
      * The Live Update's bar: a running program's steps, one segment each,
-     * filled to the step under way; else, on a walk with DAILY_QUOTA set,
-     * today's metres ([todayBeforeM] walked before this walk) against it.
+     * filled to the step under way; else (a one-step program too, whose bar
+     * would never fill), on a walk with DAILY_QUOTA set, today's metres
+     * ([todayBeforeM] walked before this walk) against it.
      * Null shows no bar.
      */
     fun progress(s: DeckSnapshot, todayBeforeM: Double?, quotaKm: Double?): LiveProgress? {
         if (!s.link.connected) return null
         val p = s.program
-        if (p != null) {
-            if (p.stepCount <= 0) return null
+        if (p != null && p.stepCount > 1) {
             return LiveProgress(List(p.stepCount) { 1 }, p.stepIndex.coerceIn(0, p.stepCount))
         }
         if (!s.walk.active || quotaKm == null || quotaKm <= 0 || todayBeforeM == null) return null
