@@ -355,6 +355,8 @@ treadmill linked (HARDWARE_LINK); editing works any time.
   rate the PC syncs.
 - **ZONE_TILT.** Each zone step picks SPEED, INCLINE or BOTH to trim; a new zone starts on BOTH,
   as on the PC.
+- **RUN** on Programs opens Live once the engine takes it (`jumpAfter`); a refused RUN stays on
+  Programs with its reason under the button.
 - **Live and the notification.** The program card shows the step's kind (`INTERVAL 3/5`), its
   progress, the time left, the heart zone and NEXT, PASS (a repeating program) and END; the main
   button is HOLD or GO. While a program runs the notification's buttons are HOLD or GO, NEXT and
