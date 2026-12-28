@@ -72,6 +72,31 @@ class LiveWordsTest {
     }
 
     @Test
+    fun aOneStepProgramSaysItsTimeOnce() {
+        val p = SampleSnapshots.programOneStep.program!!
+        assertEquals("WALK", LiveWords.step(p))
+        assertEquals("STEP", LiveWords.step(p.copy(kindLabel = null)))
+        assertEquals("6:12 left", LiveWords.timeLeft(p))
+        assertNull(LiveWords.progress(p))
+        assertNull(LiveWords.runLeft(p))
+        // Repeating, its cycle still shows.
+        assertEquals("cycle 3", LiveWords.progress(p.copy(repeats = true, cycle = 3)))
+        val brisk = SampleSnapshots.programRunning.program!!.copy(programSecondsRemaining = 1450)
+        assertEquals("step 2 of 3", LiveWords.progress(brisk))
+        assertEquals("program ends in 24:10", LiveWords.runLeft(brisk))
+    }
+
+    @Test
+    fun nextOnTheLastStepFinishesTheProgram() {
+        val one = SampleSnapshots.programOneStep.program!!
+        assertEquals(PressWords("NEXT", "finish program", DeckPress.ProgramSkip), LiveWords.next(one))
+        assertEquals("skip step", LiveWords.next(one.copy(repeats = true)).plain)
+        val brisk = SampleSnapshots.programRunning.program!!
+        assertEquals("skip step", LiveWords.next(brisk).plain)
+        assertEquals("finish program", LiveWords.next(brisk.copy(stepIndex = 2)).plain)
+    }
+
+    @Test
     fun hardwareLinkAtWorkSpeaksNeonCoresWords() {
         val busy = SampleSnapshots.offline.copy(
             link = SampleSnapshots.offline.link.copy(phone = SampleSnapshots.Links.relinkBusy),

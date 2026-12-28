@@ -275,7 +275,7 @@ private fun ProgramCard(
             Text(text = LiveWords.step(program), style = NeonType.label, color = NeonYellow)
             LiveWords.timeLeft(program)?.let { Text(text = it, style = NeonType.plain) }
         }
-        Text(text = wholeParts(LiveWords.progress(program)), style = NeonType.plain)
+        LiveWords.progress(program)?.let { Text(text = wholeParts(it), style = NeonType.plain) }
         LiveWords.runLeft(program)?.let { Text(text = it, style = NeonType.plain) }
         LiveWords.heart(program)?.let { Text(text = wholeParts(it), style = NeonType.label, color = NeonYellow) }
         program.heart?.let { Text(text = it.message, style = NeonType.body, color = PlainGrey) }
@@ -283,7 +283,7 @@ private fun ProgramCard(
         if (message != null) Text(text = message, style = NeonType.label, color = NeonYellow)
         ButtonRow(if (program.repeats) listOf(1f, 1f, 1f) else listOf(1f, 1f)) {
             PressButton(
-                words = LiveWords.next,
+                words = LiveWords.next(program),
                 accent = NeonYellow,
                 enabled = linked,
                 onClick = { onPress(LiveWords.next.press) },
@@ -467,6 +467,10 @@ private fun LiveIdlePreview() = LivePreview(SampleSnapshots.idle)
 @Preview(name = "Program running", heightDp = 1300)
 @Composable
 private fun LiveProgramPreview() = LivePreview(SampleSnapshots.programRunning)
+
+@Preview(name = "One-step program running", heightDp = 1300)
+@Composable
+private fun LiveOneStepPreview() = LivePreview(SampleSnapshots.programOneStep)
 
 @Preview(name = "Program waiting for GO", heightDp = 1300)
 @Composable
