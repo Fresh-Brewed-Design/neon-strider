@@ -516,8 +516,8 @@ private fun LiveContent(v: LiveView) {
                     color = GlanceTheme.colors.primary,
                     backgroundColor = GlanceTheme.colors.surfaceVariant,
                 )
-                v.stepLine?.let { Plain(it) }
             }
+            v.stepLine?.let { Plain(it) }
             if (v.readings.isNotEmpty()) {
                 Spacer(GlanceModifier.height(4.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth()) {

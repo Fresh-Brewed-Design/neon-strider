@@ -110,6 +110,9 @@ class NotificationWordsTest {
     fun theBarIsTheProgramsStepsOrTodayAgainstTheQuota() {
         val program = NotificationWords.progress(withLink(SampleSnapshots.programRunning), null, null)
         assertEquals(LiveProgress(listOf(1, 1, 1), 1), program)
+        // One step has no bar of its own: today against the quota, as on a manual walk.
+        assertNull(NotificationWords.progress(withLink(SampleSnapshots.programOneStep), null, null))
+        assertEquals(LiveProgress(listOf(5000), 3884), NotificationWords.progress(withLink(SampleSnapshots.programOneStep), 2500.0, 5.0))
         // 2.5 km before this walk, 1.384 km in it, against 5 km.
         val walk = NotificationWords.progress(withLink(SampleSnapshots.walking), 2500.0, 5.0)
         assertEquals(LiveProgress(listOf(5000), 3884), walk)

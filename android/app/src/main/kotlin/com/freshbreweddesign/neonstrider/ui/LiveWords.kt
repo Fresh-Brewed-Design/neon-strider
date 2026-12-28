@@ -79,6 +79,11 @@ object LiveWords {
 
     /** The program card's buttons (HOLD and GO sit on the main button). */
     val next = PressWords("NEXT", "skip step", DeckPress.ProgramSkip)
+
+    /** NEXT with its plain line for the step under way: past the last step there is none to skip to, so it ends the program. */
+    fun next(p: ProgramState): PressWords =
+        if (!p.repeats && !p.resting && p.stepIndex + 1 >= p.stepCount) next.copy(plain = "finish program") else next
+
     val end = PressWords("END", "end program", DeckPress.ProgramEnd)
 
     /** PASS, on a repeating program: sit out one cycle. */
@@ -86,23 +91,30 @@ object LiveWords {
 
     /**
      * The program's step: the engine's kind label ("INTERVAL 3/5"), else
-     * "STEP 2/3", or CYCLE_REST between cycles.
+     * "STEP 2/3" (STEP alone when it is the only one, as on the desktop), or CYCLE_REST between cycles.
      */
     fun step(p: ProgramState): String = when {
         p.resting -> "CYCLE_REST"
         p.kindLabel != null -> p.kindLabel
+        p.stepCount <= 1 -> "STEP"
         else -> "STEP ${p.stepIndex + 1}/${p.stepCount}"
     }
 
-    /** The progress line: "step 2 of 5", with the cycle on a repeating program. */
-    fun progress(p: ProgramState): String {
-        val step = "step ${p.stepIndex + 1} of ${p.stepCount}"
-        return if (p.repeats) "$step · cycle ${p.cycle}" else step
-    }
+    /**
+     * The progress line: "step 2 of 5", with the cycle on a repeating program.
+     * A one-step program has no place to tell, so only its cycle, or null.
+     */
+    fun progress(p: ProgramState): String? = listOfNotNull(
+        "step ${p.stepIndex + 1} of ${p.stepCount}".takeIf { p.stepCount > 1 },
+        "cycle ${p.cycle}".takeIf { p.repeats },
+    ).joinToString(" · ").ifEmpty { null }
 
-    /** The whole run's time left ("program ends in 24:10"), or null when it repeats or has an open step. */
+    /**
+     * The whole run's time left ("program ends in 24:10"), or null when it
+     * repeats, has an open step, or is one step long: [timeLeft] says it then.
+     */
     fun runLeft(p: ProgramState): String? =
-        p.programSecondsRemaining?.let { "program ends in ${Format.clock(it.toLong())}" }
+        p.programSecondsRemaining?.takeIf { p.stepCount > 1 }?.let { "program ends in ${Format.clock(it.toLong())}" }
 
     /** The step's heart zone or pulse target: the engine's label and its bpm. */
     fun heart(p: ProgramState): String? = p.heart?.let { h ->

@@ -77,6 +77,22 @@ object SampleSnapshots {
         heart = Hearts.reading(121),
     )
 
+    /** Post-meal in its only step, 6:12 left. */
+    val programOneStep = programRunning.copy(
+        belt = programRunning.belt.copy(speedKmh = 4.0f, inclineLevel = 5, inclinePct = 5f),
+        program = programRunning.program?.copy(
+            id = 1,
+            name = "Post-meal",
+            stepIndex = 0,
+            stepCount = 1,
+            secondsRemaining = 372,
+            programSecondsRemaining = 372,
+            speedKmh = 4.0f,
+            inclinePct = 5f,
+            kindLabel = "WALK",
+        ),
+    )
+
     /** Interval walk paused until GO: its next step would start a still belt. */
     val programWaiting = programRunning.copy(
         belt = programRunning.belt.copy(status = BeltStatus.PAUSED, speedKmh = 0f, holdAutoStart = true, keepScreenOn = false),
