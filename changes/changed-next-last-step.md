@@ -1,1 +1,0 @@
-- NEXT on a program's last step now says what it does: `end walk`, or the speed your belt goes back to, instead of `skip step`. Post-meal has one step, so its NEXT always ends the walk.

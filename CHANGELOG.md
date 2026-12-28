@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.54.0 (2026-12-28)
+
+### Changed
+
+- NEXT on a program's last step now says what it does: `end walk`, or the speed your belt goes back to, instead of `skip step`. Post-meal has one step, so its NEXT always ends the walk.
+
 ## 2.53.0 (2026-12-28)
 
 ### Changed
