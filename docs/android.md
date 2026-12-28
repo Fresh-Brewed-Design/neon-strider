@@ -202,6 +202,8 @@ phone's database (`bio_feed_enabled`), off by default.
 - **When.** After each pass that brought new or changed walks (neon-core queues them while
   BIO_FEED is on, `bio_feed_queue`), and SEND HISTORY for a date range, with its progress under the
   button. A walk another device deleted is deleted from Health Connect too.
+- **History** says under the totals whether today's walks are in Health Connect, how many wait, or
+  why BIO_FEED can't send them (`HistoryWords.health`, the DAILY_TOTAL widget's rule).
 - **With the app closed** (#614). A walk from the PC has to reach Health Connect before local
   midnight to count in Cadence that day, so a WorkManager job runs the same pass every 15 minutes
   on a network (`haven/BioFeedWorker.kt`, unique work `bio-feed-background`, KEEP): a sync, then

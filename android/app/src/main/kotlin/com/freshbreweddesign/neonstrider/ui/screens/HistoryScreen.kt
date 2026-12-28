@@ -81,7 +81,7 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier, onHaven: (HavenAct
             }
             return@LazyColumn
         }
-        item { TotalsPanel(ui.totals, Modifier.padding(bottom = PanelGap)) }
+        item { TotalsPanel(ui, Modifier.padding(bottom = PanelGap)) }
         // BELT_SERVICE sits over the walks only while it has something to say (HistoryWords.beltOverWalks);
         // the rest of the time it waits under them, so the newest walk is right under the totals.
         val belt = ui.belt
@@ -99,12 +99,17 @@ fun HistoryScreen(ui: HavenUi, modifier: Modifier = Modifier, onHaven: (HavenAct
     }
 }
 
-/** DAILY_TOTAL and THIS WEEK as stat rows, as the desktop's summary. */
+/**
+ * DAILY_TOTAL and THIS WEEK as stat rows, as the desktop's summary, then whether Health Connect has
+ * the walks ([HistoryWords.health]).
+ */
 @Composable
-private fun TotalsPanel(t: HavenTotals, modifier: Modifier = Modifier) {
+private fun TotalsPanel(ui: HavenUi, modifier: Modifier = Modifier) {
+    val t = ui.totals
     Panel(modifier) {
         StatRow("DAILY_TOTAL", "distance today", Format.km(t.todayM), "km")
         StatRow("THIS WEEK", HistoryWords.weekLine(t), Format.km(t.weekM), "km")
+        HistoryWords.health(ui)?.let { PlainText(it) }
     }
 }
 
@@ -207,6 +212,23 @@ object HistoryWords {
     fun week(t: HavenTotals): String {
         val walks = if (t.weekWalks == 1) "1 walk" else "${t.weekWalks} walks"
         return "${Format.km(t.weekM)} km in ${Format.clock(t.weekS)} over $walks."
+    }
+
+    /**
+     * Whether Health Connect (and so Cadence) has the walks: BIO_FEED's problem, the walks still
+     * waiting, or today's sent, by the DAILY_TOTAL widget's rule (`WidgetWords.feed`). Null while
+     * BIO_FEED is off, or with nothing waiting and no walk today.
+     */
+    fun health(ui: HavenUi): String? {
+        val h = ui.haven
+        return when {
+            !h.bioFeedOn -> null
+            ui.healthNote != null -> ui.healthNote
+            h.bioFeedWaiting == 1 -> "1 walk waits for Health Connect."
+            h.bioFeedWaiting > 1 -> "${h.bioFeedWaiting} walks wait for Health Connect."
+            ui.totals.todayM > 0 -> "Today's walks are in Health Connect."
+            else -> null
+        }
     }
 
     /** The walk's Strava state; null when it is neither on Strava nor waiting. */

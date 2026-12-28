@@ -29,6 +29,20 @@ class HistoryWordsTest {
     }
 
     @Test
+    fun historySaysWhetherHealthConnectHasTheWalks() {
+        val on = HavenUi(haven = SampleHaven.signedIn, totals = SampleHaven.totals)
+        fun waiting(n: Int) = on.copy(haven = on.haven.copy(bioFeedWaiting = n))
+        assertEquals("Today's walks are in Health Connect.", HistoryWords.health(on))
+        assertEquals("1 walk waits for Health Connect.", HistoryWords.health(waiting(1)))
+        assertEquals("3 walks wait for Health Connect.", HistoryWords.health(waiting(3)))
+        // A problem comes first: it is why they wait.
+        assertEquals("Health Connect needs an update.", HistoryWords.health(waiting(3).copy(healthNote = "Health Connect needs an update.")))
+        // Nothing to say: no walk today, or BIO_FEED off.
+        assertEquals(null, HistoryWords.health(on.copy(totals = HavenTotals())))
+        assertEquals(null, HistoryWords.health(waiting(3).copy(haven = on.haven.copy(bioFeedOn = false, bioFeedWaiting = 3))))
+    }
+
+    @Test
     fun theWeekCountsItsWalks() {
         assertEquals("11.84 km in 2:37:10 over 4 walks.", HistoryWords.week(SampleHaven.totals))
         assertEquals("1.00 km in 10:00 over 1 walk.", HistoryWords.week(HavenTotals(weekM = 1000.0, weekS = 600, weekWalks = 1)))
