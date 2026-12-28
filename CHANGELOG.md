@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.53.0 (2026-12-28)
+
+### Changed
+
+- Phone: History says under the totals whether today's walks are in Health Connect, how many still wait, or why BIO_FEED can't send them.
+
 ## 2.52.0 (2026-12-28)
 
 ### Changed

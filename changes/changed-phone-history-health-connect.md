@@ -1,1 +1,0 @@
-- Phone: History says under the totals whether today's walks are in Health Connect, how many still wait, or why BIO_FEED can't send them.
