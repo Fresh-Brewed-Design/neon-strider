@@ -193,9 +193,38 @@ export function waitHeadline(w: ProgramWait): string {
   }
 }
 
-/** NEXT's and PASS's plain lines, the same on the HUD and the Live page. */
-export const NEXT_SUB = "skip step";
+/** PASS's plain line, the same on the HUD and the Live page. */
 export const PASS_SUB = "skip cycle";
+
+/** The program walks its last step and never repeats, so NEXT ends it: there is no step to skip to. */
+function onLastStep(a: ActiveProgram | null): a is ActiveProgram {
+  return a !== null && a.phase === "walking" && a.repeat_every_minutes == null && a.step_index + 1 >= a.step_count;
+}
+
+/**
+ * NEXT's plain line, the same on the HUD and the Live page. On a program's last step NEXT ends the
+ * program (`skip_program`): a belt it started stops and the walk saves, as DUMP's `end walk` says;
+ * a belt that ran before it goes back to that speed; a still belt stays still.
+ */
+export function nextSub(a: ActiveProgram | null, moving: boolean, offline = false): string {
+  if (!onLastStep(a)) return "skip step";
+  if (!moving || offline) return "end program";
+  return a.end_back_kmh != null ? `set ${a.end_back_kmh.toFixed(1)}` : "end walk";
+}
+
+/** Every line NEXT can show, so its cell keeps the room of the longest at the deck's top speed. */
+export function nextSubs(topKmh: number): string[] {
+  return ["skip step", "end walk", "end program", `set ${topKmh.toFixed(1)}`];
+}
+
+/** NEXT's tooltip: the same outcome in a sentence. */
+export function nextTitle(a: ActiveProgram | null, moving: boolean): string {
+  if (!onLastStep(a)) return "Go to your next step.";
+  if (!moving) return "End your program.";
+  return a.end_back_kmh != null
+    ? `End your program and go back to ${a.end_back_kmh.toFixed(1)} km/h.`
+    : "End your program, stop your belt and save your walk.";
+}
 
 /**
  * END's plain line, the same on the HUD and the Live page: what END does to your belt, as a verb

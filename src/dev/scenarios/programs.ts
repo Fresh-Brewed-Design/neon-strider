@@ -6,6 +6,7 @@
 // unanswered past its 30 s hold (the strip with GO as its main button).
 // ?program=interval: Interval walk on its 3rd brisk round (INTERVAL 3/5, step 6 of 11), with
 // 17:08 to its end (the DONE row).
+// ?program=onestep: Post-meal, one step and no repeat, 6:12 to its end (NEXT ends the walk).
 // ?program=passed: PASS on Workday's cycle 4 while it waited for GO: resting, cycle 5 on schedule.
 import type { ActiveProgram, Program, ProgramStep, StepKindSpot } from "../../ipc";
 import { params, snapshot, startGoWait } from "../mockState";
@@ -125,6 +126,12 @@ function intervalRound(): ActiveProgram | null {
   };
 }
 
+/** `?program=onestep`: Post-meal (id 1) in its only step, started on a still belt. */
+function oneStep(): ActiveProgram | null {
+  const p = snapshot.programs.find((x) => x.id === 1);
+  return p ? { ...startProgram(p), seconds_remaining: 372, program_seconds_remaining: 372 } : null;
+}
+
 export const programs: Scenario = {
   apply() {
     if (params.has("noprogram")) snapshot.active_program = null;
@@ -136,6 +143,10 @@ export const programs: Scenario = {
     const programFlag = params.get("program");
     if (programFlag === "interval" && snapshot.active_program) {
       snapshot.active_program = intervalRound();
+      return;
+    }
+    if (programFlag === "onestep" && snapshot.active_program) {
+      snapshot.active_program = oneStep();
       return;
     }
     if (programFlag !== null && snapshot.active_program && PROGRAM_SCENARIOS[programFlag]) {
