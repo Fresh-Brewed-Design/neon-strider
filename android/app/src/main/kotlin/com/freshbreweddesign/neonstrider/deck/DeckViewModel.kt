@@ -32,9 +32,11 @@ class DeckViewModel(private val gateway: DeckGateway) : ViewModel() {
     /** A refused link press (SCAN, CONNECT, FORGET), shown under the link's controls. */
     val linkRefusal: StateFlow<String?> = linkRefusalState.asStateFlow()
 
-    /** Send a press; a refusal shows under [source] until the next press. */
-    fun press(source: String, press: DeckPress) {
-        refusalState.value = gateway.press(press)?.let { Refusal(source, it) }
+    /** Send a press; a refusal shows under [source] until the next press. True when the engine took it. */
+    fun press(source: String, press: DeckPress): Boolean {
+        val refused = gateway.press(press)
+        refusalState.value = refused?.let { Refusal(source, it) }
+        return refused == null
     }
 
     fun scan() {

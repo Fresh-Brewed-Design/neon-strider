@@ -93,10 +93,17 @@ import com.freshbreweddesign.neonstrider.ui.theme.ThemeChoice
 import com.freshbreweddesign.neonstrider.update.UpdateAction
 import com.freshbreweddesign.neonstrider.update.UpdateUi
 
-/** The bottom navigation's tabs, named as the desktop dashboard's pages. */
-/** Where a home screen widget's tap goes (#564): a tab, and on Programs a picked program. [seq] tells two taps apart. */
+/**
+ * Where a home screen widget's tap goes (#564): a tab, and on Programs a picked program; and where a program's RUN
+ * goes ([jumpAfter]). [seq] tells two taps apart.
+ */
 data class WidgetJump(val tab: Tab, val program: Int?, val seq: Long)
 
+/** A program's RUN the engine took opens Live, which has its clock, HOLD and DUMP. Any other press, or a refused one, stays put. */
+fun jumpAfter(press: DeckPress, taken: Boolean, seq: Long): WidgetJump? =
+    if (taken && press is DeckPress.ProgramRun) WidgetJump(Tab.LIVE, null, seq) else null
+
+/** The bottom navigation's tabs, named as the desktop dashboard's pages. */
 enum class Tab(val label: String, val icon: ImageVector) {
     LIVE("Live", Icons.Filled.PlayArrow),
     PROGRAMS("Programs", Icons.AutoMirrored.Filled.List),
@@ -144,7 +151,7 @@ fun NeonStriderApp(
     jump: WidgetJump? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
-    // A home screen widget's tap (#564) opens its tab.
+    // A home screen widget's tap (#564) or a program's RUN opens its tab.
     LaunchedEffect(jump) { jump?.let { tab = it.tab } }
     val backScale = remember { Animatable(1f) }
 

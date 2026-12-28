@@ -44,6 +44,7 @@ import com.freshbreweddesign.neonstrider.strava.createStravaGateway
 import com.freshbreweddesign.neonstrider.ui.NeonStriderApp
 import com.freshbreweddesign.neonstrider.ui.Tab
 import com.freshbreweddesign.neonstrider.ui.WidgetJump
+import com.freshbreweddesign.neonstrider.ui.jumpAfter
 import com.freshbreweddesign.neonstrider.widget.Widgets
 import com.freshbreweddesign.neonstrider.ui.screens.HavenAction
 import com.freshbreweddesign.neonstrider.ui.screens.DiagnosticsAction
@@ -193,7 +194,11 @@ class MainActivity : ComponentActivity() {
                     programs = programs,
                     engine = deck.engine,
                     refusal = refusal,
-                    onPress = deck::press,
+                    onPress = { source, press ->
+                        // RUN opens Live, where the program's clock and HOLD are; a refused one stays under its button.
+                        val taken = deck.press(source, press)
+                        jumpAfter(press, taken, System.nanoTime())?.let { jump.value = it }
+                    },
                     permissions = asks,
                     linkRefusal = linkRefusal,
                     heartRefusal = heartRefusal,
