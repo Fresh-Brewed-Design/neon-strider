@@ -101,6 +101,11 @@ class WidgetWordsTest {
         // Step 2 of 3: one step done.
         assertEquals(1f / 3, v.stepShare!!, 0.001f)
         assertTrue(v.stepLine!!.startsWith("step 2 of 3"))
+        // One step: its line and time, with no empty bar and nothing said twice.
+        val one = WidgetWords.live(linked(SampleSnapshots.programOneStep))
+        assertEquals("POST-MEAL // WALK 6:12 left", one.program)
+        assertNull(one.stepShare)
+        assertNull(one.stepLine)
         // A manual walk has no bar.
         assertNull(WidgetWords.live(linked(SampleSnapshots.walking)).stepShare)
     }
