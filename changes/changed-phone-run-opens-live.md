@@ -1,1 +1,0 @@
-- Phone: RUN on Programs now opens Live, so the program's clock, HOLD and DUMP are in front of you without a second tap. A RUN your treadmill refuses stays on Programs with its reason.

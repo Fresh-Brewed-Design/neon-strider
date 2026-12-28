@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.52.0 (2026-12-28)
+
+### Changed
+
+- Phone: a one-step program such as Post-meal shows its time left once on Live and the LIVE widget, instead of the same time twice plus `step 1 of 1` and a bar that never filled.
+- Phone: NEXT on a program's last step reads `finish program`, not `skip step`.
+- Phone: RUN on Programs now opens Live, so the program's clock, HOLD and DUMP are in front of you without a second tap. A RUN your treadmill refuses stays on Programs with its reason.
+
 ## 2.51.0 (2026-12-23)
 
 ### New

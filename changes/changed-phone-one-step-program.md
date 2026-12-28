@@ -1,2 +1,0 @@
-- Phone: a one-step program such as Post-meal shows its time left once on Live and the LIVE widget, instead of the same time twice plus `step 1 of 1` and a bar that never filled.
-- Phone: NEXT on a program's last step reads `finish program`, not `skip step`.
